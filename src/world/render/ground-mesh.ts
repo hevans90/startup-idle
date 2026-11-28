@@ -1132,6 +1132,40 @@ fn toned(col: vec3<f32>, p: vec2<f32>, near: f32, k: f32) -> vec3<f32> {
   c = mix(c, c * vec3<f32>(0.74, 0.94, 0.66), near * 0.75);
   return mix(c, c * vec3<f32>(1.13, 1.05, 0.78), smoothstep(0.08, 0.3, k) * 0.28 * (1.0 - near));
 }
+// STONES IN THE GRASS, close up: a few a tile, each a pale lump lit from the sun's side with a dark foot — only as
+// near as one can be told from the grass.
+fn stonesOver(col: vec3<f32>, p: vec2<f32>, fp: f32) -> vec3<f32> {
+  let near = shows(26.0, fp);
+  if (near <= 0.0) { return col; }
+  let g = p * 5.0; let gi = vec2<i32>(floor(g));
+  let r = hash(gi + vec2<i32>(23, 61));
+  // (Few, and in scatters: where a slow noise says the ground is stony.)
+  if (r < 0.985 - 0.2 * smoothstep(0.55, 0.75, vnoise(p * 0.45 + 7.0))) { return col; }
+  let ctr = vec2<f32>(gi) + vec2<f32>(hash(gi + vec2<i32>(7, 2)), hash(gi + vec2<i32>(2, 13))) * 0.6 + 0.2;
+  let d = (g - ctr) * vec2<f32>(1.0, 1.5);
+  let size = 0.07 + 0.11 * hash(gi + vec2<i32>(31, 5));
+  let body = 1.0 - smoothstep(size * 0.75, size, length(d));
+  let foot = (1.0 - smoothstep(size * 0.9, size * 1.6, length(d - vec2<f32>(0.03, 0.03)))) * 0.35;
+  let tone = vec3<f32>(0.78, 0.77, 0.73) * (0.85 + 0.25 * hash(gi + vec2<i32>(3, 47))) * (1.0 - 0.35 * smoothstep(-size, size, d.x + d.y));
+  return mix(col * (1.0 - foot * near), tone, body * near);
+}
+// THE SHORE'S OWN: along a beach a dark line of what the water left at its highest, and pebbles in the sand close up.
+// (over: how far over the water's level, half steps; sandy: how much of a beach it is.)
+fn strandOver(col: vec3<f32>, p: vec2<f32>, over: f32, sandy: f32, fp: f32) -> vec3<f32> {
+  let line = exp(-pow((over - 0.2) / 0.045, 2.0)) * (0.35 + 0.65 * vnoise(p * 5.0 + 3.0)) * sandy * shows(8.0, fp);
+  var c = mix(col, col * vec3<f32>(0.5, 0.47, 0.38), line * 0.7);
+  let near = shows(34.0, fp);
+  if (near > 0.0) {
+    let g = p * 11.0; let gi = vec2<i32>(floor(g));
+    if (hash(gi + vec2<i32>(11, 29)) > 0.82) {
+      let ctr = vec2<f32>(gi) + vec2<f32>(hash(gi + vec2<i32>(4, 9)), hash(gi + vec2<i32>(9, 4))) * 0.6 + 0.2;
+      let d = length((g - ctr) * vec2<f32>(1.0, 1.4));
+      let tone = mix(vec3<f32>(0.5, 0.49, 0.47), vec3<f32>(0.82, 0.8, 0.74), hash(gi + vec2<i32>(6, 6)));
+      c = mix(c, tone, (1.0 - smoothstep(0.1, 0.16, d)) * near * 0.85);
+    }
+  }
+  return c;
+}
 fn relit(col: vec3<f32>, p: vec2<f32>, h: f32, foot: bool) -> vec3<f32> {
   var c = mix(col, col * vec3<f32>(${SHADOW_TINT_SRC}), shadowAt(p, h) * SHADOW_DEPTH);
   if (foot) { c = c * (1.0 - 0.34 * contactAt(p, h)); }
@@ -1552,6 +1586,8 @@ fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
   let bf = shows(BLADE_F, gScreenFp);
   if (bf > 0.0) { out = mix(out, blades(c, t, dens, under, false, vec2<f32>(0.0), 0.0).rgb, bf); }
   c = out;
+  // (Stones in it, close up.)
+  if (dens > 0.85) { c = stonesOver(c, p, fp); }
   // A daisy now and then.
   let g = p * 32.0; let gi = vec2<i32>(floor(g));
   let r = hash(gi + vec2<i32>(91, 7));
@@ -1871,7 +1907,10 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // A FACE TOO STEEP FOR EARTH IS ROCK — bedded by its height, so the beds run level across a cliff — coming
       // through the bare earth as the ground steepens. (The continuous surface has no walls: this is its cliff.)
       if (steep > 3.2) {
-        col = mix(col, rockAt(vGround, vWall.y, fp), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
+        // (Moss and lichen on it where it is turned from the sun, in patches.)
+        let rock = rockAt(vGround, vWall.y, fp);
+        let moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vGround * 1.7 + 53.0));
+        col = mix(col, mix(rock, vec3<f32>(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       // UNDER A WOOD, the forest floor, as thick as the canopy over it, ragged at its rim. @see forest.ts
       if (ground.uMode.x > 0.5) {
@@ -1894,7 +1933,7 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       var stuff = vec3<f32>(0.0);
       if (sandy > 0.001) { stuff = sandAt(vGround, fp) * sandy; }
       if (sandy < 0.999) { stuff = stuff + dirtAt(vGround, fp) * 0.8 * (1.0 - sandy); }
-      col = mix(col, stuff * mix(0.7, 1.0, smoothstep(-0.02, 0.16, over)), beach);
+      col = mix(col, strandOver(stuff, vGround, over, sandy, fp) * mix(0.7, 1.0, smoothstep(-0.02, 0.16, over)), beach);
     }
     // AFTER RAIN (uMode.z how wet): the ground darker, the wetter. (No water of its own: standing water is the
     // water simulation's.) FROST (uMode.w) whitening it on a cold still morning. @see world/weather groundAt
@@ -2045,6 +2084,35 @@ vec3 toned(vec3 col, vec2 p, float near, float k) {
   vec3 c = col * mix(vec3(0.88, 0.97, 0.82), vec3(1.06, 1.03, 0.88), smoothstep(0.32, 0.68, far));
   c = mix(c, c * vec3(0.74, 0.94, 0.66), near * 0.75);
   return mix(c, c * vec3(1.13, 1.05, 0.78), smoothstep(0.08, 0.3, k) * 0.28 * (1.0 - near));
+}
+vec3 stonesOver(vec3 col, vec2 p, float fp) {
+  float near = shows(26.0, fp);
+  if (near <= 0.0) return col;
+  vec2 g = p * 5.0; ivec2 gi = ivec2(floor(g));
+  float r = hash(gi + ivec2(23, 61));
+  if (r < 0.985 - 0.2 * smoothstep(0.55, 0.75, vnoise(p * 0.45 + 7.0))) return col;
+  vec2 ctr = vec2(gi) + vec2(hash(gi + ivec2(7, 2)), hash(gi + ivec2(2, 13))) * 0.6 + 0.2;
+  vec2 d = (g - ctr) * vec2(1.0, 1.5);
+  float size = 0.07 + 0.11 * hash(gi + ivec2(31, 5));
+  float body = 1.0 - smoothstep(size * 0.75, size, length(d));
+  float foot = (1.0 - smoothstep(size * 0.9, size * 1.6, length(d - vec2(0.03, 0.03)))) * 0.35;
+  vec3 tone = vec3(0.78, 0.77, 0.73) * (0.85 + 0.25 * hash(gi + ivec2(3, 47))) * (1.0 - 0.35 * smoothstep(-size, size, d.x + d.y));
+  return mix(col * (1.0 - foot * near), tone, body * near);
+}
+vec3 strandOver(vec3 col, vec2 p, float over, float sandy, float fp) {
+  float line = exp(-pow((over - 0.2) / 0.045, 2.0)) * (0.35 + 0.65 * vnoise(p * 5.0 + 3.0)) * sandy * shows(8.0, fp);
+  vec3 c = mix(col, col * vec3(0.5, 0.47, 0.38), line * 0.7);
+  float near = shows(34.0, fp);
+  if (near > 0.0) {
+    vec2 g = p * 11.0; ivec2 gi = ivec2(floor(g));
+    if (hash(gi + ivec2(11, 29)) > 0.82) {
+      vec2 ctr = vec2(gi) + vec2(hash(gi + ivec2(4, 9)), hash(gi + ivec2(9, 4))) * 0.6 + 0.2;
+      float d = length((g - ctr) * vec2(1.0, 1.4));
+      vec3 tone = mix(vec3(0.5, 0.49, 0.47), vec3(0.82, 0.8, 0.74), hash(gi + ivec2(6, 6)));
+      c = mix(c, tone, (1.0 - smoothstep(0.1, 0.16, d)) * near * 0.85);
+    }
+  }
+  return c;
 }
 vec3 relit(vec3 col, vec2 p, float h, bool foot) {
   vec3 c = mix(col, col * vec3(${SHADOW_TINT_SRC}), shadowAt(p, h) * SHADOW_DEPTH);
@@ -2386,6 +2454,7 @@ vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
   float bf = shows(BLADE_F, gScreenFp);
   if (bf > 0.0) out_ = mix(out_, blades(c, t, dens, under, false, vec2(0.0), 0.0).rgb, bf);
   c = out_;
+  if (dens > 0.85) c = stonesOver(c, p, fp);
   vec2 g = p * 32.0; ivec2 gi = ivec2(floor(g));
   float r = hash(gi + ivec2(91, 7));
   float bloom = uSeason.x;
@@ -2617,7 +2686,9 @@ void main() {
         if (bare > 0.0) col = mix(col, dirtAt(vGround, fp) * 0.88, bare * 0.85);
       }
       if (steep > 3.2) {
-        col = mix(col, rockAt(vGround, vWall.y, fp), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
+        vec3 rock = rockAt(vGround, vWall.y, fp);
+        float moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vGround * 1.7 + 53.0));
+        col = mix(col, mix(rock, vec3(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       if (uMode.x > 0.5) {
         float can = canopyAt(vGround);
@@ -2636,7 +2707,7 @@ void main() {
       vec3 stuff = vec3(0.0);
       if (sandy > 0.001) stuff = sandAt(vGround, fp) * sandy;
       if (sandy < 0.999) stuff += dirtAt(vGround, fp) * 0.8 * (1.0 - sandy);
-      col = mix(col, stuff * mix(0.7, 1.0, smoothstep(-0.02, 0.16, over)), beach);
+      col = mix(col, strandOver(stuff, vGround, over, sandy, fp) * mix(0.7, 1.0, smoothstep(-0.02, 0.16, over)), beach);
     }
     bool wetHere = int(texelFetch(uEdges, ivec2(int(floor(vGround.x)) * 2 + 1, int(floor(vGround.y))), 0).w + 0.5) % 4 == 2;
     float soaked = lieAt(vGround).y;
