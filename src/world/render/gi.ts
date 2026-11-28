@@ -265,6 +265,8 @@ struct V { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32>, @locat
 @vertex
 fn vs(@builtin(vertex_index) i: u32, @location(0) car: vec4<f32>, @location(1) z: f32) -> V {
   var c = array<vec2<f32>, 6>(vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+  // (Its way's LENGTH is how many times a headlamp's beam it is — 1, a car's: laid along it and across it by it, a
+  // boat's headlight and a lighthouse's sweep are that much longer and wider.)
   let q = vec2<f32>(c[i].x * ${BEAM_LONG}, c[i].y * ${BEAM_WIDE});
   let dir = car.zw;
   var o: V;
@@ -272,7 +274,8 @@ fn vs(@builtin(vertex_index) i: u32, @location(0) car: vec4<f32>, @location(1) z
   o.pos = vec4<f32>(o.p.x / u.map.x * 2.0 - 1.0, 1.0 - o.p.y / u.map.y * 2.0, 0.0, 1.0);
   o.at = q; o.lamp = car.xy;
   // (Its height as the scene keeps heights: from the lowest ground, a byte's worth over ${HEIGHT_SPAN} half steps.)
-  o.z = (z - u.low) / ${HEIGHT_SPAN}.0;
+  // (A height far over any is no height at all: a beam over the water, or from a tower, lies on whatever is under it.)
+  o.z = select((z - u.low) / ${HEIGHT_SPAN}.0, 1000.0, z > 10000.0);
   return o;
 }
 @fragment
@@ -287,7 +290,7 @@ fn fs(v: V) -> @location(0) vec4<f32> {
   // one under the bridge, the deck over it.
   let here = textureLoad(uSceneTex, vec2<i32>(clamp(v.p / u.map * size, vec2<f32>(0.0), size - vec2<f32>(1.0))), 0);
   let near = min(abs(here.g - v.z), select(1.0, abs(here.b - v.z), here.b > 0.0));
-  if (near > ${BEAM_LEVEL} / ${HEIGHT_SPAN}.0) { return vec4<f32>(0.0); }
+  if (v.z < 999.0 && near > ${BEAM_LEVEL} / ${HEIGHT_SPAN}.0) { return vec4<f32>(0.0); }
   for (var k = 1; k <= 12; k++) {
     let q = mix(v.lamp, v.p, f32(k) / 12.0) / u.map * size;
     if (textureLoad(uSceneTex, vec2<i32>(clamp(q, vec2<f32>(0.0), size - vec2<f32>(1.0))), 0).r > u.tall) { return vec4<f32>(0.0); }

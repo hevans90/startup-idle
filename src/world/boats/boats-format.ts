@@ -22,6 +22,9 @@ export type BoatsSheet = {
   headings: number;
   layers: number;
   marks: number;
+  /** After the marks: the snow that lies aboard (a part faded in), and her winter lights (a mark lit on winter nights) — one of each in a sheet that has them. @see models boatSnow, festoon */
+  snow?: number;
+  festoon?: number;
   pages: string[];
   boats: Record<string, BoatFrame[]>;
 };

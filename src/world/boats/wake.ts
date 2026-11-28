@@ -212,10 +212,14 @@ export const PUSH = 1.6;
 /** The slowest a hull goes and still moves water; and the least water it will take a column down to, half steps. */
 const PUSH_FROM = 0.08;
 const PUSH_KEEPS = 1;
+/** Where the bow wave is put, each side: how far along her from her middle (shares of her length) and how many columns further out. */
+const PUSH_ONTO: readonly (readonly [number, number])[] = [[0.48, 0], [0.38, 0], [0.28, 0], [0.43, 1], [0.33, 1]];
+/** The most a step raises any one column of it, half steps. */
+const PUSH_MOST = 0.03;
 
 /**
  * HULLS MOVE THE WATER. A hull under way takes a little from the column
- * under its stern and puts it, half each, on the columns either side of its
+ * under its stern and spreads it over a few columns either side of its
  * bow: the bow wave, and the hollow behind that the river runs back into. So
  * a wake is the water's own, and it rocks what is moored nearby.
  *
@@ -236,16 +240,26 @@ export function pushWater(f: Fleet, c: Columns, dt: number): void {
     if (sx < 0 || sy < 0 || sx >= c.nx || sy >= c.ny) continue;
     const from = sy * c.nx + sx;
     wantDepth(c, from);
-    const take = Math.min(PUSH * speed * cls.beam * dt, Math.max(0, c.depth[from] - PUSH_KEEPS));
+    // Either side of the bow, clear of the hull, ALONG her and a column further out — a swell, not a point: put
+    // all on the one column each side, a long step's worth stood up as a peak of water beside her for a frame,
+    // and the water in front of her was drawn over her side. Only onto water.
+    const out = cls.beam / 2 + 1 / COLUMNS_PER_TILE, spots = new Set<number>();
+    for (const k of [1, -1]) for (const [along, wide] of PUSH_ONTO) {
+      const px = col(b.x + hx * cls.length * along - hy * (out + wide / COLUMNS_PER_TILE) * k), py = col(b.y + hy * cls.length * along + hx * (out + wide / COLUMNS_PER_TILE) * k);
+      if (px < 0 || py < 0 || px >= c.nx || py >= c.ny || c.depth[py * c.nx + px] <= c.params.dryDepth) continue;
+      spots.add(py * c.nx + px);
+    }
+    if (!spots.size) continue;
+    // (And no more in a step than raises each of them a little: the rest is not taken.)
+    const take = Math.min(PUSH * speed * cls.beam * dt, Math.max(0, c.depth[from] - PUSH_KEEPS), PUSH_MOST * spots.size);
     if (take <= 0) continue;
-    // Either side of the bow, a column clear of the hull; only onto water.
-    const out = cls.beam / 2 + 1 / COLUMNS_PER_TILE;
-    const sides = [1, -1].map((k) => ({ x: col(b.x + hx * cls.length * 0.4 - hy * out * k), y: col(b.y + hy * cls.length * 0.4 + hx * out * k) }))
-      .filter((p) => p.x >= 0 && p.y >= 0 && p.x < c.nx && p.y < c.ny && c.depth[p.y * c.nx + p.x] > c.params.dryDepth);
-    if (!sides.length) continue;
     const before = c.depth[from];
     addWater(c, sx, sy, -take);
     const took = before - c.depth[from];
-    for (const p of sides) { wantDepth(c, p.y * c.nx + p.x); addWater(c, p.x, p.y, took / sides.length); }
+    // (To the last drop: what the columns hold is kept in single precision, so what each was really given is added
+    // up, and whatever of what was taken that leaves over is given back where it came from.)
+    let put = 0;
+    for (const i of spots) { wantDepth(c, i); const was = c.depth[i]; addWater(c, i % c.nx, Math.floor(i / c.nx), took / spots.size); put += c.depth[i] - was; }
+    if (put !== took) addWater(c, sx, sy, took - put);
   }
 }

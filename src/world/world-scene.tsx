@@ -132,7 +132,7 @@ import { dredgeCells, type Facing, type Rect as PortRect } from "./boats/quay";
 import { SHIP_CLASSES, classOf } from "./boats/classes";
 import { pushWater } from "./boats/wake";
 import { LORRY_LOADS, yardFill } from "./boats/yard";
-import { RTG_REACH, stackBayOf } from "./structures/seaport-renderer";
+import { RTG_REACH, lighthouseBeams, stackBayOf } from "./structures/seaport-renderer";
 import { NEIGHBOUR } from "../iso/dir";
 import { portWork } from "./boats/traffic";
 import { setPortLife } from "./structures/port-life";
@@ -179,6 +179,8 @@ const SOLVER_WAIT = 10;
 const GI_LAMP = 13, GI_SIGN = 1.6, GI_WINDOW = 0.05, GI_SPILL = 0.6;
 /** How strong each of the lights along a club's beam is. @see clubBeams */
 const GI_BEAM = 18;
+/** A boat's headlight and a lighthouse's sweep, as so many times a car's headlamp beam. @see gi BEAM_WGSL */
+const BOAT_BEAM = 3, LIGHTHOUSE_BEAM = 5;
 /** How long a frame spends on a map's new lanes, ms. @see pumpLanes */
 const LANES_MS = 3;
 /** Whether the device's solver is what should be stepping the water: a device held and not lost, and the toggle on. */
@@ -3443,7 +3445,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (harbour.paid) sfx("coin");
       // HULLS MOVE THE WATER: a bow wave and a hollow astern, the water's own. @see pushWater
       pushWater(fleet, field.columns, dt);
-      boatRef.current?.draw(fleet, field.columns, scale, dt, nightOn() ? nightAt(phaseNow()) : 0);
+      {
+        // (Her lights over the night's sheet, where it is laid; and the season and the weather on her. @see boats-render BoatSkin)
+        const mw = moversWeather(rainRef.current.lying);
+        boatRef.current?.draw(fleet, field.columns, scale, dt, nightOn() ? nightAt(phaseNow()) : 0, lampsOverRef.current, mw ? { year: yearPart(useCalendarStore.getState().now()), wet: mw.wet, snow: mw.snow } : null);
+      }
       sBoats();
       // THE WATER MAINS: their tubes where they changed — or the zoom asks for more or less detail — and the water in them. @see createMainsLayer
       mainsRef.current?.sync(grid, scale, useWorldStore.getState().viewport?.scale.x ?? 1);
@@ -4423,6 +4429,36 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
                 if (inBounds(grid, cx, cy) && grid.deck[idx(grid, cx, cy)] !== 0) continue;
                 for (const [ahead, half] of [[0.55, 1.3], [1.25, 2]]) lights.push({ x: (m.x + 0.5 + ch * ahead) * 4, y: (m.y + 0.5 + sh * ahead) * 4, hx: half, hy: half, r: 1, g: 0.94, b: 0.78, solid: 0, z: 0.5 });
                 heads += 2;
+              }
+            }
+            // THE BOATS' LIGHTS on the water and the quays round them: a warm pool about each from her windows and her
+            // masthead, red off her port side and green off her starboard — moving, so counted with the headlights.
+            {
+              const boats = getFleet().boats;
+              if (boats.length) {
+                if (lights === giStill.current.lights) lights = lights.slice();
+                for (const b of boats) {
+                  const cls = classOf(b.cls), ch = Math.cos(b.heading), sh = Math.sin(b.heading), half = Math.max(1.4, cls.length * 1.6), side = cls.beam / 2 + 0.5;
+                  lights.push({ x: (b.x + 0.5) * 4, y: (b.y + 0.5) * 4, hx: half, hy: half, r: 6, g: 4.7, b: 2.9, solid: 0, z: b.z + 1.5 });
+                  lights.push({ x: (b.x + 0.5 + sh * side) * 4, y: (b.y + 0.5 - ch * side) * 4, hx: 1.3, hy: 1.3, r: 3.2, g: 0.3, b: 0.2, solid: 0, z: b.z + 1 });
+                  lights.push({ x: (b.x + 0.5 - sh * side) * 4, y: (b.y + 0.5 + ch * side) * 4, hx: 1.3, hy: 1.3, r: 0.25, g: 2.8, b: 0.8, solid: 0, z: b.z + 1 });
+                  heads += 3;
+                  // HER HEADLIGHT, thrown ahead over the water from her bow: a beam in the map's own light, as a car's
+                  // is, longer and wider — so it lies on the water, is stopped by a quay's wall, and nothing in front
+                  // of it is drawn under it. @see gi BEAM_WGSL
+                  if (beamN < giBeams.current.length / BEAM_FLOATS) {
+                    const bow = cls.length / 2;
+                    giBeams.current.set([b.x + 0.5 + ch * bow, b.y + 0.5 + sh * bow, ch * BOAT_BEAM, sh * BOAT_BEAM, 1e6], beamN * BEAM_FLOATS);
+                    beamN++;
+                  }
+                }
+              }
+              // THE LIGHTHOUSES' BEAMS, swept round: light along each as far as it reaches, and a pool about the lamp's foot.
+              const sweeps = lighthouseBeams(performance.now() / 1000);
+              for (const w of sweeps) {
+                if (beamN >= giBeams.current.length / BEAM_FLOATS) break;
+                giBeams.current.set([w.u + 0.5, w.v + 0.5, w.dx * LIGHTHOUSE_BEAM, w.dy * LIGHTHOUSE_BEAM, 1e6], beamN * BEAM_FLOATS);
+                beamN++;
               }
             }
             // THE LIT BUILDINGS' OWN WINDOWS, each by its own hours, where what stands in front does not hide them:

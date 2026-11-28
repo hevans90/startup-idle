@@ -273,6 +273,68 @@ export const BOATS: readonly BoatModel[] = [
   ].map((m) => ({ ...m, shadow: NO_SHADOW })),
 ];
 
+/** What no snow lies on aboard: glass, her lights, the water she carries. */
+const NO_SNOW: ReadonlySet<Mat> = new Set<Mat>(["glass", "lamp", "tail", "indicator", "light", "water"]);
+/**
+ * SNOW ABOARD: a coat on every face of her turned to the sky — her deck, her house's roof, her hatches — lifted off
+ * it a little. Baked with her, so what stands in front hides it, and only the snow kept: a part of its own, faded
+ * in as the snow comes. @see dev/bake-boats, agents/cars/raster bakeSnowFrame
+ */
+export function boatSnow(tris: readonly Tri[], lift = 0.06): Tri[] {
+  const out: Tri[] = [];
+  for (const t of tris) {
+    if (t.n[2] < 0.55 || NO_SNOW.has(t.mat)) continue;
+    const up = (q: V3): V3 => [q[0] + t.n[0] * lift, q[1] + t.n[1] * lift, q[2] + t.n[2] * lift];
+    out.push({ p: [up(t.p[0]), up(t.p[1]), up(t.p[2])], mat: "snow", n: t.n });
+  }
+  return out;
+}
+/**
+ * DRESSED FOR WINTER: a string of small lights from her bow up to her masthead and down to her stern, sagging a
+ * little between — on any look that carries a masthead light. Baked as a mark of its own (the bulbs themselves are
+ * not kept: it is only ever seen lit). @see dev/bake-boats
+ */
+export function festoon(tris: readonly Tri[], ends: readonly Tri[] = tris): Tri[] {
+  let top: V3 | null = null, bow: V3 | null = null, stern: V3 | null = null;
+  for (const t of tris) for (const p of t.p) if (t.mat === "lamp" && (!top || p[2] > top[2])) top = p;
+  // (Her ends: her own, or — a house baked apart from its hull — the hull's.)
+  for (const t of ends) for (const p of t.p) {
+    if (Math.abs(p[1]) > 0.6) continue;
+    if (!bow || p[0] > bow[0] + 1e-6 || (p[0] > bow[0] - 1e-6 && p[2] > bow[2])) bow = p;
+    if (!stern || p[0] < stern[0] - 1e-6 || (p[0] < stern[0] + 1e-6 && p[2] > stern[2])) stern = p;
+  }
+  if (!top || !bow || !stern) return [];
+  const out: Tri[] = [], T = top;
+  const run = (a: V3, b: V3) => {
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(3, Math.round(len / 1.1));
+    for (let k = 1; k < n; k++) {
+      const f = k / n, x = a[0] + (b[0] - a[0]) * f, z = a[2] + (b[2] - a[2]) * f - len * 0.06 * 4 * f * (1 - f);
+      box(x - 0.1, x + 0.1, -0.1, 0.1, z, z + 0.2, "light", out);
+    }
+  };
+  run([bow[0], 0, bow[2] + 0.35], [T[0], 0, T[2]]);
+  run([T[0], 0, T[2]], [stern[0], 0, stern[2] + 0.35]);
+  return out;
+}
+
+/**
+ * A HULL'S PAINT BY THE SEASON, over its line's livery: paler and fresher in spring, as painted in summer, toward
+ * russet in autumn, deep and cold in winter — each coming in over the weeks either side of its season's middle.
+ * `y` the year's share (0 the first of spring).
+ */
+const SEASON_PAINT: readonly (readonly [colour: number, share: number])[] = [[0xf1e6d4, 0.26], [0xffffff, 0], [0x8a4a26, 0.3], [0x26344f, 0.36]];
+export function seasonHull(base: number, y: number): number {
+  let r = (base >> 16) & 255, g = (base >> 8) & 255, b = base & 255;
+  const r0 = r, g0 = g, b0 = b;
+  SEASON_PAINT.forEach(([c, share], k) => {
+    // (How much of this season it is: all of it at its middle, none a season away.)
+    const d = Math.abs(((y - (k + 0.5) / 4 + 0.5) % 1 + 1) % 1 - 0.5) * 4, w = Math.max(0, 1 - d) * share;
+    r += (((c >> 16) & 255) - r0) * w; g += (((c >> 8) & 255) - g0) * w; b += ((c & 255) - b0) * w;
+  });
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return (ch(r) << 16) | (ch(g) << 8) | ch(b);
+}
+
 /** The liveries a line's hulls are painted in, by a ship's number. */
 export const LIVERIES: readonly number[] = [0xb8463a, 0x2f5f8f, 0x2f7d5b, 0xd9a23a, 0x5d4a8a, 0x30383f, 0xc9603a, 0x1f6f7a];
 /** A yacht's hull is white, or near it; the Machine's is its own violet. */

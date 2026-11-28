@@ -44,7 +44,26 @@ const STONE = 0xa29d93, STONE_SIDE = 0x7d786f, STONE_SHADE = 0x625e57;
 const PLANK = 0x8b6a45;
 const WALL = 0xd2b48c, WALL_SHADE = 0xae9068, ROOF = 0xb5523b, ROOF_SHADE = 0x8e3d2b, DOOR = 0x5a3d22;
 const IRON = 0x33373c, FENDER = 0x1d1f22, TIMBER = 0x9a7446, TIMBER_SHADE = 0x6f5231;
-const TOWER = 0xe8e2d2, TOWER_SHADE = 0xb9b2a0, GLASS = 0x29384a;
+const TOWER = 0xe8e2d2, TOWER_SHADE = 0xb9b2a0, GLASS = 0x29384a, TOWER_RED = 0xb8463a;
+/**
+ * THE LIGHTHOUSE every port has, by the water: how high its lamp stands over the ground (half steps), how far its
+ * two beams reach and how wide they are at their ends (tiles), and how fast it turns (radians a second).
+ * Its lamp is lit as it gets dark, and its beams sweep round: they are the map's own light's, laid where
+ * `lighthouseBeams` says each port's point now.
+ */
+const LAMP_Z = 0.6 + 8.25, BEAM_LONG = 9, BEAM_TURN = 0.7;
+const lighthouses = new Map<number, { u: number; v: number }>();
+/** Which way a port's lighthouse points at `seconds`: each its own, by its number. */
+export const lighthouseAngle = (id: number, seconds: number) => seconds * BEAM_TURN + id * 1.7;
+/** Every lighthouse's two beams at `seconds`: where the lamp is (cells) and each beam's way; and its reach, tiles. */
+export function lighthouseBeams(seconds: number): { u: number; v: number; dx: number; dy: number; reach: number }[] {
+  const out: { u: number; v: number; dx: number; dy: number; reach: number }[] = [];
+  for (const [id, at] of lighthouses) for (const turn of [0, Math.PI]) {
+    const a = lighthouseAngle(id, seconds) + turn;
+    out.push({ ...at, dx: Math.cos(a), dy: Math.sin(a), reach: BEAM_LONG });
+  }
+  return out;
+}
 const BOX_SHADE = 0.72;
 const ROPE = 0x2b2b2b;
 const LAMP: Record<BerthState, number> = { free: 0x5dff8a, working: 0xffc247, blocked: 0xff5a4a };
@@ -191,9 +210,14 @@ function draw(G: Statics, s: Structure, ctx: RenderCtx, c: number): void {
       quad([P(du - 0.22, wv1, QUAY + 1.8), P(du + 0.22, wv1, QUAY + 1.8), P(du + 0.22, wv1, QUAY), P(du - 0.22, wv1, QUAY)], DOOR);
     }
     // THE HARBOUR MASTER'S TOWER by the water, glazed round its top; its beacon is lit apart.
-    box(a0 + 0.36, depth - 0.4, a0 + 0.64, depth - 0.14, QUAY, QUAY + 5.4, TOWER, TOWER, TOWER_SHADE);
-    box(a0 + 0.32, depth - 0.44, a0 + 0.68, depth - 0.1, QUAY + 5.4, QUAY + 6.5, GLASS, GLASS, shade(GLASS));
-    box(a0 + 0.3, depth - 0.46, a0 + 0.7, depth - 0.08, QUAY + 6.5, QUAY + 6.7, TOWER, TOWER, TOWER_SHADE);
+    // (A LIGHTHOUSE: banded white and red, a gallery round its head, a glazed lamp room and its cap. @see LAMP_Z)
+    for (let k = 0; k < 5; k++) {
+      const c = k % 2 ? TOWER_RED : TOWER, taper = k * 0.012;
+      box(a0 + 0.37 + taper, depth - 0.39 + taper, a0 + 0.63 - taper, depth - 0.15 - taper, QUAY + k * 1.5, QUAY + (k + 1) * 1.5, c, c, k % 2 ? shade(TOWER_RED) : TOWER_SHADE);
+    }
+    box(a0 + 0.31, depth - 0.45, a0 + 0.69, depth - 0.09, QUAY + 7.5, QUAY + 7.7, TOWER, TOWER, TOWER_SHADE);
+    box(a0 + 0.41, depth - 0.35, a0 + 0.59, depth - 0.19, QUAY + 7.7, QUAY + 8.8, GLASS, GLASS, shade(GLASS));
+    box(a0 + 0.38, depth - 0.38, a0 + 0.62, depth - 0.16, QUAY + 8.8, QUAY + 9.05, TOWER_RED, TOWER_RED, shade(TOWER_RED));
     // THE GATE at its back: two posts, and a striped bar across.
     box(a0 + 0.02, 0, a0 + 0.08, 0.06, QUAY, QUAY + 1.2, IRON, IRON, FENDER);
     box(a0 + 0.92, 0, a0 + 0.98, 0.06, QUAY, QUAY + 1.2, IRON, IRON, FENDER);
@@ -375,6 +399,7 @@ type SeaportHandle = StructureHandle & {
   rigs: Rig[];
   nodes: Container[];
   beacon: Graphics | null;
+
   flood: Graphics | null;
   /** The yard's fill and the fittings the static picture was drawn for. */
   drawnFor: string;
@@ -528,9 +553,12 @@ function mount(s: Structure, _def: unknown, ctx: RenderCtx): SeaportHandle {
     columns.push(st.base, st.stacks, st.gear);
     if (!real) continue;
     if (f.kinds[c] === "shed" && !beacon) {
-      beacon = add(slot.edge, shape((b) => { b.circle(0, 0, 3.2 * sc).fill({ color: 0xff5a4a }); b.circle(0, 0, 9 * sc).fill({ color: 0xff5a4a, alpha: 0.25 }); }));
+      // THE LIGHTHOUSE'S LAMP. (Its beams are the map's own light's: they lie on the water and the land, and nothing is drawn under them. @see lighthouseBeams)
+      beacon = add(slot.edge, shape((b) => { b.circle(0, 0, 3.4 * sc).fill({ color: 0xfff3cf }); b.circle(0, 0, 8 * sc).fill({ color: 0xffe9b0, alpha: 0.4 }); b.circle(0, 0, 18 * sc).fill({ color: 0xffe2a0, alpha: 0.14 }); }));
       beacon.blendMode = "add";
-      beacon.position.set(...f.Q(c + 0.5, f.depth - 0.27, QUAY + 7.1));
+      beacon.position.set(...f.Q(c + 0.5, f.depth - 0.27, LAMP_Z));
+      const [lu, lv] = f.L(c + 0.5, f.depth - 0.27);
+      lighthouses.set(s.id, { u: lu, v: lv });
     }
     if (c === f.length - 1) {
       flood = add(slot.front, shape((b) => { b.circle(0, 0, 4 * sc).fill({ color: 0xfff1c9 }); b.ellipse(0, 26 * sc, 70 * sc, 34 * sc).fill({ color: 0xfff1c9, alpha: 0.16 }); }));
@@ -673,7 +701,7 @@ function mount(s: Structure, _def: unknown, ctx: RenderCtx): SeaportHandle {
   const h: SeaportHandle = {
     columns, statics, yards, rtgs, rigs, nodes, beacon, flood, drawnFor: "", t: 0, pending: real && !cranesLoaded(),
     // What was made last first: a slot after everything in it.
-    destroy: () => { for (const n of [...nodes].reverse()) { n.parent?.removeChild(n); n.destroy({ children: true }); } },
+    destroy: () => { if (real) lighthouses.delete(s.id); for (const n of [...nodes].reverse()) { n.parent?.removeChild(n); n.destroy({ children: true }); } },
   };
   redraw(h, s, ctx);
   tick(h, s, _def, ctx, 0);
@@ -727,7 +755,9 @@ function tick(hh: StructureHandle, s: Structure, _def: unknown, ctx: RenderCtx, 
   if (life && fitsKey(s, life.yard) !== h.drawnFor) redraw(h, s, ctx);
   const f = frame(s, ctx), sc = f.sc;
   const night = life?.night ?? 0;
-  if (h.beacon) h.beacon.alpha = 0.35 + 0.65 * (Math.sin(h.t * 3) > 0.6 ? 1 : 0.15) * (0.4 + 0.6 * night);
+  // THE LIGHTHOUSE'S LAMP, lit as it gets dark.
+  const lit = Math.min(1, Math.max(0, (night - 0.25) / 0.3));
+  if (h.beacon) h.beacon.alpha = 0.12 + 0.88 * lit;
   if (h.flood) h.flood.alpha = Math.min(1, Math.max(0, (night - 0.3) / 0.3));
   // WHAT STANDS ON EACH YARD, as full as the port's yard is: shown and hidden by alpha, a box at a time.
   for (const y of h.yards) {

@@ -23,12 +23,15 @@ import type { ColumnField } from "../../fluid/columns";
 import { type Boat, type Fleet } from "./fleet";
 import { classOf } from "./classes";
 import { bakedBoats, boatSprites, boatsLoaded, type BoatSprites } from "./boat-sheet";
-import { AI_HULL as AI_LIVERY, CONVOY_HULL, LIVERIES, YACHT_HULLS } from "./models";
+import { AI_HULL as AI_LIVERY, CONVOY_HULL, LIVERIES, YACHT_HULLS, seasonHull } from "./models";
+import type { LampsOver } from "../agents/town-render";
 import { cargoOf, lookOf, slotTint } from "./cargo";
 import { HALF_STEPS_PER_M, TILES_PER_M } from "../agents/cars/models";
 import { cranesLoaded, craneSprites, framePiece, makePiece, type Piece } from "../structures/cranes/crane-sheet";
 import { createWake, foamWake, stepWake, wakeMarks } from "./wake";
 
+/** How far back out of a band's cells a boat's frontmost corner must be before she is filed a band back, tiles. */
+const BAND_HOLD = 0.2;
 /** How far the gunwale stands over the water, in half steps. */
 const BOARD = 0.55;
 /** How tall the mast is over the deck, in half steps. */
@@ -55,9 +58,33 @@ const OUTLINE: readonly (readonly [number, number])[] = [
   [-0.5, -0.34], [-0.34, -0.48], [0.24, -0.5],
 ];
 
+/**
+ * A BOAT BY THE SEASON AND THE WEATHER: the year's share (her paint by the season, her winter lights), how wet she
+ * is and how much snow lies aboard, 0–1 each. @see models seasonHull, boatSnow, festoon
+ */
+export type BoatSkin = { year: number; wet: number; snow: number };
+/** How bright a boat's lights are drawn again over the night, and how far each glows round it, texels. */
+const LAMPS_OVER = 0.9, GLOW_LAMP = 16;
+/** A soft round glow, made once: bright at its middle, gone at its edge. */
+let glowTexture: Texture | null = null;
+function glowTex(): Texture {
+  if (glowTexture) return glowTexture;
+  const n = 64, cv = document.createElement("canvas");
+  cv.width = cv.height = n;
+  const ctx = cv.getContext("2d")!, g = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.18, "rgba(255,255,255,0.55)"); g.addColorStop(0.5, "rgba(255,255,255,0.14)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, n, n);
+  return (glowTexture = Texture.from(cv));
+}
+const wetTint = (c: number, wet: number) => (Math.round(((c >> 16) & 255) * (1 - 0.24 * wet)) << 16) | (Math.round(((c >> 8) & 255) * (1 - 0.2 * wet)) << 8) | Math.round((c & 255) * (1 - 0.14 * wet));
+
 export type BoatLayer = {
-  /** Step the wake by `dt` and draw it and every boat on `c`'s water; `night`, how dark it is, 0–1, lights their lamps. */
-  draw: (fleet: Fleet, c: ColumnField, scale: number, dt: number, night?: number) => void;
+  /**
+   * Step the wake by `dt` and draw it and every boat on `c`'s water; `night`, how dark it is, 0–1, lights their
+   * lamps — and, given the sheet over the night (`over`), draws them again over it with a glow round each, so
+   * they shine as the town's do. `skin`, the season and the weather on them.
+   */
+  draw: (fleet: Fleet, c: ColumnField, scale: number, dt: number, night?: number, over?: LampsOver | null, skin?: BoatSkin | null) => void;
   destroy: () => void;
 };
 
@@ -75,17 +102,25 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
   type Baked = {
     c: Container; hull: Group; back: Group; front: Group; boxes: Piece[];
     band: number; lit: number; shown: string;
+    /** Her line's livery; the look last painted (season, wet, snow, winter's lights); and her lights again over the night. */
+    livery: number; skin: string; plain: boolean;
+    /** The picture of her heading last shown. */
+    frame: number;
+    over?: { c: Container; marks: Sprite[]; glows: Sprite[] };
   };
   const baked = new Map<number, Baked>();
   if (bakedBoats()) { void boatSprites(); void craneSprites(); }
   /** The colours a hull's lights are lit in, in the marks' order: windows and white lights, port, starboard. */
-  const LIGHTS = [0xffe2a8, 0xff4a3a, 0x4dff8a];
+  const LIGHTS = [0xffe2a8, 0xff4a3a, 0x4dff8a], FESTOON = 0xffd28a;
   const group = (P: BoatSprites, c: Container, tint: number): Group => ({
     look: "", frame: -1,
-    sp: Array.from({ length: P.layers + P.marks }, (_, k) => {
+    sp: Array.from({ length: P.layers + P.marks + (P.snow >= 0 ? 1 : 0) + (P.festoon >= 0 ? 1 : 0) }, (_, k) => {
       const sp = new Sprite();
       if (k === 0) sp.tint = tint;
-      if (k >= P.layers) { sp.blendMode = "add"; sp.tint = LIGHTS[k - P.layers] ?? 0xffffff; sp.alpha = 0; }
+      // (Her lights' masks, lit by their alpha; the snow aboard, faded in; her winter lights, a warm string.)
+      if (k === P.snow) sp.alpha = 0;
+      else if (k === P.festoon) { sp.blendMode = "add"; sp.tint = FESTOON; sp.alpha = 0; }
+      else if (k >= P.layers) { sp.blendMode = "add"; sp.tint = LIGHTS[k - P.layers] ?? 0xffffff; sp.alpha = 0; }
       c.addChild(sp);
       return sp;
     }),
@@ -96,13 +131,13 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
     g.sp.forEach((sp, k) => { sp.texture = f ? f.tex[k] : Texture.EMPTY; if (f) sp.anchor.set(f.anchor[k].x, f.anchor[k].y); });
     g.look = look; g.frame = frame;
   };
-  const drawBaked = (P: BoatSprites, b: Boat, s: number, night: number) => {
+  const drawBaked = (P: BoatSprites, b: Boat, s: number, night: number, over: LampsOver | null, skin: BoatSkin | null) => {
     const cls = classOf(b.cls);
     const look = lookOf(b.cls ?? 0, b.fit, !!b.ai, b.id % 2 === 1);
     if (!P.boats.has(look)) return;
     const cargo = cargoOf(look), CP = cranesLoaded();
     const step = (Math.PI * 2) / P.headings;
-    const frame = ((Math.round(b.heading / step) % P.headings) + P.headings) % P.headings;
+    let frame = ((Math.round(b.heading / step) % P.headings) + P.headings) % P.headings;
     let d = baked.get(b.id);
     if (!d) {
       const c = new Container();
@@ -111,9 +146,16 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
       const hull = group(P, c, tint), back = group(P, c, tint);
       // One sprite a slot, in the order they are drawn; which box each shows is settled as she turns.
       const boxes = cargo && CP ? cargo.slots.map(() => { const pc = makePiece(CP, c, cargo.kind, 0, 0xffffff, 1); pc.c.scale.set(P.res / CP.res); pc.c.alpha = 0; return pc; }) : [];
-      d = { c, hull, back, front: group(P, c, tint), boxes, band: -1, lit: -1, shown: "" };
+      d = { c, hull, back, front: group(P, c, tint), boxes, band: -1, lit: -1, shown: "", livery: tint, skin: "", frame: -1, plain: !!b.ai || !!b.convoy };
       baked.set(b.id, d);
     }
+    // HER PICTURE HELD till she has turned well past the next one's: a heading resting on the line between two
+    // pictures crossed it and came back a frame at a time, and she flicked from one pose to the other and back.
+    if (d.frame >= 0 && d.frame !== frame) {
+      const off = Math.abs(Math.atan2(Math.sin(b.heading - d.frame * step), Math.cos(b.heading - d.frame * step)));
+      if (off < step * 0.62) frame = d.frame;
+    }
+    d.frame = frame;
     turn(P, d.hull, look, frame);
     // HER HOUSE, behind her boxes or in front of them: whichever of the two is nearer the camera as she heads.
     const h0 = frame * step, ch0 = Math.cos(h0), sh0 = Math.sin(h0);
@@ -141,24 +183,93 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
     }
     // LIT as it gets dark; by alpha, never by showing and hiding. @see render-group-rebuilds
     const lit = Math.round(Math.min(1, Math.max(0, (night - 0.35) / 0.3)) * 20) / 20;
-    if (lit !== d.lit) { for (const g of [d.hull, d.back, d.front]) for (let k = P.layers; k < g.sp.length; k++) g.sp[k].alpha = lit; d.lit = lit; }
+    // HER SKIN: her paint by the season (not the Machine's, nor a convoy's), darker wet; the snow aboard; and in
+    // winter a string of lights from stem to masthead to stern, lit with the rest. All in steps.
+    const year = skin ? Math.round(skin.year * 96) / 96 : -1, wet = skin ? Math.round(skin.wet * 6) / 6 : 0, snow = skin ? Math.round(skin.snow * 8) / 8 : 0;
+    const winter = skin ? Math.max(0, 1 - Math.abs(((skin.year - 0.875 + 0.5) % 1 + 1) % 1 - 0.5) * 6) : 0, dressed = Math.round(Math.min(1, winter * 2) * lit * 20) / 20;
+    const skinKey = `${year}|${wet}|${snow}|${dressed}|${lit}`;
+    if (skinKey !== d.skin) {
+      d.skin = skinKey;
+      const paint = wetTint(skin && !d.plain ? seasonHull(d.livery, year) : d.livery, wet), rest = wetTint(0xffffff, wet);
+      for (const g of [d.hull, d.back, d.front]) g.sp.forEach((sp, k) => {
+        if (k === 0) sp.tint = paint;
+        else if (k < P.layers) sp.tint = rest;
+        else if (k === P.snow) sp.alpha = snow;
+        else if (k === P.festoon) sp.alpha = dressed;
+        else sp.alpha = lit;
+      });
+      d.lit = lit;
+    }
     d.c.scale.set(s / P.res);
     d.c.position.set((b.x - b.y) * HW * s, (b.x + b.y) * HH * s - b.z * HEIGHT_UNIT * s);
     // A little of the water's roll, as a lean.
     d.c.rotation = Math.max(-0.08, Math.min(0.08, b.roll * 0.05));
     // THE BAND OF ITS FRONTMOST CORNER. @see the note at the top
     const ch = Math.cos(b.heading), sh = Math.sin(b.heading), l = cls.length / 2, w = cls.beam / 2;
-    let front = -Infinity;
-    for (const [a, e] of [[l, w], [l, -w], [-l, w], [-l, -w]]) front = Math.max(front, Math.round(b.x + a * ch - e * sh) + Math.round(b.y + a * sh + e * ch));
+    let front = -Infinity, nearly = -Infinity;
+    for (const [a, e] of [[l, w], [l, -w], [-l, w], [-l, -w]]) {
+      const cx = b.x + a * ch - e * sh, cy = b.y + a * sh + e * ch;
+      front = Math.max(front, Math.round(cx) + Math.round(cy));
+      nearly = Math.max(nearly, Math.round(cx + BAND_HOLD) + Math.round(cy + BAND_HOLD));
+    }
+    // (HELD in the band she is in till she is well back out of it: a corner resting on the line between two cells
+    // put her a band back and forward again a frame at a time, and for that frame the water of the band in front
+    // was drawn over her hull.)
+    if (front < d.band && nearly >= d.band) front = d.band;
     const band = Math.max(0, Math.min(bands.bands.length - 1, front));
     if (band !== d.band) {
       d.c.parent?.removeChild(d.c);
       bands.dynamicOf[band].addChild(d.c);
       d.band = band;
     }
+    // HER LIGHTS AGAIN, OVER THE NIGHT, AND RADIANT: the same pieces of her picture drawn over the night's sheet as
+    // bright as they are lit, and a soft glow round each — warm about her windows and her masthead, red to port,
+    // green to starboard — not where a building stands in front of her. @see agents/town-render LampsOver
+    if (over && lit > 0) {
+      const groups = [d.hull, d.back, d.front], nm = P.marks + (P.festoon >= 0 ? 1 : 0);
+      if (!d.over) {
+        const oc = new Container();
+        oc.eventMode = "none";
+        // (A glow a light, and one more at her bow: her headlight.)
+        const glows = Array.from({ length: P.marks + 1 }, (_, k) => { const sp = new Sprite(glowTex()); sp.anchor.set(0.5); sp.blendMode = "add"; sp.tint = LIGHTS[k] ?? 0xffffff; sp.alpha = 0; oc.addChild(sp); return sp; });
+        const marks = Array.from({ length: groups.length * nm }, () => { const sp = new Sprite(); sp.blendMode = "add"; sp.alpha = 0; oc.addChild(sp); return sp; });
+        d.over = { c: oc, marks, glows };
+      }
+      const o = d.over;
+      if (o.c.parent !== over.root) over.root.addChild(o.c);
+      o.c.position.copyFrom(d.c.position); o.c.scale.copyFrom(d.c.scale); o.c.rotation = d.c.rotation;
+      const hid = over.hidden(b.x, b.y, b.z + 1);
+      const seen: (Sprite | null)[] = Array.from({ length: P.marks }, () => null);
+      groups.forEach((g, gi) => {
+        for (let j = 0; j < nm; j++) {
+          const k = j < P.marks ? P.layers + j : P.festoon, src = g.sp[k], sp = o.marks[gi * nm + j];
+          if (sp.texture !== src.texture) { sp.texture = src.texture; sp.anchor.copyFrom(src.anchor); sp.tint = src.tint; }
+          sp.alpha = hid ? 0 : src.alpha * LAMPS_OVER;
+          if (j < P.marks && !seen[j] && src.texture !== Texture.EMPTY) seen[j] = src;
+        }
+      });
+      // (A glow where each light's piece is: its middle, and for her windows as wide as they run.)
+      o.glows.forEach((gl, k) => {
+        if (k === P.marks) {
+          // HER HEADLIGHT at her bow, a little over the water.
+          const u = (cls.length / 2) * ch0, v = (cls.length / 2) * sh0;
+          gl.position.set((u - v) * HW * P.res, ((u + v) * HH - 1.2 * HEIGHT_UNIT) * P.res);
+          gl.width = gl.height = GLOW_LAMP * 2.4; gl.tint = 0xfff4d6; gl.alpha = hid ? 0 : lit * 0.9;
+          return;
+        }
+        const src = seen[k];
+        if (!src || hid) { gl.alpha = 0; return; }
+        const w = src.texture.frame.width, h = src.texture.frame.height;
+        gl.position.set((0.5 - src.anchor.x) * w, (0.5 - src.anchor.y) * h);
+        const r = k === 0 ? Math.max(GLOW_LAMP * 2, Math.max(w, h) * 0.85) : GLOW_LAMP;
+        gl.width = r * 2 * (k === 0 ? Math.max(1, w / Math.max(h, 1)) ** 0.5 : 1); gl.height = r * 2 * (k === 0 ? Math.max(1, h / Math.max(w, 1)) ** 0.5 : 1);
+        gl.alpha = lit * (k === 0 ? 0.5 : 0.55);
+      });
+      o.c.visible = true;
+    } else if (d.over) d.over.c.visible = false;
   };
   const wake = createWake();
-  const draw = (fleet: Fleet, c: ColumnField, scale: number, dt: number, night = 0) => {
+  const draw = (fleet: Fleet, c: ColumnField, scale: number, dt: number, night = 0, over: LampsOver | null = null, skin: BoatSkin | null = null) => {
     // ITS WAKE, left on the water as foam of the water's own: nothing of it is drawn here. @see foamWake
     stepWake(wake, fleet, dt);
     foamWake(wakeMarks(wake, c), c);
@@ -166,7 +277,7 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
     const P = bakedBoats() ? boatsLoaded() : null;
     for (const b of fleet.boats) {
       live.add(b.id);
-      if (P) { drawBaked(P, b, scale, night); continue; }
+      if (P) { drawBaked(P, b, scale, night, over, skin); continue; }
       let d = drawn.get(b.id);
       if (!d) {
         const g = new Graphics();
@@ -188,6 +299,7 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
     }
     for (const [id, d] of baked) {
       if (live.has(id)) continue;
+      d.over?.c.destroy({ children: true });
       d.c.destroy({ children: true });
       baked.delete(id);
     }

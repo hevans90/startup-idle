@@ -12,7 +12,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { bakeTris } from "../src/world/agents/cars/raster.ts";
-import { BOATS, BOAT_LAYERS, BOAT_MARKS, boatLayerOf, boatMarkOf } from "../src/world/boats/models.ts";
+import { BOATS, BOAT_LAYERS, BOAT_MARKS, boatLayerOf, boatMarkOf, boatSnow, festoon } from "../src/world/boats/models.ts";
 import { BOAT_GAP, BOAT_HEADINGS, BOAT_RES, type BoatFrame, type BoatsSheet } from "../src/world/boats/boats-format.ts";
 import { encodePng, type Image } from "./png-min.ts";
 
@@ -53,10 +53,15 @@ for (const m of BOATS) {
     const b = bakeTris(tris, (k / BOAT_HEADINGS) * Math.PI * 2, BOAT_RES, {
       layers: BOAT_LAYERS, layerOf: boatLayerOf, shadow: m.shadow, marks: { n: BOAT_MARKS, of: boatMarkOf },
     });
-    baked.push({ id: m.id, k, parts: [...b.layers, ...b.marks].map((img) => crop(img, b.ox, b.oy)) });
+    // AGAIN, DRESSED: with the snow that lies aboard and her winter lights — baked with her so she hides what she
+    // would, and only those two kept. @see boatSnow, festoon
+    const s = bakeTris([...tris, ...boatSnow(tris), ...festoon(tris, m.id.endsWith("-house") ? BOATS.find((h) => h.id === m.id.slice(0, -6))?.tris() ?? tris : tris)], (k / BOAT_HEADINGS) * Math.PI * 2, BOAT_RES, {
+      layers: 3, layerOf: (mat) => (mat === "snow" ? 2 : boatLayerOf(mat)), shadow: { ...m.shadow, strength: 0 }, marks: { n: 1, of: (mat) => (mat === "light" ? 1 : 0) },
+    });
+    baked.push({ id: m.id, k, parts: [...[...b.layers, ...b.marks].map((img) => crop(img, b.ox, b.oy)), crop(s.layers[2], s.ox, s.oy), crop(s.marks[0], s.ox, s.oy)] });
   }
 }
-const sheet: BoatsSheet = { res: BOAT_RES, headings: BOAT_HEADINGS, layers: BOAT_LAYERS, marks: BOAT_MARKS, pages: [], boats: {} };
+const sheet: BoatsSheet = { res: BOAT_RES, headings: BOAT_HEADINGS, layers: BOAT_LAYERS, marks: BOAT_MARKS, snow: 1, festoon: 1, pages: [], boats: {} };
 for (const m of BOATS) sheet.boats[m.id] = [];
 const tall = (b: Baked) => Math.max(...b.parts.map((l) => l.img.h));
 for (const b of baked.sort((p, q) => tall(q) - tall(p))) {
