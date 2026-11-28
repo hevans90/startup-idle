@@ -114,7 +114,7 @@ export function slopeLight(packed: number): number {
 }
 
 /** Which way the light comes from along the ground, as the shader has it (`SUN`), and how much a half step a tile of slope toward it brightens. */
-const SLOPE_LIT = 0.2;
+const SLOPE_LIT = 0.23;
 const litOf = (gx: number, gy: number) => Math.max(-0.42, Math.min(0.3, -(gx * SUN_X + gy * SUN_Y) * SLOPE_LIT));
 /**
  * The light on a free cell's drawn top at its corner `(u, v)`: from the fall of its own two edges there, and of the
@@ -229,6 +229,26 @@ const GAP = 0.01;
 /** A built tile's own height at `(u, v)` on it: level, or a ramp's plane. */
 const edgeZ = (grid: Grid, x: number, y: number, u: number, v: number): number =>
   (drawnCorner(grid, x, y, 0, 0) * (1 - u) + drawnCorner(grid, x, y, 1, 0) * u) * (1 - v) + (drawnCorner(grid, x, y, 0, 1) * (1 - u) + drawnCorner(grid, x, y, 1, 1) * u) * v;
+/**
+ * RELIEF: how much a point of the land lies in a hollow (over 0) or stands on a ridge (under), half steps — the
+ * land a tile and a half round it taken together, less its own height. A hollow and the foot of a slope are
+ * darker, a crest a little lighter: with the light on a slope it is what makes a hill read as one.
+ */
+const RELIEF_REACH = 2;
+function hollowAt(grid: Grid, cx: number, cy: number): number {
+  // (From the cells' own heights — the four round the corner against those `RELIEF_REACH` cells off each way — and
+  // not from the smoothed surface: an edit then moves it no further than the bands the edit makes again. @see markGround)
+  const h = (x: number, y: number) => grid.height[idx(grid, Math.max(0, Math.min(grid.w - 1, x)), Math.max(0, Math.min(grid.h - 1, y)))];
+  const R = RELIEF_REACH;
+  const own = (h(cx - 1, cy - 1) + h(cx, cy - 1) + h(cx - 1, cy) + h(cx, cy)) / 4;
+  const round = (h(cx + R - 1, cy - 1) + h(cx + R - 1, cy) + h(cx - R, cy - 1) + h(cx - R, cy) + h(cx - 1, cy + R - 1) + h(cx, cy + R - 1) + h(cx - 1, cy - R) + h(cx, cy - R)) / 8;
+  return round - own;
+}
+/** The light a hollow takes away, or a ridge adds. */
+const reliefLight = (hollow: number) => (hollow > 0 ? -Math.min(0.2, hollow * 0.06) : Math.min(0.07, -hollow * 0.035));
+/** A top's light, kept where a top's can be told from a wall's kind. @see groundColour */
+const topLight = (v: number) => Math.max(-0.46, Math.min(0.42, v));
+
 function smoothCell(grid: Grid, x: number, y: number, at: (gu: number, gv: number, z: number, kind: number, depth: number, steep?: number) => void) {
   const N = FINE + 3, L = lattice, q = 1 / FINE;
   let flat = true;
@@ -237,12 +257,15 @@ function smoothCell(grid: Grid, x: number, y: number, at: (gu: number, gv: numbe
     if (z !== L[0]) flat = false;
   }
   const zAt = (a: number, b: number) => L[(b + 1) * N + a + 1];
-  if (flat) { const z = zAt(0, 0); at(x, y, z, 0, z); at(x + 1, y, z, 0, z); at(x + 1, y + 1, z, 0, z); at(x, y + 1, z, 0, z); }
+  // (The hollows and ridges at its four corners, and between them across it.)
+  const h00 = reliefLight(hollowAt(grid, x, y)), h10 = reliefLight(hollowAt(grid, x + 1, y)), h01 = reliefLight(hollowAt(grid, x, y + 1)), h11 = reliefLight(hollowAt(grid, x + 1, y + 1));
+  const relief = (a: number, b: number) => { const fa = a * q, fb = b * q; return (h00 * (1 - fa) + h10 * fa) * (1 - fb) + (h01 * (1 - fa) + h11 * fa) * fb; };
+  if (flat) { const z = zAt(0, 0); at(x, y, z, topLight(h00), z); at(x + 1, y, z, topLight(h10), z); at(x + 1, y + 1, z, topLight(h11), z); at(x, y + 1, z, topLight(h01), z); }
   else {
     const put = (a: number, b: number) => {
       // The fall across this vertex, half steps a tile, from the surface a quad's width either side.
       const gx = (zAt(a + 1, b) - zAt(a - 1, b)) / (2 * q), gy = (zAt(a, b + 1) - zAt(a, b - 1)) / (2 * q), z = zAt(a, b);
-      at(x + a * q, y + b * q, z, litOf(gx, gy), z, Math.hypot(gx, gy));
+      at(x + a * q, y + b * q, z, topLight(litOf(gx, gy) + relief(a, b)), z, Math.hypot(gx, gy));
     };
     // (A quad turned away from the eye is not sent: on one continuous surface what faces away is behind what
     // faces toward, always — and it was being shaded a pixel at a time only to be drawn over.)
@@ -789,7 +812,8 @@ export function markGround(gm: GroundMesh, grid: Grid, palette: Palette, x: numb
   // Every cell that shares a corner with it is drawn by its height too (@see drawn.ts), and the walls and fringes of
   // the cells beside those: two bands either way.
   // (As one continuous surface a cell's height shapes the ground two cells out: further each way.)
-  const far = groundMode() === "smooth" ? 2 : 1;
+  // (And a cell further again: a hollow or a ridge is told by the cells two off. @see hollowAt)
+  const far = groundMode() === "smooth" ? 4 : 1;
   // (The edges out as far as a cell is told the water's level for the beach — the level is the ground's height and its water's.)
   for (let dy = -BEACH_REACH; dy <= BEACH_REACH; dy++) for (let dx = -BEACH_REACH; dx <= BEACH_REACH; dx++) if ((dx || dy) && inBounds(grid, x + dx, y + dy)) writeEdges(gm, grid, x + dx, y + dy, palette);
   const b = bandOf(x, y);
@@ -1094,6 +1118,20 @@ fn contactAt(p: vec2<f32>, h: f32) -> f32 {
   return a;
 }
 // A colour as the sun and the ground round it leave it.
+// THE LIGHT ON A SLOPE, AND IN A HOLLOW (k: a top's light, over 0 toward the sun): not only brighter and darker —
+// warm where the sun is on it, cool where it is turned away or lies low. @see cornerLight, hollowAt
+fn sloped(col: vec3<f32>, k: f32) -> vec3<f32> {
+  let lit = clamp(k * 2.4, 0.0, 1.0); let dim = clamp(-k * 2.0, 0.0, 1.0);
+  return col * (1.0 + k * 0.95) * mix(vec3<f32>(1.0), vec3<f32>(1.03, 1.0, 0.93), lit) * mix(vec3<f32>(1.0), vec3<f32>(0.92, 0.95, 1.03), dim);
+}
+// THE LAND'S OWN TONE over its grass and earth: deeper and sunnier by turns over a long way; lusher down by standing
+// water (near: 1 at its level, 0 a few half steps over it); drier on a slope that faces the sun (k).
+fn toned(col: vec3<f32>, p: vec2<f32>, near: f32, k: f32) -> vec3<f32> {
+  let far = vnoise(p * 0.07 + 60.0);
+  var c = col * mix(vec3<f32>(0.88, 0.97, 0.82), vec3<f32>(1.06, 1.03, 0.88), smoothstep(0.32, 0.68, far));
+  c = mix(c, c * vec3<f32>(0.74, 0.94, 0.66), near * 0.75);
+  return mix(c, c * vec3<f32>(1.13, 1.05, 0.78), smoothstep(0.08, 0.3, k) * 0.28 * (1.0 - near));
+}
 fn relit(col: vec3<f32>, p: vec2<f32>, h: f32, foot: bool) -> vec3<f32> {
   var c = mix(col, col * vec3<f32>(${SHADOW_TINT_SRC}), shadowAt(p, h) * SHADOW_DEPTH);
   if (foot) { c = c * (1.0 - 0.34 * contactAt(p, h)); }
@@ -1486,6 +1524,16 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
 // Grass at density dens (1 a lawn, 0 none) over under, the ground it thins out onto.
 fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
   var c = grassBase(p);
+  // A MEADOW, NOT A LAWN: clover and tussock darker in patches, straw-pale where it has dried (more as the summer
+  // dries it), and the whole combed a little one way — between a field's own tone and a tuft, where there was nothing.
+  {
+    // (One noise of many sizes for both, and a slow plain one to say where it has dried: a second of many sizes
+    // was a fifth of a millisecond a frame, on ground that is most of what a frame costs.)
+    let m1 = fbm(p * 0.9 + 17.0); let m2 = vnoise(p * 0.33 + 91.0) * 0.62 + (1.0 - m1) * 0.38;
+    c = mix(c, c * vec3<f32>(0.8, 0.92, 0.76), smoothstep(0.5, 0.66, m1) * 0.5);
+    c = mix(c, c * vec3<f32>(1.1, 1.05, 0.84), smoothstep(0.5, 0.64, m2) * (1.0 - smoothstep(0.5, 0.66, m1)) * 0.42 * min(1.0 + ground.uSeason.y, 1.6));
+    c = c * (0.97 + 0.06 * vnoise(vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)) * 1.1, dot(p, vec2<f32>(-0.6, 0.8)) * 5.0)));
+  }
   // Clumps: tufts, a ridge of noise rather than a blur of it. (Only as near as they can be seen: what cannot show
   // at this zoom is not worked out — most of what the ground costs to draw was detail too small for its pixels.)
   var t = 0.6;
@@ -1814,7 +1862,7 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
     }
     col = vec3<f32>(0.0);
     if (beach < 1.0 && !buried) {
-      col = topColour(vGround, fp);
+      col = toned(topColour(vGround, fp), vGround, select(0.0, 1.0 - smoothstep(0.5, 3.6, over), level > -900.0), vWall.x);
       // A STEEP BANK IS BARE: the grass gives out to earth as the ground steepens, in patches.
       if (steep > 1.2) {
         let bare = smoothstep(1.7, 3.4, steep + (fbm(vGround * 2.2 + 3.0) - 0.5) * 2.2);
@@ -1857,7 +1905,8 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
     }
     // SNOW where it lies: patchy as it comes and as it goes, more the higher, none on a slope too steep to hold it.
     if (snowCover > 0.0) { col = mix(col, snowAt(vGround, fp), snowCover); }
-    col = relit(col * (1.0 + vWall.x), vGround, vWall.y, ground.uMode.x < 0.5);
+    // (A beach lies in the hollow the water is in, and is not darkened for it: pale sand in shade is no colour of sand.)
+    col = relit(sloped(col, mix(vWall.x, max(vWall.x, -0.03), beach)), vGround, vWall.y, ground.uMode.x < 0.5);
   } else {
     col = wallColour(vGround, vWall.x, vWall.y, fp);
     // A face toward the light can stand in the shadow of ground further toward it.
@@ -1986,6 +2035,16 @@ float contactAt(vec2 p, float h) {
     }
   }
   return a;
+}
+vec3 sloped(vec3 col, float k) {
+  float lit = clamp(k * 2.4, 0.0, 1.0), dim = clamp(-k * 2.0, 0.0, 1.0);
+  return col * (1.0 + k * 0.95) * mix(vec3(1.0), vec3(1.03, 1.0, 0.93), lit) * mix(vec3(1.0), vec3(0.92, 0.95, 1.03), dim);
+}
+vec3 toned(vec3 col, vec2 p, float near, float k) {
+  float far = vnoise(p * 0.07 + 60.0);
+  vec3 c = col * mix(vec3(0.88, 0.97, 0.82), vec3(1.06, 1.03, 0.88), smoothstep(0.32, 0.68, far));
+  c = mix(c, c * vec3(0.74, 0.94, 0.66), near * 0.75);
+  return mix(c, c * vec3(1.13, 1.05, 0.78), smoothstep(0.08, 0.3, k) * 0.28 * (1.0 - near));
 }
 vec3 relit(vec3 col, vec2 p, float h, bool foot) {
   vec3 c = mix(col, col * vec3(${SHADOW_TINT_SRC}), shadowAt(p, h) * SHADOW_DEPTH);
@@ -2307,6 +2366,12 @@ vec3 snowAt(vec2 p, float fp) {
 }
 vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
   vec3 c = grassBase(p);
+  {
+    float m1 = fbm(p * 0.9 + 17.0), m2 = vnoise(p * 0.33 + 91.0) * 0.62 + (1.0 - m1) * 0.38;
+    c = mix(c, c * vec3(0.8, 0.92, 0.76), smoothstep(0.5, 0.66, m1) * 0.5);
+    c = mix(c, c * vec3(1.1, 1.05, 0.84), smoothstep(0.5, 0.64, m2) * (1.0 - smoothstep(0.5, 0.66, m1)) * 0.42 * min(1.0 + uSeason.y, 1.6));
+    c = c * (0.97 + 0.06 * vnoise(vec2(dot(p, vec2(0.8, 0.6)) * 1.1, dot(p, vec2(-0.6, 0.8)) * 5.0)));
+  }
   float t = 0.6;
   float tufts = shows(9.0, fp);
   if (tufts > 0.0 || shows(BLADE_F, gScreenFp) > 0.0) t = 1.0 - abs(fbm(p * 6.0) * 2.0 - 1.0);
@@ -2546,7 +2611,7 @@ void main() {
     }
     col = vec3(0.0);
     if (beach < 1.0) {
-      col = topColour(vGround, fp);
+      col = toned(topColour(vGround, fp), vGround, level > -900.0 ? 1.0 - smoothstep(0.5, 3.6, over) : 0.0, vWall.x);
       if (steep > 1.2) {
         float bare = smoothstep(1.7, 3.4, steep + (fbm(vGround * 2.2 + 3.0) - 0.5) * 2.2);
         if (bare > 0.0) col = mix(col, dirtAt(vGround, fp) * 0.88, bare * 0.85);
@@ -2584,7 +2649,7 @@ void main() {
       float cover = smoothstep(0.0, 0.12, lie) * (1.0 - smoothstep(2.2, 4.8, steep));
       if (cover > 0.0) col = mix(col, snowAt(vGround, fp), cover);
     }
-    col = relit(col * (1.0 + vWall.x), vGround, vWall.y, uMode.x < 0.5);
+    col = relit(sloped(col, mix(vWall.x, max(vWall.x, -0.03), beach)), vGround, vWall.y, uMode.x < 0.5);
   } else {
     col = wallColour(vGround, vWall.x, vWall.y, fp);
     if (vWall.x > 1.5) {

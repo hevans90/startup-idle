@@ -368,12 +368,17 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
   const LW = w * 4, LH = h * 4;
   const land = device.createTexture({ size: [LW, LH], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const landBytes = new Uint8Array(LW * LH * 4);
-  let landOf: GroundMesh | null = null, landRev = -1, landRead = -1e9, low = 0, roofs = 0, landTop = 1;
+  let landOf: GroundMesh | null = null, landRev = -1, landRead = -1e9, low = 0, roofs = 0, landTop = 1, anchored = false;
   const readLand = (gm: GroundMesh) => {
     const hs = gm.heights, cs = gm.casts, n = Math.min(LW * LH, hs.length);
     let lo = Infinity, hi = -Infinity;
     for (let o = 0; o < n; o++) { const g = hs[o], v = g + cs[o]; if (g < lo) lo = g; if (v > hi) hi = v; }
-    lo -= 1;
+    // THE HEIGHTS THE CLOUD HANGS BY ARE THE MAP'S AS IT WAS FIRST READ, and kept: its lowest ground (and room under
+    // it to dig) and its roofs' height. Read again at every change, a hill raised or a tower built lifted every
+    // cloud on the map — and a cloud at another height is another cut through its noise, so the whole sky changed
+    // shape under the player's spade. What stands where is still read each time: the land hides and is shaded as it is.
+    const first = landOf !== gm || !anchored;
+    lo = first ? lo - 6 : low;
     // (The roofs' height: what all but the tallest few stand under.)
     const bins = new Uint32Array(SPAN + 1);
     let built = 0, ground = -Infinity;
@@ -386,7 +391,8 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
     let seen = 0, top = 0;
     for (let b = 0; b <= SPAN; b++) { seen += bins[b]; if (seen >= built * 0.97) { top = b; break; } }
     // (And no lower than the land's own top, a little over it.)
-    low = lo; roofs = Math.max(built > 40 ? lo + top : -Infinity, ground + 6); landTop = Math.min(SPAN, hi - lo);
+    if (first) { roofs = Math.max(built > 40 ? lo + top : -Infinity, ground + 6); anchored = true; }
+    low = lo; landTop = Math.max(1, Math.min(SPAN, hi - lo));
     device.queue.writeTexture({ texture: land }, landBytes, { bytesPerRow: LW * 4 }, [LW, LH]);
     landOf = gm; landRev = gm.shadeRev;
     landings();
