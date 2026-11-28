@@ -1558,6 +1558,8 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
 // Grass at density dens (1 a lawn, 0 none) over under, the ground it thins out onto.
 fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
   var c = grassBase(p);
+  // (Where flowers stand in drifts, how thick, and of what colour: set with the meadow, read by the flowers below.)
+  var drift = 0.0; var driftCol = vec3<f32>(0.0);
   // A MEADOW, NOT A LAWN: clover and tussock darker in patches, straw-pale where it has dried (more as the summer
   // dries it), and the whole combed a little one way — between a field's own tone and a tuft, where there was nothing.
   {
@@ -1567,6 +1569,38 @@ fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
     c = mix(c, c * vec3<f32>(0.8, 0.92, 0.76), smoothstep(0.5, 0.66, m1) * 0.5);
     c = mix(c, c * vec3<f32>(1.1, 1.05, 0.84), smoothstep(0.5, 0.64, m2) * (1.0 - smoothstep(0.5, 0.66, m1)) * 0.42 * min(1.0 + ground.uSeason.y, 1.6));
     c = c * (0.97 + 0.06 * vnoise(vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)) * 1.1, dot(p, vec2<f32>(-0.6, 0.8)) * 5.0)));
+    // OPEN LAND IS NOT ONE THING. LONG GRASS in stands: darker, seeded pale at its tips in summer, streaked up the
+    // screen as blades are. BARE EARTH scuffed through it, a little, here and there. And FLOWERS IN DRIFTS, a few
+    // tiles across, each drift one kind: white, yellow and pink in spring; poppies, cornflowers and buttercups in
+    // summer; none once the grass has gone over. Far off a drift is its colour on the grass; near, its flowers.
+    let yr = ground.uMode.y;
+    let summer = smoothstep(0.2, 0.3, yr) * (1.0 - smoothstep(0.46, 0.56, yr));
+    let stand = smoothstep(0.56, 0.7, vnoise(p * 0.27 + 71.0) * 0.6 + m1 * 0.4);
+    if (stand > 0.0) {
+      c = mix(c, c * vec3<f32>(0.84, 0.9, 0.7) + vec3<f32>(0.05, 0.045, 0.01) * summer, stand * 0.55);
+      c = c * (1.0 + (vnoise(vec2<f32>(gScreen.x * 46.0, gScreen.y * 9.0)) - 0.5) * 0.3 * stand * shows(46.0, gScreenFp));
+    }
+    let bare = smoothstep(0.8, 0.95, vnoise(p * 1.3 + 19.0) * 0.55 + vnoise(p * 3.7 + 2.0) * 0.45) * (1.0 - stand);
+    c = mix(c, vec3<f32>(0.5, 0.42, 0.27) * (0.9 + 0.2 * m1), bare * 0.42);
+    let flowering = max(ground.uSeason.x, summer * 0.8) * (1.0 - ground.uSeason.z);
+    if (flowering > 0.02) {
+      drift = smoothstep(0.6, 0.74, vnoise(p * 0.19 + 7.0) * 0.6 + vnoise(p * 0.53 + 3.0) * 0.4) * flowering * (1.0 - bare);
+      let kind = vnoise(p * 0.06 + 40.0);
+      let spring = select(select(vec3<f32>(0.93, 0.62, 0.74), vec3<f32>(0.98, 0.86, 0.3), kind < 0.6), vec3<f32>(0.96, 0.95, 0.9), kind < 0.42);
+      let high = select(select(vec3<f32>(0.98, 0.84, 0.22), vec3<f32>(0.38, 0.47, 0.88), kind < 0.6), vec3<f32>(0.86, 0.2, 0.16), kind < 0.42);
+      driftCol = mix(spring, high, summer);
+      // (Each flower a dot of its own as near as one can be told; further off, only a little of their colour.)
+      let seen = shows(9.0, fp);
+      c = mix(c, driftCol, drift * 0.14 * (1.0 - seen));
+      if (seen > 0.0 && drift > 0.02) {
+        let fg = p * 13.0; let fi = vec2<i32>(floor(fg));
+        if (hash(fi + vec2<i32>(61, 17)) < drift * 0.8) {
+          let fc = vec2<f32>(fi) + vec2<f32>(hash(fi + vec2<i32>(8, 3)), hash(fi + vec2<i32>(3, 8))) * 0.6 + 0.2;
+          let fd = length((fg - fc) * vec2<f32>(1.0, 1.35));
+          c = mix(c, driftCol * (0.86 + 0.28 * hash(fi + vec2<i32>(5, 5))), (1.0 - smoothstep(0.13, 0.24, fd)) * seen);
+        }
+      }
+    }
   }
   // Clumps: tufts, a ridge of noise rather than a blur of it. (Only as near as they can be seen: what cannot show
   // at this zoom is not worked out — most of what the ground costs to draw was detail too small for its pixels.)
@@ -1593,7 +1627,7 @@ fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
   let r = hash(gi + vec2<i32>(91, 7));
   // (In spring, many more, and of every colour; none under the snow.)
   let bloom = ground.uSeason.x;
-  if (r > 0.993 - 0.035 * bloom * vnoise(p * 0.5 + 13.0) && dens > 0.85 && lieAt(p).x < 0.5) {
+  if (r > 0.993 - 0.035 * bloom * vnoise(p * 0.5 + 13.0) - 0.16 * drift && dens > 0.85 && lieAt(p).x < 0.5) {
     let ctr = vec2<f32>(gi) + vec2<f32>(hash(gi + vec2<i32>(3, 1)), hash(gi + vec2<i32>(5, 9))) * 0.6 + 0.2;
     let d = length(g - ctr);
     let petal = 1.0 - smoothstep(0.11, 0.16, d);
@@ -1601,6 +1635,8 @@ fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
     let hue = hash(gi + vec2<i32>(41, 3));
     var flower = select(vec3<f32>(0.97, 0.96, 0.92), vec3<f32>(0.98, 0.85, 0.35), r > 0.998);
     if (r <= 0.993) { flower = select(select(vec3<f32>(0.62, 0.5, 0.86), vec3<f32>(0.95, 0.6, 0.72), hue > 0.5), vec3<f32>(0.98, 0.86, 0.3), hue > 0.8); }
+    // (In a drift, the drift's own kind, most of them.)
+    if (drift > 0.05 && r <= 0.993 && hue < 0.85) { flower = driftCol * (0.9 + 0.2 * hue); }
     c = mix(c, mix(flower, vec3<f32>(0.95, 0.75, 0.2), eye), petal * shows(70.0, fp));
   }
   return c;
@@ -2434,11 +2470,39 @@ vec3 snowAt(vec2 p, float fp) {
 }
 vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
   vec3 c = grassBase(p);
+  float drift = 0.0; vec3 driftCol = vec3(0.0);
   {
     float m1 = fbm(p * 0.9 + 17.0), m2 = vnoise(p * 0.33 + 91.0) * 0.62 + (1.0 - m1) * 0.38;
     c = mix(c, c * vec3(0.8, 0.92, 0.76), smoothstep(0.5, 0.66, m1) * 0.5);
     c = mix(c, c * vec3(1.1, 1.05, 0.84), smoothstep(0.5, 0.64, m2) * (1.0 - smoothstep(0.5, 0.66, m1)) * 0.42 * min(1.0 + uSeason.y, 1.6));
     c = c * (0.97 + 0.06 * vnoise(vec2(dot(p, vec2(0.8, 0.6)) * 1.1, dot(p, vec2(-0.6, 0.8)) * 5.0)));
+    float yr = uMode.y;
+    float summer = smoothstep(0.2, 0.3, yr) * (1.0 - smoothstep(0.46, 0.56, yr));
+    float stand = smoothstep(0.56, 0.7, vnoise(p * 0.27 + 71.0) * 0.6 + m1 * 0.4);
+    if (stand > 0.0) {
+      c = mix(c, c * vec3(0.84, 0.9, 0.7) + vec3(0.05, 0.045, 0.01) * summer, stand * 0.55);
+      c = c * (1.0 + (vnoise(vec2(gScreen.x * 46.0, gScreen.y * 9.0)) - 0.5) * 0.3 * stand * shows(46.0, gScreenFp));
+    }
+    float bare = smoothstep(0.8, 0.95, vnoise(p * 1.3 + 19.0) * 0.55 + vnoise(p * 3.7 + 2.0) * 0.45) * (1.0 - stand);
+    c = mix(c, vec3(0.5, 0.42, 0.27) * (0.9 + 0.2 * m1), bare * 0.42);
+    float flowering = max(uSeason.x, summer * 0.8) * (1.0 - uSeason.z);
+    if (flowering > 0.02) {
+      drift = smoothstep(0.6, 0.74, vnoise(p * 0.19 + 7.0) * 0.6 + vnoise(p * 0.53 + 3.0) * 0.4) * flowering * (1.0 - bare);
+      float kind = vnoise(p * 0.06 + 40.0);
+      vec3 spring = kind < 0.42 ? vec3(0.96, 0.95, 0.9) : kind < 0.6 ? vec3(0.98, 0.86, 0.3) : vec3(0.93, 0.62, 0.74);
+      vec3 high = kind < 0.42 ? vec3(0.86, 0.2, 0.16) : kind < 0.6 ? vec3(0.38, 0.47, 0.88) : vec3(0.98, 0.84, 0.22);
+      driftCol = mix(spring, high, summer);
+      float seen = shows(9.0, fp);
+      c = mix(c, driftCol, drift * 0.14 * (1.0 - seen));
+      if (seen > 0.0 && drift > 0.02) {
+        vec2 fg = p * 13.0; ivec2 fi = ivec2(floor(fg));
+        if (hash(fi + ivec2(61, 17)) < drift * 0.8) {
+          vec2 fc = vec2(fi) + vec2(hash(fi + ivec2(8, 3)), hash(fi + ivec2(3, 8))) * 0.6 + 0.2;
+          float fd = length((fg - fc) * vec2(1.0, 1.35));
+          c = mix(c, driftCol * (0.86 + 0.28 * hash(fi + ivec2(5, 5))), (1.0 - smoothstep(0.13, 0.24, fd)) * seen);
+        }
+      }
+    }
   }
   float t = 0.6;
   float tufts = shows(9.0, fp);
@@ -2458,7 +2522,7 @@ vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
   vec2 g = p * 32.0; ivec2 gi = ivec2(floor(g));
   float r = hash(gi + ivec2(91, 7));
   float bloom = uSeason.x;
-  if (r > 0.993 - 0.035 * bloom * vnoise(p * 0.5 + 13.0) && dens > 0.85 && lieAt(p).x < 0.5) {
+  if (r > 0.993 - 0.035 * bloom * vnoise(p * 0.5 + 13.0) - 0.16 * drift && dens > 0.85 && lieAt(p).x < 0.5) {
     vec2 ctr = vec2(gi) + vec2(hash(gi + ivec2(3, 1)), hash(gi + ivec2(5, 9))) * 0.6 + 0.2;
     float d = length(g - ctr);
     float petal = 1.0 - smoothstep(0.11, 0.16, d);
@@ -2466,6 +2530,7 @@ vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
     float hue = hash(gi + ivec2(41, 3));
     vec3 flower = r > 0.998 ? vec3(0.98, 0.85, 0.35) : vec3(0.97, 0.96, 0.92);
     if (r <= 0.993) flower = hue > 0.8 ? vec3(0.98, 0.86, 0.3) : hue > 0.5 ? vec3(0.95, 0.6, 0.72) : vec3(0.62, 0.5, 0.86);
+    if (drift > 0.05 && r <= 0.993 && hue < 0.85) flower = driftCol * (0.9 + 0.2 * hue);
     c = mix(c, mix(flower, vec3(0.95, 0.75, 0.2), eye), petal * shows(70.0, fp));
   }
   return c;
