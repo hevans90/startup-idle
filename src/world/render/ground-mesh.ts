@@ -1917,14 +1917,16 @@ fn wallColour(p: vec2<f32>, kind: f32, depth: f32, fp: f32) -> vec3<f32> {
 }
 
 // THE COPY BEING MADE keeps its count in its own fourth channel, which is ADDED UP sample by sample while the colour
-// is laid over (@see ground-cache.ts, the blend): a solid face that is whole adds 0.6 to each sample it covers and
-// anything else adds 1. So a sample under exactly one solid face holds 153 of 255, one under two or under a fringe
-// 255, a bare one 0 — and no four of those average to 153 but four 153s.
+// is laid over (@see ground-cache.ts, the blend): a solid face that is whole adds 60 of 255 to each sample it covers
+// and anything else adds all of it. So a sample under one solid face holds 60, under two 120, under three 180, a
+// bare one 0, and one under a fringe or anything else 255 — and no four with a 255 among them average to 60, 120
+// or 180. (A bare sample beside one under two faces does: at the map's own outline, where a hill stands before
+// its rim. A pixel there, at the very edge of everything.)
 @fragment
 fn mainFragment(@builtin(position) vAt: vec4<f32>, @location(0) vGround: vec2<f32>, @location(1) vWall: vec2<f32>, @location(2) vTint: vec4<f32>, @location(3) vWorld: vec2<f32>, @location(4) vSteep: f32) -> @location(0) vec4<f32> {
   let c = groundColour(vAt, vGround, vWall, vTint, vWorld, vSteep);
   let cm = gcache.uCacheMode.x;
-  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 0.6, vWall.x <= 2.5 && c.a > 0.999)); }
+  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 60.0 / 255.0, vWall.x <= 2.5 && c.a > 0.999)); }
   return c;
 }
 
@@ -1955,12 +1957,22 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // itself: any other count among them and the sum is not that one's. @see ground-cache late)
       if (solid) {
         let c = textureSampleLevel(uCache, uShadeSampler, vAt.xy * gcache.uCacheMode.zw, 0.0);
-        if (abs(c.a * 255.0 - 153.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
+        if (abs(c.a * 255.0 - 60.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
       }
     } else if (cm > 1.5) {
       if (solid) {
+        // (60: one whole face over every sample. 120, 180: two of them one over another, or three, or some samples
+        // under one and some under more — and in every case nothing else, for anything else counts 255 and no four
+        // samples with a 255 among them average to these. The colour there is the nearest face's, and every face
+        // under it at this pixel is hidden by that one: each lays that colour and is done. Where a hill stands
+        // before the land behind it both were worked out in full, the hidden one for nothing: on hilly ground,
+        // two fifths of a still frame.)
         let c = textureLoad(uCache, vec2<i32>(vAt.xy), 0);
-        if (abs(c.a * 255.0 - 153.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
+        let k = c.a * 255.0;
+        // (Any even fifteen from 60 to 180: four samples each under one, two or three whole faces, whatever the mix —
+        // a pixel on the line where a hill's outline crosses the land behind is that.)
+        let q = k / 15.0;
+        if (k > 59.5 && k < 180.5 && abs(q - round(q)) < 0.034) { return vec4<f32>(c.rgb, 1.0); }
       }
     } else if (!solid) { return vec4<f32>(0.0); }
   }
