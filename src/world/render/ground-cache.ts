@@ -103,6 +103,14 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
   let copy: Copy | null = null;
   let driftSeen = -1, driftAt = -1e9;
   let filling = false;
+  /**
+   * Whether the map has been drawn into some other texture since the window was last drawn: the water's strip of
+   * the town over the screen's top, every fifteenth frame of a still view. Pixi leaves the ground's place as THAT
+   * drawing had it until the window is drawn again — so the next frame's ground looked moved, was worked out in
+   * full, and a still view stuttered four times a second. Till the window is drawn the place is taken as it was.
+   */
+  let elsewhere = false;
+  const held = (c: Copy) => { if (elsewhere) for (let k = 0; k < 6; k++) c.now[k] = c.seen[k]; };
   let made = 0;
   let reading = false;
 
@@ -230,8 +238,10 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       if (filling) return;
       const c = wanted ? current() : (drop(), null);
       if (!c) { reading = false; return; }
-      if (o.target !== renderer.view.renderTarget) { setMode(c.gm, 0); return; }
+      if (o.target !== renderer.view.renderTarget) { setMode(c.gm, 0); elsewhere = true; return; }
       signature(c);
+      held(c);
+      elsewhere = false;
       if (same(c.now, c.seen)) c.still++;
       else { c.still = 0; c.seen.set(c.now); }
       reading = c.valid && c.solid && same(c.now, c.made);
@@ -326,6 +336,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       const c = copy;
       if (!wanted || !moving || !c || filling || !c.gm.meshes.length) return;
       signature(c);
+      held(c);
       c.lowValid = false;
       // (Still, and its copy made: that is read. Faded: nothing is.)
       if (!c.solid || (c.valid && same(c.now, c.made))) return;

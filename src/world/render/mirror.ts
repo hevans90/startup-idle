@@ -226,8 +226,12 @@ export function createMirror(
     // off the screen with no strip yet to show it, its reflection dark for those frames.)
     if (m.ty + m.d * (-3 * HH - Math.max(0, highest) * 1.5 * HEIGHT_UNIT) * scale >= 0) { stripOk = false; return; }
     const moved = !stripCam || stripCam[0] !== m.a || Math.abs(stripCam[1] - m.tx) > 0.5 || Math.abs(stripCam[2] - m.ty) > 0.5;
-    if (frameNo - stripAt < (moved ? 2 : 15)) return;
-    stripAt = frameNo;
+    // (BY THE CLOCK, not by frames: on a screen drawn twice as often the strip was drawn twice as often — the map
+    // again, its ground worked out in full — for a reflection that changes no faster. Thirty a second while the
+    // camera moves, four while it does not.)
+    const clock = performance.now();
+    if (clock - stripAt < (moved ? 30 : 250)) return;
+    stripAt = clock;
     // (And a little into the screen, to cross from one picture to the other over.)
     const over = 0.1 * H;
     // ITS TEXTURES ARE AS BIG AS THE TALLEST STRIP, AND KEPT; a shorter one is drawn into their top. Sized to the
