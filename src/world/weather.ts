@@ -190,8 +190,10 @@ export function skyAt(t: number): Sky {
   // (Never the whole sky: a lid over all the map is a grey slab on it. What falls, falls from broken cloud.)
   const cover = clamp01(Math.max(fair * (1 - 0.4 * sheet), gather * (0.45 + 0.15 * sheet), smooth(0, 0.15, w.fall) * (0.6 + 0.25 * w.rain - 0.08 * w.snow)));
   const flat = clamp01(sheet * (1 - w.storm));
-  // Fair cloud rides clear of the roofs; a sheet sits on them; rain brings it down; a storm stands from the roofs to far above.
-  const base = mix(mix(22, 6, flat), -4, smooth(0, 0.55, Math.max(w.fall * 0.8, w.storm)));
+  // Fair cloud rides clear of the roofs, and a sheet too, lower; rain brings it down, but not among them. ONLY A
+  // STORM STANDS AMONG THE ROOFS, from them to far above: a sheet sat on the town, or rain's cloud come down into
+  // it, hid the town for as long as the spell lasted.
+  const base = mix(mix(mix(22, 14, flat), 10, smooth(0, 0.55, w.fall * 0.8)), -4, smooth(0, 0.55, w.storm));
   const top = base + mix(mix(16, 9, flat), 46, w.storm) + 6 * w.fall;
   const cold = smooth(6, -2, w.temp);
   // Fog: a still, damp, cool spell with nothing falling, in the cold half of the year.

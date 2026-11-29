@@ -308,7 +308,7 @@ fn mainFragment(in: VSOutput) -> @location(0) vec4<f32> {
   // FOG, lying on the low ground and thinning upward — the hills and the tall roofs stand out of it — in slow
   // banks: under the cloud, over the ground and its shadow.
   let bank = 0.62 + 0.38 * sin(at.x * 0.21 + sheet.uFog.w) * sin(at.y * 0.17 - sheet.uFog.w * 0.7) + 0.2 * sin((at.x + at.y) * 0.45 + sheet.uFog.w * 1.6);
-  let fog = clamp(sheet.uFog.x * clamp(bank, 0.0, 1.2) * (1.0 - smoothstep(0.0, sheet.uFog.y, zAt)) * 0.85, 0.0, 0.9) * on;
+  let fog = clamp(sheet.uFog.x * clamp(bank, 0.0, 1.2) * (1.0 - smoothstep(0.0, sheet.uFog.y, zAt)) * 0.55, 0.0, 0.6) * on;
   // THE COLD WIND OVER THE SNOW: thin streaks of swept snow running downwind along the ground, in gusts that
   // cross the map — in the map's own space, so they are the same streaks at any zoom.
   var swept = 0.0;
@@ -351,6 +351,8 @@ export type CloudFrame = {
   strength: number;
   /** How much of the cloud is shown, 0–1: the rest is seen through, so the town under it can be. */
   show: number;
+  /** How much it is the early morning, 0–1: the fog's hours. */
+  morning: number;
   /** The snow lying, 0–1. */
   snow: number;
   /** A sky held to look at, over the weather's. */
@@ -540,8 +542,10 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       drift[0] += f.wind[0] * speed * dt; drift[1] += f.wind[1] * speed * dt;
       churn = (churn + dt * 0.004) % 1;
       // THE FOG: the weather's where the map is, more of it while the sun is low.
-      const own = skyAt(f.t - (w * PREVAILING[0] + h * PREVAILING[1]) / 2 / FRONT_SPEED), fogNow = Math.max(0, Math.min(1, (f.held?.fog ?? own.fog) * (0.7 + 0.6 * f.light.low)));
-      u.uFog.set([fogNow, 5 + 9 * fogNow, any ? 1 : 0, (f.seconds * 0.05) % 6283]);
+      const own = skyAt(f.t - (w * PREVAILING[0] + h * PREVAILING[1]) / 2 / FRONT_SPEED), fogNow = Math.max(0, Math.min(1, (f.held?.fog ?? own.fog) * f.morning));
+      // (A MORNING'S MIST, thin, in the low ground, and gone by the middle of the morning: lying over the map for a
+      // whole damp spell, it hid the town as a lid of cloud did.)
+      u.uFog.set([fogNow, 12 + 6 * fogNow, any ? 1 : 0, (f.seconds * 0.05) % 6283]);
       // (Pale, and dim by night: the hour's grade over the map colours it with the rest.)
       { const k = 1 - 0.78 * f.light.night; u.uFogCol.set([0.87 * k, 0.89 * k, 0.92 * k, 0]); }
       // THE WIND OVER THE SNOW: where snow lies, in the cold, the more the stronger the wind. (Subtle.)

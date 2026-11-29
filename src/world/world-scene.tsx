@@ -288,6 +288,14 @@ import { ambience, sfx } from "../audio/sound";
 /** The time of day, 0–1 from midnight; `__dayPhase` holds it, in development, to look at an hour. @see dayPhase */
 /** Seconds between Ship It Fridays' release parties, about. */
 const SHIP_EVERY = 5;
+/**
+ * HOW MUCH OF THE CLOUD IS SHOWN by the zoom: half of it from far out, a tenth at the zoom the town is played at.
+ * Close up it is its shadow that says there is cloud — drifting over the ground — and the cloud itself a haze: at
+ * more, it was a white sheet between the player and the town.
+ */
+const cloudShow = (zoom: number) => { const k = Math.min(1, Math.max(0, (zoom - 0.25) / 0.65)); return 0.5 - 0.4 * k * k * (3 - 2 * k); };
+/** The fog's hours, 0–1 by the day's phase: in before dawn, gone by the middle of the morning. */
+const fogHours = (phase: number) => { const up = Math.min(1, Math.max(0, (phase - 0.14) / 0.08)), down = Math.min(1, Math.max(0, (0.4 - phase) / 0.08)); return up * down; };
 const phaseNow = () => useCalendarStore.getState().hour ?? (import.meta.env.DEV ? (window as unknown as { __dayPhase?: number }).__dayPhase : undefined) ?? seasonPhase(dayPhase(Date.now()), yearPart(useCalendarStore.getState().now()));
 /**
  * The weather on what moves, where the ground is one surface: wet while it rains and while the ground is still wet
@@ -4491,7 +4499,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             // (A flood coming or here brings its own sky: a storm over the whole map, the rain hanging from it.)
             const flood = st.playing && st.events.find((e) => e.kind === "river-flood" && e.phase !== "over");
             const held = (window as unknown as { __sky?: Partial<Sky> }).__sky ?? (flood ? (flood.phase === "active" ? FLOOD_SKY : FLOOD_COMING_SKY) : null);
-            cloudsRef.current.clouds.tick(gm && groundMode() === "smooth" ? { t: tCal, seconds: now / 1000, light, ground: gm, wind: windAt(tCal), strength: windStrength(tCal), snow: rainRef.current.lying.snow, show: 0.8 - 0.3 * Math.min(1, Math.max(0, ((useWorldStore.getState().viewport?.scale.x ?? 1) - 0.5) / 2)), held } : null);
+            cloudsRef.current.clouds.tick(gm && groundMode() === "smooth" ? { t: tCal, seconds: now / 1000, light, ground: gm, wind: windAt(tCal), strength: windStrength(tCal), snow: rainRef.current.lying.snow, show: cloudShow(useWorldStore.getState().viewport?.scale.x ?? 1), morning: on ? fogHours(phase) : 0, held } : null);
           }
         }
         setWaterGradeOver(!laid);
