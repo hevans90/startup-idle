@@ -273,7 +273,11 @@ function smoothCell(grid: Grid, x: number, y: number, at: (gu: number, gv: numbe
     for (let b = 0; b < FINE; b++) for (let a = 0; a < FINE; a++) {
       const ax = sx(a + 1, b + 1) - sx(a, b), ay = sy(a + 1, b + 1) - sy(a, b), bx = sx(a, b + 1) - sx(a + 1, b), by = sy(a, b + 1) - sy(a + 1, b);
       if (ax * by - ay * bx <= 0) continue;
-      put(a, b); put(a + 1, b); put(a + 1, b + 1); put(a, b + 1);
+      // CUT IN TWO ALONG THE DIAGONAL THAT IS NEARER LEVEL. A quad is two triangles, and cut always the one way a
+      // crest or a foot that ran the other way was folded across every quad it passed through: a sawtooth, a tooth
+      // a quarter of a tile, along every cliff that faced the eye. (A quad's first corner is an end of its cut.)
+      if (Math.abs(zAt(a + 1, b) - zAt(a, b + 1)) < Math.abs(zAt(a, b) - zAt(a + 1, b + 1))) { put(a + 1, b); put(a + 1, b + 1); put(a, b + 1); put(a, b); }
+      else { put(a, b); put(a + 1, b); put(a + 1, b + 1); put(a, b + 1); }
     }
   }
   // THE MAP'S EDGE, and a void: a wall down to the map's underside, a quad a stretch of the edge.
@@ -480,7 +484,7 @@ function writeEdges(gm: GroundMesh, grid: Grid, x: number, y: number, palette: P
   const canopy = groundMode() === "smooth" ? Math.round(canopyOf(grid, palette, x, y) * 7) : 0;
   // And 256 where it is a farm's field. @see vegetation/tend
   const field = groundMode() === "smooth" && grid.veg.cover[vegAt(grid, palette, x, y)] === COVER.field && !built(grid, x, y) ? 256 : 0;
-  // And 512 × how thick the heath is, in eighths: the heather's carpet. @see heatherAt
+  // And 512 × how thick the heath is, in eighths: the heather's carpet. @see heatherOver
   const heath = groundMode() === "smooth" && !built(grid, x, y) ? Math.round(heathAt(grid, palette, x, y) * 7) : 0;
   // And 4096 × how charred, in eighths, where a fire went through: greening as it ages. @see vegetation/wildfire
   const vi = vegAt(grid, palette, x, y);
@@ -725,8 +729,8 @@ export function sunShadeStep(gm: GroundMesh, grid: Grid, palette: Palette, budge
 function bakeShade(gm: GroundMesh, grid: Grid) {
   const W = grid.w * SHADE, hs = gm.heights, st = gm.stale;
   if (st[0] <= st[2]) {
-    // (A cell's height shapes the ground two cells out, and one more for good measure.)
-    const x0 = Math.max(0, st[0] - 3) * SHADE, y0 = Math.max(0, st[1] - 3) * SHADE, x1 = Math.min(grid.w, st[2] + 4) * SHADE, y1 = Math.min(grid.h, st[3] + 4) * SHADE;
+    // (A cell's height shapes the ground eight cells out at the most, where a cliff is drawn along its own line. @see drawn REACH)
+    const x0 = Math.max(0, st[0] - 8) * SHADE, y0 = Math.max(0, st[1] - 8) * SHADE, x1 = Math.min(grid.w, st[2] + 9) * SHADE, y1 = Math.min(grid.h, st[3] + 9) * SHADE;
     // (And only as far as a height did change: a road laid on level ground moves none, and has no shade to work out.)
     let cx0 = x1, cy0 = y1, cx1 = x0 - 1, cy1 = y0 - 1;
     for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
@@ -813,9 +817,11 @@ export function markGround(gm: GroundMesh, grid: Grid, palette: Palette, x: numb
   // the cells beside those: two bands either way.
   // (As one continuous surface a cell's height shapes the ground two cells out: further each way.)
   // (And a cell further again: a hollow or a ridge is told by the cells two off. @see hollowAt)
-  const far = groundMode() === "smooth" ? 4 : 1;
+  const far = groundMode() === "smooth" ? 8 : 1;
   // (The edges out as far as a cell is told the water's level for the beach — the level is the ground's height and its water's.)
-  for (let dy = -BEACH_REACH; dy <= BEACH_REACH; dy++) for (let dx = -BEACH_REACH; dx <= BEACH_REACH; dx++) if ((dx || dy) && inBounds(grid, x + dx, y + dy)) writeEdges(gm, grid, x + dx, y + dy, palette);
+  // (And as far as the surface itself can differ: a cell's drawn corners are in the edges too. @see drawn REACH)
+  const out = Math.max(BEACH_REACH, far);
+  for (let dy = -out; dy <= out; dy++) for (let dx = -out; dx <= out; dx++) if ((dx || dy) && inBounds(grid, x + dx, y + dy)) writeEdges(gm, grid, x + dx, y + dy, palette);
   const b = bandOf(x, y);
   for (let k = b - 3 - far; k <= b + 3 + far; k++) if (k >= 0 && k < gm.meshes.length) gm.dirty.add(k);
 }
@@ -1461,30 +1467,16 @@ fn charOver(base: vec3<f32>, p: vec2<f32>, fp: f32, k: f32) -> vec3<f32> {
   let green = smoothstep(0.55, 0.85, vnoise(p * 6.0 + 17.0) + (1.0 - k) * 0.6);
   return mix(base, mix(c, base, green * (1.0 - k) * 0.8), smoothstep(0.15, 0.45, edge));
 }
-// HEATHER: a low carpet of wiry dark green-brown cushions, lit on their tops, the tips speckled — fresh green in
-// spring, purple flowers late in the summer, gone over to rust in the winter. (uMode.y the year's share.)
-fn heatherAt(p: vec2<f32>, fp: f32) -> vec3<f32> {
-  let y = ground.uMode.y;
-  var c = mix(vec3<f32>(0.25, 0.3, 0.16), vec3<f32>(0.33, 0.29, 0.18), smoothstep(0.3, 0.7, fbm(p * 1.1 + 51.0)));
-  let bump = vnoise(p * 4.5 + 13.0) * 0.6 + vnoise(p * 10.0 + 7.0) * 0.4;
-  let side = vnoise((p + vec2<f32>(0.05, -0.07)) * 4.5 + 13.0) * 0.6 + vnoise((p + vec2<f32>(0.05, -0.07)) * 10.0 + 7.0) * 0.4;
-  let lit = 1.0 + clamp((bump - side) * 5.0, -1.0, 1.0) * 0.2 * shows(10.0, fp);
-  c = c * mix(1.0, 0.66 + 0.6 * bump, shows(4.5, fp));
-  let bloom = smoothstep(0.42, 0.47, y) * (1.0 - smoothstep(0.58, 0.64, y));
-  let rust = min(smoothstep(0.6, 0.7, y) + 1.0 - smoothstep(0.08, 0.16, y), 1.0) * (1.0 - bloom);
-  let fresh = smoothstep(0.12, 0.2, y) * (1.0 - smoothstep(0.4, 0.46, y));
-  // The tips: purple flowers on the cushions' tops in a mass, a tone of their own from patch to patch.
-  let tone = vnoise(p * 1.7 + 61.0);
-  let tip = mix(vec3<f32>(0.42, 0.27, 0.42), vec3<f32>(0.54, 0.34, 0.5), tone) * bloom + vec3<f32>(0.38, 0.44, 0.2) * fresh + vec3<f32>(0.45, 0.3, 0.21) * rust;
-  let much = mix(0.45, 0.85, bloom) * max(bloom, max(fresh * 0.6, rust * 0.7));
-  let fine = vnoise(p * 11.0 + 5.0) * 0.45 + vnoise(p * 23.0 + 9.0) * 0.3 * shows(23.0, fp) + bump * 0.25 + (fbm(p * 0.8 + 70.0) - 0.5) * 0.3;
-  let on = smoothstep(0.28, 0.6, fine) * much;
-  c = mix(c, tip, on);
-  // Fine and wiry: a grain of sprigs and lit flower spikes, close to.
-  c = c * (1.0 + (vnoise(p * 40.0) - 0.5) * 0.36 * shows(40.0, fp));
-  let q = p * 46.0; let h = hash(vec2<i32>(floor(q)));
-  c = mix(c, tip * 1.25 + vec3<f32>(0.05), step(0.82, h) * on * 0.7 * shows(46.0, fp));
-  return c * lit;
+// THE HEATH'S GROUND (m: how thick the heath is here): moor grass and peat, no more — the heath's plants stand on
+// it, each a thing of its own (@see forest heathOn). Not on a steep face. THE HEATHER IS NOT DRAWN INTO THE GROUND:
+// as one dark carpet it read as a stain, as cushions of colour as splotches, as a sweep of purple as paint.
+fn heatherOver(col: vec3<f32>, p: vec2<f32>, fp: f32, m: f32) -> vec3<f32> {
+  var y: f32 = ground.uMode.y;
+  var rust: f32 = min(smoothstep(0.6, 0.7, y) + 1.0 - smoothstep(0.08, 0.16, y), 1.0);
+  // Moor grass: the meadow's own grass, a little darker and duller, tawny with the cold; peat through it in patches.
+  var c: vec3<f32> = col * mix(vec3<f32>(0.84, 0.88, 0.74), vec3<f32>(0.96, 0.84, 0.66), rust * 0.6);
+  c = mix(c, vec3<f32>(0.3, 0.24, 0.17) * (0.9 + 0.25 * vnoise(p * 8.0 + 2.0)), smoothstep(0.62, 0.8, vnoise(p * 1.9 + 33.0)) * 0.4);
+  return mix(col, c, smoothstep(0.2, 0.6, m));
 }
 // THE FOREST FLOOR: shaded, litter and moss over earth, more fallen leaves in autumn.
 fn forestFloor(p: vec2<f32>, fp: f32) -> vec3<f32> {
@@ -1943,9 +1935,10 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // A FACE TOO STEEP FOR EARTH IS ROCK — bedded by its height, so the beds run level across a cliff — coming
       // through the bare earth as the ground steepens. (The continuous surface has no walls: this is its cliff.)
       if (steep > 3.2) {
-        // (Moss and lichen on it where it is turned from the sun, in patches.)
+        // (Moss and lichen on it where it is turned from the sun, in patches — by its height too: by the place on the
+        // map alone a patch was drawn out down the whole face, a green stripe a tile wide.)
         let rock = rockAt(vGround, vWall.y, fp);
-        let moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vGround * 1.7 + 53.0));
+        let moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vec2<f32>((vGround.x - vGround.y) * 1.2, vWall.y * 0.5 + (vGround.x + vGround.y) * 0.6) + 53.0));
         col = mix(col, mix(rock, vec3<f32>(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       // UNDER A WOOD, the forest floor, as thick as the canopy over it, ragged at its rim. @see forest.ts
@@ -1955,7 +1948,7 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
         col = litterOver(col, vGround, fp);
         // HEATHER where the heath is, as thick as it is, ragged at its edge, grass coming through it. @see forest.ts heathAt
         let hth = heathFieldAt(vGround);
-        if (hth > 0.02) { col = mix(col, heatherAt(vGround, fp), smoothstep(0.12, 0.5, hth + (fbm(vGround * 2.3 + 41.0) - 0.5) * 0.5 + (vnoise(vGround * 9.0 + 3.0) - 0.5) * 0.12)); }
+        if (hth > 0.02) { col = heatherOver(col, vGround, fp, smoothstep(0.12, 0.5, hth + (fbm(vGround * 2.3 + 41.0) - 0.5) * 0.5) * (1.0 - smoothstep(1.6, 3.2, steep))); }
         // CHARRED where a fire went through. @see vegetation/wildfire
         let chr = charFieldAt(vGround);
         if (chr > 0.02) { col = charOver(col, vGround, fp, chr); }
@@ -2335,27 +2328,6 @@ vec3 charOver(vec3 base, vec2 p, float fp, float k) {
   float green = smoothstep(0.55, 0.85, vnoise(p * 6.0 + 17.0) + (1.0 - k) * 0.6);
   return mix(base, mix(c, base, green * (1.0 - k) * 0.8), smoothstep(0.15, 0.45, edge));
 }
-vec3 heatherAt(vec2 p, float fp) {
-  float y = uMode.y;
-  vec3 c = mix(vec3(0.25, 0.3, 0.16), vec3(0.33, 0.29, 0.18), smoothstep(0.3, 0.7, fbm(p * 1.1 + 51.0)));
-  float bump = vnoise(p * 4.5 + 13.0) * 0.6 + vnoise(p * 10.0 + 7.0) * 0.4;
-  float side = vnoise((p + vec2(0.05, -0.07)) * 4.5 + 13.0) * 0.6 + vnoise((p + vec2(0.05, -0.07)) * 10.0 + 7.0) * 0.4;
-  float lit = 1.0 + clamp((bump - side) * 5.0, -1.0, 1.0) * 0.2 * shows(10.0, fp);
-  c *= mix(1.0, 0.66 + 0.6 * bump, shows(4.5, fp));
-  float bloom = smoothstep(0.42, 0.47, y) * (1.0 - smoothstep(0.58, 0.64, y));
-  float rust = min(smoothstep(0.6, 0.7, y) + 1.0 - smoothstep(0.08, 0.16, y), 1.0) * (1.0 - bloom);
-  float fresh = smoothstep(0.12, 0.2, y) * (1.0 - smoothstep(0.4, 0.46, y));
-  float tone = vnoise(p * 1.7 + 61.0);
-  vec3 tip = mix(vec3(0.42, 0.27, 0.42), vec3(0.54, 0.34, 0.5), tone) * bloom + vec3(0.38, 0.44, 0.2) * fresh + vec3(0.45, 0.3, 0.21) * rust;
-  float much = mix(0.45, 0.85, bloom) * max(bloom, max(fresh * 0.6, rust * 0.7));
-  float fine = vnoise(p * 11.0 + 5.0) * 0.45 + vnoise(p * 23.0 + 9.0) * 0.3 * shows(23.0, fp) + bump * 0.25 + (fbm(p * 0.8 + 70.0) - 0.5) * 0.3;
-  float on = smoothstep(0.28, 0.6, fine) * much;
-  c = mix(c, tip, on);
-  c *= 1.0 + (vnoise(p * 40.0) - 0.5) * 0.36 * shows(40.0, fp);
-  vec2 q = p * 46.0; float h = hash(ivec2(floor(q)));
-  c = mix(c, tip * 1.25 + vec3(0.05), step(0.82, h) * on * 0.7 * shows(46.0, fp));
-  return c * lit;
-}
 vec3 forestFloor(vec2 p, float fp) {
   vec3 c = mix(vec3(0.27, 0.33, 0.17), vec3(0.4, 0.33, 0.21), smoothstep(0.35, 0.7, fbm(p * 1.4 + 17.0)));
   c = mix(c, vec3(0.24, 0.38, 0.17), smoothstep(0.62, 0.8, vnoise(p * 3.1 + 5.0)) * 0.7);
@@ -2467,6 +2439,14 @@ vec3 snowAt(vec2 p, float fp) {
     if (dens > 0.02) col = mix(col, blades(SNOW_STRAW, 0.7, dens, col, false, vec2(0.0), 0.0).rgb, bf);
   }
   return col;
+}
+vec3 heatherOver(vec3 col, vec2 p, float fp, float m) {
+  float y = uMode.y;
+  float rust = min(smoothstep(0.6, 0.7, y) + 1.0 - smoothstep(0.08, 0.16, y), 1.0);
+  // Moor grass: the meadow's own grass, a little darker and duller, tawny with the cold; peat through it in patches.
+  vec3 c = col * mix(vec3(0.84, 0.88, 0.74), vec3(0.96, 0.84, 0.66), rust * 0.6);
+  c = mix(c, vec3(0.3, 0.24, 0.17) * (0.9 + 0.25 * vnoise(p * 8.0 + 2.0)), smoothstep(0.62, 0.8, vnoise(p * 1.9 + 33.0)) * 0.4);
+  return mix(col, c, smoothstep(0.2, 0.6, m));
 }
 vec3 grassAt(vec2 p, float fp, float dens, vec3 under) {
   vec3 c = grassBase(p);
@@ -2752,7 +2732,7 @@ void main() {
       }
       if (steep > 3.2) {
         vec3 rock = rockAt(vGround, vWall.y, fp);
-        float moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vGround * 1.7 + 53.0));
+        float moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vec2((vGround.x - vGround.y) * 1.2, vWall.y * 0.5 + (vGround.x + vGround.y) * 0.6) + 53.0));
         col = mix(col, mix(rock, vec3(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       if (uMode.x > 0.5) {
@@ -2760,7 +2740,7 @@ void main() {
         if (can > 0.02) col = mix(col, forestFloor(vGround, fp), smoothstep(0.2, 0.68, can + (fbm(vGround * 1.9 + 21.0) - 0.5) * 0.4) * 0.88);
         col = litterOver(col, vGround, fp);
         float hth = heathFieldAt(vGround);
-        if (hth > 0.02) col = mix(col, heatherAt(vGround, fp), smoothstep(0.12, 0.5, hth + (fbm(vGround * 2.3 + 41.0) - 0.5) * 0.5 + (vnoise(vGround * 9.0 + 3.0) - 0.5) * 0.12));
+        if (hth > 0.02) col = heatherOver(col, vGround, fp, smoothstep(0.12, 0.5, hth + (fbm(vGround * 2.3 + 41.0) - 0.5) * 0.5) * (1.0 - smoothstep(1.6, 3.2, steep)));
         float chr = charFieldAt(vGround);
         if (chr > 0.02) col = charOver(col, vGround, fp, chr);
         float wrn = wornFieldAt(vGround);

@@ -19,16 +19,44 @@ describe("the ground as one continuous surface", () => {
   beforeAll(() => setGroundMode("smooth"));
   afterAll(() => setGroundMode("smooth"));
 
-  test("goes through every cell's own height at its middle", () => {
+  test("a cliff that runs askew to the grid — a stair of tiles — is one straight face, at one height all along any line beside it, and nothing opens in it", () => {
+    const grid = createGrid(24, 24);
+    fillTerrain(grid, 1);
+    // (A stair of one along and one across, and one of two along and one across: each a straight line.)
+    for (const run of [1, 2]) {
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) setHeight(grid, x, y, x + run * y <= 12 * (run + 1) ? 12 : 0);
+      // (Along the stair, at four distances across it: the height the same all the way, to a small part of the cliff's.)
+      const len = Math.hypot(run, 1), ax = run / len, ay = -1 / len;
+      for (const d of [0, 0.2, 0.4, 0.6]) {
+        let lo = Infinity, hi = -Infinity;
+        for (let t = -3; t < 3; t += 0.07) { const z = smoothPlain(grid, 12 + t * ax - d * ay, 12 + t * ay + d * ax); lo = Math.min(lo, z); hi = Math.max(hi, z); }
+        expect(hi - lo).toBeLessThan(0.6);
+      }
+      // (Every tile still all but its own height at its middle: a tip is cut a little, a pocket a little filled.)
+      for (let y = 8; y < 16; y++) for (let x = 8; x < 16; x++) expect(Math.abs(smoothPlain(grid, x + 0.5, y + 0.5) - grid.height[idx(grid, x, y)])).toBeLessThan(1.5);
+    }
+    let jump = 0;
+    for (let y = 8; y < 16; y += 0.01) for (let x = 8; x < 16; x += 0.31) jump = Math.max(jump, Math.abs(smoothPlain(grid, x, y + 0.01) - smoothPlain(grid, x, y)), Math.abs(smoothPlain(grid, y + 0.01, x) - smoothPlain(grid, y, x)));
+    expect(jump).toBeLessThan(0.4);
+  });
+
+  test("goes through every cell's own height at its middle: to the bit where the ground is gentle, and nearly where it is cliffs", () => {
+    // (Gentle: no tile more than a step or so from those round it.)
+    const gentle = rough();
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) setHeight(gentle, x, y, gentle.height[idx(gentle, x, y)] % 2);
+    for (let y = 2; y < 10; y++) for (let x = 2; x < 10; x++) expect(smoothPlain(gentle, x + 0.5, y + 0.5)).toBeCloseTo(gentle.height[idx(gentle, x, y)], 9);
+    // (Cliffs every way, a tile apiece: what a tile is drawn short of its own height at its middle is a small part of how far the ground about it stands apart. @see drawn cliffsOver)
     const grid = rough();
-    for (let y = 2; y < 10; y++) for (let x = 2; x < 10; x++) expect(smoothPlain(grid, x + 0.5, y + 0.5)).toBeCloseTo(grid.height[idx(grid, x, y)], 9);
+    for (let y = 2; y < 10; y++) for (let x = 2; x < 10; x++) expect(Math.abs(smoothPlain(grid, x + 0.5, y + 0.5) - grid.height[idx(grid, x, y)])).toBeLessThan(2);
   });
 
   test("never overshoots: between cells it stays within what the cells round it are", () => {
     const grid = rough();
     for (let y = 2; y < 9; y += 0.31) for (let x = 2; x < 9; x += 0.37) {
       let lo = Infinity, hi = -Infinity;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const h = grid.height[idx(grid, Math.floor(x) + dx, Math.floor(y) + dy)]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      // (The sixteen whose middles are round the point.)
+      const i0 = Math.floor(x - 0.5), j0 = Math.floor(y - 0.5);
+      for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const h = grid.height[idx(grid, i0 + dx, j0 + dy)]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
       const z = smoothPlain(grid, x, y);
       expect(z).toBeGreaterThanOrEqual(lo - 1e-9);
       expect(z).toBeLessThanOrEqual(hi + 1e-9);
@@ -69,7 +97,7 @@ describe("the ground as one continuous surface", () => {
     for (const [fx, fy] of [[5, 5], [5.5, 5.5], [6, 5.3], [5.2, 6], [6, 6]]) expect(drawnHeight(grid, fx, fy)).toBeCloseTo(h, 9);
     // Just off its edge, on bare ground: all but at its height; half a tile off, the bare ground's own.
     expect(Math.abs(smoothAt(grid, 6.02, 5.5) - h)).toBeLessThan(0.2);
-    expect(smoothPlain(grid, 6.5, 5.5)).toBeCloseTo(grid.height[idx(grid, 6, 5)], 9);
+    expect(Math.abs(smoothPlain(grid, 6.5, 5.5) - grid.height[idx(grid, 6, 5)])).toBeLessThan(2);
   });
 
   test("no hole where bare ground and built ground part: whichever stands over the other in front of it has a face there", () => {

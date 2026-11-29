@@ -171,6 +171,8 @@ type Kept = {
   mids: Float64Array | null;
   /** Every cell's height at its middle, two cells out past the map each way. @see midOf */
   mid: Float64Array;
+  /** Where the ground is drawn as a cliff, and how: made when first asked for, and again after any change. @see cliffsOver */
+  cliffs?: Cliffs | null;
   /** Whether any built ground is within a cell of each cell (one past the map's far edges): where none is, there is nothing for bare ground to meet. */
   meet: Uint8Array;
 };
@@ -179,9 +181,11 @@ let kept: Kept | null = null;
 /**
  * How far from a cell that changed a reading of the surface can differ, cells: the curve through the middles reads
  * two cells either side, a little to one side of the point (@see smoothRead); built ground is met within half a
- * tile, and a road's corner is the mean of the road tiles round it. Four, with room.
+ * tile, and a road's corner is the mean of the road tiles round it — four, with room; and where a cliff is drawn
+ * along its own line (@see cliffsOver) a reading is of tables made from the cells within four of the four round
+ * it, and what one of those says of a thin thing from the cells next it. Eight.
  */
-const REACH = 4;
+const REACH = 8;
 /** Forget the readings kept. For a test that must work the ground out afresh. */
 export const forgetCorners = () => { kept = null; };
 let keptRev = 0;
@@ -241,6 +245,7 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
     if (part) {
       // (The tables too: only the cells that changed, and those their middles and what is built on them are read by.)
       mid = kept!.mid; meet = kept!.meet;
+      kept!.cliffs = null;
       for (let y = Math.max(-2, y0 - 2); y <= Math.min(grid.h + 1, y1 + 2); y++) for (let x = Math.max(-2, x0 - 2); x <= Math.min(grid.w + 1, x1 + 2); x++) mid[(y + 2) * W + x + 2] = midOf(grid, x, y);
       for (let y = Math.max(0, y0 - 1); y <= Math.min(grid.h, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(grid.w, x1 + 1); x++) {
         let m = 0;
@@ -473,6 +478,151 @@ function through(p0: number, p1: number, p2: number, p3: number, t: number): num
   return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
 }
 const row = [0, 0, 0, 0];
+const sixteen = new Float64Array(16);
+
+// ─── CLIFFS ──────────────────────────────────────────────────────────────────
+
+/**
+ * A CLIFF IS DRAWN ALONG ITS OWN LINE. A cliff askew to the grid is a stair of tiles, and a surface curved through
+ * every tile's middle goes round every tread of it: a scallop a tile, steep at each tip and slack in each pocket,
+ * its rock and earth and grass in columns down it. So where the ground about a point stands far apart — a cliff's
+ * worth, and bent: not an even slope, however steep — the surface there is made another way:
+ *
+ * - the ground is taken A LEVEL AT A TIME: for each height any tile about the point stands at, how much of the
+ *   ground about is at that height or over it — the tiles so marked, BLURRED, which has no stair in it (a stair
+ *   two along and one across is a straight line in it, as one at forty-five degrees is);
+ * - and each level's blur made a FACE again, all or nothing but for a narrow rise between, and the levels laid one
+ *   on another. A cliff twelve half steps high is twelve levels with one outline, so one face; two cliffs one
+ *   over another, a terrace between, are each their own — where one blur of the heights themselves, made steep
+ *   again between a floor and a ceiling, ran the two together into one lumpy slope.
+ *
+ * WHAT IS ONE TILE WIDE is lost in a blur that wide: a cut a tile across, a levee, a lone knoll. Where a tile's own
+ * height is far from what that makes of its middle (`thin`, and the tiles next it) the tiles' heights are blurred
+ * no further than the curve between them needs, and what a tile still lacks at its middle is given back to it
+ * (`back`). A stair's tips, a little cut, and its pockets, a little filled, are not: that is the line straightened.
+ *
+ * Tables over a block of cells (`x0`…`x1`, `y0`…`y1`), each worked out from the cells within four of it: the
+ * same numbers whatever block they are made in. Pure.
+ */
+type Cliffs = { x0: number; y0: number; w: number; mid: Float64Array; lo: Float64Array; hi: Float64Array; thin: Float64Array; back: Float64Array; any: Uint8Array };
+/** The ground's spread, half steps, from where it begins to be drawn as a cliff to where it wholly is. (Under it — a river's banks, a terrace — the curve through the middles, as it was.) */
+const CLIFF_FROM = 3, CLIFF_FULL = 6;
+/** How much of the way from floor to ceiling is flat at each end of a face: of the wide blur's, and the near one's. */
+const WIDE_EDGE = 0.36, NEAR_EDGE = 0.3;
+/** How far a tile's own height may be from what is drawn at its middle, as a share of the spread there, before it is given back: from none of it to all. */
+const LOST_FROM = 0.06, LOST_FULL = 0.16;
+const PAD = 4;
+const ease = (a: number, b: number, t: number) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+function cliffsOver(mid: (x: number, y: number) => number, x0: number, y0: number, x1: number, y1: number): Cliffs {
+  const X0 = x0 - PAD, Y0 = y0 - PAD, w = x1 - x0 + 1 + 2 * PAD, h = y1 - y0 + 1 + 2 * PAD, n = w * h;
+  const m = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n), thin = new Float64Array(n), back = new Float64Array(n), any = new Uint8Array(n);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = mid(X0 + i, Y0 + j);
+  const at = (t: Float64Array, i: number, j: number) => t[Math.max(0, Math.min(h - 1, j)) * w + Math.max(0, Math.min(w - 1, i))];
+  const wide = new Uint8Array(n), span = new Float64Array(n);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    // HOW MUCH OF A CLIFF A CELL IS ON: not how far the ground about it stands apart — an even slope does that, and
+    // is a plane, to be left one — but how far it BENDS there: the cell against the two either side of it, each of
+    // the four ways. (`lo` is nothing, `hi` the most of that over the cell and those next it: the spread, read smooth.)
+    let bend = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const c = at(m, i + di, j + dj);
+      bend = Math.max(bend, Math.abs(at(m, i + di + 1, j + dj) - 2 * c + at(m, i + di - 1, j + dj)), Math.abs(at(m, i + di, j + dj + 1) - 2 * c + at(m, i + di, j + dj - 1)),
+        Math.abs(at(m, i + di + 1, j + dj + 1) - 2 * c + at(m, i + di - 1, j + dj - 1)), Math.abs(at(m, i + di + 1, j + dj - 1) - 2 * c + at(m, i + di - 1, j + dj + 1)));
+    }
+    hi[j * w + i] = bend; wide[j * w + i] = bend > CLIFF_FROM ? 1 : 0;
+    // (And how far the ground about it does stand apart, for what a tile has lost to be measured against.)
+    let least = Infinity, most = -Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = at(m, i + di, j + dj); if (v < least) least = v; if (v > most) most = v; }
+    span[j * w + i] = Math.max(most - least, 1e-6);
+  }
+  // (Is there a cliff's worth anywhere a point of this cell's patch reads? Where not, nothing here is asked.)
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    let f = 0;
+    for (let dj = -2; dj <= 3 && !f; dj++) for (let di = -2; di <= 3; di++) if (wide[Math.max(0, Math.min(h - 1, j + dj)) * w + Math.max(0, Math.min(w - 1, i + di))]) { f = 1; break; }
+    any[j * w + i] = f;
+  }
+  // (At a cell's middle a smooth reading of a table is a sixth, four sixths and a sixth of it each way.)
+  const smooth = (t: Float64Array, i: number, j: number) => {
+    let s = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) s += at(t, i + di, j + dj) * (di ? 1 : 4) * (dj ? 1 : 4);
+    return s / 36;
+  };
+  const spread = new Float64Array(n), wideAt = new Float64Array(n), lost = new Float64Array(n);
+  // (Not the outermost cells of the block: they are read only to make the rest. @see PAD)
+  for (let j = 3; j < h - 3; j++) for (let i = 3; i < w - 3; i++) {
+    const k = j * w + i;
+    if (!any[k]) continue;
+    const range = smooth(hi, i, j) - smooth(lo, i, j);
+    spread[k] = range;
+    if (range <= CLIFF_FROM) continue;
+    wideAt[k] = layered(m, w, k, 0, 0, true);
+    const drawn = m[k] + (wideAt[k] - m[k]) * ease(CLIFF_FROM, CLIFF_FULL, range);
+    lost[k] = ease(LOST_FROM, LOST_FULL, Math.abs(m[k] - drawn) / span[k]);
+  }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    let f = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) f = Math.max(f, at(lost, i + di, j + dj));
+    thin[j * w + i] = f;
+  }
+  for (let j = 3; j < h - 3; j++) for (let i = 3; i < w - 3; i++) {
+    const k = j * w + i, range = spread[k];
+    if (range <= CLIFF_FROM) continue;
+    const faced = thin[k] > 0 ? wideAt[k] + (layered(m, w, k, 0, 0, false) - wideAt[k]) * thin[k] : wideAt[k];
+    const r = (m[k] - faced) * ease(CLIFF_FROM, CLIFF_FULL, range);
+    back[k] = r * ease(LOST_FROM, LOST_FULL, Math.abs(r) / span[k]);
+  }
+  return { x0: X0, y0: Y0, w, mid: m, lo, hi, thin, back, any };
+}
+const LH = new Float64Array(36), LW = new Float64Array(36), KX = new Float64Array(6), KY = new Float64Array(6);
+/** How much of each of six cells in a row a point takes — the two before its patch of four, and the two after: the smooth reading of them (@see spline), of the cells as they are or (`wide`) each first blurred with those beside it. */
+function kernel(t: number, wide: boolean, out: Float64Array): void {
+  weights(t, W3);
+  if (!wide) { out[0] = 0; out[1] = W3[0]; out[2] = W3[1]; out[3] = W3[2]; out[4] = W3[3]; out[5] = 0; return; }
+  for (let n = 0; n < 6; n++) out[n] = 0.25 * (n >= 2 ? W3[n - 2] : 0) + 0.5 * (n >= 1 && n <= 4 ? W3[n - 1] : 0) + 0.25 * (n <= 3 ? W3[n] : 0);
+}
+/**
+ * THE GROUND A LEVEL AT A TIME at a point of the patch that starts at cell `k0` of the table `t`: the heights about
+ * it from the highest down, each with how much of the ground about is that high or higher, and each level between
+ * two of them laid on by that much made a face. @see cliffsOver
+ */
+function layered(t: Float64Array, w: number, k0: number, tx: number, ty: number, wide: boolean): number {
+  kernel(tx, wide, KX); kernel(ty, wide, KY);
+  let n = 0;
+  for (let b = 0; b < 6; b++) {
+    if (KY[b] <= 0) continue;
+    for (let a = 0, o = k0 + (b - 2) * w - 2; a < 6; a++) {
+      const g = KX[a] * KY[b];
+      if (g <= 0) continue;
+      // (Kept from the highest down, the tiles of one height as one.)
+      const v = t[o + a];
+      let k = 0;
+      while (k < n && LH[k] > v) k++;
+      if (k < n && LH[k] === v) { LW[k] += g; continue; }
+      for (let q = n; q > k; q--) { LH[q] = LH[q - 1]; LW[q] = LW[q - 1]; }
+      LH[k] = v; LW[k] = g; n++;
+    }
+  }
+  const edge = wide ? WIDE_EDGE : NEAR_EDGE;
+  let z = LH[n - 1], over = 0;
+  for (let k = 0; k < n - 1; k++) { over += LW[k]; z += (LH[k] - LH[k + 1]) * ease(edge, 1 - edge, over); }
+  return z;
+}
+/** The tables round one patch of middles, where there is no build's to read. (Made each time: nothing says a map read this way has not been written since.) */
+const cliffsNear = (grid: Grid, i0: number, j0: number): Cliffs => cliffsOver((x, y) => midOf(grid, x, y), i0 - 1, j0 - 1, i0 + 2, j0 + 2);
+const W3 = [0, 0, 0, 0], V3 = [0, 0, 0, 0];
+const weights = (t: number, out: number[]) => { const u = 1 - t; out[0] = (u * u * u) / 6; out[1] = (3 * t * t * t - 6 * t * t + 4) / 6; out[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; out[3] = (t * t * t) / 6; };
+/** A table read smoothly between its cells' middles, `k0` the cell the point's patch starts at: a curve that has no corner in it and no stair. */
+function spline(t: Float64Array, w: number, k0: number, tx: number, ty: number): number {
+  weights(tx, W3); weights(ty, V3);
+  let s = 0;
+  for (let b = 0, o = k0 - w - 1; b < 4; b++, o += w) s += (t[o] * W3[0] + t[o + 1] * W3[1] + t[o + 2] * W3[2] + t[o + 3] * W3[3]) * V3[b];
+  return s;
+}
+/** A table read between the four middles round a point, eased: each cell's own number at its middle. */
+function between(t: Float64Array, w: number, k0: number, tx: number, ty: number): number {
+  const a = tx * tx * (3 - 2 * tx), b = ty * ty * (3 - 2 * ty);
+  return (t[k0] * (1 - a) + t[k0 + 1] * a) * (1 - b) + (t[k0 + w] * (1 - a) + t[k0 + w + 1] * a) * b;
+}
 /** How near built ground a point of bare ground starts to be drawn to meet it, tiles. */
 const MEET = 0.5;
 /**
@@ -523,15 +673,37 @@ function surface(grid: Grid, fx: number, fy: number, qx: number, qy: number): nu
   const px = Math.max(0, Math.min(grid.w, fx)), py = Math.max(0, Math.min(grid.h, fy));
   const gx = Math.max(0, Math.min(grid.w, qx)) - 0.5, gy = Math.max(0, Math.min(grid.h, qy)) - 0.5, i0 = Math.floor(gx), j0 = Math.floor(gy), tx = gx - i0, ty = gy - j0;
   const l = lattice !== null && lattice.grid === grid ? lattice : null;
+  // (The sixteen middles round the point, a row at a time.)
+  const m = sixteen;
   if (l !== null) {
-    // (The middles from the build's table: the same sixteen numbers. @see withCorners)
+    // (From the build's table: the same sixteen numbers. @see withCorners)
     const M = l.mid, W = grid.w + 4;
-    for (let r = 0, o = (j0 + 1) * W + i0 + 1; r < 4; r++, o += W) row[r] = through(M[o], M[o + 1], M[o + 2], M[o + 3], tx);
+    for (let r = 0, o = (j0 + 1) * W + i0 + 1; r < 4; r++, o += W) { m[r * 4] = M[o]; m[r * 4 + 1] = M[o + 1]; m[r * 4 + 2] = M[o + 2]; m[r * 4 + 3] = M[o + 3]; }
   } else for (let r = 0; r < 4; r++) {
     const j = j0 - 1 + r;
-    row[r] = through(midOf(grid, i0 - 1, j), midOf(grid, i0, j), midOf(grid, i0 + 1, j), midOf(grid, i0 + 2, j), tx);
+    m[r * 4] = midOf(grid, i0 - 1, j); m[r * 4 + 1] = midOf(grid, i0, j); m[r * 4 + 2] = midOf(grid, i0 + 1, j); m[r * 4 + 3] = midOf(grid, i0 + 2, j);
   }
+  for (let r = 0; r < 4; r++) row[r] = through(m[r * 4], m[r * 4 + 1], m[r * 4 + 2], m[r * 4 + 3], tx);
   let z = through(row[0], row[1], row[2], row[3], ty);
+  // A CLIFF IS DRAWN ALONG ITS OWN LINE, not round the tiles it is made of. @see cliffsOver
+  {
+    const C = l !== null ? (l.cliffs ??= cliffsOver((x, y) => l.mid[(Math.max(-2, Math.min(grid.h + 1, y)) + 2) * (grid.w + 4) + Math.max(-2, Math.min(grid.w + 1, x)) + 2], -2, -2, grid.w + 1, grid.h + 1)) : cliffsNear(grid, i0, j0);
+    const k0 = (j0 - C.y0) * C.w + i0 - C.x0;
+    if (C.any[k0]) {
+      const lo = spline(C.lo, C.w, k0, tx, ty), range = spline(C.hi, C.w, k0, tx, ty) - lo;
+      if (range > CLIFF_FROM) {
+        const thin = between(C.thin, C.w, k0, tx, ty);
+        let faced = layered(C.mid, C.w, k0, tx, ty, true);
+        if (thin > 0) faced += (layered(C.mid, C.w, k0, tx, ty, false) - faced) * thin;
+        z += (faced - z) * ease(CLIFF_FROM, CLIFF_FULL, range);
+      }
+      z += between(C.back, C.w, k0, tx, ty);
+      // (And never past what the sixteen tiles round it are.)
+      let least = m[0], most = m[0];
+      for (let k = 1; k < 16; k++) { if (m[k] < least) least = m[k]; else if (m[k] > most) most = m[k]; }
+      z = Math.max(least, Math.min(most, z));
+    }
+  }
   // BUILT GROUND NEAR BY: each such tile's own height at its nearest point, the nearer counting for far more.
   const cx = Math.floor(px), cy = Math.floor(py);
   if (l !== null && !l.meet[cy * (grid.w + 1) + cx]) return z;

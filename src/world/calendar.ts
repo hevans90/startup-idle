@@ -48,7 +48,7 @@ export const TREE_STATES = ["bud", "full", "thin", "bare", "snow"] as const;
 export type TreeState = (typeof TREE_STATES)[number];
 
 /** Whether a kind keeps its leaves the year round. */
-export const EVERGREEN: ReadonlySet<string> = new Set(["pine", "reeds", "stump", "rock", "log", "tuft"]);
+export const EVERGREEN: ReadonlySet<string> = new Set(["pine", "reeds", "stump", "rock", "log", "tuft", "heather", "gorse", "bracken", "juniper", "foxglove", "tussock", "snag", "deadfall", "rootplate", "brushwood", "mossystump", "mushrooms", "anthill", "boulder", "scree", "cairn", "molehills", "burrow", "nettles", "thistle", "buttercups", "poppies", "cowparsley", "bluebells", "bramble", "driftwood"]);
 
 /** One change in a tree's year: from one look to another over [`t0`, `t1`] of the year. */
 type Turn = { from: TreeState; to: TreeState; t0: number; t1: number };
@@ -92,7 +92,7 @@ const CROP_TURNS: Readonly<Record<string, readonly Turn[]>> = {
   ],
 };
 /** Some kinds are early to leaf and late to fall, some the other way: a share of a year, added to every turn. */
-const LEAD: Readonly<Record<string, number>> = { flowers: -0.03, birch: -0.015, cherry: -0.02, oak: 0.015, hornbeam: 0.005, willow: -0.025, apple: -0.01, shrub: -0.02, poplar: 0.005 };
+const LEAD: Readonly<Record<string, number>> = { flowers: -0.03, birch: -0.015, cherry: -0.02, oak: 0.015, hornbeam: 0.005, willow: -0.025, apple: -0.01, shrub: -0.02, poplar: 0.005, hawthorn: -0.02 };
 
 /**
  * WHERE A TREE IS IN ITS YEAR at `t` (years): the look it has (`from`), the next it turns to (`to`), and when that
@@ -138,6 +138,28 @@ export const LEAF_YEAR: Readonly<Record<string, readonly [number, number][]>> = 
   // (What lies about: moss on a rock and a log; a tuft of rough grass, green, straw in summer, dun in winter.)
   rock: [[0, 0x6f8a44]], log: [[0, 0x6f8a44]],
   tuft: [[0.04, 0x8a8a52], [0.16, 0x7fae4a], [0.36, 0x8fa64e], [0.48, 0xb0a85a], [0.62, 0x9a9050], [0.8, 0x857f52]],
+  // (The heath's: heather green, purple with flower late in the summer, then rust; gorse its own dark green but for
+  // its flower, yellow in spring and a little again in autumn; bracken unfurling pale, copper when it turns; a
+  // juniper always its own; a foxglove's bells pink in early summer, seed heads after; moor grass pale all the year.)
+  heather: [[0.0, 0x6b5642], [0.1, 0x62663c], [0.2, 0x55783a], [0.41, 0x5a7a3e], [0.46, 0xa868a6], [0.57, 0x9c5c9c], [0.63, 0x8a5a50], [0.8, 0x6b5642]],
+  gorse: [[0.0, 0x31522b], [0.07, 0x31522b], [0.1, 0xf0cc20], [0.27, 0xeec626], [0.33, 0x365a2d], [0.58, 0x365a2d], [0.62, 0xc0aa26], [0.69, 0x31522b]],
+  bracken: [[0.0, 0x8a5a30], [0.1, 0x93703a], [0.17, 0x93c458], [0.28, 0x4f8c3a], [0.52, 0x4f8a3a], [0.59, 0xb08a34], [0.65, 0xc06a2c], [0.78, 0x9a5a2c]],
+  juniper: [[0.0, 0x35584a], [0.3, 0x3a6050], [0.7, 0x375a4c]],
+  foxglove: [[0.0, 0x6a6a44], [0.17, 0x6f9a48], [0.22, 0xd65a9a], [0.4, 0xc84c92], [0.46, 0x8a7a4c], [0.7, 0x6a6a44]],
+  tussock: [[0.0, 0xb09a62], [0.14, 0x93ae54], [0.3, 0x9cac58], [0.44, 0xc6b266], [0.62, 0xb89a58], [0.8, 0xb09a62]],
+  hawthorn: [[0.03, 0xa6c860], [0.1, 0x7aa64a], [0.13, 0xf3f0e6], [0.19, 0xefe8dc], [0.23, 0x5a8c3e], [0.52, 0x5a8c3e], [0.6, 0xa07a34], [0.66, 0xa8402a], [0.74, 0x7e3626]],
+  // (What lies about: nothing of it tinted, or only its moss; and what flowers, its heads in their season and the
+  // colour of a stalk out of it.)
+  snag: [[0, 0xffffff]], rootplate: [[0, 0xffffff]], brushwood: [[0, 0xffffff]], mushrooms: [[0, 0xffffff]], anthill: [[0, 0xffffff]],
+  scree: [[0, 0xffffff]], cairn: [[0, 0xffffff]], molehills: [[0, 0xffffff]], burrow: [[0, 0xffffff]], driftwood: [[0, 0xffffff]],
+  deadfall: [[0, 0x6f8a44]], mossystump: [[0, 0x6f8a44]], boulder: [[0, 0x8a9a52]],
+  nettles: [[0.0, 0x6a6a40], [0.12, 0x5fa040], [0.5, 0x4f8a3a], [0.66, 0x7a7a3c], [0.8, 0x6a6a40]],
+  thistle: [[0.0, 0x8a7a58], [0.25, 0x6f9a48], [0.3, 0xa85cb8], [0.48, 0x9a52a8], [0.54, 0xd8d2c0], [0.66, 0x8a7a58]],
+  buttercups: [[0.0, 0x5a7a3c], [0.1, 0x5f8f3e], [0.13, 0xf4d21e], [0.4, 0xf0c81e], [0.46, 0x6a8a40], [0.7, 0x5a7a3c]],
+  poppies: [[0.0, 0x6a7a44], [0.22, 0x6f9a48], [0.26, 0xdc3020], [0.42, 0xd42c20], [0.47, 0x8a8a50], [0.7, 0x6a7a44]],
+  cowparsley: [[0.0, 0x8a8460], [0.1, 0x7aa64a], [0.13, 0xf4f2e8], [0.26, 0xf0eee0], [0.32, 0x9aa860], [0.6, 0x8a8460]],
+  bluebells: [[0.0, 0x4f7a3c], [0.08, 0x5f9a44], [0.11, 0x5a62d8], [0.21, 0x5258cc], [0.25, 0x5a8a40], [0.6, 0x4f7a3c]],
+  bramble: [[0.03, 0x9ac058], [0.14, 0x4f8238], [0.52, 0x4f8238], [0.62, 0x8a6a30], [0.7, 0x9a3a2a], [0.8, 0x6a3a28]],
   pine: [[0.0, 0x2c5636], [0.2, 0x2f5e3a], [0.7, 0x2f5e3a], [0.85, 0x2a5234]],
   // (The crops: green, then gold as they ripen; rape yellow in flower, then its pods brown; maize to straw.)
   wheat: [[0.0, 0x6a9446], [0.12, 0x5f9a3e], [0.22, 0x6f9c40], [0.27, 0xa8a848], [0.32, 0xd6b356], [0.42, 0xdcb85c], [0.6, 0x86ae4e], [0.85, 0x6a9446]],

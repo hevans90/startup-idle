@@ -14,9 +14,11 @@ function meadow() {
   for (let y = 6; y < 18; y++) for (let x = 6; x < 18; x++) g.terrain[idx(g, x, y)] = WOOD;
   return g;
 }
+const TREES = new Set(["oak", "lime", "hornbeam", "cherry", "birch", "pine", "willow", "poplar", "apple", "shrub", "log", "bracken", "foxglove", "hawthorn"]);
 const count = (g: ReturnType<typeof meadow>, x0: number, y0: number, x1: number, y1: number) => {
   let n = 0;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += forestTrees(g, palette, x, y).length;
+  // (Trees: what lies about on open grass — a buttercup, a molehill — is not a wood's spill. @see scatterOn)
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += forestTrees(g, palette, x, y).filter((t) => TREES.has(t.kind)).length;
   return n / ((x1 - x0) * (y1 - y0));
 };
 

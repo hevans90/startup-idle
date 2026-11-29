@@ -125,8 +125,7 @@ export function forestTrees(g: Grid, palette: Palette, x: number, y: number, can
     }
   }
   // SCRUB, REEDS at the shore and HEATHER on the heath: clumps of their own, not under the canopy.
-  // SCRUB and REEDS at the shore: clumps of their own, not under the canopy. (Heather is the ground's own carpet,
-  // drawn by the ground: @see heathAt, render/ground-mesh heatherAt.)
+  // SCRUB and REEDS at the shore: clumps of their own, not under the canopy. (The heath's plants: @see heathOn.)
   const scrub = cover === COVER.scrub;
   if (cover === COVER.reeds || scrub) {
     const n = (scrub ? 2 : 6) + Math.floor(hash(x, y, 0xc1) * 3);
@@ -139,7 +138,7 @@ export function forestTrees(g: Grid, palette: Palette, x: number, y: number, can
       out.push({ kind, u, v, turn: Math.floor(hash(x + k, y, 0xc4) * 4), size, seed: hash(x + k, y + k, 0xc6) });
     }
   }
-  out.push(...madeOn(g, palette, x, y, i), ...scatterOn(g, palette, x, y, i));
+  out.push(...heathOn(g, palette, x, y), ...madeOn(g, palette, x, y, i), ...scatterOn(g, palette, x, y, i));
   return out.sort((a, b) => a.u + a.v - (b.u + b.v));
 }
 
@@ -153,7 +152,7 @@ function underFace(g: Grid, x: number, y: number, i: number): number {
 }
 
 /**
- * WHAT LIES ABOUT on a cell, 0–2 things, by a cheap hash so most cells have none: boulders fallen under a steep face
+ * WHAT LIES ABOUT on a cell, a few things at most, by a cheap hash so most cells have none: boulders fallen under a steep face
  * and strewn on the heights, a fallen log in a grown wood, tufts of rough grass in a meadow, a bush where a wood
  * meets the grass. Only on open, dry, unbuilt ground (the caller's `standable`).
  */
@@ -169,21 +168,104 @@ export function scatterOn(g: Grid, palette: Palette, x: number, y: number, i = v
   const face = underFace(g, x, y, i), high = heightShare(g, i);
   const rocky = face >= 2 ? 0.55 : high > 0.55 && cover === COVER.meadow ? 0.1 : high > 0.8 ? 0.06 : 0;
   if (r < rocky) at("rock", 1.3 + 0.9 * r2, 0);
+  // (More lots, for what grows there besides.)
+  const r3 = hash(x, y, 0xf7), r4 = hash(x, y, 0xf8);
   if (cover === COVER.wood) {
     // A LOG where a wood is grown and thick.
     if (V.density[i] >= 2 && V.age[i] >= MATURE && r2 < 0.1) at("log", 0.9 + 0.3 * r, 1);
+    // FERNS under the trees, and a foxglove where the light gets in.
+    if (r3 < 0.3) at("bracken", 0.8 + 0.4 * r4, 5);
+    if (r3 > 0.94) at("foxglove", 0.9 + 0.3 * r4, 6);
   } else if (cover === COVER.meadow || cover === COVER.scrub) {
     // TUFTS of rough grass.
     if (r2 < 0.4) at("tuft", 1 + 0.6 * r, 2);
     if (r2 < 0.12) at("tuft", 0.8 + 0.5 * r2, 3);
-  } else if (cover === COVER.grass && r2 < 0.22) {
-    // A BUSH where a wood meets the grass.
+    // AND WHAT ELSE A MEADOW HAS: a tussock, foxgloves, a thorn tree alone, gorse on the higher ground, bracken.
+    if (r3 < 0.08) at("tussock", 0.8 + 0.5 * r4, 5);
+    else if (r3 > 0.95) at("foxglove", 0.9 + 0.4 * r4, 5);
+    if (r4 < 0.03) at("hawthorn", 0.75 + 0.5 * r3, 6);
+    else if (r4 > 0.96 && high > 0.4) at("gorse", 0.8 + 0.5 * r3, 6);
+    else if (r4 > 0.5 && r4 < 0.55) at("bracken", 0.8 + 0.4 * r3, 6);
+  } else if (cover === COVER.grass && r2 < 0.3) {
+    // A WOOD'S EDGE on the grass: a bush, a thorn, ferns, foxgloves — not one kind all round it.
     let wood = false;
     for (let dy = -1; dy <= 1 && !wood; dy++) for (let dx = -1; dx <= 1; dx++) if (woodOf(g, palette, x + dx, y + dy) > 0.5) { wood = true; break; }
-    if (wood) at("shrub", 0.8 + 0.4 * r, 4);
+    if (wood) {
+      at(r3 < 0.4 ? "shrub" : r3 < 0.65 ? "bracken" : r3 < 0.82 ? "hawthorn" : "foxglove", 0.8 + 0.4 * r, 4);
+      if (r4 < 0.35) at("bracken", 0.7 + 0.4 * r4, 5);
+    }
+  }
+  // AND THE LITTER OF EACH PLACE (@see props/tree-models LITTER), a lot of its own for each so they fall apart
+  // from one another: driftwood on a shore, scree under a face; in a wood its dead wood — an old stump, a cut
+  // one, a snag, a tree down, a root plate, brushwood — and toadstools, bluebells low down, a bramble, an anthill
+  // high up; in a meadow thistles, poppies, buttercups, molehills, a burrow, nettles, and on the heights a boulder
+  // or a cairn; on plain grass a little of the same, and at a wood's edge cow parsley, nettles and bramble.
+  const lot = (n: number) => hash(x, y, 0xa00 + n);
+  const a = lot(4), b = lot(5), big = 0.8 + 0.5 * lot(1);
+  if (waterNear(g, x, y, 2) <= 1 && lot(0) < 0.14) at("driftwood", big, 7);
+  if (face >= 2 && lot(2) < 0.35) at("scree", 0.9 + 0.6 * lot(3), 8);
+  if (cover === COVER.wood) {
+    const grown = V.age[i] >= MATURE;
+    if (a < 0.05) at("mossystump", big, 9);
+    else if (a < 0.08) at("stump", 0.9 + 0.3 * lot(1), 9);
+    else if (a < 0.105 && grown) at("snag", big, 9);
+    else if (a < 0.135 && grown) at("deadfall", big, 9);
+    else if (a < 0.15 && grown) at("rootplate", big, 9);
+    else if (a < 0.22) at("brushwood", big, 9);
+    if (b < 0.1) at("mushrooms", big, 10);
+    else if (b < 0.24 && high < 0.5) at("bluebells", big, 10);
+    else if (b < 0.28) at("bramble", big, 10);
+    else if (b < 0.31 && high > 0.6) at("anthill", big, 10);
+  } else if (cover === COVER.meadow || cover === COVER.scrub) {
+    if (a < 0.06) at("thistle", big, 9);
+    else if (a < 0.11) at("poppies", big, 9);
+    else if (a < 0.2) at("buttercups", big, 9);
+    else if (a < 0.24) at("molehills", big, 9);
+    else if (a < 0.26) at("burrow", big, 9);
+    else if (a < 0.28) at("nettles", big, 9);
+    else if (a < 0.3) at("bramble", big, 9);
+    if (high > 0.5 && b < 0.03) at("boulder", 0.8 + 0.7 * lot(1), 10);
+    else if (high > 0.75 && b < 0.045) at("cairn", big, 10);
+  } else if (cover === COVER.grass) {
+    if (a < 0.04) at("buttercups", big, 9);
+    else if (a < 0.055) at("molehills", big, 9);
+    else if (a < 0.065) at("thistle", big, 9);
+    else if (a < 0.075) at("mushrooms", big, 9);
+    if (b < 0.3) {
+      let wood = false;
+      for (let dy = -1; dy <= 1 && !wood; dy++) for (let dx = -1; dx <= 1; dx++) if (woodOf(g, palette, x + dx, y + dy) > 0.5) { wood = true; break; }
+      if (wood) at(b < 0.12 ? "cowparsley" : b < 0.2 ? "nettles" : b < 0.26 ? "bramble" : "brushwood", big, 10);
+    }
   }
   return out;
 }
+/** The heath's own mix; where gorse has taken it; where bracken has. */
+const HEATH: Mix = [["heather", 12], ["tussock", 3], ["bracken", 1.6], ["gorse", 1.2], ["juniper", 0.4], ["pine", 0.3], ["birch", 0.25], ["rock", 0.3]];
+const HEATH_GORSE: Mix = [["gorse", 6], ["heather", 4], ["tussock", 1], ["bracken", 1], ["hawthorn", 0.4]];
+const HEATH_FERN: Mix = [["bracken", 7], ["heather", 3], ["tussock", 2], ["foxglove", 0.8], ["birch", 0.6]];
+/**
+ * THE HEATH IS ITS PLANTS, each stood on the ground as a tree is: heather in cushions, most of it; tussocks of moor
+ * grass among them; a gorse bush, a juniper, a young pine or birch seeded in from the wood, a stone — and whole
+ * stands of gorse, and of bracken, where a slow noise says. As many as the heath is thick, thinning to a few at its
+ * edge. (Drawn into the ground as one colour it was a stain, and as blobs of colour it was splotches: what makes a
+ * heath read as one is that things of different shapes grow on it.)
+ */
+export function heathOn(g: Grid, palette: Palette, x: number, y: number): ForestTree[] {
+  const thick = heathAt(g, palette, x, y);
+  if (thick <= 0.05) return [];
+  const out: ForestTree[] = [];
+  const gorse = noise(x * 0.23 + 3, y * 0.23 + 11, 0x71), fern = noise(x * 0.19 + 40, y * 0.19 + 5, 0x72);
+  const mix = gorse > 0.66 ? HEATH_GORSE : fern > 0.64 ? HEATH_FERN : HEATH;
+  const n = Math.round(3 + thick * 15);
+  for (let k = 0; k < n; k++) {
+    const kind = pick(mix, hash(x * 3 + k, y * 7 + k, 0x75)), r = hash(x + k, y * 3 + k, 0x76);
+    // (A tree seeded in is a young one; a cushion of heather is any size.)
+    const size = kind === "pine" || kind === "birch" ? 0.28 + 0.3 * r : kind === "heather" ? 1.0 + 1.0 * r : kind === "rock" ? 0.8 + 0.8 * r : 0.75 + 0.5 * r;
+    out.push({ kind, u: x + hash(x * 5 + k, y, 0x73) - 0.5, v: y + hash(x, y * 5 + k, 0x74) - 0.5, turn: Math.floor(hash(x + k, y, 0x77) * 4), size, seed: hash(x * 3 + k, y + k, 0x78) });
+  }
+  return out;
+}
+
 /** Whether anything lies about on a cell (cheaply, before the trees are reckoned). @see scatterOn */
 export function scattered(g: Grid, palette: Palette, x: number, y: number): boolean {
   return standable(g, palette, x, y) && scatterOn(g, palette, x, y).length > 0;

@@ -33,7 +33,7 @@ import { planted, type PlantedTree } from "./planted";
 
 const BASE = "/isometric_assets/derived";
 /** The kinds, a row of the leaves' ramp each. */
-const KINDS = ["oak", "lime", "hornbeam", "cherry", "birch", "pine", "willow", "poplar", "apple", "shrub", "reeds", "stump", "flowers", "rock", "log", "tuft", "wheat", "barley", "rape", "maize", "kale"] as const;
+const KINDS = ["oak", "lime", "hornbeam", "cherry", "birch", "pine", "willow", "poplar", "apple", "shrub", "reeds", "stump", "flowers", "rock", "log", "tuft", "heather", "gorse", "bracken", "juniper", "foxglove", "tussock", "hawthorn", "snag", "deadfall", "rootplate", "brushwood", "mossystump", "mushrooms", "anthill", "boulder", "scree", "cairn", "molehills", "burrow", "nettles", "thistle", "buttercups", "poppies", "cowparsley", "bluebells", "bramble", "driftwood", "wheat", "barley", "rape", "maize", "kale"] as const;
 /** Columns of the ramp: the year in this many steps. */
 const RAMP = 96;
 /** Pages the shader reads. */

@@ -53,8 +53,10 @@ export function EditorPanels({ open, close }: { open: PanelId | null; close: () 
   const [seen, setSeen] = useState<ReadonlySet<PanelId>>(new Set());
   if (open && !seen.has(open)) setSeen(new Set([...seen, open]));
   if (!seen.size) return null;
+  // (UNDER THE YEAR'S AND THE DAY'S SLIDERS, which stand in that corner: opened over them, a panel hid the season
+  // the map was being looked at in, and the sliders to change it. @see TimeSlider)
   return (
-    <aside className={`${open ? "dock-panel-in" : "hidden"} absolute top-3 right-3 z-20 flex max-h-[calc(100%-13rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface-0/90 text-xs text-fg backdrop-blur-xl`}>
+    <aside className={`${open ? "dock-panel-in" : "hidden"} absolute top-[5.875rem] right-3 z-20 flex max-h-[calc(100%-18.125rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface-0/90 text-xs text-fg backdrop-blur-xl`}>
       <header className="flex shrink-0 items-center justify-between border-b border-line-quiet px-4 py-2.5">
         <h2 className="font-display text-sm tracking-widest uppercase">{open ?? ""}</h2>
         <button type="button" aria-label="close" onClick={close} className="cursor-pointer rounded-lg p-1 text-fg-muted hover:bg-surface-2 hover:text-fg"><IconX size={16} /></button>
