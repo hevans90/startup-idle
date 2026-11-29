@@ -51,6 +51,7 @@
  * gathering allocates for what is actually there rather than the worst case.
  * @see createSheet, gatherQuads
  */
+import { updateRows } from "./gpu-part";
 import { oncePerRender } from "./frame-uniforms";
 import { holdShown } from "./hold";
 import { fieldWater } from "./water-mode";
@@ -4085,7 +4086,9 @@ export function drawGpuWater(
     if ((k === GROUND_AT || k === ROOF_AT) && columns === wl.groundOf && columns.groundRev === wl.groundSent) {
       continue;
     }
-    wl.sources[k].update();
+    // (The ground and the roofs by the rows of them that changed: an edit moves a few. @see gpu-part)
+    if (k === GROUND_AT || k === ROOF_AT) updateRows(wl.sources[k] as Parameters<typeof updateRows>[0]);
+    else wl.sources[k].update();
   }
   wl.groundSent = columns.groundRev;
   wl.groundOf = columns;

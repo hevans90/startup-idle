@@ -85,6 +85,8 @@ declare global {
     __wholeMap?: (on: boolean) => void;
     /** Turns the still view's copy of the ground off or on, and says what it has done. @see ground-cache.ts */
     __groundCache?: (on?: boolean) => { made: number; reading: boolean };
+    /** The map's tables sent to the device by the parts that changed (on), or whole. @see render/gpu-part */
+    __gpuParts?: (on: boolean) => void;
     /** Walks the box, not the listed tiles. @see setByBox */
     __byBox?: (on: boolean) => void;
     /** Leaves passes out of the frame, for bisecting a fault. @see setSkip */

@@ -1,0 +1,37 @@
+import { describe, expect, test } from "bun:test";
+import { Buffer, BufferUsage } from "pixi.js";
+import { differs, updateRun } from "./gpu-part";
+
+describe("only what changed is sent", () => {
+  test("where two tables differ: the first byte and the last, or nothing", () => {
+    const a = new Float32Array(64), b = new Float32Array(64);
+    expect(differs(a, b)).toBeNull();
+    b[10] = 1; b[40] = 2;
+    const d = differs(a, b)!;
+    expect(Math.floor(d[0] / 4)).toBe(10);
+    expect(Math.floor(d[1] / 4)).toBe(40);
+    // (By the bytes: a number that is not one is the same as itself, and nothing is not minus nothing.)
+    a.fill(NaN); b.fill(NaN);
+    expect(differs(a, b)).toBeNull();
+    a.fill(0); b.fill(0); b[3] = -0;
+    expect(differs(a, b)).toEqual([15, 15]);
+    // (And of any length, a byte at a time at its end.)
+    const c = new Uint8Array(7), e = new Uint8Array(7);
+    e[6] = 9;
+    expect(differs(c, e)).toEqual([6, 6]);
+    e[0] = 1;
+    expect(differs(c, e)).toEqual([0, 6]);
+  });
+
+  test("a buffer of the same length takes the new numbers into its own array; of another, the new array", () => {
+    const first = new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const buffer = new Buffer({ data: first, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
+    expect(updateRun(buffer, new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]))).toBe(false);
+    expect(updateRun(buffer, new Float32Array([1, 2, 9, 4, 5, 9, 7, 8]))).toBe(true);
+    expect(buffer.data).toBe(first);
+    expect(Array.from(first)).toEqual([1, 2, 9, 4, 5, 9, 7, 8]);
+    const longer = new Float32Array(12);
+    expect(updateRun(buffer, longer)).toBe(true);
+    expect(buffer.data).toBe(longer);
+  });
+});

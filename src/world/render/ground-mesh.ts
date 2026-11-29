@@ -29,6 +29,7 @@ import { RAMP, VOID, idx, inBounds, rampDir, rampRise, structureOf, type Grid } 
 import { structureDef } from "../structures/def";
 import type { BandLayer } from "./bands";
 import { terrainName } from "../terrain-names";
+import { updateRows, updateRun } from "./gpu-part";
 import { built, cornerShift, cornerZ, cornersRev, cornersSince, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
 import { ROCK_H, ROCK_W, rockPicture } from "./rock-texture";
 import { groundMode } from "./ground-mode";
@@ -707,7 +708,7 @@ export function castGround(gm: GroundMesh, grid: Grid, casterOf: (id: number) =>
   const full = gm.shadeTop !== grid.maxHeight + 2 + gm.castTop;
   if (full) reshade(gm, grid, 0, 0, W, H);
   else for (const [x0, y0, x1, y1] of changed) reshade(gm, grid, x0, y0, x1, y1);
-  gm.shadeSource.update();
+  rows(gm, gm.shadeSource);
   return true;
 }
 /**
@@ -745,7 +746,7 @@ export function sunShadeStep(gm: GroundMesh, grid: Grid, palette: Palette, budge
   if (job.band < gm.meshes.length || job.row < H) return false;
   gm.shade.set(job.scratch);
   gm.shadeTop = job.top; gm.shadeRev++;
-  gm.shadeSource.update();
+  rows(gm, gm.shadeSource);
   gm.rev++;
   sunJobs.delete(gm);
   return true;
@@ -776,7 +777,7 @@ function bakeShade(gm: GroundMesh, grid: Grid): readonly [number, number, number
     // ONLY WHERE THE SHADE CAN HAVE CHANGED: the heights read again, and every point whose walk toward the sun or
     // toward the eye can reach one of them. One tile raised was the whole map's shade worked out again.
     if (cx1 < cx0) reshade(gm, grid, x0, y0, x1, y1); else reshade(gm, grid, cx0, cy0, cx1 + 1, cy1 + 1);
-    gm.shadeSource.update();
+    rows(gm, gm.shadeSource);
   }
   return movedBox;
 }
@@ -891,7 +892,7 @@ export function canopyGround(gm: GroundMesh, grid: Grid, palette: Palette, cells
       for (let k = 0; k < 8 && !moved; k++) moved = !Object.is(was[k], gm.edges[o + k]);
     }
   });
-  if (moved) gm.edgeSource.update();
+  if (moved) rows(gm, gm.edgeSource);
 }
 
 /** The whole ground again, every cell written once: for a map that changed all over. @see markGround, which is for one cell */
@@ -903,6 +904,14 @@ export function rebuildGround(gm: GroundMesh, grid: Grid, palette: Palette) {
     for (let b = 0; b < gm.meshes.length; b++) gm.dirty.add(b);
     flushGround(gm, grid, palette);
   });
+}
+
+/**
+ * A table of the ground's changed: the rows of it that differ from what was sent go to the device, and the ground
+ * counts itself changed if any did. (Sent whole, an edit's tables were most of what stalled it. @see gpu-part)
+ */
+function rows(gm: GroundMesh, source: BufferImageSource) {
+  if (updateRows(source as BufferImageSource & { resource: Float32Array | Uint8Array })) gm.rev++;
 }
 
 /** Rebuild the bands marked, and send the texels. */
@@ -940,14 +949,15 @@ function flushed(gm: GroundMesh, grid: Grid, palette: Palette) {
     const g = gm.meshes[b].geometry;
     // Assigning `data` resizes the GPU buffer in place; the geometry, and so
     // the render group's instructions, stay the same objects. @see quads.ts grow
-    g.attributes.aPosition.buffer.data = verts;
-    g.indexBuffer.data = ix;
+    // (And only the run of them that differs is sent, or none: a band's corners are mostly as they were. @see gpu-part)
+    updateRun(g.attributes.aPosition.buffer, verts);
+    updateRun(g.indexBuffer, ix);
   }
   gm.dirty.clear();
   t[0] = 1; t[2] = 0;
   gm.rev++;
-  gm.source.update();
-  gm.edgeSource.update();
+  rows(gm, gm.source);
+  rows(gm, gm.edgeSource);
   const map = gm.uniforms.uniforms.uMap as Float32Array;
   if (map[3] !== grid.maxHeight + 2) { map[3] = grid.maxHeight + 2; gm.uniforms.update(); gm.rev++; }
 }

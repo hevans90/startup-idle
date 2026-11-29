@@ -71,6 +71,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startFixture, lotLine, getExports, getFleet, getNetwork, getTown, getTraffic, getWorks, useWorldStore } from "../state/world.store";
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
+import { setPartRenderer } from "./render/gpu-part";
 import { stepGrowth, stepHarbour, stepPeople, stepPlumbing, stepSites, worksClock, type WorksSeen } from "./step-world";
 import {
   bandShown, createBandLayer, hideUnusedMovers, destroyBandLayer, reachInto, setGroundAlpha, setVisibleBands, updateReach, visibleBandCount,
@@ -3219,17 +3220,21 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const groundCacheRef = useRef<GroundCache | null>(null);
   useEffect(() => {
     const cache = createGroundCache(app.renderer as unknown as Renderer, () => tlRef.current?.ground ?? null);
+    // (And the parts of the map's tables that change go to this renderer's device, not the tables whole. @see gpu-part)
+    setPartRenderer(app.renderer as unknown as Renderer);
     groundCacheRef.current = cache;
     if (import.meta.env.DEV) {
       // Off and on, for timing one against the other; and what it has done.
       // (And `moving`: the moving view's copy at fewer pixels, off and on.)
+      // (For one against the other: the map's tables sent by the parts that changed, or whole. @see gpu-part)
+      window.__gpuParts = (on: boolean) => setPartRenderer(on ? (app.renderer as unknown as Renderer) : null);
       window.__groundCache = (on?: boolean, moving?: boolean) => {
         if (on !== undefined) setGroundCache(on);
         if (moving !== undefined) setGroundMoving(moving);
         return cache.says();
       };
     }
-    return () => { groundCacheRef.current = null; cache.destroy(); };
+    return () => { groundCacheRef.current = null; cache.destroy(); setPartRenderer(null); };
   }, [app]);
   /** Why there is no GPU solver just now, and how many CPU frames that has cost. @see sayWaterSolver */
   const noSolver = useRef<string | null>("not built yet");

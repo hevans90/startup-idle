@@ -78,6 +78,7 @@ import { createPadOut } from "./padout";
 import { createMeta } from "./meta";
 import { createSheet, type SheetPass } from "./sheet";
 import { holdStamps } from "../../world/debug/gpu-stamps";
+import { writeRun } from "../../world/render/gpu-part";
 import { createFalls } from "./falls";
 import { createLandings } from "./landings";
 import { createLimit } from "./limit";
@@ -519,6 +520,8 @@ export function createGpuWater(
   let primed = false;
   /** The ground revision the device is holding. @see ColumnField.groundRev */
   let sentGround = f.groundRev;
+  /** What was last sent of each, kept by these. @see gpu-part writeRun */
+  const sentOf = { ground: {}, roof: {}, mask: {} };
   /** The rim revision the device is holding. @see ColumnField.rimRev */
   let sentRim = f.rimRev;
   /** The ground revision the abutments were sent at. @see ColumnField.closed */
@@ -1287,9 +1290,8 @@ export function createGpuWater(
     if (!first) {
       if (field.groundRev !== sentGround) {
         sentGround = field.groundRev;
-        device.queue.writeBuffer(
-          state.field, state.offset.ground * 4, field.ground,
-        );
+        // (The run of it that differs from what was sent: an edit moves a few columns. @see gpu-part)
+        writeRun(device, state.field, state.offset.ground * 4, field.ground, sentOf.ground);
       }
       // THE SAME DEAL FOR THE RIM, which moves when the map does: an inflow is
       // a level over the ground beneath it, so raising a river's mouth raises
@@ -1304,9 +1306,9 @@ export function createGpuWater(
       // a counter of their own. @see ColumnField.roof
       if (field.groundRev !== sentRoof) {
         sentRoof = field.groundRev;
-        device.queue.writeBuffer(state.field, state.offset.roof * 4, field.roof);
+        writeRun(device, state.field, state.offset.roof * 4, field.roof, sentOf.roof);
         // And which storeys each column has, which the roofs decide. @see hasSlot
-        device.queue.writeBuffer(state.field, state.offset.slotMask * 4, slotMaskOf(field));
+        writeRun(device, state.field, state.offset.slotMask * 4, slotMaskOf(field), sentOf.mask);
       }
       // ONE FRAME PAST THE LAST MARK. `splashed` goes false on the frame the
       // last one fades out, and the device is still holding whatever was sent

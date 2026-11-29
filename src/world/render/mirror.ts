@@ -22,6 +22,7 @@
 import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Matrix, Mesh, RenderTexture, Shader, TextureStyle, type Container, type Renderer, type TextureSource, type UniformGroup } from "pixi.js";
 
 import { HEIGHT_UNIT, HH, HW } from "../iso";
+import { differs } from "./gpu-part";
 
 /** Half steps up the mirrored line climbs for every tile along it: the camera's own slope. */
 export const MIRROR_RISE = (2 * HH) / HEIGHT_UNIT;
@@ -161,6 +162,8 @@ export function createMirror(
   let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripShare = 1, stripOk = false;
   let frameNo = 0, stripAt = -1e9, drawingStrip = false;
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
+  /** The heights as they were last sent. */
+  let hSent = new Uint16Array(0);
   // (Where the camera stood when last frame was drawn, and now: scale, then offset, CSS pixels.)
   let prev: [number, number, number] | null = null, now: [number, number, number] = [1, 0, 0];
   let canvasFormatOk = true;
@@ -286,7 +289,14 @@ export function createMirror(
             if (g < lowest) lowest = g;
           }
         }
-        device.queue.writeTexture({ texture: sys.texture!.getGpuSource(src.heights) }, hData, { bytesPerRow: nx * 8 }, [nx, ny]);
+        // (The rows of it that are not as they were sent, or none: an edit moves a few. @see gpu-part)
+        const d: readonly [number, number] | null = hSent.length === hData.length ? differs(hData, hSent) : [0, hData.byteLength - 1];
+        if (hSent.length !== hData.length) hSent = hData.slice();
+        if (d) {
+          const row = nx * 8, y0 = Math.floor(d[0] / row), y1 = Math.floor(d[1] / row);
+          hSent.set(hData.subarray(y0 * nx * 4, (y1 + 1) * nx * 4), y0 * nx * 4);
+          device.queue.writeTexture({ texture: sys.texture!.getGpuSource(src.heights), origin: [0, y0] }, hData.buffer as ArrayBuffer, { offset: hData.byteOffset + y0 * row, bytesPerRow: row }, [nx, y1 - y0 + 1]);
+        }
         device.queue.writeTexture({ texture: sys.texture!.getGpuSource(top) }, tData, { bytesPerRow: tw * 4 }, [tw, th]);
       }
       if (bindOf !== f.depth || !bind) {
