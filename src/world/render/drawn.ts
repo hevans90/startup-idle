@@ -197,7 +197,7 @@ let keptRev = 0;
  */
 export const cornersRev = () => keptRev;
 /** The last few times the readings changed: at which count, and the cells within reach of what changed (none: all of them). */
-const changes: { rev: number; box: readonly [number, number, number, number] | null }[] = [];
+const changes: { rev: number; box: readonly [number, number, number, number] | null }[] = [];  // (A box as far as the surface reaches round what changed, or as far as it did change. @see withCorners)
 /**
  * WHERE THE GROUND HAS CHANGED since the count `rev` (@see cornersRev), asked inside {@link withCorners} for the
  * same map: a box of cells (x0, y0, x1, y1, not kept to the map) holding every cell a reading could differ on;
@@ -267,17 +267,9 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
       // AN EDIT IS A FEW CELLS: only the readings within reach of them are forgotten, the rest of the map's kept.
       // One tile raised was every column of the water's floor read again, and every quad's corner of the bands redone.
       const k = kept!, at = k.at, mids = k.mids, cols = grid.w * fine, rows = grid.h * fine;
-      if (at) {
-        const i0 = Math.max(0, (x0 - REACH + 1) * fine), i1 = Math.min(across - 1, (x1 + 2 + REACH) * fine);
-        const j0 = Math.max(0, (y0 - REACH + 1) * fine), j1 = Math.min(down - 1, (y1 + 2 + REACH) * fine);
-        for (let j = j0; j <= j1; j++) at.fill(NaN, j * across + i0, j * across + i1 + 1);
-      }
-      if (mids) {
-        const i0 = Math.max(0, (x0 - REACH) * fine), i1 = Math.min(cols, (x1 + 1 + REACH) * fine);
-        const j0 = Math.max(0, (y0 - REACH) * fine), j1 = Math.min(rows, (y1 + 1 + REACH) * fine);
-        for (let j = j0; j < j1; j++) mids.fill(NaN, j * cols + i0, j * cols + i1);
-      }
       k.from = from; k.mid = mid; k.meet = meet;
+      // (Where a reading can differ: as far as the surface reaches at the most, until the cliffs' tables say less.)
+      let rx0 = x0 - REACH, ry0 = y0 - REACH, rx1 = x1 + REACH, ry1 = y1 + REACH;
       // (And the cliffs' tables: only the cells within reach of what changed made again, and put in their place.
       // Made afresh for the whole map at every tile raised, they were most of what an edit cost.)
       const C = k.cliffs;
@@ -286,11 +278,34 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
         const rows = C.mid.length / C.w;
         const ax = Math.max(C.x0, x0 - CLIFF_REACH), ay = Math.max(C.y0, y0 - CLIFF_REACH), bx = Math.min(C.x0 + C.w - 1, x1 + CLIFF_REACH), by = Math.min(C.y0 + rows - 1, y1 + CLIFF_REACH);
         const S = cliffsOver(read, ax, ay, bx, by);
+        // HOW FAR IT REALLY WENT: the cells whose middle, or whose numbers here, came out other than they were. A
+        // point reads the middles three cells about it at the most and these numbers two (@see surface), so that
+        // far past them and no further is where a reading can differ — not `REACH` round the edit whatever it was,
+        // which had the shade, the water's floor and the trees gone over on three times the ground.
+        let tx0 = x0 - 3, ty0 = y0 - 3, tx1 = x1 + 3, ty1 = y1 + 3;
         for (let y = ay; y <= by; y++) {
           const to = (y - C.y0) * C.w + ax - C.x0, of = (y - S.y0) * S.w + ax - S.x0, n = bx - ax + 1;
+          for (let q = 0; q < n; q++) {
+            const a = to + q, b = of + q, x = ax + q;
+            const r = C.mid[a] !== S.mid[b] ? 3 : C.lo[a] !== S.lo[b] || C.hi[a] !== S.hi[b] || C.thin[a] !== S.thin[b] || C.back[a] !== S.back[b] || C.any[a] !== S.any[b] ? 2 : -1;
+            if (r < 0) continue;
+            if (x - r < tx0) tx0 = x - r; if (x + r > tx1) tx1 = x + r; if (y - r < ty0) ty0 = y - r; if (y + r > ty1) ty1 = y + r;
+          }
           C.mid.set(S.mid.subarray(of, of + n), to); C.lo.set(S.lo.subarray(of, of + n), to); C.hi.set(S.hi.subarray(of, of + n), to);
           C.thin.set(S.thin.subarray(of, of + n), to); C.back.set(S.back.subarray(of, of + n), to); C.any.set(S.any.subarray(of, of + n), to);
         }
+        rx0 = Math.max(rx0, tx0); ry0 = Math.max(ry0, ty0); rx1 = Math.min(rx1, tx1); ry1 = Math.min(ry1, ty1);
+        changes[changes.length - 1].box = [rx0, ry0, rx1, ry1];
+      }
+      if (at) {
+        const i0 = Math.max(0, (rx0 + 1) * fine), i1 = Math.min(across - 1, (rx1 + 2) * fine);
+        const j0 = Math.max(0, (ry0 + 1) * fine), j1 = Math.min(down - 1, (ry1 + 2) * fine);
+        for (let j = j0; j <= j1; j++) at.fill(NaN, j * across + i0, j * across + i1 + 1);
+      }
+      if (mids) {
+        const i0 = Math.max(0, rx0 * fine), i1 = Math.min(cols, (rx1 + 1) * fine);
+        const j0 = Math.max(0, ry0 * fine), j1 = Math.min(rows, (ry1 + 1) * fine);
+        for (let j = j0; j < j1; j++) mids.fill(NaN, j * cols + i0, j * cols + i1);
       }
     } else kept = { grid, from, mode: groundMode(), fine, across, down, at: null, mids: null, mid, meet };
   }

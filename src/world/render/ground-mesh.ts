@@ -29,7 +29,7 @@ import { RAMP, VOID, idx, inBounds, rampDir, rampRise, structureOf, type Grid } 
 import { structureDef } from "../structures/def";
 import type { BandLayer } from "./bands";
 import { terrainName } from "../terrain-names";
-import { built, cornerShift, cornerZ, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
+import { built, cornerShift, cornerZ, cornersRev, cornersSince, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
 import { ROCK_H, ROCK_W, rockPicture } from "./rock-texture";
 import { groundMode } from "./ground-mode";
 import { SHADOW_DEPTH_SRC, SHADOW_RUN, SHADOW_RUN_SRC, SHADOW_TINT_SRC, SUN_SRC, SUN_X, SUN_Y, sunRev } from "../light";
@@ -191,6 +191,12 @@ export type GroundMesh = {
   tintSource: BufferImageSource;
   /** The tiles whose heights are out of date, as a box (x0 > x1: none). */
   stale: [number, number, number, number];
+  /** The cells told they changed since the bands were last made (x0, y0, x1, y1; none while x0 > x1). @see flushGround */
+  touched: [number, number, number, number];
+  /** The count of the surface's readings when the heights were last gone over. @see drawn cornersSince */
+  readAt: number;
+  /** A band's bare cells' quads as last made, by the cell's x: kept so that a band made again for an edit works out only the cells within reach of it. @see bandQuads */
+  quadCache: Map<number, Map<number, Float32Array>>;
   edgeSource: BufferImageSource;
   uniforms: UniformGroup;
   /** How the ground's own shader takes its colour: worked out, or read from the still view's copy. @see ground-cache.ts */
@@ -314,8 +320,8 @@ function smoothCell(grid: Grid, x: number, y: number, at: (gu: number, gv: numbe
 }
 
 /** The quads of one band, as vertex floats and indices. Pure: for the mesh and for tests. */
-export function bandQuads(grid: Grid, palette: Palette, b: number, scale = 1): { verts: Float32Array; idx: Uint32Array; quads: number } {
-  const v: number[] = [];
+export function bandQuads(grid: Grid, palette: Palette, b: number, scale = 1, kept?: { cache: Map<number, Float32Array>; fresh: (x: number, y: number) => boolean }): { verts: Float32Array; idx: Uint32Array; quads: number } {
+  const v: number[] = [], parts: Float32Array[] = [];
   // (The last word of a vertex is HOW STEEP the ground is there, half steps a tile — worked out a corner at a time
   // and carried across the face, so what the shader lays by steepness does not change at every triangle's edge.)
   const at = (gu: number, gv: number, z: number, kind: number, depth: number, steep = 0) => {
@@ -330,7 +336,18 @@ export function bandQuads(grid: Grid, palette: Palette, b: number, scale = 1): {
   for (let x = x0; x <= x1; x++) {
     const y = b - x;
     if (!groundDraws(grid, palette, x, y)) continue;
-    if (groundMode() === "smooth" && !built(grid, x, y)) { smoothCell(grid, x, y, at); continue; }
+    if (groundMode() === "smooth" && !built(grid, x, y)) {
+      // A BAND IS MADE AGAIN FOR A FEW CELLS OF IT: the rest are as they were, and theirs are kept (`kept`) — a band
+      // is the map's whole width, sixteen quads a cell, and an edit made two dozen of them again from end to end.
+      const was = kept && !kept.fresh(x, y) ? kept.cache.get(x) : undefined;
+      // (Kept ones laid in whole at the end, not a number at a time: a band is some forty thousand of them.)
+      if (was) { if (v.length) { parts.push(new Float32Array(v)); v.length = 0; } parts.push(was); continue; }
+      const from = v.length;
+      smoothCell(grid, x, y, at);
+      if (kept) kept.cache.set(x, Float32Array.from(v.slice(from)));
+      continue;
+    }
+    kept?.cache.delete(x);
     // THE TOP, corners round its edge: (x, y), (x+1, y), (x+1, y+1), (x, y+1), each at its DRAWN height. A vertex of
     // a top says the light on it where a wall says its kind (under a half either way), and its height. @see drawn.ts
     const z00 = drawnCorner(grid, x, y, 0, 0), z10 = drawnCorner(grid, x, y, 1, 0);
@@ -412,14 +429,20 @@ export function bandQuads(grid: Grid, palette: Palette, b: number, scale = 1): {
     }
   }
   // Never empty: a buffer of nothing is no buffer at all to some drivers. One quad at a point draws nothing.
-  if (!v.length) for (let k = 0; k < 4; k++) v.push(0, 0, 0, 0, 0, 0, 0);
-  const quads = v.length / WORDS / 4;
+  if (!v.length && !parts.length) for (let k = 0; k < 4; k++) v.push(0, 0, 0, 0, 0, 0, 0);
+  let verts: Float32Array;
+  if (parts.length) {
+    if (v.length) parts.push(new Float32Array(v));
+    let n = 0;
+    for (const p of parts) n += p.length;
+    verts = new Float32Array(n);
+    let o = 0;
+    for (const p of parts) { verts.set(p, o); o += p.length; }
+  } else verts = new Float32Array(v);
+  const quads = verts.length / WORDS / 4;
   const ix = new Uint32Array(quads * 6);
-  for (let q = 0; q < quads; q++) {
-    const o = q * 4;
-    ix.set([o, o + 1, o + 2, o, o + 2, o + 3], q * 6);
-  }
-  return { verts: new Float32Array(v), idx: ix, quads };
+  for (let q = 0, o = 0, k = 0; q < quads; q++, o += 4) { ix[k++] = o; ix[k++] = o + 1; ix[k++] = o + 2; ix[k++] = o; ix[k++] = o + 2; ix[k++] = o + 3; }
+  return { verts, idx: ix, quads };
 }
 
 /** Write one cell's texel. */
@@ -523,7 +546,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
   const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -727,11 +750,18 @@ export function sunShadeStep(gm: GroundMesh, grid: Grid, palette: Palette, budge
   sunJobs.delete(gm);
   return true;
 }
-function bakeShade(gm: GroundMesh, grid: Grid) {
+/** @returns the quarter tiles whose height came out other than it was (`x0, y0, x1, y1`, the last two past the end; empty if none). */
+const movedBox: [number, number, number, number] = [0, 0, 0, 0];
+function bakeShade(gm: GroundMesh, grid: Grid): readonly [number, number, number, number] {
   const W = grid.w * SHADE, hs = gm.heights, st = gm.stale;
+  movedBox[0] = movedBox[1] = 1; movedBox[2] = movedBox[3] = 0;
   if (st[0] <= st[2]) {
     // (A cell's height shapes the ground eight cells out at the most, where a cliff is drawn along its own line. @see drawn REACH)
-    const x0 = Math.max(0, st[0] - 8) * SHADE, y0 = Math.max(0, st[1] - 8) * SHADE, x1 = Math.min(grid.w, st[2] + 9) * SHADE, y1 = Math.min(grid.h, st[3] + 9) * SHADE;
+    let x0 = Math.max(0, st[0] - 8) * SHADE, y0 = Math.max(0, st[1] - 8) * SHADE, x1 = Math.min(grid.w, st[2] + 9) * SHADE, y1 = Math.min(grid.h, st[3] + 9) * SHADE;
+    // (And no further than the surface says it changed since they were last gone over, where it can say. @see cornersSince)
+    const since = cornersSince(grid, gm.readAt);
+    if (since) { x0 = Math.max(x0, since[0] * SHADE); y0 = Math.max(y0, since[1] * SHADE); x1 = Math.min(x1, (since[2] + 1) * SHADE); y1 = Math.min(y1, (since[3] + 1) * SHADE); }
+    gm.readAt = cornersRev();
     // (And only as far as a height did change: a road laid on level ground moves none, and has no shade to work out.)
     let cx0 = x1, cy0 = y1, cx1 = x0 - 1, cy1 = y0 - 1;
     for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
@@ -741,12 +771,14 @@ function bakeShade(gm: GroundMesh, grid: Grid) {
       if (i < cx0) cx0 = i; if (i > cx1) cx1 = i; if (j < cy0) cy0 = j; if (j > cy1) cy1 = j;
     }
     st[0] = 1; st[2] = 0;
-    if (cx1 < cx0 && Number.isFinite(gm.shadeTop) && gm.shadeTop === grid.maxHeight + 2 + gm.castTop) return;
+    if (cx1 >= cx0) { movedBox[0] = cx0; movedBox[1] = cy0; movedBox[2] = cx1 + 1; movedBox[3] = cy1 + 1; }
+    if (cx1 < cx0 && Number.isFinite(gm.shadeTop) && gm.shadeTop === grid.maxHeight + 2 + gm.castTop) return movedBox;
     // ONLY WHERE THE SHADE CAN HAVE CHANGED: the heights read again, and every point whose walk toward the sun or
     // toward the eye can reach one of them. One tile raised was the whole map's shade worked out again.
     if (cx1 < cx0) reshade(gm, grid, x0, y0, x1, y1); else reshade(gm, grid, cx0, cy0, cx1 + 1, cy1 + 1);
     gm.shadeSource.update();
   }
+  return movedBox;
 }
 /** The shade of every quarter of a tile (0 lit … 255 a full shadow) from the heights at their middles, `W` by `H` of them; `top` over the highest ground. @see bakeShade */
 /** `stride`: every that many quarters each way, each standing for the block it starts (the rough shade while the sun is moved). */
@@ -826,10 +858,12 @@ function marked(gm: GroundMesh, grid: Grid, palette: Palette, x: number, y: numb
   const far = groundMode() === "smooth" ? 8 : 1;
   // (The edges out as far as a cell is told the water's level for the beach — the level is the ground's height and its water's.)
   // (And as far as the surface itself can differ: a cell's drawn corners are in the edges too. @see drawn REACH)
-  const out = Math.max(BEACH_REACH, far);
-  for (let dy = -out; dy <= out; dy++) for (let dx = -out; dx <= out; dx++) if ((dx || dy) && inBounds(grid, x + dx, y + dy)) writeEdges(gm, grid, x + dx, y + dy, palette);
+  // (Written when the bands are next made, once for all the cells told since: a stretch of thirty-six cells raised
+  // was each cell's three hundred neighbours written thirty-six times over. @see flushed)
   const b = bandOf(x, y);
   for (let k = b - 3 - far; k <= b + 3 + far; k++) if (k >= 0 && k < gm.meshes.length) gm.dirty.add(k);
+  const t = gm.touched;
+  if (t[0] > t[2]) { t[0] = t[2] = x; t[1] = t[3] = y; } else { t[0] = Math.min(t[0], x); t[1] = Math.min(t[1], y); t[2] = Math.max(t[2], x); t[3] = Math.max(t[3], y); }
 }
 
 /** What grows changed on these cells: the canopy over them and round them, and the texels sent. @see vegetation/step */
@@ -865,6 +899,7 @@ export function rebuildGround(gm: GroundMesh, grid: Grid, palette: Palette) {
   withCorners(grid, FINE, () => {
     for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
     gm.stale = [0, 0, grid.w - 1, grid.h - 1];
+    gm.quadCache.clear();
     for (let b = 0; b < gm.meshes.length; b++) gm.dirty.add(b);
     flushGround(gm, grid, palette);
   });
@@ -877,8 +912,31 @@ export function flushGround(gm: GroundMesh, grid: Grid, palette: Palette) {
   withCorners(grid, FINE, () => flushed(gm, grid, palette));
 }
 function flushed(gm: GroundMesh, grid: Grid, palette: Palette) {
+  // (Within reach of what was told it changed: as far as a band is made again for it. @see marked)
+  const t = gm.touched, R = (groundMode() === "smooth" ? 8 : 1) + 3;
+  // THE EDGES round everything told it changed, once: out as far as a cell is told the water's level for the beach,
+  // and as far as the surface itself can differ. @see marked, drawn REACH
+  if (t[0] <= t[2]) {
+    const out = Math.max(BEACH_REACH, R - 3);
+    for (let y = Math.max(0, t[1] - out); y <= Math.min(grid.h - 1, t[3] + out); y++) for (let x = Math.max(0, t[0] - out); x <= Math.min(grid.w - 1, t[2] + out); x++) writeEdges(gm, grid, x, y, palette);
+  }
+  // THE HEIGHTS FIRST, and where they came out other than they were: a cell's quads are made again only there (and
+  // two cells round it, for its corners and how steep they are) and close round a cell told it changed (its paving,
+  // its neighbours' walls) — not everywhere the surface COULD have moved, which is eleven cells out each way and
+  // was three quarters of the work. A band none of it falls in is left as it is.
+  const all = t[0] > t[2], m = bakeShade(gm, grid), any = m[0] < m[2];
+  const mx0 = Math.floor(m[0] / SHADE) - 2, my0 = Math.floor(m[1] / SHADE) - 2, mx1 = Math.ceil(m[2] / SHADE) + 1, my1 = Math.ceil(m[3] / SHADE) + 1;
+  const fresh = (x: number, y: number) => all || (x >= t[0] - 3 && x <= t[2] + 3 && y >= t[1] - 3 && y <= t[3] + 3) || (any && x >= mx0 && x <= mx1 && y >= my0 && y <= my1);
+  const due = (b: number) => all || (b >= t[0] + t[1] - 6 && b <= t[2] + t[3] + 6) || (any && b >= mx0 + my0 && b <= mx1 + my1);
   for (const b of gm.dirty) {
-    const { verts, idx: ix } = bandQuads(grid, palette, b, gm.scale);
+    if (!due(b)) continue;
+    let cache = gm.quadCache.get(b);
+    if (!cache) {
+      // (No more bands kept than an edit or two's worth: the oldest let go.)
+      if (gm.quadCache.size >= 96) gm.quadCache.delete(gm.quadCache.keys().next().value!);
+      gm.quadCache.set(b, cache = new Map());
+    }
+    const { verts, idx: ix } = bandQuads(grid, palette, b, gm.scale, { cache, fresh });
     const g = gm.meshes[b].geometry;
     // Assigning `data` resizes the GPU buffer in place; the geometry, and so
     // the render group's instructions, stay the same objects. @see quads.ts grow
@@ -886,10 +944,10 @@ function flushed(gm: GroundMesh, grid: Grid, palette: Palette) {
     g.indexBuffer.data = ix;
   }
   gm.dirty.clear();
+  t[0] = 1; t[2] = 0;
   gm.rev++;
   gm.source.update();
   gm.edgeSource.update();
-  bakeShade(gm, grid);
   const map = gm.uniforms.uniforms.uMap as Float32Array;
   if (map[3] !== grid.maxHeight + 2) { map[3] = grid.maxHeight + 2; gm.uniforms.update(); gm.rev++; }
 }
