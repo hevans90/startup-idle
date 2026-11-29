@@ -79,6 +79,7 @@ import { createMeta } from "./meta";
 import { createSheet, type SheetPass } from "./sheet";
 import { holdStamps } from "../../world/debug/gpu-stamps";
 import { writeRun } from "../../world/render/gpu-part";
+import { submitNow } from "../../world/render/gpu-queue";
 import { createFalls } from "./falls";
 import { createLandings } from "./landings";
 import { createLimit } from "./limit";
@@ -1563,12 +1564,14 @@ export function createGpuWater(
     copyOut(enc, state, into, passes.padout.encode(enc, state, into));
     if (watch > 0) {
       watch--;
+      // (What was kept for it goes first, outside what is watched. @see gpu-queue)
+      submitNow(device);
       device.pushErrorScope("validation");
       device.queue.submit([enc.finish()]);
       void device.popErrorScope().then((e) => {
         if (e) console.error("WATER: the frame did not validate —", e.message);
       });
-    } else device.queue.submit([enc.finish()]);
+    } else submitNow(device, enc.finish());
     passes.pipes.readback();
     stale++;
     frame.encodeMs = performance.now() - enc0 - frame.uploadMs;

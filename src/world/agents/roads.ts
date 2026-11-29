@@ -20,6 +20,7 @@
  * on the inside of a right turn and swings it wide of a left one. People walk
  * the KERB instead: the side of each cell that has no road beside it.
  */
+import { townKey } from "../roads/streets";
 import { NEIGHBOUR } from "../../iso/dir";
 import { idx, structureAt, surfaceSampler, type Grid } from "../grid";
 import { surfaceHeight } from "../iso";
@@ -58,12 +59,14 @@ export function placesOf(g: Grid, net: Network): Place[] {
   let sig = g.structures.size;
   for (const s of g.structures.values()) sig = (Math.imul(sig, 31) + s.id * 4 + (s.build ? 1 : 0) + (s.residents === 0 ? 2 : 0)) | 0;
   const was = placed.get(g);
-  if (was && was.net === net && was.rev === g.rev && was.sig === sig) return was.out;
+  // (And by what the town is read from, not by every edit. @see townKey)
+  const key = townKey(g);
+  if (was && was.net === net && was.key === key && was.sig === sig) return was.out;
   const out = placesFound(g, net);
-  placed.set(g, { net, rev: g.rev, sig, out });
+  placed.set(g, { net, key, sig, out });
   return out;
 }
-const placed = new WeakMap<Grid, { net: Network; rev: number; sig: number; out: Place[] }>();
+const placed = new WeakMap<Grid, { net: Network; key: string; sig: number; out: Place[] }>();
 function placesFound(g: Grid, net: Network): Place[] {
   const out: Place[] = [];
   for (const s of g.structures.values()) {

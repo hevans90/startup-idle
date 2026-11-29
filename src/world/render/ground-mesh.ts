@@ -648,7 +648,13 @@ function reshade(gm: GroundMesh, grid: Grid, x0: number, y0: number, x1: number,
   gm.shadeRev++;
   topsOf(gm, grid, x0, y0, x1, y1);
   const W = grid.w * SHADE, H = grid.h * SHADE, top = grid.maxHeight + 2 + gm.castTop;
-  if (gm.shadeTop !== top) { gm.shadeTop = top; shadeOf(gm.heights, W, H, top, gm.shade, [0, 0, W, H], gm.casts, gm.tops); return; }
+  // ALL OF IT ONLY THE FIRST TIME. `top` is how far up anything can stand — only how far a point need look toward
+  // the sun — so a new highest thing changes the shade nowhere but within its own reach, which is gone over below
+  // like any change. (Worked out for the whole map whenever the highest ground moved, every tile raised on level
+  // ground was the map's whole shade again: thirty-seven milliseconds of a map 128 tiles a side.)
+  const first = !Number.isFinite(gm.shadeTop);
+  gm.shadeTop = top;
+  if (first) { shadeOf(gm.heights, W, H, top, gm.shade, [0, 0, W, H], gm.casts, gm.tops); return; }
   // (As far as any of the sun's rays reaches, either way. @see RAYS)
   const RAYS = raysNow();
   let sx0 = 0, sx1 = 0, sy0 = 0, sy1 = 0;
@@ -773,7 +779,7 @@ function bakeShade(gm: GroundMesh, grid: Grid): readonly [number, number, number
     }
     st[0] = 1; st[2] = 0;
     if (cx1 >= cx0) { movedBox[0] = cx0; movedBox[1] = cy0; movedBox[2] = cx1 + 1; movedBox[3] = cy1 + 1; }
-    if (cx1 < cx0 && Number.isFinite(gm.shadeTop) && gm.shadeTop === grid.maxHeight + 2 + gm.castTop) return movedBox;
+    if (cx1 < cx0 && Number.isFinite(gm.shadeTop)) { gm.shadeTop = grid.maxHeight + 2 + gm.castTop; return movedBox; }
     // ONLY WHERE THE SHADE CAN HAVE CHANGED: the heights read again, and every point whose walk toward the sun or
     // toward the eye can reach one of them. One tile raised was the whole map's shade worked out again.
     if (cx1 < cx0) reshade(gm, grid, x0, y0, x1, y1); else reshade(gm, grid, cx0, cy0, cx1 + 1, cy1 + 1);

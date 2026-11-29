@@ -23,6 +23,7 @@
  *
  * WebGPU only, as the map's light is (@see ../gi): null elsewhere.
  */
+import { submitLater } from "../gpu-queue";
 import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Mesh, Shader, UniformGroup, type Container, type Renderer } from "pixi.js";
 
 import type { Light } from "../../daylight";
@@ -593,7 +594,8 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       pass.setScissorRect(making * side, y0, side, y1 - y0);
       pass.draw(3);
       pass.end();
-      device.queue.submit([enc.finish()]);
+      // (With the water's step, which comes next. @see gpu-queue)
+      submitLater(device, enc.finish());
       if (++strip === STRIPS) {
         strip = 0; whole++;
         const spare = old;

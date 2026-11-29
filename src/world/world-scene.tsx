@@ -72,6 +72,7 @@ import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startF
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
 import { setPartRenderer } from "./render/gpu-part";
+import { submitNow } from "./render/gpu-queue";
 import { stepGrowth, stepHarbour, stepPeople, stepPlumbing, stepSites, worksClock, type WorksSeen } from "./step-world";
 import {
   bandShown, createBandLayer, hideUnusedMovers, destroyBandLayer, reachInto, setGroundAlpha, setVisibleBands, updateReach, visibleBandCount,
@@ -4826,7 +4827,13 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   // level — not after: a sprite on a fresh texture drew its page as it was. @see RoadPainter.flush
   useEffect(() => {
     // (And the ground's copy for a moving view, made by where the view is THIS frame: after all that moves it. @see ground-cache late)
-    const up = () => { plRef.current?.painter?.flush(); groundCacheRef.current?.late(); };
+    // (And whatever work for the device was kept to go with the water's step and has not gone — no step this frame,
+    // no solver — goes now, before anything is drawn from it. @see gpu-queue)
+    const up = () => {
+      const device = (app.renderer as unknown as { gpu?: { device?: GPUDevice } }).gpu?.device;
+      if (device) submitNow(device);
+      plRef.current?.painter?.flush(); groundCacheRef.current?.late();
+    };
     app.ticker.add(up, null, UPDATE_PRIORITY.LOW + 1);
     return () => { app.ticker.remove(up, null); };
   }, [app]);

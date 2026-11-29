@@ -22,6 +22,7 @@ import type { GeneratorId } from "../../state/generators.store";
 import { NEIGHBOUR } from "../../iso/dir";
 import { idx, type Grid, type Structure } from "../grid";
 import { connects } from "../roads/mask";
+import { townKey } from "../roads/streets";
 import type { Network } from "../roads/network";
 import { placesOf, type Place } from "./roads";
 import { notable } from "../../game/machine";
@@ -152,7 +153,7 @@ let townRev = 0;
 export const townChanged = () => { townRev++; };
 export const townRevNow = () => townRev;
 
-let memo: { g: Grid | null; rev: number; town: number; sites: number; reach: string; value: Coverage } = { g: null, rev: -1, town: -1, sites: -1, reach: "", value: new Map() };
+let memo: { g: Grid | null; key: string; town: number; sites: number; reach: string; value: Coverage } = { g: null, key: "", town: -1, sites: -1, reach: "", value: new Map() };
 
 /** What need is met at every house on this map now, worked out again only when it has changed. @see liveCommutes */
 export function liveCoverage(g: Grid, net: Network): Coverage {
@@ -162,8 +163,10 @@ export function liveCoverage(g: Grid, net: Network): Coverage {
   const more = concierge(g);
   const range = reachNow();
   const reach = range + (notable("concierge") ? ":" + [...g.structures.values()].filter((s) => serviceIn(s) && more(s)).map((s) => s.id).join() : "");
-  if (memo.g !== g || memo.rev !== g.rev || memo.town !== townRev || memo.sites !== sites || memo.reach !== reach) {
-    memo = { g, rev: g.rev, town: townRev, sites, reach, value: coverageOf(g, placesOf(g, net), more, range) };
+  // (By what the town is read from, not by the map's every edit: ground raised off the roads changes none of it. @see townKey)
+  const key = townKey(g);
+  if (memo.g !== g || memo.key !== key || memo.town !== townRev || memo.sites !== sites || memo.reach !== reach) {
+    memo = { g, key, town: townRev, sites, reach, value: coverageOf(g, placesOf(g, net), more, range) };
   }
   return memo.value;
 }

@@ -19,6 +19,7 @@
  *    the grade is laid over the water after it, so a lamp mirrored under it is never brighter than the grade's blue.
  *    The same lookup, on the map's plane past the grade. @see MIRROR_GLOW_WGSL
  */
+import { submitLater } from "./gpu-queue";
 import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Matrix, Mesh, RenderTexture, Shader, TextureStyle, type Container, type Renderer, type TextureSource, type UniformGroup } from "pixi.js";
 
 import { HEIGHT_UNIT, HH, HW } from "../iso";
@@ -164,6 +165,8 @@ export function createMirror(
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
   /** The heights as they were last sent. */
   let hSent = new Uint16Array(0);
+  /** What the heights were last worked out from, and the lowest ground of each row of them. */
+  let keptH = new Float32Array(0), keptC = new Float32Array(0), keptD = new Uint8Array(0), keptZ = new Float32Array(0), rowLow = new Float32Array(0);
   // (Where the camera stood when last frame was drawn, and now: scale, then offset, CSS pixels.)
   let prev: [number, number, number] | null = null, now: [number, number, number] = [1, 0, 0];
   let canvasFormatOk = true;
@@ -273,9 +276,26 @@ export function createMirror(
     tick(f) {
       if (f.rev !== rev || hData.length !== nx * ny * 4) {
         rev = f.rev;
-        highest = -Infinity; lowest = Infinity;
-        tData.fill(-Infinity);
-        for (let y = 0; y < ny; y++) {
+        // ONLY THE ROWS THAT CHANGED are worked out again: what the heights were read from is kept, and an edit
+        // moves a few rows of it — the whole map's, at four points a tile each way, was two milliseconds of a
+        // town's at every tile raised. (Whole tiles' worth of rows: a tile's top is the most of all its points.)
+        let r0 = 0, r1 = ny - 1;
+        const whole = keptH.length !== f.heights.length || keptC.length !== f.casts.length || keptD.length !== f.deck.length || keptZ.length !== f.deckZ.length || rowLow.length !== ny;
+        if (whole) { keptH = f.heights.slice(); keptC = f.casts.slice(); keptD = f.deck.slice(); keptZ = Float32Array.from(f.deckZ); rowLow = new Float32Array(ny); }
+        else {
+          r0 = ny; r1 = -1;
+          const rows = (d: readonly [number, number] | null, perRow: number, scale: number) => { if (!d) return; r0 = Math.min(r0, Math.floor(d[0] / perRow) * scale); r1 = Math.max(r1, Math.floor(d[1] / perRow) * scale + scale - 1); };
+          rows(differs(f.heights, keptH), nx * 4, 1); rows(differs(f.casts, keptC), nx * 4, 1);
+          rows(differs(f.deck, keptD), f.w, cpt);
+          for (let t = 0; t < keptZ.length; t++) if (keptZ[t] !== f.deckZ[t]) { const y = Math.floor(t / f.w) * cpt; r0 = Math.min(r0, y); r1 = Math.max(r1, y + cpt - 1); keptZ[t] = f.deckZ[t]; }
+          if (r1 >= r0) {
+            r0 = Math.floor(r0 / cpt) * cpt; r1 = Math.min(ny - 1, Math.floor(r1 / cpt) * cpt + cpt - 1);
+            keptH.set(f.heights.subarray(r0 * nx, (r1 + 1) * nx), r0 * nx); keptC.set(f.casts.subarray(r0 * nx, (r1 + 1) * nx), r0 * nx); keptD.set(f.deck);
+          }
+        }
+        if (r1 >= r0) tData.fill(-Infinity, Math.floor(r0 / cpt) * tw, (Math.floor(r1 / cpt) + 1) * tw);
+        for (let y = r0; y <= r1; y++) {
+          let low = Infinity;
           for (let x = 0; x < nx; x++) {
             const i = y * nx + x, tx = Math.floor(x / cpt), ty = Math.floor(y / cpt), t = ty * f.w + tx;
             const g = f.heights[i] ?? 0, cast = f.casts[i] ?? 0;
@@ -285,10 +305,13 @@ export function createMirror(
             const most = Math.max(g + cast, d);
             const ti = ty * tw + tx;
             if (most > tData[ti]) tData[ti] = most;
-            if (most > highest) highest = most;
-            if (g < lowest) lowest = g;
+            if (g < low) low = g;
           }
+          rowLow[y] = low;
         }
+        highest = -Infinity; lowest = Infinity;
+        for (let t = 0; t < tData.length; t++) if (tData[t] > highest) highest = tData[t];
+        for (let y = 0; y < ny; y++) if (rowLow[y] < lowest) lowest = rowLow[y];
         // (The rows of it that are not as they were sent, or none: an edit moves a few. @see gpu-part)
         const d: readonly [number, number] | null = hSent.length === hData.length ? differs(hData, hSent) : [0, hData.byteLength - 1];
         if (hSent.length !== hData.length) hSent = hData.slice();
@@ -322,7 +345,8 @@ export function createMirror(
       const enc = device.createCommandEncoder({ label: "mirror" });
       const pass = enc.beginRenderPass({ label: "mirror hit", colorAttachments: [{ view: sys.texture!.getGpuSource(src.hit).createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }] });
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
-      device.queue.submit([enc.finish()]);
+      // (With the water's step, which comes next. @see gpu-queue)
+      submitLater(device, enc.finish());
       renderStrip();
     },
     before(o) {

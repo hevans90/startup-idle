@@ -87,6 +87,36 @@ export function roadsKey(g: Grid): string {
   }
   return `${groundMode()}|${g.w}x${g.h}|${a}|${b}`;
 }
+/**
+ * WHAT A MAP'S TOWN IS READ FROM, as a key: its roads (@see roadsKey), what is built and where, the ground under
+ * it, and everything each building says of itself. Who is served by what, the streets' levels and where the doors
+ * are are read from those and nothing else of the map — so an edit to bare ground, which is most edits, leaves the
+ * key as it was and none of them is worked out again. (Each was, on every edit anywhere: three milliseconds of a
+ * town's.) Worked out once for each count of the map's edits.
+ */
+export function townKey(g: Grid): string {
+  const was = townKeys.get(g);
+  if (was && was.rev === g.rev && was.mode === groundMode()) return was.key;
+  let a = g.structures.size, b = 0;
+  const word = (t: string) => { let h = words.get(t); if (h === undefined) { h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) | 0; words.set(t, h); } return h; };
+  for (const st of g.structures.values()) {
+    let v = Math.imul(st.id + 1, 0x9e3779b1);
+    for (const k in st) {
+      const x = (st as Record<string, unknown>)[k];
+      const n = typeof x === "number" ? Math.round(x * 64) : typeof x === "string" ? word(x) : typeof x === "boolean" ? (x ? 1 : 2) : x == null ? 0 : k === "build" ? 3 : word(JSON.stringify(x));
+      v = (Math.imul(v ^ word(k), 0x85ebca6b) + n) | 0;
+    }
+    a = (a + v) | 0; b = (Math.imul(b ^ v, 0x27d4eb2d) + st.id) | 0;
+  }
+  // (And the ground each stands on: its door is at its foot.)
+  let c = 0;
+  for (let i = 0; i < g.structureAt.length; i++) if (g.structureAt[i] >= 0) c = (Math.imul(c ^ (i + 1), 0x01000193) + g.structureAt[i] * 512 + g.height[i]) | 0;
+  const key = `${roadsKey(g)}|${a}|${b}|${c}`;
+  townKeys.set(g, { rev: g.rev, mode: groundMode(), key });
+  return key;
+}
+const townKeys = new WeakMap<Grid, { rev: number; mode: string; key: string }>();
+const words = new Map<string, number>();
 function findStreets(g: Grid): Streets {
   const table = new Uint8Array(g.w * g.h);
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {

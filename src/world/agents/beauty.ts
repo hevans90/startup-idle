@@ -9,7 +9,7 @@ import { lanesSettling } from "./lanes/graph";
 import { housedBy, residentsIn } from "../../game/housing";
 import type { Grid, Structure } from "../grid";
 import type { Network } from "../roads/network";
-import { streetsOf, type Streets } from "../roads/streets";
+import { streetsOf, townKey, type Streets } from "../roads/streets";
 import { NEEDS } from "./needs";
 import { placesOf } from "./roads";
 import { liveCoverage, needsMet, type Coverage } from "./services";
@@ -93,17 +93,19 @@ export function pinnedBeauty(g: Grid, streets: Streets, b: Beauty, levelAt: (x: 
   return { street, tile, home, homes: b.homes };
 }
 
-let memo: { g: Grid | null; rev: number; cover: Coverage | null; pin: ((x: number, y: number) => number) | null; value: Beauty | null } = { g: null, rev: -1, cover: null, pin: null, value: null };
+let memo: { g: Grid | null; key: string; cover: Coverage | null; pin: ((x: number, y: number) => number) | null; value: Beauty | null } = { g: null, key: "", cover: null, pin: null, value: null };
 
 /** Every street's level on this map now, worked out again when the map or what is met has changed. */
 export function liveBeauty(g: Grid, net: Network): Beauty {
   // (While the map's new lanes are being built, the levels it had: the streets' looks wait for them too. @see deferLanes)
-  if (memo.g === g && memo.value && memo.rev !== g.rev && lanesSettling(g)) return memo.value;
+  // (By what the town is read from, not by the map's every edit. @see townKey)
+  const key = townKey(g);
+  if (memo.g === g && memo.value && memo.key !== key && lanesSettling(g)) return memo.value;
   const cover = liveCoverage(g, net);
-  if (memo.g !== g || memo.rev !== g.rev || memo.cover !== cover || memo.pin !== pinned || !memo.value) {
+  if (memo.g !== g || memo.key !== key || memo.cover !== cover || memo.pin !== pinned || !memo.value) {
     const streets = streetsOf(g);
     const b = beautyOf(g, streets, doorsOf(g, net), (s) => fullyServed(s, cover));
-    memo = { g, rev: g.rev, cover, pin: pinned, value: pinned ? pinnedBeauty(g, streets, b, pinned) : b };
+    memo = { g, key, cover, pin: pinned, value: pinned ? pinnedBeauty(g, streets, b, pinned) : b };
   }
   return memo.value!;
 }
