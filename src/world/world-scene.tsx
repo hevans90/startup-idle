@@ -72,6 +72,7 @@ import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startF
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
 import { setPartRenderer } from "./render/gpu-part";
+import { spreadTreeWrites } from "./render/tree-mesh";
 import { submitNow } from "./render/gpu-queue";
 import { stepGrowth, stepHarbour, stepPeople, stepPlumbing, stepSites, worksClock, type WorksSeen } from "./step-world";
 import {
@@ -80,7 +81,7 @@ import {
 } from "./render/bands";
 import { boundsCentre, fitScale, visibleBandRange, worldBounds } from "./render/camera";
 import { buildTerrain, createTerrainLayer, flushTerrain, type TerrainLayer } from "./render/terrain";
-import { canopyGround, castGround, destroyGroundMesh, seasonGround, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
+import { canopyGround, castGround, destroyGroundMesh, seasonGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
 import { setSunSeason, shadowRev, shadowSeason, sunHome, sunRev } from "./light";
 import { relightHouses } from "./houses/house-light";
 import { housesLoaded } from "./houses/houses-sheet";
@@ -170,6 +171,8 @@ const deskTint = (share: number) => {
  * device: half a 60 Hz frame, the rest for drawing it. @see maxStep
  */
 const CPU_SOLVE_MS = 8;
+/** The shade a big edit left owed: ms of a frame paid of it. @see shadeOwedStep */
+const SHADE_OWED_MS = 2.5;
 /** The ground's light and shade worked out again toward a moved sun: ms of a frame. @see sunShadeStep */
 const SUN_BUDGET_MS = 4;
 /** How many frames the water waits unstepped for the device's solver to be built for a new field. @see solverDue */
@@ -3223,6 +3226,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const cache = createGroundCache(app.renderer as unknown as Renderer, () => tlRef.current?.ground ?? null);
     // (And the parts of the map's tables that change go to this renderer's device, not the tables whole. @see gpu-part)
     setPartRenderer(app.renderer as unknown as Renderer);
+    // (And a wood's trees that moved are written a few bands a frame. @see spreadTreeWrites)
+    spreadTreeWrites(true);
     groundCacheRef.current = cache;
     if (import.meta.env.DEV) {
       // Off and on, for timing one against the other; and what it has done.
@@ -3235,7 +3240,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         return cache.says();
       };
     }
-    return () => { groundCacheRef.current = null; cache.destroy(); setPartRenderer(null); };
+    return () => { groundCacheRef.current = null; cache.destroy(); setPartRenderer(null); spreadTreeWrites(false); };
   }, [app]);
   /** Why there is no GPU solver just now, and how many CPU frames that has cost. @see sayWaterSolver */
   const noSolver = useRef<string | null>("not built yet");
@@ -4650,6 +4655,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           if (sun.rev !== sunRev * 4096 + shadowRev) { sunAtRef.current = { rev: sunRev * 4096 + shadowRev, at: t, rough: true }; sunShadeStart(gm, grid, true); }
           else if (sun.rough && t - sun.at > 250) { sunAtRef.current = { ...sun, rough: false }; sunShadeStart(gm, grid, false); }
         }
+        // (And the shade a big edit left owed, a little of it. @see shadeOwedStep)
+        gm.owes = true;
+        if (!sunShadeBusy(gm) && shadeOwed(gm)) shadeOwedStep(gm, grid, SHADE_OWED_MS);
         if (sunShadeBusy(gm)) { const e = section("sun: ground lit again"); sunShadeStep(gm, grid, useWorldStore.getState().palette, sunAtRef.current.rough ? SUN_BUDGET_MS / 2 : SUN_BUDGET_MS); e(); }
       }
     }

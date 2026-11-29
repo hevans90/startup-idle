@@ -292,6 +292,7 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
             if (x - r < tx0) tx0 = x - r; if (x + r > tx1) tx1 = x + r; if (y - r < ty0) ty0 = y - r; if (y + r > ty1) ty1 = y + r;
           }
           C.mid.set(S.mid.subarray(of, of + n), to); C.lo.set(S.lo.subarray(of, of + n), to); C.hi.set(S.hi.subarray(of, of + n), to);
+          cliffsEpoch++;
           C.thin.set(S.thin.subarray(of, of + n), to); C.back.set(S.back.subarray(of, of + n), to); C.any.set(S.any.subarray(of, of + n), to);
         }
         rx0 = Math.max(rx0, tx0); ry0 = Math.max(ry0, ty0); rx1 = Math.min(rx1, tx1); ry1 = Math.min(ry1, ty1);
@@ -621,26 +622,55 @@ function kernel(t: number, wide: boolean, out: Float64Array): void {
  */
 function layered(t: Float64Array, w: number, k0: number, tx: number, ty: number, wide: boolean): number {
   kernel(tx, wide, KX); kernel(ty, wide, KY);
-  let n = 0;
-  for (let b = 0; b < 6; b++) {
-    if (KY[b] <= 0) continue;
-    for (let a = 0, o = k0 + (b - 2) * w - 2; a < 6; a++) {
-      const g = KX[a] * KY[b];
-      if (g <= 0) continue;
-      // (Kept from the highest down, the tiles of one height as one.)
+  // THE LEVELS ROUND A PATCH ARE THE SAME for every point of it — only how much of each a point takes differs — and
+  // a tile's worth of points asks one after another: the thirty-six heights sorted once and kept, each cell with
+  // which level it is, and a point only sums into them. (Sorted afresh for every point, this was a quarter of what
+  // a stretch of hilly ground raised cost.) A level a point takes none of changes nothing: it is laid on by nothing.
+  const s = k0 & (LC - 1), at = s * 36;
+  if (lcOf[s] !== t || lcAt[s] !== k0 || lcSeen[s] !== cliffsEpoch) {
+    let n = 0;
+    for (let b = 0, c = 0; b < 6; b++) for (let a = 0, o = k0 + (b - 2) * w - 2; a < 6; a++, c++) {
       const v = t[o + a];
+      // (Past the table's end: no cell, and no point takes any of it.)
+      if (!(v === v)) continue;
       let k = 0;
       while (k < n && LH[k] > v) k++;
-      if (k < n && LH[k] === v) { LW[k] += g; continue; }
-      for (let q = n; q > k; q--) { LH[q] = LH[q - 1]; LW[q] = LW[q - 1]; }
-      LH[k] = v; LW[k] = g; n++;
+      if (k < n && LH[k] === v) continue;
+      for (let q = n; q > k; q--) LH[q] = LH[q - 1];
+      LH[k] = v; n++;
+    }
+    for (let k = 0; k < n; k++) lcH[at + k] = LH[k];
+    for (let b = 0, c = 0; b < 6; b++) for (let a = 0, o = k0 + (b - 2) * w - 2; a < 6; a++, c++) {
+      const v = t[o + a];
+      let k = 255;
+      if (v === v) { k = 0; while (lcH[at + k] !== v) k++; }
+      lcIs[at + c] = k;
+    }
+    lcOf[s] = t; lcAt[s] = k0; lcSeen[s] = cliffsEpoch; lcN[s] = n;
+  }
+  const n = lcN[s];
+  for (let k = 0; k < n; k++) LW[k] = 0;
+  for (let b = 0; b < 6; b++) {
+    const gy = KY[b];
+    if (gy <= 0) continue;
+    for (let a = 0, c = at + b * 6; a < 6; a++) {
+      const g = KX[a] * gy;
+      if (g <= 0) continue;
+      const k = lcIs[c + a];
+      if (k !== 255) LW[k] += g;
     }
   }
   const edge = wide ? WIDE_EDGE : NEAR_EDGE;
-  let z = LH[n - 1], over = 0;
-  for (let k = 0; k < n - 1; k++) { over += LW[k]; z += (LH[k] - LH[k + 1]) * ease(edge, 1 - edge, over); }
+  let z = lcH[at + n - 1], over = 0;
+  for (let k = 0; k < n - 1; k++) { over += LW[k]; z += (lcH[at + k] - lcH[at + k + 1]) * ease(edge, 1 - edge, over); }
   return z;
 }
+/** The levels kept for the last patches asked (@see layered): whose table, which patch, when, how many; the levels, highest first; and each of the thirty-six cells' level. */
+const LC = 4096;
+const lcOf: (Float64Array | null)[] = new Array(LC).fill(null), lcAt = new Int32Array(LC).fill(-1), lcSeen = new Int32Array(LC), lcN = new Uint8Array(LC);
+const lcH = new Float64Array(LC * 36), lcIs = new Uint8Array(LC * 36);
+/** Counts each time a table of the cliffs is written into where it stands: what was kept of its levels is then not its levels. */
+let cliffsEpoch = 1;
 /** No cliff anywhere: what is asked of level ground. */
 const NONE: Cliffs = { x0: -1e9, y0: -1e9, w: 1, mid: new Float64Array(1), lo: new Float64Array(1), hi: new Float64Array(1), thin: new Float64Array(1), back: new Float64Array(1), any: new Uint8Array(1) };
 /** Whether every cell within reach of a patch's tables stands at `z`: then nothing in them is a cliff. */
@@ -764,7 +794,8 @@ function surface(grid: Grid, fx: number, fy: number, qx: number, qy: number): nu
     }
     const k0 = C === NONE ? 0 : (j0 - C.y0) * C.w + i0 - C.x0;
     if (C.any[k0]) {
-      const lo = spline(C.lo, C.w, k0, tx, ty), range = spline(C.hi, C.w, k0, tx, ty) - lo;
+      // (`lo` is nothing everywhere, and is not read: the spread is `hi`'s own reading. @see cliffsOver)
+      const range = spline(C.hi, C.w, k0, tx, ty);
       if (range > CLIFF_FROM) {
         const thin = between(C.thin, C.w, k0, tx, ty);
         let faced = layered(C.mid, C.w, k0, tx, ty, true);

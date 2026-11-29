@@ -198,6 +198,9 @@ export type GroundMesh = {
   marks: Set<number>;
   /** The rows of `heights` and `casts` (first and last) that have moved since they were last taken; `null` till then: all. @see takeMovedRows */
   movedRows: [number, number] | null;
+  /** Whether a big stretch of shade may be owed and paid over the frames that follow (the scene's ground), and what is owed: each stretch (quarter tiles) and the row it has been paid to. @see reshade, shadeOwedStep */
+  owes: boolean;
+  owed: { box: [number, number, number, number]; row: number }[];
   /** The count of the surface's readings when the heights were last gone over. @see drawn cornersSince */
   readAt: number;
   /** A band's bare cells' quads as last made, by the cell's x: kept so that a band made again for an edit works out only the cells within reach of it. @see bandQuads */
@@ -551,7 +554,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
   const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, owes: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -664,10 +667,45 @@ function reshade(gm: GroundMesh, grid: Grid, x0: number, y0: number, x1: number,
   let sx0 = 0, sx1 = 0, sy0 = 0, sy1 = 0;
   for (let r = 0; r < RAYS.length; r += 2) { sx0 = Math.min(sx0, RAYS[r] * SHADE_STEPS); sx1 = Math.max(sx1, RAYS[r] * SHADE_STEPS); sy0 = Math.min(sy0, RAYS[r + 1] * SHADE_STEPS); sy1 = Math.max(sy1, RAYS[r + 1] * SHADE_STEPS); }
   const back = BEHIND * SHADE;
-  shadeOf(gm.heights, W, H, top, gm.shade, [
+  const box: [number, number, number, number] = [
     Math.max(0, Math.floor(x0 - Math.max(sx1, back)) - 2), Math.max(0, Math.floor(y0 - Math.max(sy1, back)) - 2),
     Math.min(W, Math.ceil(x1 - Math.min(sx0, 0)) + 2), Math.min(H, Math.ceil(y1 - Math.min(sy0, 0)) + 2),
-  ], gm.casts, gm.tops);
+  ];
+  // A BIG STRETCH OF IT IS OWED, where the ground is drawn frame by frame, and paid a few rows a frame (@see
+  // shadeOwedStep): a stretch of ground two dozen tiles a side raised was eight milliseconds of shade in the one
+  // frame, and a shadow a few frames late is not seen. A small one — a tile, a building — at once, as ever.
+  if (gm.owes && (box[2] - box[0]) * (box[3] - box[1]) > OWE_OVER) {
+    const o = gm.owed;
+    // (One already owed that holds it: nothing more. Too many: one, holding them all.)
+    if (!o.some((q) => q.box[0] <= box[0] && q.box[1] <= box[1] && q.box[2] >= box[2] && q.box[3] >= box[3] && q.row === q.box[1])) o.push({ box, row: box[1] });
+    if (o.length > 6) { const all = o.reduce((a, q) => [Math.min(a[0], q.box[0]), Math.min(a[1], q.box[1]), Math.max(a[2], q.box[2]), Math.max(a[3], q.box[3])] as [number, number, number, number], [W, H, 0, 0] as [number, number, number, number]); o.length = 0; o.push({ box: all, row: all[1] }); }
+    return;
+  }
+  shadeOf(gm.heights, W, H, top, gm.shade, box, gm.casts, gm.tops);
+}
+/** Quarter tiles of shade over which a stretch of it is owed and not worked out at once: more than a tile raised and its reach. */
+const OWE_OVER = 160 * 160;
+/** Whether any shade is owed. @see shadeOwedStep */
+export const shadeOwed = (gm: GroundMesh) => gm.owed.length > 0;
+/**
+ * Pay some of the shade owed, for about `budget` ms: a few rows at a time of the oldest stretch, from the heights as
+ * they are now, each row sent as it is done. True while more is owed. Once a frame. @see reshade
+ */
+export function shadeOwedStep(gm: GroundMesh, grid: Grid, budget: number): boolean {
+  const o = gm.owed;
+  if (!o.length) return false;
+  const t0 = performance.now(), W = grid.w * SHADE, H = grid.h * SHADE;
+  // (A map of another size since: nothing of it is owed.)
+  if (gm.shade.length !== W * H) { o.length = 0; return false; }
+  while (o.length && performance.now() - t0 < budget) {
+    const q = o[0], to = Math.min(q.box[3], q.row + 8);
+    shadeOf(gm.heights, W, H, gm.shadeTop, gm.shade, [q.box[0], q.row, q.box[2], to], gm.casts, gm.tops);
+    q.row = to;
+    if (q.row >= q.box[3]) o.shift();
+  }
+  gm.shadeRev++;
+  rows(gm, gm.shadeSource);
+  return o.length > 0;
 }
 /** The tiles' tops (@see GroundMesh.tops) read again wherever a change inside `x0…x1`, `y0…y1` (quarter tiles) can have moved one. */
 function topsOf(gm: GroundMesh, grid: Grid, x0: number, y0: number, x1: number, y1: number) {

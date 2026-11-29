@@ -177,6 +177,15 @@ export type TreeMesh = {
 /** A part's key: a band's bodies `2b`, the shadows that fall in it `2b + 1`. */
 const BODY = 0, SHADE = 1;
 
+/** How long a frame writes trees' parts for, where the writing is spread over frames, ms. */
+const WRITE_MS = 2.5;
+let spreading = false;
+/**
+ * Whether the trees' parts that changed are written a few a frame (the scene, which draws frames) or all at once
+ * (anything else: a test, a picture taken). @see TreeMesh.sync
+ */
+export const spreadTreeWrites = (on: boolean) => { spreading = on; };
+
 export function createTreeMesh(bands: BandLayer): TreeMesh {
   /** Each cell near a wood: its trees, and what they were stood up for. */
   const cells = new Map<number, { trees: Tree[] }>();
@@ -196,6 +205,8 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   /** The trees of each part, back to front: made again when the map changes. */
   let parts = new Map<number, Tree[]>();
   const dirty = new Set<number>();
+  /** Parts whose trees are to be written again, not yet: a few a frame. @see spreadTreeWrites */
+  const owed = new Set<number>();
   const uniforms = oncePerRender(new UniformGroup({
     // The year (as years since the calendar began); the wind's clock, s, and its strength (by the weather's wind); and the snow lying, 0–1.
     uYear: { value: new Float32Array([0, 0, 1, 0]), type: "vec4<f32>" },
@@ -425,8 +436,14 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
       if (t < lastT - 1e-6) for (const p of meshes.keys()) dirty.add(p);
       lastT = t;
       for (const [p, m] of meshes) if (t >= m.next) dirty.add(p);
-      for (const p of dirty) write(S, p, t);
+      // NOT ALL IN ONE FRAME, where frames are drawn: a part is a whole band's trees, and a stretch of ground raised
+      // moves a tree in fifty bands — every tree of each written again, eight milliseconds in the frame of the edit.
+      // Those owed are written a few a frame; a tree stands where it stood a frame or two longer.
+      for (const p of dirty) owed.add(p);
       dirty.clear();
+      // (All of them owed, or none written yet — a map's first trees, the year turned back: at once, as ever.)
+      const until = performance.now() + (spreading && meshes.size > 0 && owed.size < meshes.size * 0.8 ? WRITE_MS : Infinity);
+      for (const p of owed) { write(S, p, t); owed.delete(p); if (performance.now() >= until) break; }
     },
     destroy() {
       for (const p of [...meshes.keys()]) drop(p);
