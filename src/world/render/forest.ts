@@ -251,19 +251,47 @@ const HEATH_FERN: Mix = [["bracken", 7], ["heather", 3], ["tussock", 2], ["foxgl
  * heath read as one is that things of different shapes grow on it.)
  */
 export function heathOn(g: Grid, palette: Palette, x: number, y: number): ForestTree[] {
-  const thick = heathAt(g, palette, x, y);
-  if (thick <= 0.05) return [];
+  const cover = heathCover(g, palette, x, y);
+  if (cover <= 0) return [];
   const out: ForestTree[] = [];
   const gorse = noise(x * 0.23 + 3, y * 0.23 + 11, 0x71), fern = noise(x * 0.19 + 40, y * 0.19 + 5, 0x72);
   const mix = gorse > 0.66 ? HEATH_GORSE : fern > 0.64 ? HEATH_FERN : HEATH;
-  const n = Math.round(3 + thick * 15);
+  // (As many as it is covered, a part of one a chance of one: no cell has "at least a few", which was a line.)
+  const many = 1.5 * Math.min(1, cover * 5) + cover * 16.5, n = Math.floor(many) + (hash(x * 11, y * 13, 0x7a) < many - Math.floor(many) ? 1 : 0);
   for (let k = 0; k < n; k++) {
     const kind = pick(mix, hash(x * 3 + k, y * 7 + k, 0x75)), r = hash(x + k, y * 3 + k, 0x76);
     // (A tree seeded in is a young one; a cushion of heather is any size.)
     const size = kind === "pine" || kind === "birch" ? 0.28 + 0.3 * r : kind === "heather" ? 1.0 + 1.0 * r : kind === "rock" ? 0.8 + 0.8 * r : 0.75 + 0.5 * r;
-    out.push({ kind, u: x + hash(x * 5 + k, y, 0x73) - 0.5, v: y + hash(x, y * 5 + k, 0x74) - 0.5, turn: Math.floor(hash(x + k, y, 0x77) * 4), size, seed: hash(x * 3 + k, y + k, 0x78) });
+    // NOT KEPT TO ITS OWN TILE: anywhere within most of a tile of its middle, so the plants of two tiles stand
+    // among each other and where one tile has more than the next there is no line between them — onto any ground
+    // a plant may stand on, and on its own tile where the one it would reach is a road, water, a building.
+    const hu = hash(x * 5 + k, y, 0x73) - 0.5, hv = hash(x, y * 5 + k, 0x74) - 0.5;
+    let u = x + hu * 1.8, v = y + hv * 1.8;
+    const cx = Math.round(u), cy = Math.round(v);
+    if ((cx !== x || cy !== y) && !(standable(g, palette, cx, cy) && g.veg.cover[vegAt(g, palette, cx, cy)] === COVER.meadow)) { u = x + hu; v = y + hv; }
+    out.push({ kind, u, v, turn: Math.floor(hash(x + k, y, 0x77) * 4), size, seed: hash(x * 3 + k, y + k, 0x78) });
   }
   return out;
+}
+/**
+ * HOW MUCH OF THE HEATH'S PLANTS A CELL HAS, 0–1: the heath's thickness (@see heathAt) read SOFT — the cell's own
+ * and those two round it — and worn ragged by a fine noise. So the plants thin out over a few tiles, stand a little
+ * way out onto the grass beside the heath, and come further out in one place than the next: the heath's edge was
+ * the edge of the tiles it is on, ruled straight along them. Open ground only.
+ */
+function heathCover(g: Grid, palette: Palette, x: number, y: number): number {
+  if (!standable(g, palette, x, y) || g.veg.cover[vegAt(g, palette, x, y)] !== COVER.meadow) return 0;
+  let sum = 0, of = 0;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const w = (3 - Math.abs(dx)) * (3 - Math.abs(dy));
+    of += w;
+    if (inBounds(g, x + dx, y + dy)) sum += w * heathAt(g, palette, x + dx, y + dy);
+  }
+  const soft = sum / of;
+  if (soft <= 0) return 0;
+  // (Ragged most where it is thinnest: tongues of it out onto the grass, bays of grass into it.)
+  const rag = noise(x * 0.83 + 17, y * 0.83 + 5, 0x79) - 0.5, fine = hash(x * 7, y * 5, 0x7b) - 0.5;
+  return Math.max(0, Math.min(1, soft + (0.34 * rag + 0.1 * fine) * Math.min(1, soft * 3 + 0.25) - 0.04));
 }
 
 /** Whether anything lies about on a cell (cheaply, before the trees are reckoned). @see scatterOn */

@@ -98,7 +98,7 @@ import { PREVAILING, coolingThirst, floodOdds, frontLag, groundAt, groundOver, r
 import { catchment, stepRain, type Catchment } from "./water/rain";
 import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded, strandedAt, type Stranded } from "./water/stranded";
 import { useCalendarStore } from "../state/calendar.store";
-import { CLIFF, drawnSampler } from "./render/drawn";
+import { CLIFF, SURFACE_FINE, drawnSampler, withCorners } from "./render/drawn";
 import { groundMode } from "./render/ground-mode";
 import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, syncPaved, type PavedLayer } from "./render/paved";
 import { lodFor } from "./render/road-paint";
@@ -2971,7 +2971,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // AND OUT OF THE WAY of what the tool is on: a building placed is taken to be tall. @see cutaway
       cutawayFor(cells, isStructureTool(s0.tool) ? PLACE_UP : 0);
 
-      cur.update(grid, {
+      const show = () => cur.update(grid, {
         valid,
         cells,
         tool: s0.tool,
@@ -2980,6 +2980,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         level,
         tilt,
       });
+      // A STRETCH OF MANY CELLS is shown from the ground's own readings of the surface, kept from when it was last
+      // made (@see withCorners): each cell's four corners read afresh was three milliseconds of a stretch two dozen
+      // tiles a side, at every cell the pointer crossed. (A few cells: not worth looking the map through for.)
+      if (cells.length > 48) withCorners(grid, SURFACE_FINE, show); else show();
     };
     draw();
     return useWorldStore.subscribe((s, was) => {
