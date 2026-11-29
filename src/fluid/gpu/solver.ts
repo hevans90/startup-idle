@@ -521,7 +521,7 @@ export function createGpuWater(
   /** The ground revision the device is holding. @see ColumnField.groundRev */
   let sentGround = f.groundRev;
   /** What was last sent of each, kept by these. @see gpu-part writeRun */
-  const sentOf = { ground: {}, roof: {}, mask: {} };
+  const sentOf = { ground: {}, roof: {}, mask: {}, splash: {} };
   /** The rim revision the device is holding. @see ColumnField.rimRev */
   let sentRim = f.rimRev;
   /** The ground revision the abutments were sent at. @see ColumnField.closed */
@@ -1316,9 +1316,8 @@ export function createGpuWater(
       // stays on the map for ever.
       const live = field.drips.splashed;
       if (live || sentSplash) {
-        device.queue.writeBuffer(
-          state.field, state.offset.splashIn * 4, field.drips.splash,
-        );
+        // (The marks that changed, not the map's worth of them: half a megabyte a frame while one lived. @see gpu-part)
+        writeRun(device, state.field, state.offset.splashIn * 4, field.drips.splash, sentOf.splash);
       }
       sentSplash = live;
     }

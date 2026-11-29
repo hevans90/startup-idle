@@ -49,11 +49,35 @@ export function differs(a: ArrayBufferView, b: ArrayBufferView): [number, number
   return [i, j];
 }
 
+/**
+ * Every stretch of two runs of bytes of one length that differs, each `[first, last]` (whole fours of bytes), two
+ * of them less than `gap` bytes apart taken as one: a table of several storeys changes in each of them, and from
+ * the first of all to the last of all is most of the table. Pure.
+ */
+export function stretches(a: ArrayBufferView, b: ArrayBufferView, gap = 2048): [number, number][] {
+  const d = differs(a, b);
+  if (!d) return [];
+  const x = bytesOf(a), y = bytesOf(b), out: [number, number][] = [];
+  const lo = d[0] & ~3, hi = d[1] | 3;
+  if (x.byteOffset % 4 !== 0 || y.byteOffset % 4 !== 0 || x.length % 4 !== 0) return [[lo, Math.min(hi, x.length - 1)]];
+  const X = new Uint32Array(x.buffer, x.byteOffset, x.length >> 2), Y = new Uint32Array(y.buffer, y.byteOffset, x.length >> 2), g = gap >> 2;
+  let from = lo >> 2, last = from;
+  for (let k = from + 1, end = hi >> 2; k <= end; k++) {
+    if (X[k] === Y[k]) continue;
+    if (k - last > g) { out.push([from << 2, (last << 2) + 3]); from = k; }
+    last = k;
+  }
+  out.push([from << 2, (last << 2) + 3]);
+  return out;
+}
+
 const sent = new WeakMap<object, Uint8Array>();
+let scratch = new Uint8Array(0);
 
 /**
- * A texture's numbers changed: the rows that differ from what was last sent go to the device, or nothing where
- * none does. `source.resource` is the table, row by row from the top. @returns whether anything was sent.
+ * A texture's numbers changed: the parts that differ from what was last sent go to the device — each run of rows
+ * that changed, no wider than the columns that did — or nothing where none does. `source.resource` is the table,
+ * row by row from the top. @returns whether anything was sent.
  */
 export function updateRows(source: TextureSource & { resource: Numbers }): boolean {
   const data = source.resource;
@@ -61,41 +85,59 @@ export function updateRows(source: TextureSource & { resource: Numbers }): boole
   if (!ArrayBuffer.isView(data)) { source.update(); return true; }
   const now = bytesOf(data), was = sent.get(source);
   const dev = device(), tex = dev ? (source as unknown as Held)._gpuData?.[renderer!.uid]?.gpuTexture : undefined;
-  const H = source.pixelHeight, W = source.pixelWidth, row = now.length / H;
-  if (!was || was.length !== now.length || !dev || !tex || !Number.isInteger(row) || tex.width !== W || tex.height !== H) {
+  const H = source.pixelHeight, W = source.pixelWidth, row = now.length / H, texel = row / W;
+  if (!was || was.length !== now.length || !dev || !tex || !Number.isInteger(row) || !Number.isInteger(texel) || tex.width !== W || tex.height !== H) {
     sent.set(source, now.slice());
     source.update();
     return true;
   }
   const d = differs(now, was);
   if (!d) return false;
-  const y0 = Math.floor(d[0] / row), y1 = Math.floor(d[1] / row);
-  was.set(now.subarray(y0 * row, (y1 + 1) * row), y0 * row);
-  dev.queue.writeTexture({ texture: tex, origin: [0, y0] }, data.buffer as ArrayBuffer, { offset: data.byteOffset + y0 * row, bytesPerRow: row }, [W, y1 - y0 + 1]);
+  const yA = Math.floor(d[0] / row), yB = Math.floor(d[1] / row);
+  // (Row by row: where each differs, and the rows that do gathered while they follow one another.)
+  let y0 = -1, x0 = 0, x1 = 0;
+  const send = (y1: number) => {
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * texel;
+    if (scratch.length < n * h) scratch = new Uint8Array(n * h);
+    for (let y = 0; y < h; y++) {
+      const o = (y0 + y) * row + x0 * texel;
+      scratch.set(now.subarray(o, o + n), y * n);
+      was.set(now.subarray(o, o + n), o);
+    }
+    dev.queue.writeTexture({ texture: tex, origin: [x0, y0] }, scratch.buffer as ArrayBuffer, { offset: 0, bytesPerRow: n }, [w, h]);
+  };
+  for (let y = yA; y <= yB; y++) {
+    const r = differs(now.subarray(y * row, (y + 1) * row), was.subarray(y * row, (y + 1) * row));
+    if (!r) { if (y0 >= 0) { send(y - 1); y0 = -1; } continue; }
+    const a = Math.floor(r[0] / texel), b = Math.floor(r[1] / texel);
+    if (y0 < 0) { y0 = y; x0 = a; x1 = b; } else { if (a < x0) x0 = a; if (b > x1) x1 = b; }
+  }
+  if (y0 >= 0) send(yB);
   return true;
 }
 
 /**
- * A buffer's numbers are now `next`: where it is as long as it was, the run of them that differs is put into the
- * buffer's own array and sent, or nothing where none does; of another length, the whole is, as ever.
+ * A buffer's numbers are now `next`: where it is as long as it was, the stretches of them that differ are put into
+ * the buffer's own array and sent, or nothing where none does; of another length, the whole is, as ever.
  */
 export function updateRun(buffer: Buffer, next: Float32Array | Uint32Array): boolean {
   const was = buffer.data as Float32Array | Uint32Array | null;
   const dev = device(), gpu = dev ? (buffer as unknown as Held)._gpuData?.[renderer!.uid]?.gpuBuffer : undefined;
   if (!was || was.length !== next.length || was.constructor !== next.constructor) { buffer.data = next; return true; }
-  const d = differs(next, was);
-  if (!d) return false;
-  // (Whole numbers of four bytes: the device takes no less.)
-  const a = d[0] >> 2, b = d[1] >> 2;
-  was.set(next.subarray(a, b + 1), a);
-  if (dev && gpu && gpu.size >= was.byteLength) dev.queue.writeBuffer(gpu, a * 4, was.buffer as ArrayBuffer, was.byteOffset + a * 4, (b - a + 1) * 4);
-  else buffer.update();
+  const all = stretches(next, was);
+  if (!all.length) return false;
+  const direct = !!dev && !!gpu && gpu.size >= was.byteLength;
+  for (const [a, b] of all) {
+    was.set(next.subarray(a >> 2, (b >> 2) + 1), a >> 2);
+    if (direct) dev!.queue.writeBuffer(gpu!, a, was.buffer as ArrayBuffer, was.byteOffset + a, b - a + 1);
+  }
+  if (!direct) buffer.update();
   return true;
 }
 
 /**
- * A stretch of a device's buffer the page keeps the numbers of (`data`, written at `at` bytes into it): the run
- * that differs from what was last sent, or nothing. `key` says which stretch, for what was sent to be kept by.
+ * A stretch of a device's buffer the page keeps the numbers of (`data`, written at `at` bytes into it): the parts
+ * that differ from what was last sent, or nothing. `key` says which stretch, for what was sent to be kept by.
  */
 export function writeRun(dev: GPUDevice, buffer: GPUBuffer, at: number, data: Float32Array | Uint32Array, key: object): boolean {
   const now = bytesOf(data), was = sent.get(key);
@@ -104,12 +146,12 @@ export function writeRun(dev: GPUDevice, buffer: GPUBuffer, at: number, data: Fl
     dev.queue.writeBuffer(buffer, at, data);
     return true;
   }
-  const d = differs(now, was);
-  if (!d) return false;
-  const a = d[0] & ~3, b = d[1] | 3;
-  was.set(now.subarray(a, b + 1), a);
-  dev.queue.writeBuffer(buffer, at + a, data.buffer as ArrayBuffer, data.byteOffset + a, b - a + 1);
-  return true;
+  const all = stretches(now, was);
+  for (const [a, b] of all) {
+    was.set(now.subarray(a, b + 1), a);
+    dev.queue.writeBuffer(buffer, at + a, data.buffer as ArrayBuffer, data.byteOffset + a, b - a + 1);
+  }
+  return all.length > 0;
 }
 /** What was sent of `key` is not known any more (the device's buffer is another): the whole goes next. */
 export const forgetRun = (key: object) => { sent.delete(key); };

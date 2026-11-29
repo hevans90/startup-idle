@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Buffer, BufferUsage } from "pixi.js";
-import { differs, updateRun } from "./gpu-part";
+import { differs, stretches, updateRun } from "./gpu-part";
 
 describe("only what changed is sent", () => {
   test("where two tables differ: the first byte and the last, or nothing", () => {
@@ -21,6 +21,13 @@ describe("only what changed is sent", () => {
     expect(differs(c, e)).toEqual([6, 6]);
     e[0] = 1;
     expect(differs(c, e)).toEqual([0, 6]);
+  });
+
+  test("two changes far apart are two stretches, near ones one", () => {
+    const a = new Float32Array(4096), b = new Float32Array(4096);
+    b[10] = 1; b[20] = 1; b[3000] = 1;
+    expect(stretches(a, b)).toEqual([[40, 83], [12000, 12003]]);
+    expect(stretches(a, a)).toEqual([]);
   });
 
   test("a buffer of the same length takes the new numbers into its own array; of another, the new array", () => {

@@ -10,6 +10,7 @@
  *
  * Painter's order is kept: a band's mesh in its band, its trees back to front. @see world/calendar, dev/bake-trees.ts
  */
+import { updateRun } from "./gpu-part";
 import { windStrength } from "../weather";
 import { sceneryLoad } from "../load-progress";
 import "./ktx";
@@ -224,8 +225,9 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
     for (let o = 1; o < verts.length; o += F) if (verts[o] < top) top = verts[o];
     if (have) {
       // (Assigning `data` resizes the buffer in place: the geometry, and so the render group's instructions, stay.)
-      have.mesh.geometry.attributes.aPos.buffer.data = verts;
-      have.mesh.geometry.indexBuffer.data = ix;
+      // (Only the trees of it that moved are sent: an edit near a wood sent the whole wood's. @see gpu-part)
+      updateRun(have.mesh.geometry.attributes.aPos.buffer, verts);
+      updateRun(have.mesh.geometry.indexBuffer, ix);
       (have.mesh as ReachUp).topY = top;
       have.next = next;
       return;

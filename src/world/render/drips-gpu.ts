@@ -41,6 +41,7 @@
  * a map with one pipe on it pays for one band.
  */
 import { holdShown } from "./hold";
+import { updateRows } from "./gpu-part";
 import {
   Buffer, BufferImageSource, BufferUsage, Geometry, GlProgram, GpuProgram, Mesh,
   Shader, TextureSource, UniformGroup,
@@ -753,7 +754,8 @@ export function drawGpuDrips(
 
   // Nothing to say if nothing changed and nothing was there — an empty map
   // should not be uploading a texture full of zeroes sixty times a second.
-  if (dl.live.size > 0 || had) dl.source.update();
+  // (And then only the rows of it that changed: whole, it was 380 KB a frame for as long as one drop lived. @see gpu-part)
+  if (dl.live.size > 0 || had) updateRows(dl.source as Parameters<typeof updateRows>[0]);
   // HELD, not flipped: visibility is structural, and a band whose drops come
   // and go would rebuild the scene's instructions every frame. @see holdShown
   for (let b = 0; b < rows; b++) holdShown(meshes[b], used[b] > 0, dl.idle, b);
