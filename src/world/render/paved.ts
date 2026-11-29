@@ -244,7 +244,15 @@ export function syncPaved(
   if (!s) {
     s = new Sprite(tex);
     s.roundPixels = true;
-    bl.pavedOf[bandOf(x, y)].addChild(s);
+    // A BAND'S ROADS IN A RENDER GROUP OF THEIR OWN, from its first road on. A road's texture is swapped for a closer
+    // level's as it comes on screen and back as it leaves (@see lodPaved) — at every step of a zoom, every tile of
+    // a pan close up — and a texture on another page is a change to the structure of the group it is in. In the
+    // chunk's, that built every tile and building of four bands again and sent megabytes of them to the GPU, for a
+    // road at the screen's edge; in the band's own, only its roads. (Not before it has one: an empty group still
+    // parts the band's batch in two.) @see createBandLayer `dyn`
+    const of = bl.pavedOf[bandOf(x, y)];
+    if (!of.isRenderGroup) of.enableRenderGroup();
+    of.addChild(s);
     pl.sprites[i] = s;
   } else if (s.texture !== tex) s.texture = tex;
   s.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 1);

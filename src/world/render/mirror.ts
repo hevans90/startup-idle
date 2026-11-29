@@ -158,7 +158,7 @@ export function createMirror(
   // drawn while the water in it reads the last one); the camera it was drawn from, its share of the screen's pixels,
   // how far above the screen it starts (framebuffer pixels), its size; when it was last drawn.
   const stripRt = RenderTexture.create({ width: 4, height: 4, resolution: 1, antialias: false });
-  let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripOk = false;
+  let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripShare = 1, stripOk = false;
   let frameNo = 0, stripAt = -1e9, drawingStrip = false;
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
   // (Where the camera stood when last frame was drawn, and now: scale, then offset, CSS pixels.)
@@ -230,10 +230,17 @@ export function createMirror(
     stripAt = frameNo;
     // (And a little into the screen, to cross from one picture to the other over.)
     const over = 0.1 * H;
-    const k = Math.min(0.5, Math.sqrt(1.5e6 / Math.max(1, (W + 2 * mx) * res * (E + over) * res)));
-    const w = Math.max(4, Math.ceil((W + 2 * mx) * res * k)), h = Math.max(4, Math.ceil((E + over) * res * k));
-    if (stripRt.source.pixelWidth !== w || stripRt.source.pixelHeight !== h) stripRt.resize(w, h, 1);
-    if (src.wide.pixelWidth !== w || src.wide.pixelHeight !== h) src.wide.resize(w, h, 1);
+    // ITS TEXTURES ARE AS BIG AS THE TALLEST STRIP, AND KEPT; a shorter one is drawn into their top. Sized to the
+    // strip, they were made again at every eighth of the screen a zoom took it through — two textures let go and two
+    // made, and a new binding for every stretch of water that reads them: a stall in the GPU's process, a zoom's
+    // worth of them in a second. (Its share of the screen's pixels is the tallest strip's, so its width never changes.)
+    const tall = 2.6 * H + over;
+    const k = Math.min(0.5, Math.sqrt(1.5e6 / Math.max(1, (W + 2 * mx) * res * tall * res)));
+    const w = Math.max(4, Math.ceil((W + 2 * mx) * res * k)), h = Math.max(4, Math.ceil((E + over) * res * k)), hMost = Math.max(h, Math.ceil(tall * res * k));
+    if (stripRt.source.pixelWidth !== w || stripRt.source.pixelHeight !== hMost) stripRt.resize(w, hMost, 1);
+    if (src.wide.pixelWidth !== w || src.wide.pixelHeight !== hMost) src.wide.resize(w, hMost, 1);
+    // (Drawn into the top `h` rows of it: a texture's frame is the part of it that is drawn into.)
+    if (stripRt.frame.width !== w || stripRt.frame.height !== h) { stripRt.frame.x = 0; stripRt.frame.y = 0; stripRt.frame.width = w; stripRt.frame.height = h; stripRt.updateUvs(); }
     const f = res * k;
     const t = new Matrix(m.a * f, m.b * f, m.c * f, m.d * f, (m.tx + mx) * f, (m.ty + E) * f);
     drawingStrip = true;
@@ -252,7 +259,7 @@ export function createMirror(
     const enc = device!.createCommandEncoder({ label: "mirror strip" });
     enc.copyTextureToTexture({ texture: sys.texture!.getGpuSource(stripRt.source) }, { texture: sys.texture!.getGpuSource(src.wide) }, [w, h]);
     device!.queue.submit([enc.finish()]);
-    stripCam = [m.a, m.tx, m.ty]; stripMx = mx; stripK = k; stripE = E; stripW = w; stripH = h; stripOk = true;
+    stripCam = [m.a, m.tx, m.ty]; stripMx = mx; stripK = k; stripE = E; stripW = w; stripH = h; stripShare = h / hMost; stripOk = true;
   }
 
   return {
@@ -323,7 +330,8 @@ export function createMirror(
       const w0 = look.uniforms.uWide as Float32Array, w2 = look.uniforms.uWide2 as Float32Array;
       if (stripCam && stripOk) {
         const sa = stripCam[0] / now[0];
-        w0[0] = sa; w0[1] = res * (stripCam[1] - sa * now[1] + stripMx); w0[2] = res * (stripCam[2] - sa * now[2]); w0[3] = 1;
+        // (.w: that there is a strip, and how much of its texture's height it is drawn in.)
+        w0[0] = sa; w0[1] = res * (stripCam[1] - sa * now[1] + stripMx); w0[2] = res * (stripCam[2] - sa * now[2]); w0[3] = stripShare;
         w2[0] = stripK; w2[1] = stripE * res; w2[2] = 1 / stripW; w2[3] = 1 / stripH;
       } else w0[3] = 0;
       look.update();

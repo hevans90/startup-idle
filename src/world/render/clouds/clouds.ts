@@ -51,6 +51,7 @@ struct U {
   dom: vec4<f32>,    // the texture's corner on the map (cells), its reach (cells), a copy's side (texels)
   slot: vec4<f32>,   // the copy's left (texels); the map (cells)
   z: vec4<f32>,      // the lowest ground, the roofs' height, the march's foot and its head (half steps)
+                     // (sunCol.w: the foot of the shadow's march. cuts.w: a step of the march. wind.w: a step of the shadow's.)
   sun: vec4<f32>,    // toward the sun a half step up (cells); how much sun; how dark a shadow
   sunCol: vec4<f32>,
   top: vec4<f32>,
@@ -136,12 +137,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Out {
   // Where this line of sight meets the map's plane, cells — and, for the shadow, a point of the lowest ground's plane.
   let f = u.dom.xy + (pos.xy - vec2<f32>(u.slot.x, 0.0)) / u.dom.w * u.dom.z;
   let zLow = u.z.x; let zMin = u.z.z; let zMax = u.z.w;
-  let dz = (zMax - zMin) / f32(N);
+  // THE HEIGHTS IT IS MARCHED AT ARE A LATTICE'S, the same from one copy to the next: the cloud is cut hard out of
+  // its noise, a step is as deep as a heap's foot, and marched between a foot and a head that crept with the
+  // weather every height moved a little at each reading of the skies — and the whole cloud changed with it.
+  let dz = u.cuts.w;
   var T = 1.0; var C = vec3<f32>(0.0);
   // How much shows through the cloud above each of the three heights.
   var above = vec3<f32>(-1.0);
   for (var i = 0; i < N; i++) {
     let z = zMax - (f32(i) + 0.5) * dz;
+    if (z < zMin) { break; }
     if (above.z < 0.0 && z < u.cuts.z) { above.z = T; }
     if (above.y < 0.0 && z < u.cuts.y) { above.y = T; }
     if (above.x < 0.0 && z < u.cuts.x) { above.x = T; }
@@ -164,10 +169,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Out {
   // THE CLOUD'S SHADOW on the lowest ground's plane at this point: the cloud between it and the sun.
   var shade = 0.0;
   if (u.sun.z > 0.01) {
-    let ds = (zMax - zMin) / 8.0;
+    // (Through the cloud only, from its foot — what falls from it is not in the sun's way — and on a lattice too.)
+    let ds = u.wind.w;
     var tau = 0.0;
     for (var k = 0; k < 8; k++) {
-      let z = zMin + (f32(k) + 0.5) * ds;
+      let z = u.sunCol.w + (f32(k) + 0.5) * ds;
+      if (z > zMax) { break; }
       tau += cloud(f + u.sun.xy * (z - zLow), z, false).x * ds;
     }
     shade = (1.0 - exp(-tau * 0.22)) * u.sun.w;
@@ -320,6 +327,16 @@ fn mainFragment(in: VSOutput) -> @location(0) vec4<f32> {
 }
 `;
 
+/** A number as a half float's bits. */
+const halfF = new Float32Array(1), halfI = new Uint32Array(halfF.buffer);
+function half(v: number): number {
+  halfF[0] = v;
+  const x = halfI[0], sign = (x >>> 16) & 0x8000, exp = ((x >>> 23) & 0xff) - 112, man = x & 0x7fffff;
+  if (exp <= 0) return exp < -10 ? sign : sign | (((man | 0x800000) >> (1 - exp)) + 0x1000) >> 13;
+  if (exp >= 31) return sign | 0x7c00;
+  return (sign | (exp << 10) | (man >> 13)) + ((man >> 12) & 1);
+}
+
 type Gpu = { gpu?: { device: GPUDevice }; texture?: { getGpuSource: (s: unknown) => GPUTexture } };
 
 export type CloudFrame = {
@@ -363,8 +380,10 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
   };
 
   // THE SKIES along the fronts' way, and THE SKYLINE.
-  const skies = device.createTexture({ size: [RAMP, 2], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-  const skyBytes = new Uint8Array(RAMP * 2 * 4);
+  const skies = device.createTexture({ size: [RAMP, 2], format: "rgba16float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  // (Sixteen bits a value: in a byte, how much sky is covered came in steps, and each step is a visible one in a
+  // cloud cut hard out of its noise.)
+  const skyBytes = new Uint16Array(RAMP * 2 * 4);
   const LW = w * 4, LH = h * 4;
   const land = device.createTexture({ size: [LW, LH], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const landBytes = new Uint8Array(LW * LH * 4);
@@ -402,7 +421,7 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
   const a0 = Math.min(...along) - 8, aLen = Math.max(...along) + 8 - a0;
   let rampT = 0, rampRead = -1e9, rampHeld = "", topMost = 20, baseLeast = 0, any = false, falls = false, cover = 0, stormMost = 0, stormAt = 0;
   const readSkies = (t: number, held: Partial<Sky> | null | undefined) => {
-    const byte = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+    const byte = (v: number) => half(Math.max(0, Math.min(1, v)));
     let top = -Infinity, base = Infinity;
     any = false; falls = false; cover = 0; stormMost = 0;
     for (let i = 0; i < RAMP; i++) {
@@ -415,7 +434,7 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       if (s.storm > stormMost) { stormMost = s.storm; stormAt = a; }
     }
     topMost = any ? top : 20; baseLeast = any ? base : 0;
-    device.queue.writeTexture({ texture: skies }, skyBytes, { bytesPerRow: RAMP * 4 }, [RAMP, 2]);
+    device.queue.writeTexture({ texture: skies }, skyBytes, { bytesPerRow: RAMP * 8 }, [RAMP, 2]);
     rampT = t;
   };
 
@@ -511,7 +530,11 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       const now = performance.now();
       if (landOf !== f.ground || (landRev !== f.ground.shadeRev && now - landRead > LAND_EVERY)) { readLand(f.ground); landRead = now; }
       const heldKey = f.held ? JSON.stringify(f.held) : "";
-      if (now - rampRead > RAMP_EVERY || heldKey !== rampHeld) { readSkies(f.t, f.held); rampRead = now; rampHeld = heldKey; }
+      // (THE SKIES ARE READ ONLY BETWEEN COPIES. A copy is marched over several frames by what was fixed at its first
+      // strip — how far the fronts have come since the skies were read among it. Read again part-way through, the
+      // rest of that copy was marched from new skies at the old reckoning: a band of it stood a cell or so out,
+      // came in with that copy and went out with the next, and the cloud pulsed with every reading.)
+      if (strip === 0 && (now - rampRead > RAMP_EVERY || heldKey !== rampHeld)) { readSkies(f.t, f.held); rampRead = now; rampHeld = heldKey; }
       // CARRIED BY THE WIND, faster the stronger; and slowly turning over as it goes.
       const speed = 0.3 + 0.9 * f.strength;
       drift[0] += f.wind[0] * speed * dt; drift[1] += f.wind[1] * speed * dt;
@@ -538,18 +561,22 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       if (strip === 0) {
         const sl = Math.hypot(SUN_X, SUN_Y) || 1, day = f.light.sun[3];
         // (Down to the ground where anything falls: its curtains hang that far.)
-        const zMax = roofs + topMost + 1, zMin = falls ? low : Math.max(low, roofs + baseLeast - 1);
+        // (A step from a few, the finest that reaches in the steps there are; the heights its multiples over the roofs'.)
+        const head = roofs + topMost + 1, foot = Math.max(low, roofs + baseLeast - 1), zMin = falls ? low : foot;
+        const stepFor = (range: number, n: number, steps: readonly number[]) => steps.find((d) => range / d <= n) ?? steps[steps.length - 1];
+        const dz = stepFor(head - zMin, 35, [1, 1.5, 2, 3, 4, 6, 8, 12]), zMax = roofs + Math.ceil((head - roofs) / dz) * dz;
+        const ds = stepFor(zMax - foot, 7, [3, 4, 6, 8, 12, 16, 24, 32]), shadeFoot = roofs + Math.floor((foot - roofs) / ds) * ds;
         uData.set([-MARGIN, -MARGIN, reach, side], 0);
         uData.set([making * side, 0, w, h], 4);
         uData.set([low, roofs, zMin, zMax], 8);
         uData.set([(SUN_X / sl) * SHADOW_RUN, (SUN_Y / sl) * SHADOW_RUN, day, 0.4 * day], 12);
-        uData.set([f.light.sun[0], f.light.sun[1], f.light.sun[2], 0], 16);
+        uData.set([f.light.sun[0], f.light.sun[1], f.light.sun[2], shadeFoot], 16);
         uData.set([f.light.skyTop[0], f.light.skyTop[1], f.light.skyTop[2], 0], 20);
         uData.set([f.light.skyLow[0], f.light.skyLow[1], f.light.skyLow[2], 0], 24);
         uData.set([drift[0], drift[1], (f.t - rampT) * FRONT_SPEED, churn], 28);
         uData.set([PREVAILING[0], PREVAILING[1], a0, 1 / aLen], 32);
-        uData.set([low + landTop / 3, low + (landTop * 2) / 3, low + landTop, 0], 36);
-        uData.set([f.wind[0], f.wind[1], f.strength, 0], 40);
+        uData.set([low + landTop / 3, low + (landTop * 2) / 3, low + landTop, dz], 36);
+        uData.set([f.wind[0], f.wind[1], f.strength, ds], 40);
         device.queue.writeBuffer(ubo, 0, uData);
         madeAt[making][0] = drift[0]; madeAt[making][1] = drift[1];
       }

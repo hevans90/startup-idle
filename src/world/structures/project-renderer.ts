@@ -23,7 +23,7 @@ import { heightOf } from "../agents/people/cast";
 import { bakedPeople, peopleLoaded, peopleSprites, posePerson } from "../agents/people/people-sheet";
 import { propSprite, propSprites, propsLoaded } from "../props/props-sheet";
 import { TREES } from "../props/models";
-import { SNOW_STEPS, fadeWithSnow, snowStep } from "../render/snow-cover";
+import { SNOW_STEPS, fadeWithSnow, roofSnow, snowStep } from "../render/snow-cover";
 import { plantsTrees, setPlanted } from "../render/planted";
 
 /** What of a building's props are trees: on the continuous surface, the woods' mesh's. */
@@ -487,9 +487,8 @@ function placeBaked(h: ProjectHandle, s: Structure, ctx: RenderCtx, ground: numb
         sp.anchor.set(t.anchor.x, t.anchor.y);
         sp.position.set(at.wx, at.wy);
         sp.scale.set(ctx.scale / sheet!.snowRes);
-        ctx.bands.structureOf[bandOfTile(s, ctx, c, r)].addChild(sp);
+        roofSnow(ctx.bands.dynamicOf[bandOfTile(s, ctx, c, r)], sp);
         PIECE_TILE.set(sp, { x: s.x + c, y: s.y + r });
-        fadeWithSnow(sp);
         h.baked.push(sp);
       });
       // ITS CANOPIES, over whatever the game stands on their tiles: a shed's roof over the lorries parked in it.
@@ -549,9 +548,12 @@ function draw(h: ProjectHandle, s: Structure, ctx: RenderCtx): void {
     // of a detailed building — was drawn alone, a draw call and a uniform group
     // of its own every frame: a gallery of them was a thousand draws, and
     // overflowed WebGPU's per-frame uniform buffer outright.
-    g.context.batchMode = "batch";
+    if (g.context.batchMode !== "batch") g.context.batchMode = "batch";
+    // (A BAKED BUILDING HAS NOTHING DRAWN TO CLEAR, and clearing nothing still tells the chunk it is drawn in that
+    // something changed: every tile and building of it sent to the GPU again — for each building coming on screen
+    // after the snow had moved a step, at every step of a zoom out.)
+    if (baked) { if (g.context.instructions.length) g.clear(); return; }
     g.clear();
-    if (baked) return;
     const p = makePen(g, s.x - 0.5, s.y - 0.5, ground, ctx.scale, h.cells[k], site ? 0 : snowStep() / SNOW_STEPS);
     if (site) drawSite(p, h.model, f, site, stockOf(s), laidUp(s));
     else {

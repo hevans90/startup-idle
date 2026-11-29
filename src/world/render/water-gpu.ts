@@ -2132,7 +2132,7 @@ fn mirrorAt(p: vec2<f32>, n: vec3<f32>, px: vec2<f32>, h: f32) -> Mirrored {
   // OVER THE TOP OF THE SCREEN, what stands there is not in last frame's picture — close up, the towers over the
   // water are not — so it is drawn on its own, a strip of the town above the screen. @see mirror renderStrip
   // (Its own camera, a few frames old, as last frame's is one; its pixels a share of the screen's.)
-  let strip = look.uWide.w > 0.5;
+  let strip = look.uWide.w > 0.0;
   let wp = at * look.uWide.x + look.uWide.yz;
   let wuv = vec2<f32>(wp.x, wp.y + look.uWide2.y) * look.uWide2.x * look.uWide2.zw;
   // (From one to the other across the top of the screen, and the strip faded out at its own top. Where the strip
@@ -2158,7 +2158,7 @@ fn mirrorAt(p: vec2<f32>, n: vec3<f32>, px: vec2<f32>, h: f32) -> Mirrored {
     if (wc > 0.001) { t += wc * textureSampleLevel(uMirrorFrame, uMirrorSampler, uv + vec2<f32>(0.0, d * lenC), 0.0).rgb; }
     // (The strip is the map's container alone: the grade the screen lays over it, where the screen lays it and not the
     // light over the night in the map itself, laid on as the screen has it.)
-    if (ws > 0.001) { t += ws * mix(vec3<f32>(1.0), look.uGrade.rgb, look.uGrade.w) * textureSampleLevel(uMirrorWide, uMirrorSampler, wuv + vec2<f32>(0.0, d * lenS), 0.0).rgb; }
+    if (ws > 0.001) { t += ws * mix(vec3<f32>(1.0), look.uGrade.rgb, look.uGrade.w) * textureSampleLevel(uMirrorWide, uMirrorSampler, vec2<f32>(wuv.x, clamp(wuv.y + d * lenS, 0.0, 1.0 - 0.5 * look.uWide2.w) * look.uWide.w), 0.0).rgb; }
     t /= wsum;
     c += t;
     // (What is brighter than the night leaves anything unlit — its grade, about 0.4 — is a light's. Not a tighter

@@ -18,7 +18,7 @@ import { pen } from "./project-renderer";
 import { footprintCells, idx, inBounds, type Grid, type Structure } from "../grid";
 import { bandOf, cellToWorld } from "../iso";
 import { housePieces, housesLoaded, houseTint } from "../houses/houses-sheet";
-import { fadeWithSnow } from "../render/snow-cover";
+import { roofSnow } from "../render/snow-cover";
 import { frontOf, shopKeyOf, shopPaint } from "../render/shopfronts";
 import { kitFloors, type StructureDef } from "./def";
 import { PIECE_TILE, registerRenderer, type RenderCtx, type StructureHandle, type StructureRenderer } from "./render";
@@ -156,9 +156,10 @@ function buildSprites(
       sp.position.set(wx, wy - p.lift * ctx.scale);
       sp.scale.set(ctx.scale / H.res);
       sp.tint = colour;
-      if (p.snow) fadeWithSnow(sp);
       sp.eventMode = "none";
-      parent.addChild(sp);
+      // (Its snow with the band's movers, under them. @see roofSnow)
+      if (p.snow) roofSnow(ctx.bands.dynamicOf[bandOf(cell.x, cell.y)], sp);
+      else parent.addChild(sp);
       PIECE_TILE.set(sp, cell);
       out.push(sp);
     }
