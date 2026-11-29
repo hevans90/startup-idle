@@ -38,6 +38,11 @@ import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
 const DRIFT_EVERY = 10000;
 /** Frames a view must hold before it is copied: a pan's pause is not a stop. */
 const STILL = 2;
+/** The moving view's copy against the window, pixels each way. */
+const LOW = 0.5;
+let moving = true;
+/** Whether the ground is drawn at fewer pixels while the view moves; off, a moving view is worked out in full. For measuring one against the other. */
+export const setGroundMoving = (on: boolean) => { moving = on; };
 
 /** The copy's blend: the colour laid over what is there, the fourth channel added to it. @see ground-mesh.ts mainFragment */
 const COPY_BLEND = "ground-copy";
@@ -53,6 +58,10 @@ export const setGroundCache = (on: boolean) => { wanted = on; };
 type Copy = {
   gm: GroundMesh;
   colour: RenderTexture | null;
+  /** The moving view's copy: the ground at half the window's pixels each way, made again every frame the view is not still. @see late */
+  low: RenderTexture | null;
+  /** What that copy was made of: the group's place, the ground's count of its changes, and which bands showed. */
+  lowAt: Matrix; lowRev: number; lowBands: Float64Array; lowValid: boolean;
   /** The meshes again, over the same quads, drawing the copy. */
   fill: Container;
   fillOf: Mesh<Geometry, Shader>[];
@@ -69,6 +78,8 @@ type Copy = {
 export type GroundCache = {
   /** Once a frame, before it is drawn: copy the ground if the view has held. */
   step: () => void;
+  /** Once a frame, after the view has been moved and just before it is drawn. @see createGroundCache `late` */
+  late: () => void;
   /** How many copies have been made, and whether the last frame read one. */
   says: () => { made: number; reading: boolean };
   destroy: () => void;
@@ -87,7 +98,7 @@ const same = (a: Float64Array, b: Float64Array) => {
  */
 export function createGroundCache(renderer: Renderer, ground: () => GroundMesh | null): GroundCache {
   if (renderer.type !== RendererType.WEBGPU) {
-    return { step: () => {}, says: () => ({ made: 0, reading: false }), destroy: () => {} };
+    return { step: () => {}, late: () => {}, says: () => ({ made: 0, reading: false }), destroy: () => {} };
   }
   let copy: Copy | null = null;
   let driftSeen = -1, driftAt = -1e9;
@@ -108,14 +119,42 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     for (const m of c.fillOf) { m.parent?.removeChild(m); m.destroy(); }
     c.fill.destroy();
     if (c.colour) { giveBack(c.colour); c.colour.destroy(true); }
+    if (c.low) c.low.destroy(true);
   };
 
   const setMode = (gm: GroundMesh, mode: number) => {
     const u = gm.cacheU.uniforms.uCacheMode as Float32Array;
-    if (u[0] === mode) return;
-    u[0] = mode;
+    // (And one over the window's size in pixels: the moving view's copy is read by where on the window, not by which pixel.)
+    const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
+    if (u[0] === mode && u[2] === iw && u[3] === ih) return;
+    u[0] = mode; u[2] = iw; u[3] = ih;
     gm.cacheU.update();
   };
+  /** Which copy the ground's shader reads: set only when it changes. */
+  const reads = (c: Copy, t: RenderTexture | null) => {
+    const src = t ? t.source : c.gm.blank;
+    if (c.gm.shader.resources.uCache !== src) c.gm.shader.resources.uCache = src;
+  };
+  /**
+   * WHERE THE GROUND'S GROUP IS DRAWN THIS FRAME, worked out from its own place and everything it hangs from. Pixi
+   * works that out as it draws: asked before, its own answer is last frame's — a frame behind the view while the
+   * view moves, and a copy made by it would slide about under the ground's outline.
+   */
+  const chain: Container[] = [];
+  const placeNow = (root: Container, out: Matrix): Matrix => {
+    chain.length = 0;
+    for (let p: Container | null = root; p; p = p.parent) chain.push(p);
+    out.identity();
+    for (let i = chain.length - 1; i >= 0; i--) { chain[i].updateLocalTransform(); out.append(chain[i].localTransform); }
+    return out;
+  };
+  const placed = new Matrix();
+  const groupOf = (c: Copy): Container | null => {
+    for (let b = 0; b < c.gm.meshes.length; b++) if (c.now[12 + b] >= 0) return c.gm.meshes[b].parentRenderGroup?.root ?? null;
+    return null;
+  };
+  const sameBands = (c: Copy) => { for (let b = 0; b < c.lowBands.length; b++) if (c.lowBands[b] !== c.now[12 + b]) return false; return true; };
+  const near = (a: Matrix, b: Matrix) => a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.tx === b.tx && a.ty === b.ty;
 
   const adopt = (gm: GroundMesh): Copy => {
     const fillGroup = cacheUniforms();
@@ -134,6 +173,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       gm, colour: null, fill, fillOf,
       made: new Float64Array(n), seen: new Float64Array(n), now: new Float64Array(n),
       valid: false, still: 0, solid: false, at: new Matrix(),
+      low: null, lowAt: new Matrix(), lowRev: -1, lowBands: new Float64Array(gm.meshes.length), lowValid: false,
     };
     gm.gone.push(() => { if (copy === c) drop(); });
     return c;
@@ -195,7 +235,10 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       if (same(c.now, c.seen)) c.still++;
       else { c.still = 0; c.seen.set(c.now); }
       reading = c.valid && c.solid && same(c.now, c.made);
-      setMode(c.gm, reading ? 2 : 0);
+      if (reading) { reads(c, c.colour); setMode(c.gm, 2); return; }
+      // THE MOVING VIEW'S COPY, if one was made for this very frame: the same place, the same ground, the same bands.
+      const root = c.lowValid && c.solid && c.low && c.lowRev === c.gm.rev && sameBands(c) ? groupOf(c) : null;
+      if (root && near(placeNow(root, placed), c.lowAt)) { reads(c, c.low); setMode(c.gm, 3); } else setMode(c.gm, 0);
     },
   };
   renderer.runners.prerender.add(guard);
@@ -234,7 +277,8 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     // SAMPLE BY SAMPLE, as the window is drawn: an edge is then the part of a pixel it is, in the colour and in
     // the count.
     c.colour = RenderTexture.create({ width: w, height: h, resolution, antialias: true, scaleMode: "nearest" });
-    c.gm.shader.resources.uCache = c.colour.source;
+    setMode(c.gm, 0);
+    reads(c, c.colour);
     // THE OLD ONE AFTER THE NEW IS IN: a texture destroyed while a shader still holds it takes the shader's
     // whole set of bindings with it.
     if (old) { giveBack(old); old.destroy(true); }
@@ -269,6 +313,49 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       c.made.set(c.now);
       c.valid = true;
       made++;
+    },
+    /**
+     * THE MOVING VIEW, once a frame, AFTER everything that moves the view and just before the frame is drawn: while
+     * the view is not still the ground is drawn into a copy at HALF THE WINDOW'S PIXELS each way — a quarter of the
+     * shading — and the frame's own ground reads it, smoothed, wherever a pixel is under one whole face; the edges
+     * of faces, where the copy cannot say, are worked out as ever, so the ground's outline stays sharp. A little
+     * soft while it moves; the still view's copy, whole, as soon as it stops. (Worked out in full every frame of a
+     * pan, a zoom or an edit, the ground was most of the frame on a screen of many pixels.)
+     */
+    late: () => {
+      const c = copy;
+      if (!wanted || !moving || !c || filling || !c.gm.meshes.length) return;
+      signature(c);
+      c.lowValid = false;
+      // (Still, and its copy made: that is read. Faded: nothing is.)
+      if (!c.solid || (c.valid && same(c.now, c.made))) return;
+      const root = groupOf(c);
+      if (!root) return;
+      const w = renderer.screen.width, h = renderer.screen.height, resolution = renderer.resolution * LOW;
+      if (!c.low || c.low.width !== w || c.low.height !== h || c.low.source.resolution !== resolution) {
+        const old = c.low;
+        c.low = RenderTexture.create({ width: w, height: h, resolution, antialias: true, scaleMode: "linear" });
+        if (old) { if (c.gm.shader.resources.uCache === old.source) { setMode(c.gm, 0); reads(c, null); } old.destroy(true); }
+      }
+      // (Not the copy the shader may be holding from the last frame: a texture is not drawn into and read at once.)
+      if (c.gm.shader.resources.uCache === c.low.source) { setMode(c.gm, 0); reads(c, c.colour); }
+      for (let b = 0; b < c.gm.meshes.length; b++) {
+        const shown = c.now[12 + b] >= 0, m = c.fillOf[b];
+        if (m.visible !== shown) m.visible = shown;
+        if (!shown) continue;
+        const rel = c.gm.meshes[b].relativeGroupTransform;
+        if (rel.a === 1 && rel.b === 0 && rel.c === 0 && rel.d === 1) {
+          if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
+        } else m.setFromMatrix(rel);
+      }
+      placeNow(root, c.lowAt);
+      filling = true;
+      try {
+        renderer.render({ container: c.fill, target: c.low, clear: true, clearColor: [0, 0, 0, 0], transform: c.lowAt });
+      } finally { filling = false; }
+      c.lowRev = c.gm.rev;
+      for (let b = 0; b < c.lowBands.length; b++) c.lowBands[b] = c.now[12 + b];
+      c.lowValid = true;
     },
     says: () => ({ made, reading }),
     destroy: () => { renderer.runners.prerender.remove(guard); drop(); },

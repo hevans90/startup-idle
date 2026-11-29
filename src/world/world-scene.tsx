@@ -85,7 +85,7 @@ import { housesLoaded } from "./houses/houses-sheet";
 import { casterOf } from "./render/casters";
 import { createRoadShade, type RoadShade } from "./render/road-shade";
 import { createLitWindows, hasWindows, hiddenAt, litShare, type LitWindows } from "./render/lit-windows";
-import { createGroundCache, setGroundCache, type GroundCache } from "./render/ground-cache";
+import { createGroundCache, setGroundCache, setGroundMoving, type GroundCache } from "./render/ground-cache";
 import { reapSeason, stepVegetation, wetFrom } from "./vegetation/step";
 import { wearFrom } from "./vegetation/wear";
 import { fallWanted } from "./render/falling";
@@ -3222,8 +3222,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     groundCacheRef.current = cache;
     if (import.meta.env.DEV) {
       // Off and on, for timing one against the other; and what it has done.
-      window.__groundCache = (on?: boolean) => {
+      // (And `moving`: the moving view's copy at fewer pixels, off and on.)
+      window.__groundCache = (on?: boolean, moving?: boolean) => {
         if (on !== undefined) setGroundCache(on);
+        if (moving !== undefined) setGroundMoving(moving);
         return cache.says();
       };
     }
@@ -4818,7 +4820,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   // ROADS PAINTED THIS FRAME, uploaded before it is drawn — laid, or a closer
   // level — not after: a sprite on a fresh texture drew its page as it was. @see RoadPainter.flush
   useEffect(() => {
-    const up = () => plRef.current?.painter?.flush();
+    // (And the ground's copy for a moving view, made by where the view is THIS frame: after all that moves it. @see ground-cache late)
+    const up = () => { plRef.current?.painter?.flush(); groundCacheRef.current?.late(); };
     app.ticker.add(up, null, UPDATE_PRIORITY.LOW + 1);
     return () => { app.ticker.remove(up, null); };
   }, [app]);

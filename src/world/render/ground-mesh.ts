@@ -30,6 +30,7 @@ import { structureDef } from "../structures/def";
 import type { BandLayer } from "./bands";
 import { terrainName } from "../terrain-names";
 import { built, cornerShift, cornerZ, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
+import { ROCK_H, ROCK_W, rockPicture } from "./rock-texture";
 import { groundMode } from "./ground-mode";
 import { SHADOW_DEPTH_SRC, SHADOW_RUN, SHADOW_RUN_SRC, SHADOW_TINT_SRC, SUN_SRC, SUN_X, SUN_Y, sunRev } from "../light";
 import type { CastBox } from "./casters";
@@ -797,6 +798,11 @@ const wasCell = new Uint8Array(4), wasEdge = new Float32Array(8);
 /** A cell changed: its texel now, and the bands whose quads it can touch at the next flush. */
 export function markGround(gm: GroundMesh, grid: Grid, palette: Palette, x: number, y: number) {
   if (!inBounds(grid, x, y)) return;
+  // (Within the build's readings of the surface: the cells round it are read again, hundreds of readings — and
+  // outside them every one worked the cliffs about it out from nothing. @see withCorners, drawn cliffsOver)
+  withCorners(grid, FINE, () => marked(gm, grid, palette, x, y));
+}
+function marked(gm: GroundMesh, grid: Grid, palette: Palette, x: number, y: number) {
   // A CELL TOLD IT CHANGED THAT DID NOT, as the ground sees it — water poured on it, a pipe under it, the cell
   // behind one that did: its own texels come out as they were, and then nothing round it can have changed by it
   // either. Every stroke was rebuilding five bands' quads either side and baking the whole map's shade again for
@@ -941,6 +947,30 @@ export function destroyGroundMesh(gm: GroundMesh) {
 // ─── THE SHADER ──────────────────────────────────────────────────────────────
 
 let program: { gpu: GpuProgram; gl: GlProgram } | null = null;
+/** The rock's relief (@see rock-texture), one picture for every map: made when first asked for, repeating, with its smaller copies for far off. */
+let rock: BufferImageSource | null = null;
+/**
+ * THE LOTS, as a picture: `hash` of every cell of a block 256 a side — the shader's own lots (@see WGSL `hash`), so
+ * a noise read from it is the noise worked out, the first 256 cells each way, and the same kind of noise past them.
+ */
+let noise: BufferImageSource | null = null;
+function noiseSource(): BufferImageSource {
+  if (noise) return noise;
+  const lot = (x: number, y: number) => {
+    let h = (Math.imul(x, 1664525) + Math.imul(y, 1013904223)) >>> 0;
+    h ^= h >>> 16; h = Math.imul(h, 0x7feb352d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x846ca68b) >>> 0; h ^= h >>> 16;
+    return Math.round(((h >>> 0) / 4294967295) * 255);
+  };
+  // (Red the shader's own lot of the cell, which a noise is read from; the other three, lots of their own, for
+  // what wants several of a cell at one look: a blade of grass.)
+  const px = new Uint8Array(256 * 256 * 4);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const o = (y * 256 + x) * 4;
+    px[o] = lot(x, y); px[o + 1] = lot(x + 17, y + 3); px[o + 2] = lot(x + 5, y + 29); px[o + 3] = lot(x + 23, y + 11);
+  }
+  return noise = new BufferImageSource({ resource: px, width: 256, height: 256, format: "rgba8unorm", scaleMode: "linear", addressMode: "repeat" });
+}
+const rockSource = () => rock ??= new BufferImageSource({ resource: rockPicture(), width: ROCK_W, height: ROCK_H, format: "rgba8unorm", scaleMode: "linear", mipmapFilter: "linear", addressMode: "repeat", autoGenerateMipmaps: true });
 
 /** The mode word of {@link GroundMesh.cacheU}: 0 worked out, 1 the copy being made, 2 read from the copy. */
 export const cacheUniforms = () => oncePerRender(new UniformGroup({ uCacheMode: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } }));
@@ -954,7 +984,7 @@ export function groundShader(gm: GroundMesh, cacheU: UniformGroup = gm.cacheU): 
       name: "ground",
       // Written out, not left to Pixi, which would have every texture filterable: the drawn surface is floats,
       // fetched and never filtered, and a filterable binding will not take it. @see water-gpu.ts gpuLayout
-      layout: [{ globalUniforms: 0 }, { localUniforms: 0 }, { ground: 0, uCells: 1, uEdges: 2, uShade: 3, uTint: 4, gcache: 5, uCache: 6, uShadeSampler: 7 }],
+      layout: [{ globalUniforms: 0 }, { localUniforms: 0 }, { ground: 0, uCells: 1, uEdges: 2, uShade: 3, uTint: 4, gcache: 5, uCache: 6, uShadeSampler: 7, uRock: 8, uRockSampler: 9, uNoise: 10 }],
       gpuLayout: [
         [{ binding: 0, visibility: 3, buffer: { type: "uniform" } }],
         [{ binding: 0, visibility: 3, buffer: { type: "uniform" } }],
@@ -967,12 +997,15 @@ export function groundShader(gm: GroundMesh, cacheU: UniformGroup = gm.cacheU): 
           { binding: 5, visibility: 2, buffer: { type: "uniform" } },
           { binding: 6, visibility: 2, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } },
           { binding: 7, visibility: 2, sampler: { type: "filtering" } },
+          { binding: 8, visibility: 2, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } },
+          { binding: 9, visibility: 2, sampler: { type: "filtering" } },
+          { binding: 10, visibility: 2, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } },
         ],
       ],
     }),
     gl: GlProgram.from({ vertex: GLSL_VERTEX, fragment: GLSL_FRAGMENT, name: "ground" }),
   };
-  return syncOnce(new Shader({ gpuProgram: program.gpu, glProgram: program.gl, resources: { ground: gm.uniforms, uCells: gm.source, uEdges: gm.edgeSource, uShade: gm.shadeSource, uShadeSampler: gm.shadeSource.style, uTint: gm.tintSource, gcache: cacheU, uCache: gm.blank } }));
+  return syncOnce(new Shader({ gpuProgram: program.gpu, glProgram: program.gl, resources: { ground: gm.uniforms, uCells: gm.source, uEdges: gm.edgeSource, uShade: gm.shadeSource, uShadeSampler: gm.shadeSource.style, uTint: gm.tintSource, gcache: cacheU, uCache: gm.blank, uRock: rockSource(), uRockSampler: rockSource().style, uNoise: noiseSource() } }));
 }
 
 /*
@@ -1009,6 +1042,9 @@ struct Ground { uMap: vec4<f32>, uMode: vec4<f32>, uSeason: vec4<f32>, uLieAxis:
 @group(2) @binding(3) var uShade : texture_2d<f32>;
 @group(2) @binding(7) var uShadeSampler : sampler;
 @group(2) @binding(4) var uTint : texture_2d<f32>;
+@group(2) @binding(8) var uRock : texture_2d<f32>;
+@group(2) @binding(9) var uRockSampler : sampler;
+@group(2) @binding(10) var uNoise : texture_2d<f32>;
 // WHAT LIES at a point of the map — snow, wet, frost: the weather crosses the map as fronts, so it is reckoned at
 // four places along their way and taken between them. @see world/weather groundOver
 fn lieAt(p: vec2<f32>) -> vec3<f32> {
@@ -1050,10 +1086,12 @@ fn hash(p: vec2<i32>) -> f32 {
   h = h ^ (h >> 16u); h = h * 0x7feb352du; h = h ^ (h >> 15u); h = h * 0x846ca68bu; h = h ^ (h >> 16u);
   return f32(h) / 4294967295.0;
 }
+// A NOISE IS ONE LOOK AT A PICTURE of the lots (@see noiseSource): the four round the point, taken between by the
+// picture's own filtering, the point moved within its cell so the taking is eased as it was. Worked out — four
+// lots, a few sums each — it was most of what the ground cost: a pixel of grass asks for dozens of noises.
 fn vnoise(p: vec2<f32>) -> f32 {
-  let i = vec2<i32>(floor(p)); let f = fract(p); let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  let a = hash(i); let b = hash(i + vec2<i32>(1, 0)); let c = hash(i + vec2<i32>(0, 1)); let d = hash(i + vec2<i32>(1, 1));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return textureSampleLevel(uNoise, uRockSampler, (i + u + 0.5) * (1.0 / 256.0), 0.0).r;
 }
 // Octaves turned against each other, so the lattice of no one of them lines up into a grid.
 fn fbm(p: vec2<f32>) -> f32 {
@@ -1436,6 +1474,22 @@ fn wornFieldAt(p: vec2<f32>) -> f32 {
   let q = p - 0.5; let c = vec2<i32>(floor(q)); let f = q - floor(q);
   return mix(mix(wornCell(c), wornCell(c + vec2<i32>(1, 0)), f.x), mix(wornCell(c + vec2<i32>(0, 1)), wornCell(c + vec2<i32>(1, 1)), f.x), f.y);
 }
+// THE CANOPY, THE HEATH, THE CHAR AND THE WEAR at a point, together: the four are kept in the one number a cell, so
+// the four cells round the point are read once for all of them — and where none of the four cells has any of them,
+// which is most ground, nothing is worked out. (Each read for itself, it was sixteen readings a pixel for nothing.)
+fn fieldWord(c: vec2<i32>) -> f32 {
+  let n = vec2<i32>(i32(ground.uMap.x), i32(ground.uMap.y));
+  if (c.x < 0 || c.y < 0 || c.x >= n.x || c.y >= n.y) { return 0.0; }
+  return floor(textureLoad(uEdges, vec2<i32>(c.x * 2 + 1, c.y), 0).w + 0.5);
+}
+fn fourOf(w: f32) -> vec4<f32> { return vec4<f32>(floor(w / 32.0) % 8.0, floor(w / 512.0) % 8.0, floor(w / 4096.0) % 8.0, floor(w / 32768.0) % 8.0) / 7.0; }
+fn fieldsAt(p: vec2<f32>) -> vec4<f32> {
+  let q = p - 0.5; let c = vec2<i32>(floor(q)); let f = q - floor(q);
+  let a = fieldWord(c); let b = fieldWord(c + vec2<i32>(1, 0)); let d = fieldWord(c + vec2<i32>(0, 1)); let e = fieldWord(c + vec2<i32>(1, 1));
+  // (Under 32 a cell's number is only its kind and its field's mark: none of the four.)
+  if (max(max(a % 256.0, b % 256.0), max(d % 256.0, e % 256.0)) < 32.0 && max(max(a, b), max(d, e)) < 512.0) { return vec4<f32>(0.0); }
+  return mix(mix(fourOf(a), fourOf(b), f.x), mix(fourOf(d), fourOf(e), f.x), f.y);
+}
 // FALLEN LEAVES in the autumn, under a wood and blown a little past its edge, browning and rotting into the winter.
 fn litterOver(base: vec3<f32>, p: vec2<f32>, fp: f32) -> vec3<f32> {
   let y = ground.uMode.y;
@@ -1523,9 +1577,12 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
   for (var dy = 0; dy <= 3; dy++) {
     for (var dx = -1; dx <= 1; dx++) {
       let c = gi + vec2<i32>(dx, dy);
-      let h1 = hash(c); let h2 = hash(c + vec2<i32>(17, 3)); let h3 = hash(c + vec2<i32>(5, 29));
+      // (A blade's lots — where it is rooted, how long, which way it leans — are one look at the picture of lots,
+      // four to a cell: worked out, they were five sums a cell, twelve cells a pixel, on every pixel of grass.)
+      let lots = textureLoad(uNoise, vec2<i32>(c.x & 255, c.y & 255), 0);
+      let h1 = lots.g; let h2 = lots.b; let h3 = lots.a;
       // Thinner toward the grass's edge: fewer blades, and shorter.
-      if (hash(c + vec2<i32>(23, 11)) > dens * 1.15) { continue; }
+      if (lots.r > dens * 1.15) { continue; }
       let root = vec2<f32>(f32(c.x) + 0.2 + 0.6 * h1, f32(c.y) + h2);
       if (fringe) {
         let rg = groundAt(root * vec2<f32>(BLADE_W, BLADE_H), z) - lo;
@@ -1534,7 +1591,7 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
       let len = (1.3 + 1.5 * h3) * (0.8 + 0.4 * tuft) * mix(0.55, 1.0, dens);
       let t = (root.y - g.y) / len;
       if (t < 0.0 || t > 1.0) { continue; }
-      let lean = (hash(c + vec2<i32>(9, 1)) - 0.5) * 1.8;
+      let lean = (fract(lots.r * 7.31 + lots.a * 3.17) - 0.5) * 1.8;
       let off = g.x - (root.x + lean * t * t);
       let half = 0.34 * (1.0 - t * t);
       let cover = 1.0 - smoothstep(half - aa, half + aa, abs(off));
@@ -1757,40 +1814,63 @@ fn topColour(p: vec2<f32>, fp: f32) -> vec3<f32> {
 }
 
 // ROCK, where the ground is too steep for earth and under the soil of a wall. Laid out ACROSS THE SCREEN AND UP IT
-// (tiles) and not along the ground, so a cliff's face is as finely drawn as the level ground at its foot; and
-// nothing in it regular: beds that wander and differ in thickness and tone, shaded under each ledge and not ruled
-// with a line; blocks of no two shapes, cracked apart only here and there; stains run down it; grain close up.
+// (tiles) and not along the ground, so a cliff's face is as finely drawn as the level ground at its foot. ITS RELIEF
+// IS A PICTURE OF HEIGHTS (@see rock-texture: beds, jointed blocks, each standing out its own distance, worn), and
+// the rock is drawn with depth from it: the line of sight walked into the heights to where it meets them, so what
+// stands out hides what is under it; lit by the way the rock leans there; in the shadow of what stands between it
+// and the sun; dark where it is shut in. (Reckoned from noise a pixel at a time it cost more and was a smooth
+// surface with lines on it.) Stains run down it; grain close up.
 fn rockAt(p: vec2<f32>, z: f32, fp: f32) -> vec3<f32> {
-  let q = vec2<f32>(p.x - p.y, (p.x + p.y) * 0.5 - z * 0.25);
-  var c = mix(vec3<f32>(0.37, 0.355, 0.335), vec3<f32>(0.57, 0.535, 0.475), fbm(q * 0.55 + 13.0));
-  // BEDS, by height, their lie warped across the face.
-  let s = z * 0.36 + (fbm(vec2<f32>(q.x * 0.28, q.y * 0.7) + 5.0) - 0.5) * 2.6 + vnoise(q * 0.9 + 31.0) * 0.5;
-  let bed = floor(s); let bf = s - bed;
-  c = c * (0.87 + 0.24 * hash(vec2<i32>(i32(bed), 31)));
-  c = c * mix(1.0, 0.8, smoothstep(0.7, 1.0, bf) * shows(3.0, fp));
-  c = c * (1.0 + 0.07 * (1.0 - smoothstep(0.0, 0.18, bf)) * shows(3.0, fp));
-  // BLOCKS: the nearest of a scatter of points and the next nearest; a crack where the two are as near, some places.
-  let g = q * vec2<f32>(1.5, 2.3) + (vec2<f32>(vnoise(q * 1.1 + 7.0), vnoise(q * 1.1 + 19.0)) - 0.5) * 1.3 + vec2<f32>(hash(vec2<i32>(i32(bed), 5)) * 7.0, bed * 0.37);
-  let gi = vec2<i32>(floor(g)); let gf = fract(g);
-  var f1 = 9.0; var f2 = 9.0; var id = 0.5;
-  let near = shows(5.0, fp);
+  var q: vec2<f32> = vec2<f32>(p.x - p.y, (p.x + p.y) * 0.5 - z * 0.25);
+  var c: vec3<f32> = mix(vec3<f32>(0.43, 0.41, 0.38), vec3<f32>(0.64, 0.6, 0.53), fbm(q * 0.55 + 13.0));
+  // WHERE IN THE PATCH: across it and down it — and down it a little further or less from one stretch of a long
+  // cliff to the next, so the patch does not come round again beside itself.
+  var uv: vec2<f32> = vec2<f32>(q.x / 8.0, q.y / 4.0 + (vnoise(vec2<f32>(q.x * 0.13, 3.0)) - 0.5) * 0.9);
+  var lod: f32 = clamp(log2(max(fp * 64.0, 1.0)), 0.0, 7.0);
+  var near: f32 = shows(7.0, fp);
+  // THE EYE LOOKS DOWN ON THE FACE, so what stands out from it is seen lower on the screen than where it is
+  // rooted, and hides what is under it. The line of sight is walked in from the face's outermost reach to where
+  // it first meets the rock — a few looks at the picture's height — and the rock is drawn as it is THERE.
+  var reach: f32 = 0.7071 * 0.3 / 4.0 * near;
+  var at: vec2<f32> = uv;
   if (near > 0.0) {
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
-      let cell = gi + vec2<i32>(dx, dy);
-      let pt = vec2<f32>(f32(dx), f32(dy)) + vec2<f32>(hash(cell), hash(cell + vec2<i32>(17, 3))) - gf;
-      let d = dot(pt, pt);
-      if (d < f1) { f2 = f1; f1 = d; id = hash(cell + vec2<i32>(5, 9)); } else if (d < f2) { f2 = d; }
+    var tt: f32 = 1.0;
+    var was: f32 = 0.0;
+    var h: f32 = 0.0;
+    for (var i: i32 = 0; i < 9; i++) {
+      h = textureSampleLevel(uRock, uRockSampler, uv - vec2<f32>(0.0, reach * tt), lod).b;
+      if (h >= tt) { break; }
+      was = h;
+      tt -= 0.125;
     }
+    // (Between the last look and this, where the two cross.)
+    var over: f32 = h - tt;
+    var under: f32 = tt + 0.125 - was;
+    tt += 0.125 * clamp(over / max(over + under, 0.0001), 0.0, 1.0);
+    at = uv - vec2<f32>(0.0, reach * tt);
   }
-  c = c * mix(1.0, 0.92 + 0.16 * id, near);
-  let cracks = shows(7.0, fp);
-  if (cracks > 0.0) { c = c * mix(1.0, 0.7, (1.0 - smoothstep(0.0, 0.06, sqrt(f2) - sqrt(f1))) * smoothstep(0.42, 0.62, fbm(q * 0.8 + 47.0)) * cracks); }
+  var t: vec4<f32> = textureSampleLevel(uRock, uRockSampler, at, lod);
+  // LIT from the upper left and a little from the front, by the way the rock leans there; dark where it is shut in.
+  var nxy: vec2<f32> = (t.rg * 255.0 - 128.0) / 127.0;
+  var n: vec3<f32> = vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
+  var lit: f32 = max(dot(n, vec3<f32>(-0.497, -0.616, 0.611)), 0.0);
+  // AND WHAT STANDS BETWEEN IT AND THE SUN throws its shadow on it: a few looks toward the light, each higher.
+  var shade: f32 = 0.0;
+  if (near > 0.0) {
+    for (var k: i32 = 1; k <= 4; k++) {
+      var m: f32 = f32(k) * 0.07;
+      var h2: f32 = textureSampleLevel(uRock, uRockSampler, at + vec2<f32>(-0.497 / 8.0, -0.616 / 4.0) * m, lod).b;
+      shade = max(shade, h2 - (t.b + m * 0.611 / 0.3));
+    }
+    shade = smoothstep(0.0, 0.1, shade) * near;
   }
+  c *= (0.4 + 0.9 * lit) * (1.0 - 0.5 * shade) * mix(1.0, t.a, 0.85) * (0.78 + 0.32 * t.b);
+  // (A top that faces the sky is paler: dust and weather lie on it.)
+  c = mix(c, c * 1.12 + vec3<f32>(0.025, 0.025, 0.02), smoothstep(0.25, 0.6, -nxy.y));
   // STAINS run down it.
-  c = c * (1.0 - 0.1 * smoothstep(0.6, 0.92, vnoise(vec2<f32>(q.x * 2.3 + vnoise(q * 0.6 + 71.0) * 1.7, q.y * 0.4) + 3.0)) * smoothstep(0.35, 0.7, fbm(q * 0.35 + 83.0)));
-  let fine = shows(31.0, fp);
-  if (fine > 0.0) { c = c * (1.0 + (vnoise(q * 31.0) - 0.5) * 0.09 * fine); }
+  c *= 1.0 - 0.1 * smoothstep(0.6, 0.92, vnoise(vec2<f32>(q.x * 2.3 + vnoise(q * 0.6 + 71.0) * 1.7, q.y * 0.4) + 3.0)) * smoothstep(0.35, 0.7, fbm(q * 0.35 + 83.0));
+  var fine: f32 = shows(31.0, fp);
+  if (fine > 0.0) { c *= 1.0 + (vnoise(q * 31.0) - 0.5) * 0.09 * fine; }
   return c;
 }
 
@@ -1869,7 +1949,15 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
   let cm = gcache.uCacheMode.x;
   if (cm > 0.5) {
     let solid = vWall.x <= 2.5;
-    if (cm > 1.5) {
+    if (cm > 2.5) {
+      // (THE MOVING VIEW'S COPY, at fewer pixels than the window: read smoothed, by where on the window this is —
+      // and only where all four of its points round here are under one whole face, which the smoothing says of
+      // itself: any other count among them and the sum is not that one's. @see ground-cache late)
+      if (solid) {
+        let c = textureSampleLevel(uCache, uShadeSampler, vAt.xy * gcache.uCacheMode.zw, 0.0);
+        if (abs(c.a * 255.0 - 153.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
+      }
+    } else if (cm > 1.5) {
       if (solid) {
         let c = textureLoad(uCache, vec2<i32>(vAt.xy), 0);
         if (abs(c.a * 255.0 - 153.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
@@ -1939,21 +2027,22 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
         // map alone a patch was drawn out down the whole face, a green stripe a tile wide.)
         let rock = rockAt(vGround, vWall.y, fp);
         let moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vec2<f32>((vGround.x - vGround.y) * 1.2, vWall.y * 0.5 + (vGround.x + vGround.y) * 0.6) + 53.0));
-        col = mix(col, mix(rock, vec3<f32>(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
+        col = mix(col, mix(rock, vec3<f32>(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.42), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       // UNDER A WOOD, the forest floor, as thick as the canopy over it, ragged at its rim. @see forest.ts
       if (ground.uMode.x > 0.5) {
-        let can = canopyAt(vGround);
+        let fl = fieldsAt(vGround);
+        let can = fl.x;
         if (can > 0.02) { col = mix(col, forestFloor(vGround, fp), smoothstep(0.2, 0.68, can + (fbm(vGround * 1.9 + 21.0) - 0.5) * 0.4) * 0.88); }
         col = litterOver(col, vGround, fp);
         // HEATHER where the heath is, as thick as it is, ragged at its edge, grass coming through it. @see forest.ts heathAt
-        let hth = heathFieldAt(vGround);
+        let hth = fl.y;
         if (hth > 0.02) { col = heatherOver(col, vGround, fp, smoothstep(0.12, 0.5, hth + (fbm(vGround * 2.3 + 41.0) - 0.5) * 0.5) * (1.0 - smoothstep(1.6, 3.2, steep))); }
         // CHARRED where a fire went through. @see vegetation/wildfire
-        let chr = charFieldAt(vGround);
+        let chr = fl.z;
         if (chr > 0.02) { col = charOver(col, vGround, fp, chr); }
         // WORN where the town tramples it. @see vegetation/wear
-        let wrn = wornFieldAt(vGround);
+        let wrn = fl.w;
         if (wrn > 0.02) { col = wornOver(col, vGround, fp, wrn); }
         if (fieldCell(vec2<i32>(floor(vGround)))) { col = fieldOver(col, vGround, fp); }
       }
@@ -2042,6 +2131,8 @@ uniform sampler2D uCells;
 uniform highp sampler2D uEdges;
 uniform sampler2D uShade;
 uniform sampler2D uTint;
+uniform sampler2D uRock;
+uniform sampler2D uNoise;
 
 float hash(ivec2 p) {
   uint h = uint(p.x) * 1664525u + uint(p.y) * 1013904223u;
@@ -2049,9 +2140,8 @@ float hash(ivec2 p) {
   return float(h) / 4294967295.0;
 }
 float vnoise(vec2 p) {
-  ivec2 i = ivec2(floor(p)); vec2 f = fract(p); vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  float a = hash(i), b = hash(i + ivec2(1, 0)), c = hash(i + ivec2(0, 1)), d = hash(i + ivec2(1, 1));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  vec2 i = floor(p); vec2 f = p - i; vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return textureLod(uNoise, (i + u + 0.5) * (1.0 / 256.0), 0.0).r;
 }
 float fbm(vec2 p) {
   vec2 q = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
@@ -2624,35 +2714,57 @@ vec3 topColour(vec2 p, float fp) {
 
 vec3 rockAt(vec2 p, float z, float fp) {
   vec2 q = vec2(p.x - p.y, (p.x + p.y) * 0.5 - z * 0.25);
-  vec3 c = mix(vec3(0.37, 0.355, 0.335), vec3(0.57, 0.535, 0.475), fbm(q * 0.55 + 13.0));
-  float s = z * 0.36 + (fbm(vec2(q.x * 0.28, q.y * 0.7) + 5.0) - 0.5) * 2.6 + vnoise(q * 0.9 + 31.0) * 0.5;
-  float bed = floor(s); float bf = s - bed;
-  c *= 0.87 + 0.24 * hash(ivec2(int(bed), 31));
-  c *= mix(1.0, 0.8, smoothstep(0.7, 1.0, bf) * shows(3.0, fp));
-  c *= 1.0 + 0.07 * (1.0 - smoothstep(0.0, 0.18, bf)) * shows(3.0, fp);
-  vec2 g = q * vec2(1.5, 2.3) + (vec2(vnoise(q * 1.1 + 7.0), vnoise(q * 1.1 + 19.0)) - 0.5) * 1.3 + vec2(hash(ivec2(int(bed), 5)) * 7.0, bed * 0.37);
-  ivec2 gi = ivec2(floor(g)); vec2 gf = fract(g);
-  float f1 = 9.0; float f2 = 9.0; float id = 0.5;
-  float near = shows(5.0, fp);
+  vec3 c = mix(vec3(0.43, 0.41, 0.38), vec3(0.64, 0.6, 0.53), fbm(q * 0.55 + 13.0));
+  // WHERE IN THE PATCH: across it and down it — and down it a little further or less from one stretch of a long
+  // cliff to the next, so the patch does not come round again beside itself.
+  vec2 uv = vec2(q.x / 8.0, q.y / 4.0 + (vnoise(vec2(q.x * 0.13, 3.0)) - 0.5) * 0.9);
+  float lod = clamp(log2(max(fp * 64.0, 1.0)), 0.0, 7.0);
+  float near = shows(7.0, fp);
+  // THE EYE LOOKS DOWN ON THE FACE, so what stands out from it is seen lower on the screen than where it is
+  // rooted, and hides what is under it. The line of sight is walked in from the face's outermost reach to where
+  // it first meets the rock — a few looks at the picture's height — and the rock is drawn as it is THERE.
+  float reach = 0.7071 * 0.3 / 4.0 * near;
+  vec2 at = uv;
   if (near > 0.0) {
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      ivec2 cell = gi + ivec2(dx, dy);
-      vec2 pt = vec2(float(dx), float(dy)) + vec2(hash(cell), hash(cell + ivec2(17, 3))) - gf;
-      float d = dot(pt, pt);
-      if (d < f1) { f2 = f1; f1 = d; id = hash(cell + ivec2(5, 9)); } else if (d < f2) { f2 = d; }
+    float tt = 1.0;
+    float was = 0.0;
+    float h = 0.0;
+    for (int i = 0; i < 9; i++) {
+      h = textureLod(uRock, uv - vec2(0.0, reach * tt), lod).b;
+      if (h >= tt) { break; }
+      was = h;
+      tt -= 0.125;
     }
+    // (Between the last look and this, where the two cross.)
+    float over = h - tt;
+    float under = tt + 0.125 - was;
+    tt += 0.125 * clamp(over / max(over + under, 0.0001), 0.0, 1.0);
+    at = uv - vec2(0.0, reach * tt);
   }
-  c *= mix(1.0, 0.92 + 0.16 * id, near);
-  float cracks = shows(7.0, fp);
-  if (cracks > 0.0) c *= mix(1.0, 0.7, (1.0 - smoothstep(0.0, 0.06, sqrt(f2) - sqrt(f1))) * smoothstep(0.42, 0.62, fbm(q * 0.8 + 47.0)) * cracks);
+  vec4 t = textureLod(uRock, at, lod);
+  // LIT from the upper left and a little from the front, by the way the rock leans there; dark where it is shut in.
+  vec2 nxy = (t.rg * 255.0 - 128.0) / 127.0;
+  vec3 n = vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
+  float lit = max(dot(n, vec3(-0.497, -0.616, 0.611)), 0.0);
+  // AND WHAT STANDS BETWEEN IT AND THE SUN throws its shadow on it: a few looks toward the light, each higher.
+  float shade = 0.0;
+  if (near > 0.0) {
+    for (int k = 1; k <= 4; k++) {
+      float m = float(k) * 0.07;
+      float h2 = textureLod(uRock, at + vec2(-0.497 / 8.0, -0.616 / 4.0) * m, lod).b;
+      shade = max(shade, h2 - (t.b + m * 0.611 / 0.3));
+    }
+    shade = smoothstep(0.0, 0.1, shade) * near;
   }
+  c *= (0.4 + 0.9 * lit) * (1.0 - 0.5 * shade) * mix(1.0, t.a, 0.85) * (0.78 + 0.32 * t.b);
+  // (A top that faces the sky is paler: dust and weather lie on it.)
+  c = mix(c, c * 1.12 + vec3(0.025, 0.025, 0.02), smoothstep(0.25, 0.6, -nxy.y));
+  // STAINS run down it.
   c *= 1.0 - 0.1 * smoothstep(0.6, 0.92, vnoise(vec2(q.x * 2.3 + vnoise(q * 0.6 + 71.0) * 1.7, q.y * 0.4) + 3.0)) * smoothstep(0.35, 0.7, fbm(q * 0.35 + 83.0));
   float fine = shows(31.0, fp);
-  if (fine > 0.0) c *= 1.0 + (vnoise(q * 31.0) - 0.5) * 0.09 * fine;
+  if (fine > 0.0) { c *= 1.0 + (vnoise(q * 31.0) - 0.5) * 0.09 * fine; }
   return c;
 }
-
 vec3 wallColour(vec2 p, float kind, float depth, float fp) {
   vec2 back = kind < 1.5 ? vec2(0.02, 0.0) : vec2(0.0, 0.02);
   int k = int(cellAt(ivec2(floor(p - back))).x + 0.5);
@@ -2733,7 +2845,7 @@ void main() {
       if (steep > 3.2) {
         vec3 rock = rockAt(vGround, vWall.y, fp);
         float moss = smoothstep(0.0, -0.18, vWall.x) * smoothstep(0.45, 0.62, fbm(vec2((vGround.x - vGround.y) * 1.2, vWall.y * 0.5 + (vGround.x + vGround.y) * 0.6) + 53.0));
-        col = mix(col, mix(rock, vec3(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.6), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
+        col = mix(col, mix(rock, vec3(0.33, 0.44, 0.2) * (0.7 + 0.6 * vnoise(vGround * 7.0)), moss * 0.42), smoothstep(3.6, 6.0, steep + (fbm(vGround * 3.1 + 11.0) - 0.5) * 1.6));
       }
       if (uMode.x > 0.5) {
         float can = canopyAt(vGround);

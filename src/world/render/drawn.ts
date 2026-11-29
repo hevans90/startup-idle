@@ -173,6 +173,8 @@ type Kept = {
   mid: Float64Array;
   /** Where the ground is drawn as a cliff, and how: made when first asked for, and again after any change. @see cliffsOver */
   cliffs?: Cliffs | null;
+  /** The map's own count of its changes when these were last looked over: the same now, and no cell has been written since. @see Grid.rev */
+  rev?: number;
   /** Whether any built ground is within a cell of each cell (one past the map's far edges): where none is, there is nothing for bare ground to meet. */
   meet: Uint8Array;
 };
@@ -187,7 +189,7 @@ let kept: Kept | null = null;
  */
 const REACH = 8;
 /** Forget the readings kept. For a test that must work the ground out afresh. */
-export const forgetCorners = () => { kept = null; };
+export const forgetCorners = () => { kept = null; nearKept.clear(); };
 let keptRev = 0;
 /**
  * Counts each time the readings kept were made afresh or any of them forgotten: inside {@link withCorners}, the
@@ -245,7 +247,6 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
     if (part) {
       // (The tables too: only the cells that changed, and those their middles and what is built on them are read by.)
       mid = kept!.mid; meet = kept!.meet;
-      kept!.cliffs = null;
       for (let y = Math.max(-2, y0 - 2); y <= Math.min(grid.h + 1, y1 + 2); y++) for (let x = Math.max(-2, x0 - 2); x <= Math.min(grid.w + 1, x1 + 2); x++) mid[(y + 2) * W + x + 2] = midOf(grid, x, y);
       for (let y = Math.max(0, y0 - 1); y <= Math.min(grid.h, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(grid.w, x1 + 1); x++) {
         let m = 0;
@@ -277,8 +278,23 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
         for (let j = j0; j < j1; j++) mids.fill(NaN, j * cols + i0, j * cols + i1);
       }
       k.from = from; k.mid = mid; k.meet = meet;
+      // (And the cliffs' tables: only the cells within reach of what changed made again, and put in their place.
+      // Made afresh for the whole map at every tile raised, they were most of what an edit cost.)
+      const C = k.cliffs;
+      if (C) {
+        const W = grid.w + 4, read = (x: number, y: number) => mid[(Math.max(-2, Math.min(grid.h + 1, y)) + 2) * W + Math.max(-2, Math.min(grid.w + 1, x)) + 2];
+        const rows = C.mid.length / C.w;
+        const ax = Math.max(C.x0, x0 - CLIFF_REACH), ay = Math.max(C.y0, y0 - CLIFF_REACH), bx = Math.min(C.x0 + C.w - 1, x1 + CLIFF_REACH), by = Math.min(C.y0 + rows - 1, y1 + CLIFF_REACH);
+        const S = cliffsOver(read, ax, ay, bx, by);
+        for (let y = ay; y <= by; y++) {
+          const to = (y - C.y0) * C.w + ax - C.x0, of = (y - S.y0) * S.w + ax - S.x0, n = bx - ax + 1;
+          C.mid.set(S.mid.subarray(of, of + n), to); C.lo.set(S.lo.subarray(of, of + n), to); C.hi.set(S.hi.subarray(of, of + n), to);
+          C.thin.set(S.thin.subarray(of, of + n), to); C.back.set(S.back.subarray(of, of + n), to); C.any.set(S.any.subarray(of, of + n), to);
+        }
+      }
     } else kept = { grid, from, mode: groundMode(), fine, across, down, at: null, mids: null, mid, meet };
   }
+  kept!.rev = grid.rev;
   lattice = kept;
   try { return make(); } finally { lattice = was; }
 }
@@ -511,7 +527,10 @@ const CLIFF_FROM = 3, CLIFF_FULL = 6;
 const WIDE_EDGE = 0.36, NEAR_EDGE = 0.3;
 /** How far a tile's own height may be from what is drawn at its middle, as a share of the spread there, before it is given back: from none of it to all. */
 const LOST_FROM = 0.06, LOST_FULL = 0.16;
-const PAD = 4;
+/** Cells a block's tables are made past it each way: every number in the block is then what it would be in any other. (The furthest any of them reads is five.) */
+const PAD = 6;
+/** How far from a cell that changed any of the cliffs' numbers can differ, cells: what a tile is given back reads the thin things next it, those the levels three cells about, and how much of a cliff a cell is on the cells two off again. */
+const CLIFF_REACH = 6;
 const ease = (a: number, b: number, t: number) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 function cliffsOver(mid: (x: number, y: number) => number, x0: number, y0: number, x1: number, y1: number): Cliffs {
   const X0 = x0 - PAD, Y0 = y0 - PAD, w = x1 - x0 + 1 + 2 * PAD, h = y1 - y0 + 1 + 2 * PAD, n = w * h;
@@ -607,8 +626,31 @@ function layered(t: Float64Array, w: number, k0: number, tx: number, ty: number,
   for (let k = 0; k < n - 1; k++) { over += LW[k]; z += (LH[k] - LH[k + 1]) * ease(edge, 1 - edge, over); }
   return z;
 }
-/** The tables round one patch of middles, where there is no build's to read. (Made each time: nothing says a map read this way has not been written since.) */
-const cliffsNear = (grid: Grid, i0: number, j0: number): Cliffs => cliffsOver((x, y) => midOf(grid, x, y), i0 - 1, j0 - 1, i0 + 2, j0 + 2);
+/** No cliff anywhere: what is asked of level ground. */
+const NONE: Cliffs = { x0: -1e9, y0: -1e9, w: 1, mid: new Float64Array(1), lo: new Float64Array(1), hi: new Float64Array(1), thin: new Float64Array(1), back: new Float64Array(1), any: new Uint8Array(1) };
+/** Whether every cell within reach of a patch's tables stands at `z`: then nothing in them is a cliff. */
+function flatAbout(grid: Grid, i0: number, j0: number, z: number): boolean {
+  for (let y = j0 - 1 - PAD; y <= j0 + 2 + PAD; y++) for (let x = i0 - 1 - PAD; x <= i0 + 2 + PAD; x++) if (midOf(grid, x, y) !== z) return false;
+  return true;
+}
+/**
+ * The tables round one patch of middles, where there is no build's to read: kept a patch at a time while the map
+ * says it has not changed (and looked at again, to be sure: @see surface), since what asks here asks the same few
+ * patches over and over — a cell's four corners, the cells of a stretch picked.
+ */
+let nearOf: Grid | null = null, nearRev = -1;
+const nearKept = new Map<number, Cliffs>();
+function cliffsNear(grid: Grid, i0: number, j0: number, m: Float64Array): Cliffs {
+  if (nearOf !== grid || nearRev !== grid.rev || nearKept.size > 4096) { nearKept.clear(); nearOf = grid; nearRev = grid.rev; }
+  const key = (j0 + 8) * 65536 + i0 + 8;
+  let C = nearKept.get(key);
+  if (C) {
+    const k = (j0 - C.y0) * C.w + i0 - C.x0;
+    for (let r = 0; r < 4 && C; r++) for (let q = 0; q < 4; q++) if (C.mid[k + (r - 1) * C.w + q - 1] !== m[r * 4 + q]) { C = undefined; break; }
+  }
+  if (!C) { C = cliffsOver((x, y) => midOf(grid, x, y), i0 - 1, j0 - 1, i0 + 2, j0 + 2); nearKept.set(key, C); }
+  return C;
+}
 const W3 = [0, 0, 0, 0], V3 = [0, 0, 0, 0];
 const weights = (t: number, out: number[]) => { const u = 1 - t; out[0] = (u * u * u) / 6; out[1] = (3 * t * t * t - 6 * t * t + 4) / 6; out[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; out[3] = (t * t * t) / 6; };
 /** A table read smoothly between its cells' middles, `k0` the cell the point's patch starts at: a curve that has no corner in it and no stair. */
@@ -687,8 +729,25 @@ function surface(grid: Grid, fx: number, fy: number, qx: number, qy: number): nu
   let z = through(row[0], row[1], row[2], row[3], ty);
   // A CLIFF IS DRAWN ALONG ITS OWN LINE, not round the tiles it is made of. @see cliffsOver
   {
-    const C = l !== null ? (l.cliffs ??= cliffsOver((x, y) => l.mid[(Math.max(-2, Math.min(grid.h + 1, y)) + 2) * (grid.w + 4) + Math.max(-2, Math.min(grid.w + 1, x)) + 2], -2, -2, grid.w + 1, grid.h + 1)) : cliffsNear(grid, i0, j0);
-    const k0 = (j0 - C.y0) * C.w + i0 - C.x0;
+    // OUTSIDE A BUILD — what is under the pointer, the outline of what is picked, where a thing stands — the last
+    // build's tables are still the map's while nothing has been written to it since (and the sixteen middles here
+    // say so too). Made afresh round every point asked, a stretch of ground dragged over was thousands of them a frame.
+    const K = l !== null ? l : kept !== null && kept.grid === grid && kept.rev === grid.rev && kept.mode === groundMode() ? kept : null;
+    let C: Cliffs | null = null;
+    if (K !== null) {
+      C = K.cliffs ??= cliffsOver((x, y) => K.mid[(Math.max(-2, Math.min(grid.h + 1, y)) + 2) * (grid.w + 4) + Math.max(-2, Math.min(grid.w + 1, x)) + 2], -2, -2, grid.w + 1, grid.h + 1);
+      if (l === null) {
+        const k = (j0 - C.y0) * C.w + i0 - C.x0;
+        for (let r = 0; r < 4 && C !== null; r++) for (let q = 0; q < 4; q++) if (C.mid[k + (r - 1) * C.w + q - 1] !== m[r * 4 + q]) { C = null; break; }
+      }
+    }
+    if (C === null) {
+      // (Level ground, and ground all but level, has no cliff in it to ask after: no table is made for it.)
+      let least = m[0], most = m[0];
+      for (let k = 1; k < 16; k++) { if (m[k] < least) least = m[k]; else if (m[k] > most) most = m[k]; }
+      C = most - least <= 0 && flatAbout(grid, i0, j0, most) ? NONE : cliffsNear(grid, i0, j0, m);
+    }
+    const k0 = C === NONE ? 0 : (j0 - C.y0) * C.w + i0 - C.x0;
     if (C.any[k0]) {
       const lo = spline(C.lo, C.w, k0, tx, ty), range = spline(C.hi, C.w, k0, tx, ty) - lo;
       if (range > CLIFF_FROM) {
