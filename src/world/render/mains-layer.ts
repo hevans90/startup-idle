@@ -30,6 +30,7 @@ import { allTanks } from "../projects/cooling";
 import { HEIGHT_UNIT, HH, HW, surfaceHeight } from "../iso";
 import { findMains, joined, mainLiveAt, mainReportAt, mainReportsFor, type MainState } from "../water/mains";
 import { portsOf, type PortCell } from "../water/ports";
+import { townKey } from "../roads/streets";
 import { sayOf, type Say } from "../water/main-says";
 import { pointerRead } from "../debug/pointer-at";
 import type { BandLayer } from "./bands";
@@ -73,6 +74,37 @@ export const LATERAL_IRON = IRON;
 export type Detail = "far" | "mid" | "near";
 const DETAIL_PX = { mid: 40, near: 100 } as const;
 const DETAIL_SIDES: Record<Detail, number> = { far: 6, mid: 10, near: 14 };
+/**
+ * WHAT A MAP'S PIPES ARE DRAWN FROM, as a key: every cell a main runs through or ends on and every cell built on,
+ * with the ground, the ramp, the paving and the fitting of it and of the cells round it (a pipe is drawn at its
+ * cell's height and its neighbours', a port at its building's foot) — and what the town is (@see townKey: the
+ * buildings and their ports). An edit to ground none of them is near leaves it as it was, and the pipes are not
+ * drawn again for it: they were, at every tile raised anywhere. Worked out once for each count of the map's edits.
+ */
+function mainsKey(g: Grid): string {
+  const was = mainsKeys.get(g);
+  if (was && was.rev === g.rev) return was.key;
+  let a = 0, b = 0;
+  const W = g.w, H = g.h;
+  for (let i = 0; i < g.main.length; i++) {
+    const m = g.main[i], e = g.mainEnd[i];
+    if (!m && !e && g.structureAt[i] < 0) continue;
+    let v = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(m + e * 257 + 1, 0x85ebca6b);
+    const x = i % W, y = (i / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      v = (Math.imul(v, 31) + g.height[j] * 4096 + g.ramp[j] * 64 + g.paved[j] * 8 + g.sewerFit[j] + g.main[j] * 131 + g.mainEnd[j] * 17) | 0;
+    }
+    a = (a + v) | 0; b = (Math.imul(b ^ v, 0x27d4eb2d) + i) | 0;
+  }
+  const key = `${townKey(g)}|${a}|${b}`;
+  mainsKeys.set(g, { rev: g.rev, key });
+  return key;
+}
+const mainsKeys = new WeakMap<Grid, { rev: number; key: string }>();
+
 export function detailFor(tilePx: number, was: Detail | null = null): Detail {
   const at = (edge: number, above: boolean) => edge * (was === null ? 1 : above ? 0.9 : 1.1);
   // Each threshold eased toward the tier it was in: above it, harder to drop below.
@@ -671,7 +703,8 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
   return {
     sync(g, scale, zoom = 1) {
       detail = detailFor(2 * HW * scale * zoom, detail);
-      const b = `${g.rev}|${scale}|${g.w}x${g.h}`, k = `${b}|${detail}`;
+      // (By what the pipes are drawn from, not by the map's every edit: ground raised away from them leaves them be. @see mainsKey)
+      const b = `${mainsKey(g)}|${scale}|${g.w}x${g.h}`, k = `${b}|${detail}`;
       if (k === key) return;
       key = k;
       // THE PIPES CHANGED: every level goes. Only the zoom did: the level wanted is shown, built if it never was.

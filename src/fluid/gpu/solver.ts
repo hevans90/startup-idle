@@ -56,6 +56,7 @@
  * to reproduce in a shader, and reproducing a sine in f32 is a difference
  * nobody needs.
  */
+import { groundRowsSince } from "../columns";
 import { NAPPE_STEPS } from "../../world/render/nappe";
 import {
   MATERIAL_SLOTS, carryCap, clearArrivals, createArrivals, stepAir, stirWind,
@@ -92,7 +93,7 @@ import {
   CARRIED_BACK, CARRY_ROLL, DEPTH_ROLL, FALL_OUT_BACK, FALL_OUT_MAX, FALL_OUT_STRIDE,
   FIELDS, REDUCE_SLOTS, SPAWNED_SLOT, TILE, SPAWN_MAX, SPAWN_STRIDE, WANT_MAX,
   copyOut, createGpuState, runsOf,
-  upload, uploadArrivals, writeConsts, type FieldName, type Sink,
+  readField, upload, uploadArrivals, writeConsts, type FieldName, type Sink,
 } from "./state";
 import { FALL_MIN } from "../falls";
 import { dripRoom } from "../drips";
@@ -292,6 +293,8 @@ export type GpuWater = {
    */
   stepAwaited: (f: ColumnField, dt: number) => Promise<void>;
   last: () => GpuFrame;
+  /** One of the device's arrays, read back: for checking what it holds against the host's. */
+  deviceField: (name: FieldName) => Promise<Float32Array>;
   /**
    * Bring EVERYTHING back on the next readback — the whole band of depth and
    * the carried fields whole — instead of this frame's slice of them. For a
@@ -523,6 +526,8 @@ export function createGpuWater(
   let sentGround = f.groundRev;
   /** What was last sent of each, kept by these. @see gpu-part writeRun */
   const sentOf = { ground: {}, roof: {}, mask: {}, splash: {} };
+  /** The storeys' mask as last worked out, and the ground's count then. */
+  let maskKept: Float32Array | null = null, sentMask = -1;
   /** The rim revision the device is holding. @see ColumnField.rimRev */
   let sentRim = f.rimRev;
   /** The ground revision the abutments were sent at. @see ColumnField.closed */
@@ -1289,10 +1294,15 @@ export function createGpuWater(
     // ground changes when somebody edits the terrain and says so; the splash
     // marks say whether any of them is still alive.
     if (!first) {
+      // (The rows the ground and the roofs were written in since each was sent, every storey's: only those are read
+      // against what was sent. @see groundRowsSince)
+      const spans = (rows: readonly [number, number] | null) => rows === null ? undefined
+        : rows[0] > rows[1] ? [] : Array.from({ length: field.layers }, (_, a) => [(a * field.cells + rows[0] * field.nx) * 4, (a * field.cells + (rows[1] + 1) * field.nx) * 4 - 1] as const);
       if (field.groundRev !== sentGround) {
+        const within = spans(groundRowsSince(field, sentGround));
         sentGround = field.groundRev;
         // (The run of it that differs from what was sent: an edit moves a few columns. @see gpu-part)
-        writeRun(device, state.field, state.offset.ground * 4, field.ground, sentOf.ground);
+        writeRun(device, state.field, state.offset.ground * 4, field.ground, sentOf.ground, within);
       }
       // THE SAME DEAL FOR THE RIM, which moves when the map does: an inflow is
       // a level over the ground beneath it, so raising a river's mouth raises
@@ -1306,10 +1316,24 @@ export function createGpuWater(
       // an edit — so they ride the ground's own revision rather than carrying
       // a counter of their own. @see ColumnField.roof
       if (field.groundRev !== sentRoof) {
+        const within = spans(groundRowsSince(field, sentRoof));
         sentRoof = field.groundRev;
-        writeRun(device, state.field, state.offset.roof * 4, field.roof, sentOf.roof);
-        // And which storeys each column has, which the roofs decide. @see hasSlot
-        writeRun(device, state.field, state.offset.slotMask * 4, slotMaskOf(field), sentOf.mask);
+        writeRun(device, state.field, state.offset.roof * 4, field.roof, sentOf.roof, within);
+        // And which storeys each column has: a slot is there where its roof is over its ground, so the ground's
+        // moving moves it as a roof's does. In the rows written, where that is said — worked out for the whole map
+        // at every tile raised, it was a millisecond and more of a big one's. @see hasSlot, slotMaskOf
+        const rows = within ? groundRowsSince(field, sentMask) : null;
+        sentMask = field.groundRev;
+        if (!rows || !maskKept || maskKept.length !== field.cells) {
+          maskKept = slotMaskOf(field);
+          writeRun(device, state.field, state.offset.slotMask * 4, maskKept, sentOf.mask);
+        } else if (rows[0] <= rows[1]) {
+          const bits = new Uint32Array(maskKept.buffer, maskKept.byteOffset, maskKept.length);
+          const i0 = rows[0] * field.nx, i1 = Math.min(field.cells, (rows[1] + 1) * field.nx);
+          bits.fill(0, i0, i1);
+          for (let a = 0; a < field.layers; a++) { const base = a * field.cells; for (let i = i0; i < i1; i++) if (field.roof[base + i] > field.ground[base + i]) bits[i] |= 1 << a; }
+          writeRun(device, state.field, state.offset.slotMask * 4, maskKept, sentOf.mask, [[i0 * 4, i1 * 4 - 1]]);
+        }
       }
       // ONE FRAME PAST THE LAST MARK. `splashed` goes false on the frame the
       // last one fades out, and the device is still holding whatever was sent
@@ -1605,6 +1629,7 @@ export function createGpuWater(
       );
     },
     last: () => frame,
+    deviceField: (name) => readField(state, name),
     requestFull: () => { fullAsked = true; },
     stamp: (label) => (dead ? undefined : state.stamps?.take(label)),
     destroy: () => {

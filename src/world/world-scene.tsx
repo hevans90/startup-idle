@@ -80,7 +80,7 @@ import {
 } from "./render/bands";
 import { boundsCentre, fitScale, visibleBandRange, worldBounds } from "./render/camera";
 import { buildTerrain, createTerrainLayer, flushTerrain, type TerrainLayer } from "./render/terrain";
-import { canopyGround, castGround, destroyGroundMesh, seasonGround, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, type GroundFront } from "./render/ground-mesh";
+import { canopyGround, castGround, destroyGroundMesh, seasonGround, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
 import { setSunSeason, shadowRev, shadowSeason, sunHome, sunRev } from "./light";
 import { relightHouses } from "./houses/house-light";
 import { housesLoaded } from "./houses/houses-sheet";
@@ -4371,7 +4371,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           }
         }
         if (mirrorRef.current && gm && gpu && gm.heights.length === g.w * g.h * 16) {
-          mirrorRef.current.m.tick({ heights: gm.heights, casts: gm.casts, rev: gm.shadeRev, deck: g.deck, deckZ: g.deckZ, depth: gpu.sources[0], bed: gpu.sources[1], w: g.w, h: g.h, cpt: 4 });
+          mirrorRef.current.m.tick({ heights: gm.heights, casts: gm.casts, rev: gm.shadeRev, moved: takeMovedRows(gm), deck: g.deck, deckZ: g.deckZ, depth: gpu.sources[0], bed: gpu.sources[1], w: g.w, h: g.h, cpt: 4 });
         }
       }
       // (The windows' own clock, seconds since the page came up: small enough for a shader to count by.)

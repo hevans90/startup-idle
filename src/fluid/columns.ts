@@ -292,6 +292,11 @@ export type ColumnField = {
    * the grid, which rebuilds the scene and the solver with it.
    */
   groundRev: number;
+  /**
+   * WHICH ROWS OF `ground` AND `roof` WERE WRITTEN, and at which count of `groundRev`: the last few times. What sends
+   * them on reads only those rows against what it sent, not the whole map's. @see groundRowsSince
+   */
+  groundSpans: { rev: number; y0: number; y1: number }[];
   /** Water depth per column, never negative. */
   readonly depth: Float32Array;
   /**
@@ -628,6 +633,7 @@ export function createColumnField(
     // what makes a one-layer field the field it was. @see OPEN_SKY
     roof: new Float32Array(n).fill(OPEN_SKY),
     groundRev: 0,
+    groundSpans: [],
     depth: new Float32Array(n),
     fx: new Float32Array(e),
     fy: new Float32Array(e),
@@ -3082,4 +3088,25 @@ export function flowEnergy(f: ColumnField): number {
   let sum = 0;
   for (let i = 0; i < f.fx.length; i++) sum += Math.abs(f.fx[i]) + Math.abs(f.fy[i]);
   return sum;
+}
+
+/** Rows `y0…y1` of every storey's ground and roof were written. @see ColumnField.groundSpans */
+export function groundRowsWritten(f: ColumnField, y0: number, y1: number): void {
+  f.groundSpans.push({ rev: f.groundRev, y0, y1 });
+  if (f.groundSpans.length > 16) f.groundSpans.shift();
+}
+/**
+ * The rows of a field's ground and roof (first and last, of each storey) written since its `groundRev` was `rev`
+ * — that count's own among them, for a writing that did not count itself — or null where it cannot be said (none
+ * kept from so far back): all of them. Never fewer rows than changed, where every writing says so.
+ */
+export function groundRowsSince(f: ColumnField, rev: number): readonly [number, number] | null {
+  const s = f.groundSpans;
+  if (!s.length || s[0].rev > rev) return null;
+  let y0 = Infinity, y1 = -Infinity;
+  for (const e of s) if (e.rev >= rev) { if (e.y0 < y0) y0 = e.y0; if (e.y1 > y1) y1 = e.y1; }
+  // (And every count since must have said where it wrote: one that moved the count and said nothing — a fixture
+  // writing the ground itself — wrote anywhere.)
+  for (let r = rev + 1; r <= f.groundRev; r++) if (!s.some((e) => e.rev === r)) return null;
+  return y0 <= y1 ? [y0, y1] : [1, 0];
 }

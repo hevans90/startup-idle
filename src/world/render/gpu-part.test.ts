@@ -42,3 +42,19 @@ describe("only what changed is sent", () => {
     expect(buffer.data).toBe(longer);
   });
 });
+
+describe("the rows a field says it wrote", () => {
+  test("are said only where every count since has said where it wrote", async () => {
+    const { groundRowsSince, groundRowsWritten } = await import("../../fluid/columns");
+    const f = { groundRev: 3, groundSpans: [] as { rev: number; y0: number; y1: number }[] } as unknown as Parameters<typeof groundRowsSince>[0];
+    expect(groundRowsSince(f, 3)).toBeNull();
+    f.groundRev = 4; groundRowsWritten(f, 10, 14);
+    f.groundRev = 5; groundRowsWritten(f, 2, 3);
+    expect(groundRowsSince(f, 3)).toBeNull();
+    expect(groundRowsSince(f, 4)).toEqual([2, 14]);
+    expect(groundRowsSince(f, 5)).toEqual([2, 3]);
+    // A count moved with nothing said of where: anywhere.
+    f.groundRev = 6;
+    expect(groundRowsSince(f, 5)).toBeNull();
+  });
+});

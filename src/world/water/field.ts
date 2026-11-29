@@ -15,6 +15,7 @@
  * surface somewhere to vary within a tile, which is what stops a lake reading
  * as a row of flat plates, and it gives the flow room to turn.
  */
+import { groundRowsWritten } from "../../fluid/columns";
 import { cornersRev, cornersSince, drawnFan, drawnHeight, fanHeight, withCorners } from "../render/drawn";
 import { groundMode } from "../render/ground-mode";
 import { fieldWater } from "../render/water-mode";
@@ -387,6 +388,8 @@ function slotsOf(field: WaterField, grid: Grid) {
   } else floors.delete(columns);
   const cy1 = Math.min(ny, (ty1 + 1) * COLUMNS_PER_TILE), cx1 = Math.min(nx, (tx1 + 1) * COLUMNS_PER_TILE);
   const whole = tx0 === 0 && ty0 === 0 && tx1 === grid.w - 1 && ty1 === grid.h - 1;
+  // (Which rows these are, for what sends them on: it reads those against what it sent, not the map's. @see groundRowsSince)
+  groundRowsWritten(columns, whole ? 0 : ty0 * COLUMNS_PER_TILE, (whole ? ny : cy1) - 1);
   for (let cy = whole ? 0 : ty0 * COLUMNS_PER_TILE; cy < (whole ? ny : cy1); cy++) {
     const ty = tileOf(cy);
     for (let cx = whole ? 0 : tx0 * COLUMNS_PER_TILE; cx < (whole ? nx : cx1); cx++) {

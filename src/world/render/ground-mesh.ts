@@ -194,6 +194,10 @@ export type GroundMesh = {
   stale: [number, number, number, number];
   /** The cells told they changed since the bands were last made (x0, y0, x1, y1; none while x0 > x1). @see flushGround */
   touched: [number, number, number, number];
+  /** The cells told they changed since the bands were last made: gone over then, each once. @see markGround */
+  marks: Set<number>;
+  /** The rows of `heights` and `casts` (first and last) that have moved since they were last taken; `null` till then: all. @see takeMovedRows */
+  movedRows: [number, number] | null;
   /** The count of the surface's readings when the heights were last gone over. @see drawn cornersSince */
   readAt: number;
   /** A band's bare cells' quads as last made, by the cell's x: kept so that a band made again for an edit works out only the cells within reach of it. @see bandQuads */
@@ -547,7 +551,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
   const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -699,7 +703,7 @@ export function castGround(gm: GroundMesh, grid: Grid, casterOf: (id: number) =>
   // (By eights: the whole map's shade is worked out again only when what is built outgrows that.)
   gm.castTop = Math.ceil(tallest / 8) * 8;
   // Every changed box cleared, and whatever stands in it stood up again: the quarter-tiles whose middles a box covers, or the one nearest its own.
-  for (const [x0, y0, x1, y1] of changed) for (let j = y0; j < y1; j++) gm.casts.fill(0, j * W + x0, j * W + x1);
+  for (const [x0, y0, x1, y1] of changed) { for (let j = y0; j < y1; j++) gm.casts.fill(0, j * W + x0, j * W + x1); if (y1 > y0) rowsMoved(gm, y0, y1 - 1); }
   const hits = (a: readonly number[], b: readonly number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   for (const [id, c] of now) {
     const box = gm.cast.get(id)!.box;
@@ -778,7 +782,7 @@ function bakeShade(gm: GroundMesh, grid: Grid): readonly [number, number, number
       if (i < cx0) cx0 = i; if (i > cx1) cx1 = i; if (j < cy0) cy0 = j; if (j > cy1) cy1 = j;
     }
     st[0] = 1; st[2] = 0;
-    if (cx1 >= cx0) { movedBox[0] = cx0; movedBox[1] = cy0; movedBox[2] = cx1 + 1; movedBox[3] = cy1 + 1; }
+    if (cx1 >= cx0) { movedBox[0] = cx0; movedBox[1] = cy0; movedBox[2] = cx1 + 1; movedBox[3] = cy1 + 1; rowsMoved(gm, cy0, cy1); }
     if (cx1 < cx0 && Number.isFinite(gm.shadeTop)) { gm.shadeTop = grid.maxHeight + 2 + gm.castTop; return movedBox; }
     // ONLY WHERE THE SHADE CAN HAVE CHANGED: the heights read again, and every point whose walk toward the sun or
     // toward the eye can reach one of them. One tile raised was the whole map's shade worked out again.
@@ -836,10 +840,28 @@ export function shadeOf(hs: ArrayLike<number>, W: number, H: number, top: number
 const wasCell = new Uint8Array(4), wasEdge = new Float32Array(8);
 /** A cell changed: its texel now, and the bands whose quads it can touch at the next flush. */
 export function markGround(gm: GroundMesh, grid: Grid, palette: Palette, x: number, y: number) {
-  if (!inBounds(grid, x, y)) return;
-  // (Within the build's readings of the surface: the cells round it are read again, hundreds of readings — and
-  // outside them every one worked the cliffs about it out from nothing. @see withCorners, drawn cliffsOver)
-  withCorners(grid, FINE, () => marked(gm, grid, palette, x, y));
+  // KEPT TILL THE BANDS ARE NEXT MADE, each cell once: gone over one at a time as it was told, each was the whole
+  // map looked through to see what had changed (@see withCorners) — a stretch of ground dragged over, hundreds of
+  // times — and the scene tells a cell, and the two behind it, for every cell of a stroke.
+  void palette;
+  if (inBounds(grid, x, y)) gm.marks.add(idx(grid, x, y));
+}
+/** Rows of the heights or the casts moved: for whoever keeps a picture of them. @see takeMovedRows */
+function rowsMoved(gm: GroundMesh, y0: number, y1: number) {
+  const m = gm.movedRows;
+  // (None kept yet: all of them are owed.)
+  if (m == null) return;
+  if (m[0] > m[1]) { m[0] = y0; m[1] = y1; } else { if (y0 < m[0]) m[0] = y0; if (y1 > m[1]) m[1] = y1; }
+}
+/**
+ * The rows of the ground's heights and casts (quarter tiles; first and last, none if the first is past the last)
+ * that have moved since this was last asked — null the first time: all of them. For the ONE reader that keeps a
+ * picture of them, so it need not read the whole map's against a copy to find a tile raised. @see mirror
+ */
+export function takeMovedRows(gm: GroundMesh): readonly [number, number] | null {
+  const m = gm.movedRows;
+  gm.movedRows = [1, 0];
+  return m === null ? null : [m[0], m[1]];
 }
 function marked(gm: GroundMesh, grid: Grid, palette: Palette, x: number, y: number) {
   // A CELL TOLD IT CHANGED THAT DID NOT, as the ground sees it — water poured on it, a pipe under it, the cell
@@ -922,9 +944,14 @@ function rows(gm: GroundMesh, source: BufferImageSource) {
 
 /** Rebuild the bands marked, and send the texels. */
 export function flushGround(gm: GroundMesh, grid: Grid, palette: Palette) {
-  if (!gm.dirty.size) return;
+  if (!gm.dirty.size && !gm.marks.size) return;
   // (The bands' corners are readings of the surface, most of them of ground that did not move. @see withCorners)
-  withCorners(grid, FINE, () => flushed(gm, grid, palette));
+  // (And the cells told since, within the same readings: the cells round each are read again, hundreds of readings.)
+  withCorners(grid, FINE, () => {
+    for (const i of gm.marks) marked(gm, grid, palette, i % grid.w, (i / grid.w) | 0);
+    gm.marks.clear();
+    if (gm.dirty.size) flushed(gm, grid, palette);
+  });
 }
 function flushed(gm: GroundMesh, grid: Grid, palette: Palette) {
   // (Within reach of what was told it changed: as far as a band is made again for it. @see marked)

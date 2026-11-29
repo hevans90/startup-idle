@@ -32,7 +32,10 @@ export function differs(a: ArrayBufferView, b: ArrayBufferView): [number, number
   let i = 0;
   if (x.byteOffset % 4 === 0 && y.byteOffset % 4 === 0) {
     const X = new Uint32Array(x.buffer, x.byteOffset, n >> 2), Y = new Uint32Array(y.buffer, y.byteOffset, n >> 2);
+    // (Eight of them a turn while they are the same: a table of a big map is megabytes, read at every edit.)
     let k = 0;
+    const n8 = X.length & ~7;
+    while (k < n8 && ((X[k] ^ Y[k]) | (X[k + 1] ^ Y[k + 1]) | (X[k + 2] ^ Y[k + 2]) | (X[k + 3] ^ Y[k + 3]) | (X[k + 4] ^ Y[k + 4]) | (X[k + 5] ^ Y[k + 5]) | (X[k + 6] ^ Y[k + 6]) | (X[k + 7] ^ Y[k + 7])) === 0) k += 8;
     while (k < X.length && X[k] === Y[k]) k++;
     i = k << 2;
   }
@@ -79,7 +82,7 @@ let scratch = new Uint8Array(0);
  * that changed, no wider than the columns that did — or nothing where none does. `source.resource` is the table,
  * row by row from the top. @returns whether anything was sent.
  */
-export function updateRows(source: TextureSource & { resource: Numbers }): boolean {
+export function updateRows(source: TextureSource & { resource: Numbers }, within?: readonly (readonly [number, number])[]): boolean {
   const data = source.resource;
   // (Nothing of its own to compare: sent as it ever was.)
   if (!ArrayBuffer.isView(data)) { source.update(); return true; }
@@ -91,10 +94,15 @@ export function updateRows(source: TextureSource & { resource: Numbers }): boole
     source.update();
     return true;
   }
+  // (Only the rows the writer says it wrote, where it says: a big map's table is megabytes to read against itself.)
+  let any = false;
+  if (within) { for (const [a, b] of within) if (rowsIn(Math.max(0, a), Math.min(H - 1, b))) any = true; return any; }
   const d = differs(now, was);
   if (!d) return false;
-  const yA = Math.floor(d[0] / row), yB = Math.floor(d[1] / row);
+  return rowsIn(Math.floor(d[0] / row), Math.floor(d[1] / row));
+  function rowsIn(yA: number, yB: number): boolean {
   // (Row by row: where each differs, and the rows that do gathered while they follow one another.)
+  let sentAny = false;
   let y0 = -1, x0 = 0, x1 = 0;
   const send = (y1: number) => {
     const w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * texel;
@@ -102,18 +110,20 @@ export function updateRows(source: TextureSource & { resource: Numbers }): boole
     for (let y = 0; y < h; y++) {
       const o = (y0 + y) * row + x0 * texel;
       scratch.set(now.subarray(o, o + n), y * n);
-      was.set(now.subarray(o, o + n), o);
+      was!.set(now.subarray(o, o + n), o);
     }
-    dev.queue.writeTexture({ texture: tex, origin: [x0, y0] }, scratch.buffer as ArrayBuffer, { offset: 0, bytesPerRow: n }, [w, h]);
+    dev!.queue.writeTexture({ texture: tex!, origin: [x0, y0] }, scratch.buffer as ArrayBuffer, { offset: 0, bytesPerRow: n }, [w, h]);
+    sentAny = true;
   };
   for (let y = yA; y <= yB; y++) {
-    const r = differs(now.subarray(y * row, (y + 1) * row), was.subarray(y * row, (y + 1) * row));
+    const r = differs(now.subarray(y * row, (y + 1) * row), was!.subarray(y * row, (y + 1) * row));
     if (!r) { if (y0 >= 0) { send(y - 1); y0 = -1; } continue; }
     const a = Math.floor(r[0] / texel), b = Math.floor(r[1] / texel);
     if (y0 < 0) { y0 = y; x0 = a; x1 = b; } else { if (a < x0) x0 = a; if (b > x1) x1 = b; }
   }
   if (y0 >= 0) send(yB);
-  return true;
+  return sentAny;
+  }
 }
 
 /**
@@ -138,20 +148,28 @@ export function updateRun(buffer: Buffer, next: Float32Array | Uint32Array): boo
 /**
  * A stretch of a device's buffer the page keeps the numbers of (`data`, written at `at` bytes into it): the parts
  * that differ from what was last sent, or nothing. `key` says which stretch, for what was sent to be kept by.
+ * `within` holds only where EVERY writing of the table says where it wrote: a change outside it is never sent.
  */
-export function writeRun(dev: GPUDevice, buffer: GPUBuffer, at: number, data: Float32Array | Uint32Array, key: object): boolean {
+export function writeRun(dev: GPUDevice, buffer: GPUBuffer, at: number, data: Float32Array | Uint32Array, key: object, within?: readonly (readonly [number, number])[]): boolean {
   const now = bytesOf(data), was = sent.get(key);
   if (!was || was.length !== now.length) {
     sent.set(key, now.slice());
     dev.queue.writeBuffer(buffer, at, data);
     return true;
   }
-  const all = stretches(now, was);
-  for (const [a, b] of all) {
-    was.set(now.subarray(a, b + 1), a);
-    dev.queue.writeBuffer(buffer, at + a, data.buffer as ArrayBuffer, data.byteOffset + a, b - a + 1);
+  // (`within`: the stretches of it, bytes, the writer says it wrote — only those are read against what was sent.)
+  let sentAny = false;
+  for (const [lo, hi] of within ?? [[0, now.length - 1] as const]) {
+    const p = Math.max(0, lo & ~3), q = Math.min(now.length, (hi | 3) + 1);
+    if (q <= p) continue;
+    for (const [a0, b0] of stretches(now.subarray(p, q), was.subarray(p, q))) {
+      const a = a0 + p, b = b0 + p;
+      was.set(now.subarray(a, b + 1), a);
+      dev.queue.writeBuffer(buffer, at + a, data.buffer as ArrayBuffer, data.byteOffset + a, b - a + 1);
+      sentAny = true;
+    }
   }
-  return all.length > 0;
+  return sentAny;
 }
 /** What was sent of `key` is not known any more (the device's buffer is another): the whole goes next. */
 export const forgetRun = (key: object) => { sent.delete(key); };

@@ -51,6 +51,7 @@
  * gathering allocates for what is actually there rather than the worst case.
  * @see createSheet, gatherQuads
  */
+import { groundRowsSince } from "../../fluid/columns";
 import { updateRows } from "./gpu-part";
 import { oncePerRender } from "./frame-uniforms";
 import { holdShown } from "./hold";
@@ -4087,7 +4088,12 @@ export function drawGpuWater(
       continue;
     }
     // (The ground and the roofs by the rows of them that changed: an edit moves a few. @see gpu-part)
-    if (k === GROUND_AT || k === ROOF_AT) updateRows(wl.sources[k] as Parameters<typeof updateRows>[0]);
+    if (k === GROUND_AT || k === ROOF_AT) {
+      // (And of those, the rows the field says were written since they were sent, every storey's. @see groundRowsSince)
+      const rows = columns === wl.groundOf ? groundRowsSince(columns, wl.groundSent) : null;
+      const within = rows === null ? undefined : rows[0] > rows[1] ? [] : Array.from({ length: columns.layers }, (_, a) => [a * columns.ny + rows[0], a * columns.ny + rows[1]] as const);
+      updateRows(wl.sources[k] as Parameters<typeof updateRows>[0], within);
+    }
     else wl.sources[k].update();
   }
   wl.groundSent = columns.groundRev;

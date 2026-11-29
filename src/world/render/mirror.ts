@@ -119,6 +119,8 @@ type Gpu = { gpu?: { device: GPUDevice }; texture?: { getGpuSource: (s: unknown)
 export type MirrorFrame = {
   /** Half steps, `cpt` texels a tile each way: the ground, and how high what stands on it is over it. A count that moves when either does. */
   heights: Float32Array; casts: Float32Array; rev: number;
+  /** The rows of those (first and last) that have moved since they were last handed here; null, it cannot be said: all of them. @see ground-mesh takeMovedRows */
+  moved: readonly [number, number] | null;
   /** A tile: whether a deck is there, and its height, half steps. */
   deck: Uint8Array; deckZ: Int8Array | Float32Array | Int16Array;
   /** The solver's depth and bed, as Pixi's textures. */
@@ -163,10 +165,8 @@ export function createMirror(
   let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripShare = 1, stripOk = false;
   let frameNo = 0, stripAt = -1e9, drawingStrip = false;
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
-  /** The heights as they were last sent. */
-  let hSent = new Uint16Array(0);
-  /** What the heights were last worked out from, and the lowest ground of each row of them. */
-  let keptH = new Float32Array(0), keptC = new Float32Array(0), keptD = new Uint8Array(0), keptZ = new Float32Array(0), rowLow = new Float32Array(0);
+  /** How many points the heights were last worked out for; the decks they were worked out from; and the lowest ground of each row of them. */
+  let sized = 0, keptD = new Uint8Array(0), keptZ = new Float32Array(0), rowLow = new Float32Array(0);
   // (Where the camera stood when last frame was drawn, and now: scale, then offset, CSS pixels.)
   let prev: [number, number, number] | null = null, now: [number, number, number] = [1, 0, 0];
   let canvasFormatOk = true;
@@ -280,18 +280,16 @@ export function createMirror(
         // moves a few rows of it — the whole map's, at four points a tile each way, was two milliseconds of a
         // town's at every tile raised. (Whole tiles' worth of rows: a tile's top is the most of all its points.)
         let r0 = 0, r1 = ny - 1;
-        const whole = keptH.length !== f.heights.length || keptC.length !== f.casts.length || keptD.length !== f.deck.length || keptZ.length !== f.deckZ.length || rowLow.length !== ny;
-        if (whole) { keptH = f.heights.slice(); keptC = f.casts.slice(); keptD = f.deck.slice(); keptZ = Float32Array.from(f.deckZ); rowLow = new Float32Array(ny); }
+        const whole = !f.moved || sized !== nx * ny || keptD.length !== f.deck.length || keptZ.length !== f.deckZ.length || rowLow.length !== ny;
+        if (whole) { sized = nx * ny; keptD = f.deck.slice(); keptZ = Float32Array.from(f.deckZ); rowLow = new Float32Array(ny); }
         else {
-          r0 = ny; r1 = -1;
-          const rows = (d: readonly [number, number] | null, perRow: number, scale: number) => { if (!d) return; r0 = Math.min(r0, Math.floor(d[0] / perRow) * scale); r1 = Math.max(r1, Math.floor(d[1] / perRow) * scale + scale - 1); };
-          rows(differs(f.heights, keptH), nx * 4, 1); rows(differs(f.casts, keptC), nx * 4, 1);
-          rows(differs(f.deck, keptD), f.w, cpt);
+          // (Which rows of the heights moved the ground itself says — read against a copy kept of them, the whole
+          // map's was most of what was left of this. The decks, a number a tile, are read against theirs.)
+          r0 = f.moved![0]; r1 = Math.min(ny - 1, f.moved![1]);
+          const dk = differs(f.deck, keptD);
+          if (dk) { r0 = Math.min(r0, Math.floor(dk[0] / f.w) * cpt); r1 = Math.max(r1, Math.floor(dk[1] / f.w) * cpt + cpt - 1); keptD.set(f.deck); }
           for (let t = 0; t < keptZ.length; t++) if (keptZ[t] !== f.deckZ[t]) { const y = Math.floor(t / f.w) * cpt; r0 = Math.min(r0, y); r1 = Math.max(r1, y + cpt - 1); keptZ[t] = f.deckZ[t]; }
-          if (r1 >= r0) {
-            r0 = Math.floor(r0 / cpt) * cpt; r1 = Math.min(ny - 1, Math.floor(r1 / cpt) * cpt + cpt - 1);
-            keptH.set(f.heights.subarray(r0 * nx, (r1 + 1) * nx), r0 * nx); keptC.set(f.casts.subarray(r0 * nx, (r1 + 1) * nx), r0 * nx); keptD.set(f.deck);
-          }
+          if (r1 >= r0) { r0 = Math.max(0, Math.floor(r0 / cpt) * cpt); r1 = Math.min(ny - 1, Math.floor(r1 / cpt) * cpt + cpt - 1); }
         }
         if (r1 >= r0) tData.fill(-Infinity, Math.floor(r0 / cpt) * tw, (Math.floor(r1 / cpt) + 1) * tw);
         for (let y = r0; y <= r1; y++) {
@@ -312,15 +310,12 @@ export function createMirror(
         highest = -Infinity; lowest = Infinity;
         for (let t = 0; t < tData.length; t++) if (tData[t] > highest) highest = tData[t];
         for (let y = 0; y < ny; y++) if (rowLow[y] < lowest) lowest = rowLow[y];
-        // (The rows of it that are not as they were sent, or none: an edit moves a few. @see gpu-part)
-        const d: readonly [number, number] | null = hSent.length === hData.length ? differs(hData, hSent) : [0, hData.byteLength - 1];
-        if (hSent.length !== hData.length) hSent = hData.slice();
-        if (d) {
-          const row = nx * 8, y0 = Math.floor(d[0] / row), y1 = Math.floor(d[1] / row);
-          hSent.set(hData.subarray(y0 * nx * 4, (y1 + 1) * nx * 4), y0 * nx * 4);
-          device.queue.writeTexture({ texture: sys.texture!.getGpuSource(src.heights), origin: [0, y0] }, hData.buffer as ArrayBuffer, { offset: hData.byteOffset + y0 * row, bytesPerRow: row }, [nx, y1 - y0 + 1]);
+        // (And only those rows are sent: an edit moves a few. @see gpu-part)
+        if (r1 >= r0) {
+          const row = nx * 8, t0 = Math.floor(r0 / cpt), t1 = Math.floor(r1 / cpt);
+          device.queue.writeTexture({ texture: sys.texture!.getGpuSource(src.heights), origin: [0, r0] }, hData.buffer as ArrayBuffer, { offset: hData.byteOffset + r0 * row, bytesPerRow: row }, [nx, r1 - r0 + 1]);
+          device.queue.writeTexture({ texture: sys.texture!.getGpuSource(top), origin: [0, t0] }, tData.buffer as ArrayBuffer, { offset: tData.byteOffset + t0 * tw * 4, bytesPerRow: tw * 4 }, [tw, t1 - t0 + 1]);
         }
-        device.queue.writeTexture({ texture: sys.texture!.getGpuSource(top) }, tData, { bytesPerRow: tw * 4 }, [tw, th]);
       }
       if (bindOf !== f.depth || !bind) {
         bindOf = f.depth;
