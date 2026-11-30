@@ -134,6 +134,78 @@ function pineSnow(out: Tri[]) {
 }
 
 /**
+ * A REED BED IS NOT ONE CLUMP SET DOWN A HUNDRED TIMES. Three more kinds stand in it with the reeds, each as it is
+ * and — `snow` — as a winter leaves it, which is not the same clump with a pad on it:
+ *
+ * - RUSHES: low, dense, every blade arching out and over. Under snow a white hump, the tips of it showing.
+ * - BULRUSHES: few and tall and nearly straight, a fat brown head on most. Under snow each head wears a cap and the
+ *   foot is drifted in.
+ * - BEATEN REEDS: what the wind and the frost leave of a clump — some stems standing short, the rest snapped at the
+ *   knee and lying out. Under snow the lying ones carry it: a low wide drift with the stumps through it.
+ */
+function rushes(snow: boolean): Tri[] {
+  const r = seeded(241), out: Tri[] = [];
+  for (let k = 0; k < 46; k++) {
+    const a = r() * Math.PI * 2, d = 0.34 * Math.sqrt(r()), h = 0.55 + 0.6 * r(), reach = 0.35 + 0.45 * r();
+    const foot: V3 = [Math.cos(a) * d, Math.sin(a) * d, 0], knee: V3 = [foot[0] + Math.cos(a) * reach * 0.45, foot[1] + Math.sin(a) * reach * 0.45, h];
+    const tip: V3 = [foot[0] + Math.cos(a) * reach, foot[1] + Math.sin(a) * reach, h * (0.55 + 0.3 * r())];
+    limb(foot, knee, 0.05, 0.03, "leaf", out, 5, false);
+    limb(knee, tip, 0.03, 0.012, "leaf", out, 5, false);
+  }
+  if (snow) {
+    // (Buried to its shoulders: the hump first, then what lies on the blades that stand out of it.)
+    ball([0, 0, 0.36], [0.6, 0.6, 0.4], "snow", out, undefined, 12, 7);
+    const s = seeded(243);
+    for (let k = 0; k < 7; k++) { const a = s() * Math.PI * 2, d = 0.3 + 0.3 * s(); ball([Math.cos(a) * d, Math.sin(a) * d, 0.5 + 0.2 * s()], [0.2, 0.2, 0.09], "snow", out, undefined, 8, 5); }
+  }
+  return out;
+}
+function bulrushes(snow: boolean): Tri[] {
+  const r = seeded(251), out: Tri[] = [];
+  // (A few short blades at its foot.)
+  for (let k = 0; k < 12; k++) {
+    const a = r() * Math.PI * 2, d = 0.3 * Math.sqrt(r()), h = 0.5 + 0.5 * r();
+    limb([Math.cos(a) * d, Math.sin(a) * d, 0], [Math.cos(a) * (d + 0.3), Math.sin(a) * (d + 0.3), h], 0.05, 0.015, "leaf", out, 5, false);
+  }
+  for (let k = 0; k < 13; k++) {
+    const a = r() * Math.PI * 2, d = 0.36 * Math.sqrt(r()), h = 2.1 + 1.1 * r(), lean = 0.05 + 0.2 * r();
+    const foot: V3 = [Math.cos(a) * d, Math.sin(a) * d, 0], tip: V3 = [foot[0] + Math.cos(a) * lean, foot[1] + Math.sin(a) * lean, h];
+    limb(foot, tip, 0.06, 0.03, "leaf", out, 5, false);
+    if (k % 4 !== 3) {
+      ball([tip[0], tip[1], tip[2] - 0.28], [0.1, 0.1, 0.3], "bark", out, undefined, 7, 5);
+      if (snow) ball([tip[0], tip[1], tip[2] + 0.02], [0.13, 0.13, 0.08], "snow", out, undefined, 7, 4);
+    }
+  }
+  if (snow) { ball([0, 0, 0.1], [0.62, 0.62, 0.2], "snow", out, undefined, 10, 5); cushionSnow(out, 953, 0.55, 0.22); }
+  return out;
+}
+function beatenReeds(snow: boolean): Tri[] {
+  const r = seeded(261), out: Tri[] = [];
+  for (let k = 0; k < 32; k++) {
+    const a = r() * Math.PI * 2, d = 0.42 * Math.sqrt(r()), foot: V3 = [Math.cos(a) * d, Math.sin(a) * d, 0];
+    if (k % 2) {
+      // (Standing yet, and short.)
+      const h = 0.8 + 0.8 * r(), lean = 0.2 + 0.4 * r();
+      limb(foot, [foot[0] + Math.cos(a) * lean, foot[1] + Math.sin(a) * lean, h], 0.06, 0.02, "leaf", out, 5, false);
+    } else {
+      // (Snapped at the knee: the top of it lying out, its end on the ground or near it.)
+      const knee = 0.3 + 0.35 * r(), out2 = 0.7 + 0.7 * r(), b = a + (r() - 0.5) * 1.6;
+      const k1: V3 = [foot[0] + Math.cos(a) * 0.08, foot[1] + Math.sin(a) * 0.08, knee];
+      limb(foot, k1, 0.06, 0.045, "leaf", out, 5, false);
+      limb(k1, [k1[0] + Math.cos(b) * out2, k1[1] + Math.sin(b) * out2, 0.06 + 0.14 * r()], 0.045, 0.02, "leaf", out, 5, false);
+    }
+  }
+  if (snow) {
+    ball([0, 0, 0.16], [0.95, 0.95, 0.24], "snow", out, undefined, 12, 6);
+    const s = seeded(263);
+    for (let k = 0; k < 8; k++) { const a = s() * Math.PI * 2, d = 0.25 + 0.55 * s(); ball([Math.cos(a) * d, Math.sin(a) * d, 0.3 + 0.12 * s()], [0.24, 0.24, 0.1], "snow", out, undefined, 8, 5); }
+  }
+  return out;
+}
+/** The reed bed's kinds, as a winter leaves each. @see TREE_LOOKS */
+const REED_SNOW: Record<string, () => Tri[]> = { rushes: () => rushes(true), bulrush: () => bulrushes(true), reedfall: () => beatenReeds(true) };
+
+/**
  * THE KINDS ONLY THE FOREST HAS, in leaf: a weeping willow and a poplar by the water, a wild apple, a shrub of the
  * scrub a wood comes back through and reeds at the shore. @see render/forest biomes
  */
@@ -197,6 +269,9 @@ export const WILD: readonly Prop[] = [
       return out;
     },
   },
+  { id: "rushes", shadow: shadowOf(0.75, 0.14), tris: () => rushes(false) },
+  { id: "bulrush", shadow: shadowOf(0.6, 0.14), tris: () => bulrushes(false) },
+  { id: "reedfall", shadow: shadowOf(0.95, 0.12), tris: () => beatenReeds(false) },
 ];
 
 /** PLANTED AND CUT: a stump where a tree was felled, and a clump of a flower bed. Only the player makes these. */
@@ -686,7 +761,10 @@ export const TREE_LOOKS: readonly TreeLook[] = [...TREES, ...WILD, ...MADE, ...S
     { id: t.id, state: "snow", tris: () => { const out = t.tris(); f(out); return out; }, shadow: t.shadow },
   ];
   if (t.id === "pine") return withSnow(pineSnow);
-  if (t.id === "reeds") return withSnow((o) => cushionSnow(o, 911, 0.7, 0.5));
+  // (A drift at its foot and pads caught half way up it: a pad alone was a clump with a speck on it.)
+  if (t.id === "reeds") return withSnow((o) => { ball([0, 0, 0.12], [0.6, 0.6, 0.22], "snow", o, undefined, 10, 5); cushionSnow(o, 911, 0.7, 0.5); cushionSnow(o, 912, 0.55, 0.95); });
+  const winter = REED_SNOW[t.id];
+  if (winter) return [{ id: t.id, state: "full", tris: t.tris, shadow: t.shadow }, { id: t.id, state: "snow", tris: winter, shadow: t.shadow }];
   if (t.id === "stump") return withSnow((o) => cushionSnow(o, 913, 0.5, 0.48));
   if (t.id === "rock") return withSnow((o) => cushionSnow(o, 919, 0.9, 0.5));
   if (t.id === "log") return withSnow((o) => cushionSnow(o, 923, 1.4, 0.4));

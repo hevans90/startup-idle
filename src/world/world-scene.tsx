@@ -4276,7 +4276,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // (And how cold it is over the water, for its ice. @see water/ice)
           // (In the editor a year held on the slider freezes as it looks; in play only the calendar does. @see iceTempLooked)
           { const looked = st.playing ? null : useCalendarStore.getState().held;
-            field.columns.iceTemp = looked !== null ? iceTempLooked(looked) : iceTempAt(tRun, st.grid.w, st.grid.h); }
+            field.columns.iceTemp = looked !== null ? iceTempLooked(looked) : iceTempAt(tRun, st.grid.w, st.grid.h);
+            // (And how much snow lies: shallow water that falls on it freezes fast. @see fluid/ice onSnow)
+            field.columns.iceSnow = (looked !== null ? groundAt(looked) : tRun === tCal ? R.lying : groundAt(tRun)).snow; }
           // (And how much of the water is ice, for the rime on its banks: a column in sixteen looked at.)
           { const ice = field.columns.ice, deep = field.columns.depth; let wetN = 0, sum = 0;
             if (field.columns.iced) for (let i = 0; i < ice.length; i += 16) if (ice[i] > 0 || deep[i] > 0) { wetN++; sum += Math.min(1, ice[i] / 0.12); }

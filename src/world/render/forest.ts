@@ -72,6 +72,8 @@ const BIOME: Readonly<Record<"shore" | "bank" | "high" | "valley" | "mixed", Mix
 };
 /** Scrub: shrubs, and the first trees of the wood to come. */
 const SCRUB: Mix = [["shrub", 7], ["birch", 2], ["apple", 1]];
+/** A reed bed: reeds, and among them rushes, bulrushes and what the weather has beaten down. @see tree-models */
+export const REEDS: Mix = [["reeds", 4], ["rushes", 3], ["bulrush", 2], ["reedfall", 2]];
 const pick = (list: Mix, r: number) => {
   const all = list.reduce((s, [, n]) => s + n, 0);
   let t = r * all;
@@ -128,13 +130,15 @@ export function forestTrees(g: Grid, palette: Palette, x: number, y: number, can
   // SCRUB and REEDS at the shore: clumps of their own, not under the canopy. (The heath's plants: @see heathOn.)
   const scrub = cover === COVER.scrub;
   if (cover === COVER.reeds || scrub) {
-    const n = (scrub ? 2 : 6) + Math.floor(hash(x, y, 0xc1) * 3);
+    // (A reed bed thick in one cell and thin in the next: six to eight in every cell of it was a crop.)
+    const n = scrub ? 2 + Math.floor(hash(x, y, 0xc1) * 3) : 3 + Math.floor(hash(x, y, 0xc1) * 5);
     // (Scrub grows up with the cell: its first trees among the shrubs.)
     const grown = scrub ? grownBy(V.age[i]) : 1;
     for (let k = 0; k < n; k++) {
       const u = x + (hash(x * 7 + k, y, 0xc2) - 0.5) * 0.9, v = y + (hash(x, y * 7 + k, 0xc3) - 0.5) * 0.9;
-      const kind = scrub ? pick(SCRUB, hash(x + k, y, 0xc7)) : "reeds";
-      const size = (scrub ? 0.75 + 0.5 * hash(x, y + k, 0xc5) : 1 + 0.5 * hash(x, y + k, 0xc5)) * (kind === "shrub" || !scrub ? 1 : 0.5 * grown);
+      // (One kind leads in a cell and the next cell's is another: half of each cell's are its own, the rest any.)
+      const kind = scrub ? pick(SCRUB, hash(x + k, y, 0xc7)) : pick(REEDS, hash(x + k, y, 0xc8) < 0.5 ? hash(x >> 1, y >> 1, 0xc9) : hash(x + k, y, 0xc7));
+      const size = (scrub ? 0.75 + 0.5 * hash(x, y + k, 0xc5) : 0.8 + 0.75 * hash(x, y + k, 0xc5)) * (kind === "shrub" || !scrub ? 1 : 0.5 * grown);
       out.push({ kind, u, v, turn: Math.floor(hash(x + k, y, 0xc4) * 4), size, seed: hash(x + k, y + k, 0xc6) });
     }
   }

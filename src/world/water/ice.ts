@@ -5,7 +5,7 @@
  *
  * `?temp=-5` in the address and `__iceTemp(-5)` hold it, to look at a freeze or a thaw; `__iceTemp(null)` lets it go.
  */
-import { iceAfter } from "../../fluid/ice";
+import { LOCK, iceAfter } from "../../fluid/ice";
 import { useCalendarStore } from "../../state/calendar.store";
 import { YEAR_SECONDS } from "../calendar";
 import type { Grid } from "../grid";
@@ -16,6 +16,8 @@ const asked = typeof location !== "undefined" ? /[?&]temp=(-?\d+(?:\.\d+)?)/.exe
 let held: number | null = asked ? Number(asked[1]) : null;
 /** Hold the warmth over the water at `temp` °C, or let the weather say again. */
 export const holdIceTemp = (temp: number | null) => { held = temp; };
+/** The warmth it is held at, or null where the weather says. For the editor's slider. */
+export const heldIceTemp = (): number | null => held;
 /** The warmth over the water of a map `w` by `h` cells at the calendar's `t` (years), °C. */
 export const iceTempAt = (t: number, w: number, h: number): number => held ?? weatherAt(t - frontLag(w / 2, h / 2)).temp;
 
@@ -89,7 +91,11 @@ export function restoreIce(field: WaterField, g: Grid, now = iceYear()) {
     const x = i % w, y = (i / w) | 0;
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       const q = (y * n + j) * c.nx + x * n + k, take = Math.min(c.depth[q], v);
-      if (take > 0) { c.depth[q] -= take; c.ice[q] += take; any = true; }
+      if (take > 0) {
+        c.depth[q] -= take; c.ice[q] += take; any = true;
+        // (A sheet is the floor: what is left under it is parked. @see ColumnField.under)
+        if (c.ice[q] >= LOCK) { c.under[q] += c.depth[q]; c.depth[q] = 0; }
+      }
     }
   }
   if (any) c.iced = true;

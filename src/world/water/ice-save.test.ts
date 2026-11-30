@@ -68,7 +68,9 @@ describe("saved with the map", () => {
     const c = next.columns;
     expect(c.iced).toBe(true);
     expect(c.ice[10 * c.nx + 8]).toBeCloseTo(0.4, 5);
-    expect(c.depth[10 * c.nx + 8]).toBeCloseTo(3.6, 5);
+    // (Under a sheet: parked, and nothing on it.)
+    expect(c.under[10 * c.nx + 8]).toBeCloseTo(3.6, 5);
+    expect(c.depth[10 * c.nx + 8]).toBe(0);
     expect(c.ice[10 * c.nx + 20]).toBe(0);
     expect(totalWater(c)).toBeCloseTo(whole, 3);
     // Once: it is the file's, not put on again.
@@ -92,7 +94,7 @@ describe("saved with the map", () => {
     expect(warm.depth[10 * warm.nx + 8]).toBeCloseTo(4, 5);
     const cold = open(-8);
     expect(cold.ice[10 * cold.nx + 8]).toBeGreaterThan(0.45);
-    expect(cold.ice[10 * cold.nx + 8] + cold.depth[10 * cold.nx + 8]).toBeCloseTo(4, 5);
+    expect(cold.ice[10 * cold.nx + 8] + cold.under[10 * cold.nx + 8]).toBeCloseTo(4, 5);
   });
 });
 

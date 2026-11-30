@@ -603,7 +603,8 @@ function growStoreys(field: WaterField) {
   carry(next.material, old.material, n);
   carry(next.ice, old.ice, n);
   carry(next.over, old.over, n);
-  next.iced = old.iced; next.iceTemp = old.iceTemp; next.overed = old.overed;
+  carry(next.under, old.under, n);
+  next.iced = old.iced; next.iceTemp = old.iceTemp; next.iceSnow = old.iceSnow; next.overed = old.overed;
   // The motion. Without these the river stops dead and starts again.
   carry(next.fx, old.fx, n);
   carry(next.fy, old.fy, n);

@@ -78,7 +78,7 @@ fn headOf(i: i32) -> f32 {
  * there it is exactly what the host gets. @see headOf
  */
 fn aboveSill(i: i32, sill: f32, ice: f32) -> f32 {
-  let floor = groundAt(i);
+  let floor = floorAt(i);
   let room = roofAt(i) - floor;
   // (Its ice with it: ice floats, and the level is the two together. See fluid/ice.)
   let d = depthAt(i) + ice;
@@ -87,8 +87,9 @@ fn aboveSill(i: i32, sill: f32, ice: f32) -> f32 {
 
 fn edgeAt(i: i32, j: i32) -> Edge {
   var e: Edge;
-  let gi = groundAt(i);
-  let gj = groundAt(j);
+  // (A SHEET IS THE FLOOR. See floorAt.)
+  let gi = floorAt(i);
+  let gj = floorAt(j);
   let sill = max(gi, gj);
   // THE ONE RULE. Two slots that do not overlap are not joined, and an absent
   // slot overlaps nothing — so a deck and the channel under it, and a road
@@ -109,8 +110,8 @@ fn edgeAt(i: i32, j: i32) -> Edge {
   let gap = lid - sill;
   // UNDER ICE the level is the water and its ice, what is carried is the liquid alone, and the ice's underside
   // drags on it. The twin of accelerate in fluid/columns.
-  let ici = select(0.0, iceAt(i), icedOn());
-  let icj = select(0.0, iceAt(j), icedOn());
+  let ici = floatAt(i);
+  let icj = floatAt(j);
   let hi = aboveSill(i, sill, ici);
   let hj = aboveSill(j, sill, icj);
   let head = hi - hj;
@@ -119,7 +120,7 @@ fn edgeAt(i: i32, j: i32) -> Edge {
   // upstream depth. NO BACKTICKS ANYWHERE BELOW: this is a template literal,
   // and one in a shader comment ends the shader.
   let icf = select(icj, ici, head > 0.0);
-  let liquid = max((groundAt(select(j, i, head > 0.0)) - sill) + depthAt(select(j, i, head > 0.0)), 0.0);
+  let liquid = max((select(gj, gi, head > 0.0) - sill) + depthAt(select(j, i, head > 0.0)), 0.0);
   let carry = min(hMax(), min(select(select(hj, hi, head > 0.0), liquid, icf > 0.0), gap));
   // upstream, not "from": that is a RESERVED KEYWORD in WGSL, and a shader
   // that fails to parse does not throw — the pass silently does nothing and
@@ -242,7 +243,7 @@ fn main(
     // slot is, so this is the wind the field always had.
     let open = roofAt(ia) >= ${OPEN_SKY}.0;
     // (No wind reaches water under a cover.)
-    let bare = select(1.0, 1.0 - iceCover(iceAt(ia)), icedOn());
+    let bare = 1.0 - iceCover(floatAt(ia));
     let wx = select(0.0, wxv * bare, open);
     let wy = select(0.0, wyv * bare, open);
     for (var b = 0; b < L; b = b + 1) {

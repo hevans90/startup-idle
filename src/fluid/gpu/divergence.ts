@@ -98,7 +98,7 @@ fn main(
       setBestMat(ia, 0.0);
       setVolIn(ia, 0.0);
       setFoulIn(ia, 0.0);
-      if (icedOn()) { setIceIn(ia, 0.0); setOverIn(ia, 0.0); }
+      if (icedOn()) { setIceIn(ia, 0.0); setUnderIn(ia, 0.0); }
       continue;
     }
     var d = 0.0;
@@ -189,38 +189,31 @@ fn main(
       }
     }
 
-    // THE WATER ON THE ICE, last: it goes whether or not the water under it does, by its own rule, in the lowest
-    // storey alone, between two columns that are both walked. Off its own top; onto the other's ice where that
-    // is a sheet, into its water where it is not; and at a lip it would go over, down through to its own water.
-    // The twin of fluid/columns filmOver.
+    // UNDER THE SHEETS, last: by its own rule, in the lowest storey, between two columns that are both walked and
+    // not over a lip, one of them at least under a sheet. Out of what is parked, or a share of open water; into
+    // what is parked, or the water. The twin of fluid/columns underFlow.
     if (drift) {
-      var ovin = 0.0;
+      var unin = 0.0;
       if (a == 0) {
-        let mine = overAt(ia);
-        let myTop = groundAt(ia) + depthAt(ia) + iceAt(ia) + mine;
         let sheet = iceAt(ia) >= ${LOCK};
+        let mine = underLevel(ia);
         for (var k = 0; k < 4; k = k + 1) {
           var j = ia;
           var ok = false;
-          // (Which way the edge falls, as this slot sees it: over nought it is a lip this one pours down, under it the other's.)
-          var lip = 0.0;
-          if (k == 0) { j = ia - nx(); ok = inRegion(x, y - 1); if (ok) { lip = -dropAt(i - nx(), 1, 0, 0); } }
-          else if (k == 1) { j = ia - 1; ok = inRegion(x - 1, y); if (ok) { lip = -dropAt(i - 1, 0, 0, 0); } }
-          else if (k == 2) { j = ia + 1; ok = inRegion(x + 1, y); if (ok) { lip = dropAt(i, 0, 0, 0); } }
-          else { j = ia + nx(); ok = inRegion(x, y + 1); if (ok) { lip = dropAt(i, 1, 0, 0); } }
+          if (k == 0) { j = ia - nx(); ok = inRegion(x, y - 1); if (ok) { ok = dropAt(i - nx(), 1, 0, 0) == 0.0; } }
+          else if (k == 1) { j = ia - 1; ok = inRegion(x - 1, y); if (ok) { ok = dropAt(i - 1, 0, 0, 0) == 0.0; } }
+          else if (k == 2) { j = ia + 1; ok = inRegion(x + 1, y); if (ok) { ok = dropAt(i, 0, 0, 0) == 0.0; } }
+          else { j = ia + nx(); ok = inRegion(x, y + 1); if (ok) { ok = dropAt(i, 1, 0, 0) == 0.0; } }
           if (!ok) { continue; }
-          let theirs = overAt(j);
-          if (mine <= 0.0 && theirs <= 0.0) { continue; }
-          let top = groundAt(j) + depthAt(j) + iceAt(j) + theirs;
-          if (mine > 0.0) {
-            let q = iceFilm(mine, myTop, top);
-            ovin = ovin - q;
-            if (lip > 0.0) { d = d + q; }
-          }
-          if (theirs > 0.0 && !(lip < 0.0)) {
-            let q = iceFilm(theirs, top, myTop);
+          if (!sheet && iceAt(j) < ${LOCK}) { continue; }
+          let theirs = underLevel(j);
+          if (mine > theirs) {
+            let q = underMoved(underHas(ia), mine, theirs);
+            if (sheet) { unin = unin - q; } else { d = d - q; }
+          } else if (theirs > mine) {
+            let q = underMoved(underHas(j), theirs, mine);
             if (q > 0.0) {
-              if (sheet) { ovin = ovin + q; }
+              if (sheet) { unin = unin + q; }
               else {
                 d = d + q;
                 if (q > bestIn) { bestIn = q; bestMat = max(field[consts.o0.z + j], 1.0); }
@@ -229,7 +222,7 @@ fn main(
           }
         }
       }
-      setOverIn(ia, ovin);
+      setUnderIn(ia, unin);
     }
     setDelta(ia, d);
     setBestMat(ia, bestMat);

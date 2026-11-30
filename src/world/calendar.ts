@@ -48,7 +48,7 @@ export const TREE_STATES = ["bud", "full", "thin", "bare", "snow"] as const;
 export type TreeState = (typeof TREE_STATES)[number];
 
 /** Whether a kind keeps its leaves the year round. */
-export const EVERGREEN: ReadonlySet<string> = new Set(["pine", "reeds", "stump", "rock", "log", "tuft", "heather", "gorse", "bracken", "juniper", "foxglove", "tussock", "snag", "deadfall", "rootplate", "brushwood", "mossystump", "mushrooms", "anthill", "boulder", "scree", "cairn", "molehills", "burrow", "nettles", "thistle", "buttercups", "poppies", "cowparsley", "bluebells", "bramble", "driftwood"]);
+export const EVERGREEN: ReadonlySet<string> = new Set(["pine", "reeds", "rushes", "bulrush", "reedfall", "stump", "rock", "log", "tuft", "heather", "gorse", "bracken", "juniper", "foxglove", "tussock", "snag", "deadfall", "rootplate", "brushwood", "mossystump", "mushrooms", "anthill", "boulder", "scree", "cairn", "molehills", "burrow", "nettles", "thistle", "buttercups", "poppies", "cowparsley", "bluebells", "bramble", "driftwood"]);
 
 /** One change in a tree's year: from one look to another over [`t0`, `t1`] of the year. */
 type Turn = { from: TreeState; to: TreeState; t0: number; t1: number };
@@ -132,6 +132,10 @@ export const LEAF_YEAR: Readonly<Record<string, readonly [number, number][]>> = 
   apple: [[0.03, 0xf4ecec], [0.11, 0xf0dde2], [0.16, 0x7aa34a], [0.52, 0x628f40], [0.6, 0xa89a3c], [0.67, 0xb07a34], [0.74, 0x8f6430]],
   shrub: [[0.03, 0xb0d064], [0.14, 0x5c8a3c], [0.52, 0x5c8a3c], [0.6, 0x9a7a34], [0.66, 0xa4462c], [0.74, 0x7e3a26]],
   reeds: [[0.0, 0xb8a46a], [0.12, 0x9fb060], [0.22, 0x6f9a44], [0.52, 0x7c9a46], [0.6, 0xb4a85c], [0.7, 0xc4ad70], [0.85, 0xb8a46a]],
+  // (The reed bed's other kinds: rushes darker and greener and slow to turn; bulrushes paler; beaten reeds straw the year round but for a summer's new growth through them.)
+  rushes: [[0.0, 0x8c8a52], [0.12, 0x6f9448], [0.22, 0x4f8a3c], [0.55, 0x5a8c3e], [0.68, 0x8a9248], [0.8, 0x9a8c54], [0.9, 0x8c8a52]],
+  bulrush: [[0.0, 0xc8b47a], [0.12, 0xa8b868], [0.22, 0x78a24a], [0.5, 0x86a24c], [0.58, 0xc0b060], [0.7, 0xd2bc80], [0.85, 0xc8b47a]],
+  reedfall: [[0.0, 0xa89460], [0.14, 0xa49c5c], [0.26, 0x8c9a50], [0.5, 0x94984e], [0.6, 0xb09c5c], [0.7, 0xb09862], [0.85, 0xa89460]],
   // (A bed's heads: spring's yellow, summer's pinks, gone over to brown.)
   flowers: [[0.06, 0xf2cf3e], [0.16, 0xf0b83a], [0.24, 0xe4607a], [0.46, 0xd2487a], [0.56, 0xb05a60], [0.66, 0x8a6a4a]],
   stump: [[0, 0xffffff]],

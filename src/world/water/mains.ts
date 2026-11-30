@@ -11,7 +11,7 @@
  * Each network's state is kept, so the game can always say what a main is
  * doing and why. @see pipes/hydraulics, game/mains, plans/pipe-network.md
  */
-import { surfaceAt, wantDepth, addWater } from "../../fluid/columns";
+import { surfaceAt, wantDepth, addWater, standing } from "../../fluid/columns";
 import { iceAfter } from "../../fluid/ice";
 import { isDrinker } from "../../game/cooling";
 import { PUMP_MOST, pumpLift, sewerFlow } from "../../game/mains";
@@ -72,9 +72,10 @@ export function intakeWater(g: Grid, field: WaterField, i: number): { column: nu
     if (!inBounds(g, x + dx, y + dy)) continue;
     const c = (columnOf(y + dy) + mid) * columns.nx + columnOf(x + dx) + mid;
     wantDepth(columns, c);
-    const depth = columns.depth[c];
+    // (Under a sheet of ice the water is parked, and an intake draws on it as on any. @see ColumnField.under)
+    const depth = standing(columns, c);
     if (depth < INTAKE_WET || (best && depth <= best.depth)) continue;
-    best = { column: c, surface: surfaceAt(columns, c), depth };
+    best = { column: c, surface: surfaceAt(columns, c) + columns.ice[c] + columns.under[c], depth };
   }
   return best;
 }
@@ -487,7 +488,7 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
     const order = sur.waters.filter((w): w is NonNullable<typeof w> => !!w).sort((a, b) => b.surface - a.surface);
     for (const w of order) {
       if (left <= 0) break;
-      const got = Math.min(left, columns.depth[w.column]);
+      const got = Math.min(left, standing(columns, w.column));
       if (got > 0) { addWater(columns, w.column % columns.nx, (w.column / columns.nx) | 0, -got); left -= got; poured += got; }
     }
     const mid = Math.floor(COLUMNS_PER_TILE / 2), bx = burstAt! % g.w, by = (burstAt! / g.w) | 0;
@@ -708,7 +709,7 @@ function runSolved(g: Grid, field: WaterField, net: MainNet, s: Solved, dt: numb
   /** What it drew this frame, and how much of that was fouling. */
   let drew = 0, fouling = 0;
   /** Draw at an intake: no more than stands there, counted down through the frame's steps. */
-  const there = waters.map((w) => (w ? columns.depth[w.column] : 0));
+  const there = waters.map((w) => (w ? standing(columns, w.column) : 0));
   const take = (k: number, amount: number) => {
     const w = waters[k];
     if (!w) return 0;

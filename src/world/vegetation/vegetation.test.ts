@@ -141,7 +141,7 @@ describe("the forest by its biome", () => {
     const scrub = forestTrees(g, palette, 4, 4);
     expect(scrub.filter((t) => t.kind === "shrub").length).toBeGreaterThan(0);
     const r = vegAt(g, palette, 6, 4); g.veg.cover[r] = COVER.reeds;
-    expect(forestTrees(g, palette, 6, 4).every((t) => t.kind === "reeds")).toBe(true);
+    expect(forestTrees(g, palette, 6, 4).every((t) => ["reeds", "rushes", "bulrush", "reedfall"].includes(t.kind))).toBe(true);
     expect(forestTrees(g, palette, 6, 4).length).toBeGreaterThanOrEqual(3);
   });
 });

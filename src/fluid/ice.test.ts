@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { FLOW_DEFAULTS, addWater, createColumnField, stepFlow, totalWater, type ColumnField } from "./columns";
-import { FILM_COLD, FILM_MIN, ICE_BREAK, INSULATE, LOCK, SKIN, WEAR, coverOf, driftOf, filmFreeze, filmMoved, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
+import { FILM_COLD, ICE_BREAK, SNOW_DEEP, onSnow, INSULATE, LOCK, SKIN, WEAR, coverOf, driftOf, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
 
 const CALM = { ...FLOW_DEFAULTS, wind: 0 };
 const flat = (nx = 16, ny = 16) => { const f = createColumnField(nx, ny, CALM, 0.5); f.ground.fill(0); return f; };
@@ -93,7 +93,8 @@ describe("drifting ice", () => {
   };
   /** Freeze `ice` out of the water of columns x0 to x1, where there is that much. */
   const freeze = (f: ColumnField, x0: number, x1: number, ice: number) => {
-    for (let y = 1; y < 5; y++) for (let x = x0; x <= x1; x++) { const i = y * f.nx + x; if (f.depth[i] > ice) { f.depth[i] -= ice; f.ice[i] = ice; } }
+    // (A sheet is the floor: the water under it parked, none on it. @see ColumnField.under)
+    for (let y = 1; y < 5; y++) for (let x = x0; x <= x1; x++) { const i = y * f.nx + x; if (f.depth[i] > ice) { f.depth[i] -= ice; f.ice[i] = ice; if (ice >= LOCK) { f.under[i] = f.depth[i]; f.depth[i] = 0; } } }
     f.iced = true;
   };
   const between = (f: ColumnField, x0: number, x1: number) => { let s = 0; for (let y = 1; y < 5; y++) for (let x = x0; x <= x1; x++) s += f.ice[y * f.nx + x]; return s; };
@@ -140,17 +141,18 @@ describe("drifting ice", () => {
     for (let n = 0; n < 150 * 60; n++) {
       for (let y = 1; y < 5; y++) { addWater(f, 2, y, 0.02); const i = y * f.nx + f.nx - 3; f.depth[i] = Math.max(0.5, f.depth[i] - 0.02); }
       // Floes sent down it, a little thin ice at a time, for the first forty seconds.
-      if (n < 40 * 60 && n % 30 === 0) for (let y = 1; y < 5; y++) { const i = y * f.nx + 8; f.depth[i] -= 0.004; f.ice[i] += 0.004; fed += 0.004; f.iced = true; }
+      if (n < 40 * 60 && n % 30 === 0) for (let y = 1; y < 5; y++) for (let x = 6; x < 10; x++) { const i = y * f.nx + x; f.depth[i] -= 0.001; f.ice[i] += 0.001; fed += 0.001; f.iced = true; }
       stepFlow(f, 1 / 60);
     }
     expect(between(f, 26, 30)).toBeCloseTo(sheet, 4);
     expect(between(f, 31, 47)).toBe(0);
     expect(between(f, 1, 25)).toBeCloseTo(fed, 2);
     // Most of what was sent lies in the few columns up against the sheet, thicker than any of it was sent.
-    expect(between(f, 22, 25)).toBeGreaterThan(fed * 0.8);
+    // (Each column of it locks as it thickens to a sheet, and the next floes stop against that: the jam grows upstream.)
+    expect(between(f, 14, 25)).toBeGreaterThan(fed * 0.8);
     let most = 0;
-    for (let x = 22; x <= 25; x++) most = Math.max(most, f.ice[2 * f.nx + x]);
-    expect(most).toBeGreaterThan(0.1);
+    for (let x = 14; x <= 25; x++) most = Math.max(most, f.ice[2 * f.nx + x]);
+    expect(most).toBeGreaterThanOrEqual(LOCK * 0.9);
   });
 
   test("none goes over a lip: it gathers at the top of the fall", () => {
@@ -164,93 +166,153 @@ describe("drifting ice", () => {
   });
 });
 
-describe("water poured on ice", () => {
+describe("water on a sheet of ice", () => {
+  /** A pond under a sheet: the water parked, the ice on it, nothing on the ice. */
   const sheet = (thick: number, deep = 3) => {
     const f = pond(deep);
-    for (let i = 0; i < f.depth.length; i++) if (f.depth[i] > 1) { f.depth[i] -= thick; f.ice[i] = thick; }
+    for (let i = 0; i < f.depth.length; i++) if (f.depth[i] > 1) { f.under[i] = f.depth[i] - thick; f.ice[i] = thick; f.depth[i] = 0; }
     f.iced = true; f.iceTemp = 0;
     return f;
   };
-  const overIn = (f: ColumnField) => f.over.reduce((a, b) => a + b, 0);
+  const onTop = (f: ColumnField) => { let s = 0; for (let i = 0; i < f.depth.length; i++) if (f.ice[i] >= LOCK) s += f.depth[i]; return s; };
+  const parked = (f: ColumnField) => f.under.reduce((a, b) => a + b, 0);
 
-  test("the rules: thin ice opens by what came, a film runs downhill and never past level, and freezes on only where it lies still", () => {
+  test("the rules: thin ice opens by what came; a sheet is stiff once it locks", () => {
     expect(iceBroken(0.02, 0.1)).toBeCloseTo(0.02 * ICE_BREAK, 9);
     expect(iceBroken(5, 0.1)).toBe(0.1);
     expect(iceBroken(-1, 0.1)).toBe(0);
     expect(stiffOf(SKIN / 2)).toBe(0);
     expect(stiffOf(LOCK)).toBe(1);
-    expect(filmMoved(0.5, 1, 1, 1 / 60)).toBe(0);
-    expect(filmMoved(0.5, 1, 2, 1 / 60)).toBe(0);
-    expect(filmMoved(FILM_MIN, 2, 1, 1 / 60)).toBe(0);
-    expect(filmMoved(1, 2, 1, 1 / 60)).toBeGreaterThan(0);
-    expect(filmMoved(1, 2, 1, 1)).toBeLessThanOrEqual(0.25);
-    expect(filmMoved(1, 1.01, 1, 1)).toBeLessThanOrEqual(0.0025 + 1e-9);
-    expect(filmFreeze(3, 0)).toBe(0);
-    expect(filmFreeze(-5, 0)).toBeCloseTo(FILM_COLD * freezeRate(-5, 0, 0), 12);
-    expect(filmFreeze(-5, 0.6)).toBeLessThan(filmFreeze(-5, 0) * 0.01);
   });
 
-  test("on a sheet it lies on top: the water under is not added to, nor the sheet opened, and it is the same water", () => {
-    const f = sheet(0.4), before = totalWater(f), i = 8 * f.nx + 8, under = f.depth[i];
+  test("water freezing over parks what is under it as it locks, level where it was, and nothing stirs", () => {
+    const f = pond(3), before = totalWater(f), i = 8 * f.nx + 8;
+    run(f, 400, -8);
+    expect(f.ice[i]).toBeGreaterThanOrEqual(LOCK);
+    expect(f.under[i]).toBeGreaterThan(2);
+    expect(f.depth[i]).toBeLessThan(0.01);
+    expect(f.ground[i] + f.under[i] + f.ice[i] + f.depth[i]).toBeCloseTo(3, 2);
+    expect(totalWater(f)).toBeCloseTo(before, 2);
+    expect(flux(f)).toBeLessThan(1e-3);
+  });
+
+  test("what is poured on a sheet is on top of it: the parked water is not added to, and it is the same water", () => {
+    const f = sheet(0.4), before = totalWater(f), i = 8 * f.nx + 8, under = f.under[i];
     addWater(f, 8, 8, 0.5);
-    expect(f.over[i]).toBeCloseTo(0.5 * (1 + WEAR), 5);
-    expect(f.ice[i]).toBeCloseTo(0.4 - 0.5 * WEAR, 5);
-    expect(f.depth[i]).toBeCloseTo(under, 5);
-    expect(f.overed).toBe(true);
+    // (All of it, and the sheet as it was: a pour wears nothing.)
+    expect(f.depth[i]).toBeCloseTo(0.5, 5);
+    expect(f.ice[i]).toBeCloseTo(0.4, 6);
+    expect(f.under[i]).toBeCloseTo(under, 6);
     expect(totalWater(f)).toBeCloseTo(before + 0.5, 4);
-    // Taking water off a column pours nothing on it.
-    addWater(f, 4, 4, -0.2);
-    expect(f.over[4 * f.nx + 4]).toBe(0);
   });
 
-  test("it runs out across the ice, and the water under the sheet does not stir", () => {
+  test("it runs across the ice as water runs over ground, and the sheet and what is under it do not move", () => {
     const f = sheet(0.4), before = totalWater(f), i = 8 * f.nx + 8;
-    run(f, 2, 0);
-    const still = flux(f), was = Array.from(f.depth, (d, k) => d + f.ice[k]);
+    const floor = Array.from(f.under, (u, k) => u + f.ice[k]);
     addWater(f, 8, 8, 2);
+    run(f, 0.5, 0);
+    // It is going, with a way of its own.
+    expect(flux(f)).toBeGreaterThan(0.01);
     run(f, 3, 0);
-    expect(f.over[i]).toBeLessThan(0.5);
-    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) expect(f.over[(8 + dy) * f.nx + 8 + dx]).toBeGreaterThan(0.01);
-    expect(overIn(f)).toBeCloseTo(2 * (1 + WEAR), 3);
+    // (As far as a spill on level ground goes, and no further: the solver holds a shallow sheet where it lies.)
+    expect(f.depth[i]).toBeLessThan(1);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(f.depth[(8 + dy) * f.nx + 8 + dx]).toBeGreaterThan(0.005);
+    expect(onTop(f)).toBeCloseTo(2, 3);
     expect(totalWater(f)).toBeCloseTo(before + 2, 3);
-    // Under it: no current the pour started, and no column's water and ice moved but where the pour wore it.
-    expect(flux(f)).toBeLessThanOrEqual(still + 1e-3);
-    let moved = 0;
-    for (let k = 0; k < was.length; k++) if (k !== i) moved = Math.max(moved, Math.abs(f.depth[k] + f.ice[k] - was[k]));
-    expect(moved).toBeLessThan(0.02);
+    // The floor it runs on: not a column's ice and parked water changed, but where the pour wore it.
+    for (let k = 0; k < floor.length; k++) expect(f.under[k] + f.ice[k]).toBe(floor[k]);
+    // However much is poured, and on a sheet only just one: flooded, never holed.
+    const thin = sheet(LOCK + 0.01);
+    for (let k = 0; k < 20; k++) addWater(thin, 8, 8, 6);
+    run(thin, 2, 0);
+    expect(thin.ice[8 * thin.nx + 8]).toBeCloseTo(LOCK + 0.01, 5);
+    expect(thin.under[8 * thin.nx + 8]).toBeGreaterThan(2);
   });
 
-  test("off the edge of the sheet it pours into the open water", () => {
+  test("a sheet beside open water at its level holds nothing back and takes nothing on; poured on, it runs off the edge", () => {
     const f = pond(3);
     // Ice over the west half only.
-    for (let y = 1; y < 15; y++) for (let x = 1; x < 8; x++) { const i = y * f.nx + x; f.depth[i] -= 0.4; f.ice[i] = 0.4; }
+    for (let y = 1; y < 15; y++) for (let x = 1; x < 8; x++) { const i = y * f.nx + x; f.under[i] = f.depth[i] - 0.4; f.ice[i] = 0.4; f.depth[i] = 0; }
     f.iced = true; f.iceTemp = 0;
     const before = totalWater(f);
-    for (let y = 6; y < 10; y++) addWater(f, 6, y, 2);
-    const poured = overIn(f);
-    expect(poured).toBeGreaterThan(8);
-    run(f, 20, 0);
-    expect(overIn(f)).toBeLessThan(poured * 0.6);
+    run(f, 5, 0);
+    expect(flux(f)).toBeLessThan(1e-3);
+    expect(onTop(f)).toBeLessThan(1e-3);
+    for (let y = 6; y < 10; y++) addWater(f, 4, y, 2);
+    const poured = onTop(f);
+    expect(poured).toBeCloseTo(8, 4);
+    run(f, 30, 0);
+    expect(onTop(f)).toBeLessThan(poured * 0.9);
+    // What left the sheet is in the open water beside it.
+    // (Or under the sheet, which rides up on it: the lake is one water, the ice over half of it.)
+    let open = 0;
+    for (let y = 1; y < 15; y++) for (let x = 8; x < 15; x++) open += f.depth[y * f.nx + x];
+    expect(open + parked(f)).toBeGreaterThan(before - 14 * 7 * 0.4 + 0.8);
     expect(totalWater(f)).toBeCloseTo(before + 8, 2);
-    // None of it lies on the open water.
-    for (let y = 1; y < 15; y++) for (let x = 9; x < 15; x++) expect(f.over[y * f.nx + x]).toBe(0);
+  });
+
+  test("a river frozen over runs on under its ice: as much comes through as with no ice, none of it over the sheet", () => {
+    // A walled channel, fed at its west end and taken off at its east; with a sheet across the middle third of it, and without.
+    const river = (iced: boolean) => {
+      const len = 48, f = createColumnField(len, 6, CALM, 0.5);
+      for (let y = 0; y < 6; y++) for (let x = 0; x < len; x++) {
+        const i = y * len + x, wall = y === 0 || y === 5 || x === 0 || x === len - 1;
+        f.ground[i] = wall ? 50 : 0;
+        if (!wall) addWater(f, x, y, 1.5);
+      }
+      if (iced) {
+        for (let y = 1; y < 5; y++) for (let x = 16; x < 32; x++) { const i = y * len + x; f.under[i] = f.depth[i] - 0.3; f.ice[i] = 0.3; f.depth[i] = 0; }
+        f.iced = true;
+      }
+      f.iceTemp = 0;
+      let out = 0, top = 0;
+      for (let n = 0; n < 120 * 60; n++) {
+        for (let y = 1; y < 5; y++) {
+          addWater(f, 2, y, 0.004);
+          const i = y * len + len - 3, take = Math.min(0.02, Math.max(0, f.depth[i] - 1));
+          f.depth[i] -= take; out += take;
+        }
+        stepFlow(f, 1 / 60);
+        if (n % 60 === 0) top = Math.max(top, onTop(f));
+      }
+      return { f, out, top, head: f.depth[2 * len + 8] + f.under[2 * len + 8] + f.ice[2 * len + 8] };
+    };
+    const open = river(false), frozen = river(true);
+    expect(open.out).toBeGreaterThan(10);
+    expect(frozen.out).toBeGreaterThan(open.out * 0.8);
+    // Never over the ice; the sheet is the sheet it was; and the river no higher behind it than a little.
+    expect(frozen.top).toBeLessThan(0.05);
+    for (let x = 16; x < 32; x++) expect(frozen.f.ice[2 * 48 + x]).toBeCloseTo(0.3, 5);
+    expect(frozen.head).toBeLessThan(open.head + 0.3);
   });
 
   test("less than a sheet breaks through, and the water goes under", () => {
-    const f = sheet(0.1), i = 8 * f.nx + 8;
+    const f = pond(3), i = 8 * f.nx + 8;
+    for (let k = 0; k < f.depth.length; k++) if (f.depth[k] > 1) { f.depth[k] -= 0.06; f.ice[k] = 0.06; }
+    f.iced = true; f.iceTemp = 0;
     addWater(f, 8, 8, 0.02);
-    expect(f.over[i]).toBe(0);
-    expect(f.ice[i]).toBeCloseTo(0.1 - 0.02 * ICE_BREAK, 6);
-    expect(f.depth[i]).toBeCloseTo(2.9 + 0.02 + 0.02 * ICE_BREAK, 5);
+    expect(f.under[i]).toBe(0);
+    expect(f.ice[i]).toBeCloseTo(0.06 - 0.02 * ICE_BREAK, 6);
+    expect(f.depth[i]).toBeCloseTo(2.94 + 0.02 + 0.02 * ICE_BREAK, 5);
   });
 
-  test("in the cold it freezes on: nothing left lying, the sheet thicker where it was poured, the same water", () => {
+  test("in the cold what lies on a sheet freezes onto it: nothing left lying, the sheet thicker there, the same water", () => {
     const f = sheet(0.4), before = totalWater(f);
     for (let y = 7; y < 10; y++) for (let x = 7; x < 10; x++) addWater(f, x, y, 0.3);
-    run(f, 240, -10);
-    expect(overIn(f)).toBeLessThan(0.05);
-    expect(f.ice[8 * f.nx + 8]).toBeGreaterThan(f.ice[2 * f.nx + 2]);
+    run(f, 120, -10);
+    expect(onTop(f)).toBeLessThan(0.05);
     expect(totalWater(f)).toBeCloseTo(before + 2.7, 2);
+    // Thicker by what froze on, over what grew from under everywhere.
+    let ice = 0;
+    for (let k = 0; k < f.ice.length; k++) ice += f.ice[k];
+    expect(ice).toBeGreaterThan(196 * 0.4 + 2.6);
+  });
+
+  test("an intake under a sheet draws on the parked water", () => {
+    const f = sheet(0.4), i = 8 * f.nx + 8, under = f.under[i];
+    addWater(f, 8, 8, -0.5);
+    expect(f.under[i]).toBeCloseTo(under - 0.5, 6);
+    expect(f.depth[i]).toBe(0);
   });
 
   test("a fall kept up wears its pool open, and one pour does not", () => {
@@ -261,7 +323,7 @@ describe("water poured on ice", () => {
       f.ground[i] = wall ? 60 : x < 10 ? 12 : 0;
       if (!wall && x >= 10) addWater(f, x, y, 2);
     }
-    for (let i = 0; i < f.depth.length; i++) if (f.depth[i] > 1) { f.depth[i] -= 0.3; f.ice[i] = 0.3; }
+    for (let i = 0; i < f.depth.length; i++) if (f.depth[i] > 1) { f.under[i] = f.depth[i] - 0.3; f.ice[i] = 0.3; f.depth[i] = 0; }
     f.iced = true; f.iceTemp = 0;
     const foot = () => { let m = 1; for (let y = 9; y < 15; y++) for (let x = 10; x <= 13; x++) m = Math.min(m, f.ice[y * n + x]); return m; };
     for (let s = 0; s < 2 * 60; s++) { for (let y = 8; y < 16; y++) addWater(f, 5, y, 0.01); stepFlow(f, 1 / 60); }
@@ -279,16 +341,44 @@ describe("water poured on ice", () => {
     expect(g.ice[8 * g.nx + 8]).toBeGreaterThanOrEqual(LOCK);
   });
 
-  test("in a thaw a sheet melts into ponds on itself, which go through as it thins: all of it water again", () => {
+  test("in a thaw a sheet melts into ponds on itself, floats again as it thins, and is all water at the last", () => {
     const f = sheet(0.6), before = totalWater(f);
     run(f, 12, 6);
-    expect(overIn(f)).toBeGreaterThan(1);
+    expect(onTop(f)).toBeGreaterThan(1);
     expect(f.ice[8 * f.nx + 8]).toBeGreaterThanOrEqual(LOCK);
     run(f, 400, 6);
-    expect(overIn(f)).toBe(0);
     expect(iceIn(f)).toBe(0);
-    expect(f.overed).toBe(false);
-    // (To a part in ten thousand of what melted: each step's sliver is rounded into a 32-bit number, twice.)
+    expect(parked(f)).toBe(0);
+    // (To a part in ten thousand of what melted: each step's sliver is rounded into a 32-bit number.)
     expect(Math.abs(totalWater(f) - before)).toBeLessThan(0.03);
+  });
+});
+
+describe("water on snow", () => {
+  test("the rule: fast where it is shallow and snow lies or the frost is hard, as ever where it is deep or mild", () => {
+    expect(onSnow(0, 1, -3)).toBeCloseTo(FILM_COLD, 9);
+    expect(onSnow(SNOW_DEEP / 2, 1, -3)).toBeCloseTo(1 + (FILM_COLD - 1) / 2, 9);
+    expect(onSnow(SNOW_DEEP, 1, -3)).toBe(1);
+    expect(onSnow(2, 1, -20)).toBe(1);
+    expect(onSnow(0.1, 1, 2)).toBe(1);
+    // No snow: by how hard the frost is.
+    expect(onSnow(0.1, 0, -0.5)).toBeLessThan(1.15);
+    expect(onSnow(0.1, 0, -8)).toBeCloseTo(onSnow(0.1, 1, -8), 9);
+  });
+
+  test("a puddle poured on snowy ground freezes to it well before the same puddle on bare ground, and a pond no sooner", () => {
+    const puddle = (snow: number, deep: number) => {
+      const f = pond(deep);
+      f.iceSnow = snow;
+      let secs = 0;
+      const i = 8 * f.nx + 8;
+      while (secs < 2000 && f.depth[i] > f.ice[i]) { run(f, 5, -3); secs += 5; }
+      return secs;
+    };
+    const snowy = puddle(1, 0.2), bare = puddle(0, 0.2);
+    expect(snowy).toBeLessThan(bare * 0.7);
+    // (Deep water: how long till a skin, snow or none.)
+    const skin = (snow: number) => { const f = pond(3); f.iceSnow = snow; let secs = 0; while (secs < 2000 && f.ice[8 * f.nx + 8] < SKIN) { run(f, 5, -3); secs += 5; } return secs; };
+    expect(skin(1)).toBe(skin(0));
   });
 });

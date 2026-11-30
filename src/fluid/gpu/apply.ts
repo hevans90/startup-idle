@@ -30,7 +30,7 @@
  * minus one — so that a map with no wet cell leaves it that way and `activeBox`
  * reads it as empty. The atomics are seeded the same, and for the same reason.
  */
-import { FILM_COLD, FILM_STILL, FREEZE, POND_SHARE, INSULATE, LOCK, MELT, SHEET_RATE, SKIN, V_STILL } from "../ice";
+import { FILM_COLD, FREEZE, POND_SHARE, UNDER_KEEP, INSULATE, LOCK, MELT, SHEET_RATE, SKIN, V_STILL } from "../ice";
 import { BREAK_START, BREAK_STOP, FOUL_SETTLE, PERSIST, VERTICAL } from "../columns";
 import {
   CLAMP_SCALE, CLAMP_SLOT, DELTA_SCALE, DELTA_SLOT, REDUCE_SLOTS,
@@ -207,26 +207,17 @@ fn cell(x: i32, y: i32, li: u32) {
     // in fluid/columns, and of the rates in fluid/ice.
     var dl = d;
     var ic = 0.0;
-    var ov = 0.0;
     if (icedOn()) {
       let had = iceAt(ia);
-      // (With what drifted in and out of it. @see iceCarried)
-      ic = max(0.0, had + iceInAt(ia));
+      let sheet = had >= ${f(LOCK)};
+      // (With what drifted in and out of it: a sheet does not drift. @see iceCarried)
+      ic = select(max(0.0, had + iceInAt(ia)), had, sheet);
       let temp = iceTemp();
-      // THE WATER ON ITS ICE: what ran on and off; through to the water under where the ice is no sheet any more;
-      // frozen on from above in the cold, where it lies still. The twin of applyDepths. @see fluid/ice
-      let ovWas = overAt(ia);
-      let ran = overInAt(ia);
-      ov = max(0.0, ovWas + ran);
-      if (ov > 0.0 && ic < ${f(LOCK)}) { dl = dl + ov; ov = 0.0; }
-      if (ov > 0.0 && temp < 0.0) {
-        let run = abs(ran) / dt() / ${f(FILM_STILL)};
-        let on = min(ov, ${f(FILM_COLD * FREEZE)} * -temp / (1.0 + run * run) * dt());
-        ov = ov - on;
-        ic = ic + on;
-      }
-      // (What was drawn of the sheet itself, under what lay on it.)
-      let sheetWas = shownAt(ia) - ovWas;
+      var un = max(0.0, underAt(ia) + underInAt(ia));
+      // (What ran in under a sheet that has since been worn to less than one: its water.)
+      if (!sheet && un > 0.0) { dl = dl + un; un = 0.0; setUnder(ia, 0.0); setDepth(ia, dl); }
+      // (What was drawn of it, for a sheet that is stiffening.)
+      let drawn = shownAt(ia);
       if (ic > 0.0 || had > 0.0 || (temp < 0.0 && dl > 0.0)) {
         let p = pairBase(a, a) + i;
         var q = abs(fxAt(p));
@@ -234,34 +225,59 @@ fn cell(x: i32, y: i32, li: u32) {
         if (x > 0) { q = max(q, abs(fxAt(p - 1))); }
         if (y > 0) { w = max(w, abs(fyAt(p - nx()))); }
         let speed = select(0.0, max(q, w) / max(dl, 0.05), dl > 0.0);
-        if (temp < 0.0 && dl > 0.0) {
-          let grow = min(dl, ${f(FREEZE)} * -temp * iceStill(speed) / (1.0 + ic / ${f(INSULATE)}) * dt());
-          dl = dl - grow;
-          ic = ic + grow;
-        } else if (temp > 0.0 && ic > 0.0) {
-          let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
-          // (A sheet melts into ponds on itself; less than a sheet, into the water under it.)
-          if (ic >= ${f(LOCK)}) { ov = ov + melt * ${f(POND_SHARE)}; dl = dl + melt * ${f(1 - POND_SHARE)}; } else { dl = dl + melt; }
-          ic = ic - melt;
-          if (materialAt(ia) == 0u) { setMaterial(ia, select(1.0, bestMatAt(ia), bestMatAt(ia) != 0.0)); }
+        if (sheet) {
+          // A SHEET: the water on it freezes on from above, fast where it lies still; its underside grows down
+          // into what is parked, slowly; a thaw takes it from the top, into ponds on it, and from under. The twin
+          // of applyDepths in fluid/columns.
+          if (temp < 0.0) {
+            if (dl > 0.0) {
+              let on = min(dl, ${f(FILM_COLD * FREEZE)} * -temp * iceStill(speed) * dt());
+              dl = dl - on;
+              ic = ic + on;
+            }
+            if (un > ${f(UNDER_KEEP)}) {
+              let grow = min(un - ${f(UNDER_KEEP)}, ${f(FREEZE)} * -temp / (1.0 + ic / ${f(INSULATE)}) * dt());
+              un = un - grow;
+              ic = ic + grow;
+            }
+          } else if (temp > 0.0) {
+            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
+            dl = dl + melt * ${f(POND_SHARE)};
+            un = un + melt * ${f(1 - POND_SHARE)};
+            ic = ic - melt;
+          }
+          // (Thinned to less than a sheet it floats again, on what was under it and what was on it.)
+          if (ic < ${f(LOCK)}) { dl = dl + un; un = 0.0; }
+        } else {
+          if (temp < 0.0 && dl > 0.0) {
+            let grow = min(dl, ${f(FREEZE)} * -temp * iceStill(speed) / (1.0 + ic / ${f(INSULATE)}) * onSnow(dl, temp) * dt());
+            dl = dl - grow;
+            ic = ic + grow;
+          } else if (temp > 0.0 && ic > 0.0) {
+            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
+            dl = dl + melt;
+            ic = ic - melt;
+            if (materialAt(ia) == 0u) { setMaterial(ia, select(1.0, bestMatAt(ia), bestMatAt(ia) != 0.0)); }
+          }
+          // LOCKED, IT IS A SHEET: the water under it is parked, and nothing stands on it yet.
+          if (ic >= ${f(LOCK)}) { un = dl; dl = 0.0; }
         }
-        if (ov > 0.0 && ic < ${f(LOCK)}) { dl = dl + ov; ov = 0.0; }
+        if (dl > 0.0 && materialAt(ia) == 0u) { setMaterial(ia, select(1.0, bestMatAt(ia), bestMatAt(ia) != 0.0)); }
+        // (Its ice and what is parked before its depth: setDepth draws a slot by them.)
         setIce(ia, ic);
+        setUnder(ia, un);
+        setDepth(ia, dl);
         if (ic > 0.0) {
           keep = true;
-          if (ic >= ${f(SKIN)}) { setBreakAge(ia, -1.0); setBroke(ia, 0.0); }
+          if (ic >= ${f(SKIN)} && ic < ${f(LOCK)}) {
+            setBreakAge(ia, -1.0);
+            setBroke(ia, 0.0);
+            // STIFFENING: between a skin and a sheet what is drawn follows the level at no more than a rate.
+            let stiff = clamp((ic - ${f(SKIN)}) / ${f(LOCK - SKIN)}, 0.0, 1.0);
+            let gap = dl + ic - drawn;
+            setShown(ia, drawn + mix(gap, clamp(gap, -${f(SHEET_RATE)} * dt(), ${f(SHEET_RATE)} * dt()), stiff));
+          }
         }
-      }
-      setOver(ia, ov);
-      if (ov > 0.0) { keep = true; }
-      // (Its ice and what lies on it before its depth: setDepth draws a slot under less than a skin as it stands.)
-      setDepth(ia, dl);
-      // A STIFF SHEET: what is drawn of it follows its level at no more than a rate, by how nearly locked it is;
-      // and what lies on it is drawn on top of that.
-      if (ic >= ${f(SKIN)}) {
-        let stiff = clamp((ic - ${f(SKIN)}) / ${f(LOCK - SKIN)}, 0.0, 1.0);
-        let gap = dl + ic - sheetWas;
-        setShown(ia, sheetWas + mix(gap, clamp(gap, -${f(SHEET_RATE)} * dt(), ${f(SHEET_RATE)} * dt()), stiff) + ov);
       }
     }
 

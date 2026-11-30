@@ -53,7 +53,7 @@ export type FrameDiff = {
   meanDepth: number;
   /** The ice each holds, and the most they differ by in a column. @see fluid/ice */
   ice: { cpu: number; gpu: number; worst: number };
-  /** The water lying on the ice: each side's total, and the worst slot. */
+  /** The water parked under sheets of ice: each side's total, and the worst slot. */
   over: { cpu: number; gpu: number; worst: number };
   /** Milliseconds a frame, each way. Host time — the device's own is less. */
   ms: { cpu: number; gpu: number };
@@ -380,7 +380,7 @@ export async function compareFrames(
   const meanDepth = sum / cpu.depth.length;
   // THE ICE, the same way: how much each holds, and the most they differ by in a column.
   let overCpu = 0, overGpu = 0, worstOver = 0;
-  for (let i = 0; i < cpu.over.length; i++) { overCpu += cpu.over[i]; overGpu += gpu.over[i]; worstOver = Math.max(worstOver, Math.abs(cpu.over[i] - gpu.over[i])); }
+  for (let i = 0; i < cpu.under.length; i++) { overCpu += cpu.under[i]; overGpu += gpu.under[i]; worstOver = Math.max(worstOver, Math.abs(cpu.under[i] - gpu.under[i])); }
   let iceCpu = 0, iceGpu = 0, worstIce = 0;
   for (let i = 0; i < cpu.ice.length; i++) { iceCpu += cpu.ice[i]; iceGpu += gpu.ice[i]; worstIce = Math.max(worstIce, Math.abs(cpu.ice[i] - gpu.ice[i])); }
   const vCpu = totalWater(cpu), vGpu = totalWater(gpu);

@@ -98,16 +98,24 @@ export function icePicture(): Uint8Array {
 }
 
 /** The lots' picture: points a side, and how many of its points a cell of its noise is. */
-export const LOTS_SIZE = 64, LOTS_CELL = 4;
+export const LOTS_SIZE = 128, LOTS_CELL = 8;
 /**
  * FOUR SMOOTH NOISES IN ONE PICTURE, a byte each, repeating with no seam: what the ice's look draws its patches,
  * drifts and grain from — one look at this for four of what was worked out a pixel, and the look asks seventeen.
- * A cell every `LOTS_CELL` points, sixteen cells a side. @see water-gpu waterLook
+ * A cell every `LOTS_CELL` points, sixteen cells a side — eight points to a cell, so that read between its points
+ * it is a curve and not the flats and creases four gave (which, with one lattice under every reading, drew the
+ * lake as a checkerboard); and each a broad swell with a finer one over it, so no reading is one lattice's blobs.
+ * @see water-gpu waterLook
  */
 export function iceLots(): Uint8Array {
   const S = LOTS_SIZE, n = S / LOTS_CELL, px = new Uint8Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let c = 0; c < 4; c++) {
-    px[(j * S + i) * 4 + c] = Math.round(255 * noise(i / LOTS_CELL, j / LOTS_CELL, n, 101 + c * 7));
+    const u = i / LOTS_CELL, v = j / LOTS_CELL;
+    // (The finer one pushed about by a third: its cells do not sit square on the broad one's.)
+    const wu = u + 0.6 * (noise(u * 0.5 + 3.3, v * 0.5 + 1.7, n / 2, 131 + c) - 0.5), wv = v + 0.6 * (noise(u * 0.5 + 7.1, v * 0.5 + 5.9, n / 2, 137 + c) - 0.5);
+    const mixed = 0.62 * noise(wu, wv, n, 101 + c * 7) + 0.38 * noise(u * 2 + 0.37, v * 2 + 0.61, n * 2, 151 + c * 5);
+    // (Spread again to nought and one: two added are bunched round a half, and the look's lines are drawn for one.)
+    px[(j * S + i) * 4 + c] = Math.round(255 * Math.max(0, Math.min(1, 0.5 + (mixed - 0.5) * 1.45)));
   }
   return px;
 }

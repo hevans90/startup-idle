@@ -457,7 +457,7 @@ export function createGpuWater(
     + state.nx * state.ny * state.layers
     // And its ice, the same again. @see ColumnField.ice
     + state.nx * state.ny * state.layers
-    // And the water on its ice. @see ColumnField.over
+    // And the water parked under its ice. @see ColumnField.under
     + state.nx * state.ny * state.layers
     // And the named cells beside it: a full readback carries both. @see requestFull
     + WANT_MAX
@@ -751,10 +751,8 @@ export function createGpuWater(
         into.ice.set(frozen, base + from);
         let some = false;
         for (let k = 0; k < frozen.length; k++) if (frozen[k] > 0) { some = true; break; }
-        // And the water lying on it: any says there is some to look at. @see ColumnField.overed
-        const lying = raw.subarray(state.offset.over + base + from, state.offset.over + base + upto);
-        into.over.set(lying, base + from);
-        if (!into.overed) for (let k = 0; k < lying.length; k++) if (lying[k] > 0) { into.overed = true; break; }
+        // And the water parked under its sheets. @see ColumnField.under
+        into.under.set(raw.subarray(state.offset.under + base + from, state.offset.under + base + upto), base + from);
         if (some) { into.iced = true; iceless = 0; }
         else if (into.iced && into.iceTemp >= 0 && ++iceless > ICE_ROUNDS * into.layers) { into.iced = false; into.overed = false; }
       }
@@ -1102,9 +1100,9 @@ export function createGpuWater(
         at: state.offset.ice + a * state.cells + band.y0 * state.nx,
         len: bandRows,
       })),
-      // And the water on it, the same.
+      // And the water parked under it, the same.
       ...Array.from({ length: state.layers }, (_, a) => ({
-        at: state.offset.over + a * state.cells + band.y0 * state.nx,
+        at: state.offset.under + a * state.cells + band.y0 * state.nx,
         len: bandRows,
       })),
     ];
@@ -1520,7 +1518,7 @@ export function createGpuWater(
         room: dripRoom(field.drips), cell: field.cell, frameDt: whole,
         arriveN, wantN,
         // (Ice looked at while there is some, or it is cold enough for some. @see fluid/ice)
-        iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp,
+        iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp, iceSnow: field.iceSnow,
         // The device counts its own cliff edges; this is only the ceiling the
         // falls dispatch is sized from — the worst case, two per cell, and
         // deliberately so. @see cliffCount, and the note on FallsPass.encode

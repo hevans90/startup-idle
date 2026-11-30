@@ -55,7 +55,7 @@
  * upload and every readback, and a translation is a place to be wrong that
  * nothing in the physics is asking for.
  */
-import { FILM_MIN, FILM_RUN, ICE_BREAK, LOCK, MILD, SKIN, V_STILL, WEAR } from "../ice";
+import { FILM_COLD, ICE_BREAK, SNOW_DEEP, UNDER_RUN, LOCK, MILD, SKIN, V_STILL, WEAR } from "../ice";
 import {
   MATERIAL_SLOTS, MAX_FLOW_SPEED, rimLength, type Arrivals, type ColumnField,
 } from "../columns";
@@ -66,7 +66,7 @@ import type { Stamps } from "./stamps";
 const num = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
 
 /**
- * Bytes in the uniform block. Twenty-five `vec4`s — see `writeConsts`.
+ * Bytes in the uniform block. Twenty-six `vec4`s — see `writeConsts`.
  *
  * GROWS WITH THE STRUCT, and forgetting that is a real failure rather than a
  * tidy-up: the binding is made at exactly this size, so a `Consts` that has
@@ -75,7 +75,7 @@ const num = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
  * compare harness is what caught it. @see CONSTS_STRIDE, which is a multiple
  * of 256 and has plenty of room.
  */
-const CONSTS_BYTES = 400;
+const CONSTS_BYTES = 416;
 
 /**
  * How far apart one substep's constants sit from the next.
@@ -433,8 +433,10 @@ export const FIELDS = [
   "tileOn", "tileList",
   // WATER LOCKED AS ICE, a slot. Last, so no run before it moves. @see fluid/ice
   "ice", "iceIn",
-  // WATER LYING ON THE ICE, a slot, and the divergence's count of what ran on and off it. @see fluid/ice filmMoved
-  "over", "overIn",
+  // WHAT STANDS ON A SHEET, for what is drawn of it; and THE WATER PARKED UNDER ONE. @see ColumnField.under
+  "over", "under",
+  // And the divergence's count of what ran in under each sheet, less what ran out. @see fluid/ice underMoved
+  "underIn",
   // WHAT IS DRAWN OF A SLOT: its water and its ice together, which is where its surface is. Written with every
   // depth (@see setDepth), and what the depth's texture is filled from. @see copyOut
   "shown",
@@ -518,7 +520,7 @@ export type GpuState = {
 
 export type PassUniforms = {
   /** Whether any ice is looked at this step, and the warmth over the water, °C. Left out: none, and mild. @see fluid/ice */
-  iced?: boolean; iceTemp?: number;
+  iced?: boolean; iceTemp?: number; iceSnow?: number;
   x0: number; y0: number; x1: number; y1: number;
   gain: number; bedGain: number; hMax: number; minHead: number;
   dt: number; windDepth: number; spread: number;
@@ -602,7 +604,7 @@ export function fieldSizes(
     // Whole rows of LATCH_ROW bytes, so the copy never reads past the field.
     fallByte: Math.ceil((pairCells * 2) / LATCH_ROW) * (LATCH_ROW / 4),
     tileOn: tileCount(nx, ny), tileList: tileCount(nx, ny),
-    ice: slotCells, iceIn: slotCells, over: slotCells, overIn: slotCells, shown: slotCells,
+    ice: slotCells, iceIn: slotCells, over: slotCells, under: slotCells, underIn: slotCells, shown: slotCells,
   };
 }
 
@@ -1087,7 +1089,8 @@ export function upload(s: GpuState, f: ColumnField) {
   put("foul", f.foul);
   put("ice", f.ice);
   put("over", f.over);
-  { const shown = new Float32Array(f.depth.length); for (let i = 0; i < shown.length; i++) shown[i] = f.depth[i] + f.ice[i] + f.over[i]; put("shown", shown); }
+  put("under", f.under);
+  { const shown = new Float32Array(f.depth.length); for (let i = 0; i < shown.length; i++) shown[i] = f.depth[i] + f.ice[i] + f.under[i]; put("shown", shown); }
   for (let i = 0; i < f.bestMat.length; i++) wide[i] = f.bestMat[i];
   put("bestMat", wide);
   // READ BEFORE IT IS WRITTEN by the cliff pass — it is how a column knows
@@ -1185,7 +1188,8 @@ export function writeConsts(
   i32[91] = u.tileReach ?? 1;
   // The ice: where it is kept, whether any of it is looked at, and how warm it is over the water. @see fluid/ice
   i32[92] = o.ice; i32[93] = u.iced ? 1 : 0; f32[94] = u.iceTemp ?? MILD; i32[95] = o.shown;
-  i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.overIn;
+  i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.under; f32[99] = u.iceSnow ?? 0;
+  i32[100] = o.underIn;
   s.device.queue.writeBuffer(s.consts, (slot % CONSTS_SLOTS) * CONSTS_STRIDE, buf);
 }
 
@@ -1280,7 +1284,8 @@ struct Consts {
   o15: vec4<i32>,        // offsets: slotMask, foul, foulIn, volIn
   o16: vec4<i32>,        // tiles: whether walked, tileOn, tileList, reach
   o17: vec4<i32>,        // ice: offset, whether looked at, the warmth over the water (a float's bits); shown: offset
-  o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, overIn
+  o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, under; the snow lying (a float's bits)
+  o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out)
 };
 
 @group(0) @binding(0) var<uniform> consts : Consts;
@@ -1394,6 +1399,13 @@ fn slotMaskAt(i: i32) -> u32 { return bitcast<u32>(field[consts.o15.x + i]); }
 // WATER LOCKED AS ICE, and the rates it comes and goes by: the twins of fluid/ice, which says why.
 fn icedOn() -> bool { return consts.o17.y != 0; }
 fn iceTemp() -> f32 { return bitcast<f32>(consts.o17.z); }
+fn iceSnow() -> f32 { return bitcast<f32>(consts.o18.w); }
+// What shallow water's freezing is multiplied by on snow, or ground frozen hard. The twin of fluid/ice onSnow.
+fn onSnow(depth: f32, temp: f32) -> f32 {
+  if (depth >= ${num(SNOW_DEEP)} || temp >= 0.0) { return 1.0; }
+  let cold = clamp(max(iceSnow(), -temp / 8.0), 0.0, 1.0);
+  return 1.0 + ${num(FILM_COLD - 1)} * (1.0 - depth / ${num(SNOW_DEEP)}) * cold;
+}
 fn iceAt(i: i32) -> f32 { return field[consts.o17.x + i]; }
 fn setIce(i: i32, v: f32) { field[consts.o17.x + i] = v; }
 fn iceInAt(i: i32) -> f32 { return field[consts.o18.x + i]; }
@@ -1452,40 +1464,67 @@ fn setRate(i: i32, v: f32) { field[consts.o3.x + i] = v; }
 fn setBreakAge(i: i32, v: f32) { field[consts.o3.y + i] = v; }
 fn setBroke(i: i32, v: f32) { field[consts.o3.z + i] = v; }
 // (And what is drawn of it with it: the water and its ice together. Set a slot's ice BEFORE its depth.)
-// (What is drawn of it goes with it: its water, its ice and what lies on that. But under more than a skin of ice
-// the sheet is stiff, and what is drawn of it follows in the apply pass, held to a rate. @see fluid/ice SHEET_RATE)
-fn setDepth(i: i32, v: f32) {
-  field[consts.o0.y + i] = v;
-  let ic = field[consts.o17.x + i];
-  if (ic < ${num(SKIN)}) { field[consts.o17.w + i] = v + ic + field[consts.o18.y + i]; }
+// A SHEET IS THE FLOOR: where a slot's ice is locked, what is parked under it and the ice are ground to the water
+// on it, and that water is its depth. Elsewhere the ice floats in the depth. The twins of fluid/columns.
+fn underAt(i: i32) -> f32 { return field[consts.o18.z + i]; }
+fn setUnder(i: i32, v: f32) { field[consts.o18.z + i] = v; }
+fn underInAt(i: i32) -> f32 { return field[consts.o19.x + i]; }
+fn setUnderIn(i: i32, v: f32) { field[consts.o19.x + i] = v; }
+// UNDER THE SHEETS the water still runs. A slot's level for it (a sheet floats on what is under it), what of a
+// slot this rule may move (all that is parked; of open water a quarter), and what goes by one edge in a step.
+// The twins of fluid/ice underMoved and fluid/columns underFlow.
+fn underLevel(i: i32) -> f32 {
+  let ic = iceAt(i);
+  return groundAt(i) + select(depthAt(i), underAt(i), ic >= ${num(LOCK)}) + ic;
+}
+fn underHas(i: i32) -> f32 { return select(depthAt(i) * 0.25, underAt(i), iceAt(i) >= ${num(LOCK)}); }
+fn underMoved(amount: f32, top: f32, other: f32) -> f32 {
+  let fall = top - other;
+  if (amount <= 0.0 || fall <= 0.0) { return 0.0; }
+  return min(min(amount * 0.25, fall * 0.25), ${num(UNDER_RUN)} * amount * fall * dt());
+}
+fn sheetAt(i: i32) -> bool { return icedOn() && iceAt(i) >= ${num(LOCK)}; }
+fn floorAt(i: i32) -> f32 {
+  if (!icedOn()) { return groundAt(i); }
+  let ic = iceAt(i);
+  return groundAt(i) + select(0.0, ic + underAt(i), ic >= ${num(LOCK)});
+}
+// (The ice that floats on a slot's water: none of a sheet's.)
+fn floatAt(i: i32) -> f32 {
+  if (!icedOn()) { return 0.0; }
+  let ic = iceAt(i);
+  return select(ic, 0.0, ic >= ${num(LOCK)});
 }
 fn shownAt(i: i32) -> f32 { return field[consts.o17.w + i]; }
 fn setShown(i: i32, v: f32) { field[consts.o17.w + i] = v; }
-// THE WATER ON THE ICE, and the divergence's count of what ran on and off. @see fluid/ice
-fn overAt(i: i32) -> f32 { return field[consts.o18.y + i]; }
-fn setOver(i: i32, v: f32) { field[consts.o18.y + i] = v; }
-fn overInAt(i: i32) -> f32 { return field[consts.o18.z + i]; }
-fn setOverIn(i: i32, v: f32) { field[consts.o18.z + i] = v; }
-// What a film ov deep moves this step from a top to a top by one edge. The twin of fluid/ice filmMoved.
-fn iceFilm(ov: f32, top: f32, other: f32) -> f32 {
-  let can = ov - ${num(FILM_MIN)};
-  let fall = top - other;
-  if (can <= 0.0 || fall <= 0.0) { return 0.0; }
-  return min(min(can * 0.25, fall * 0.25), ${num(FILM_RUN)} * ov * fall * dt());
+// (What is drawn of it goes with it. On a sheet: what is parked, the ice, and the water on it — and that water,
+// by itself, for the look. Under a skin or none: the water and its ice. Between the two the sheet is stiffening,
+// and what is drawn follows in the apply pass, held to a rate. Set a slot's ice and what is parked BEFORE its depth.)
+fn setDepth(i: i32, v: f32) {
+  field[consts.o0.y + i] = v;
+  let ic = field[consts.o17.x + i];
+  if (ic >= ${num(LOCK)}) {
+    field[consts.o17.w + i] = field[consts.o18.z + i] + ic + v;
+    field[consts.o18.y + i] = v;
+  } else {
+    field[consts.o18.y + i] = 0.0;
+    if (ic < ${num(SKIN)}) { field[consts.o17.w + i] = v + ic; }
+  }
 }
-// WATER THAT CAME DOWN ON A SLOT: what of it joins the slot's water. On a sheet none does — it lies on top, a
-// little of the ice worn into it, and what is drawn rises by it; on less than a sheet it breaks through, with the
-// ice it opened. Its ice BEFORE its depth. The twin of fluid/columns ontoIce.
-fn ontoIce(i: i32, came: f32) -> f32 {
+// WATER THAT CAME DOWN ON A SLOT: what of it, and of what it set loose, joins the slot's depth. On a sheet it is
+// on top already; it wears a little of the ice into itself, and a sheet worn to less than one floats again on
+// what was parked. On less than a sheet it breaks through, with the ice it opened. The twin of fluid/columns
+// ontoIce.
+fn ontoIce(i: i32, came: f32, fell: bool) -> f32 {
   if (!icedOn() || came <= 0.0) { return came; }
   let ic = iceAt(i);
   if (ic <= 0.0) { return came; }
   if (ic >= ${num(LOCK)}) {
-    let worn = min(ic, came * ${num(WEAR)});
+    let worn = select(0.0, min(ic, came * ${num(WEAR)}), fell);
     setIce(i, ic - worn);
-    setOver(i, overAt(i) + came + worn);
-    setShown(i, shownAt(i) + came);
-    return 0.0;
+    var into = came + worn;
+    if (ic - worn < ${num(LOCK)}) { into = into + underAt(i); setUnder(i, 0.0); }
+    return into;
   }
   let m = min(ic, came * ${num(ICE_BREAK)});
   setIce(i, ic - m);

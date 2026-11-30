@@ -72,12 +72,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (d > 0.0 && mat != 0.0) { setMaterial(i, mat); }
   // (Poured on a sheet it lies on top, on less it breaks through: what actually came, as the host counts it.
   // @see ontoIce)
+  // (Taken from under a sheet too, once what is on it has gone: an intake under the ice draws on. As addWater.)
+  if (d < 0.0 && d > -1.0e5 && icedOn() && underAt(i) > 0.0) {
+    let short = -(depthAt(i) + d);
+    if (short > 0.0) { setUnder(i, max(0.0, underAt(i) - short)); }
+  }
   let came = next - depthAt(i);
   var into = next;
-  if (came > 0.0) { into = depthAt(i) + ontoIce(i, came); }
+  if (came > 0.0) { into = depthAt(i) + ontoIce(i, came, false); }
   setDepth(i, into);
   // (A column emptied — something solid put where its water was — loses its ice with it. See emptyColumn.)
-  if (next <= 0.0) { setFoul(i, 0.0); if (d <= -1.0e5) { setIce(i, 0.0); setOver(i, 0.0); } if (d <= -1.0e5 || !icedOn() || iceAt(i) <= 0.0) { setMaterial(i, 0.0); } }
+  if (next <= 0.0) { setFoul(i, 0.0); if (d <= -1.0e5) { setIce(i, 0.0); setUnder(i, 0.0); } if (d <= -1.0e5 || !icedOn() || iceAt(i) <= 0.0) { setMaterial(i, 0.0); } }
   // (What is drawn of it, again, now its ice is settled. See setDepth.)
   if (d <= -1.0e5) { setDepth(i, next); }
 

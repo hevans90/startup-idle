@@ -52,7 +52,7 @@ export const ICE_FULL = 0.6;
  * as of its water, less the nearer it is to `LOCK` — and none into a column whose own ice has locked, so floes
  * stop against a sheet and pile there. Thicker, and it is a sheet, and stays. Nothing goes over a lip.
  */
-export const LOCK = 0.15;
+export const LOCK = 0.1;
 export const driftOf = (ice: number): number => (ice >= LOCK ? 0 : ice <= 0 ? 1 : 1 - ice / LOCK);
 /** The ice that goes with `move` of water (≥ 0) out of a column `depth` deep holding `ice`, into one holding `into`. */
 export const iceCarried = (move: number, ice: number, depth: number, into: number): number =>
@@ -65,30 +65,48 @@ export const iceCarried = (move: number, ice: number, depth: number, into: numbe
 export const ICE_BREAK = 2;
 export const iceBroken = (came: number, ice: number): number => (came > 0 && ice > 0 ? Math.min(ice, came * ICE_BREAK) : 0);
 /**
- * ON A SHEET IT LIES ON TOP. A column under ice `LOCK` thick or more keeps what arrives from above as `over`: water
- * on the ice, the third part of what a column holds (`depth` under the ice, `ice`, `over` on it). It does not load
- * the sheet — the water under goes by the ground, itself and its ice, as ever — and it RUNS ACROSS THE ICE as a
- * film with no way of its own: from the higher top to the lower by how deep it lies and how far the step
- * (`FILM_RUN`), never more than a quarter of what can move by an edge in a step and never past level; less than
- * `FILM_MIN` of it wets the ice and stays. Onto another sheet it is still on top; onto open water or thin ice it
- * joins the water there; over a lip, or once its own ice thins under `LOCK`, it goes through to the water under.
- * BELOW NOUGHT IT FREEZES ON, from above and with nothing over it to slow it; and WHAT ARRIVES WEARS THE ICE it
- * lands on, `WEAR` of it a part — nothing to notice of one pour, and a fall's whole winter through the sheet.
- * ABOVE NOUGHT a sheet melts into it: ponds on the ice, till the sheet thins and lets them through.
+ * A SHEET IS THE FLOOR. Once a column's ice is `LOCK` thick the water that was under it is parked — still, the
+ * sheet's and not the solver's (@see ColumnField.under) — and the column's `depth` is the water ON the ice, which
+ * the solver runs exactly as it runs water over ground: the same flow, the same waves and foam, the same falls,
+ * its floor the ground, what is parked and the ice together. So what comes down on a sheet runs across it, a river
+ * that reaches a frozen lake runs over it, and the sheet itself does not move. WHAT FALLS ON IT WEARS THE ICE it lands on,
+ * `WEAR` of it a part — a fall's, kept up, through the sheet in time; what is poured on it, or let out of a pipe,
+ * or rains, wears nothing, however much of it there is; thinned
+ * under `LOCK` the sheet floats again and what was parked is its water. BELOW NOUGHT what lies on a sheet freezes
+ * onto it, `FILM_COLD` times as fast as open water (it has cold under it as well as over it) and next to none of it
+ * where it is running; ABOVE NOUGHT a sheet melts from its top into ponds on itself, `POND_SHARE` of the melt, and
+ * from under.
  */
-export const FILM_MIN = 0.012, FILM_RUN = 30, WEAR = 0.02;
-/** The share of a sheet's melt that comes off its top and lies on it; the rest goes off its underside into the water. A third: enough to run into the hollows and stand there as ponds, and not a flood over the whole of it. */
-export const POND_SHARE = 0.3;
-/** What freezes onto a sheet from the water on it, a second: the still water's rate, and next to none of it where the film is running (`run`, what it gains or loses a second) — a fall's foot does not freeze over, a puddle does. */
-export const FILM_STILL = 0.05;
-/** How many times faster than still open water: it lies on ice that is itself below nought, and freezes from under as well as from over. */
+export const WEAR = 0.02;
+/**
+ * UNDER A SHEET THE WATER STILL RUNS. What is parked under one sheet goes to what is parked under the next, and
+ * in and out at the ice's edge to the water beside it, by the levels (a sheet floats on what is under it: its
+ * level is the ground, that water and the ice) — with no way of its own, a slow steady going, as water under ice
+ * goes: `UNDER_RUN` by what there is and how far the step, never more than a quarter of it by an edge in a step
+ * and never past level. So a frozen river is frozen, and runs; and nothing climbs onto the ice that can go under.
+ * Not over a lip. A sheet's underside grows down into its water only to `UNDER_KEEP` of it: a river frozen over
+ * keeps a way under.
+ */
+export const UNDER_RUN = 40, UNDER_KEEP = 0.15;
+export const underMoved = (amount: number, from: number, to: number, dt: number): number => {
+  const drop = from - to;
+  if (!(amount > 0) || !(drop > 0)) return 0;
+  return Math.fround(Math.min(amount * 0.25, drop * 0.25, UNDER_RUN * amount * drop * dt));
+};
 export const FILM_COLD = 3;
-export const filmFreeze = (temp: number, run: number): number => (temp < 0 ? (FILM_COLD * FREEZE * -temp) / (1 + (run / FILM_STILL) * (run / FILM_STILL)) : 0);
-/** What a film `over` deep moves in `dt` seconds from a top `from` to a top `to`, by one edge. */
-export const filmMoved = (over: number, from: number, to: number, dt: number): number => {
-  const can = over - FILM_MIN, drop = from - to;
-  if (!(can > 0) || !(drop > 0)) return 0;
-  return Math.fround(Math.min(can * 0.25, drop * 0.25, FILM_RUN * over * drop * dt));
+/** The share of a sheet's melt that comes off its top and lies on it; the rest goes off its underside into the water. A third: enough to stand in the hollows as ponds, and not a flood over the whole of it. */
+export const POND_SHARE = 0.3;
+/**
+ * ON SNOW, AND ON GROUND FROZEN HARD, shallow water freezes as fast as water on ice does: what is poured or falls
+ * or runs out onto a winter's ground has cold under it as well as over it. By how shallow it lies (none of it at
+ * `SNOW_DEEP` and deeper: a pond's worth is not chilled by its bed) and how much snow lies there, or how hard the
+ * frost is where none does. What a slot's freezing is multiplied by; one where it does not apply.
+ */
+export const SNOW_DEEP = 0.5;
+export const onSnow = (depth: number, snow: number, temp: number): number => {
+  if (!(depth < SNOW_DEEP) || !(temp < 0)) return 1;
+  const cold = Math.max(snow, Math.min(1, -temp / 8));
+  return 1 + (FILM_COLD - 1) * (1 - depth / SNOW_DEEP) * Math.max(0, Math.min(1, cold));
 };
 /**
  * A SHEET IS STIFF. The water under it still moves — a wave goes under ice as it goes anywhere — but the sheet
