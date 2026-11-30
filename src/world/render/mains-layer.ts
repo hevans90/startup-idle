@@ -226,12 +226,13 @@ const PIPE_Z = 0.75;
 const DIM = 0x05080d;
 const STATE_COLOUR: Record<MainState, number> = {
   flowing: 0x3fe08a, full: 0x5fb7ff, "no-head": WARN, unpaid: WARN, dry: 0xe5484d, "no-source": 0xe5484d, "no-outlet": 0xe5484d, burst: 0xe5484d, "backed-up": 0xe5484d,
+  icing: WARN, frozen: 0xe5484d, iced: 0xe5484d,
 };
 
 /** How the Pipes view draws a network's line, by its state: whole, broken, or dots. The list's key says the same. */
 export function overlayLine(state: MainState | undefined): "whole" | "broken" | "dots" {
   if (!state || state === "flowing" || state === "full") return "whole";
-  return state === "no-head" || state === "unpaid" ? "broken" : "dots";
+  return state === "no-head" || state === "unpaid" || state === "icing" ? "broken" : "dots";
 }
 
 export type MainsLayer = {
@@ -440,7 +441,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
     for (const { show, flush, panes } of windows.values()) {
       for (const p of panes) {
         const x = p.i % g.w, y = (p.i / g.w) | 0, { ax, ay, from, to } = p.span;
-        let fills: [number, number], speed = 0, way = p.way, slop = 0;
+        let fills: [number, number], speed = 0, way = p.way, slop = 0, ice = 0;
         const told = forced?.(g, p.i, now / 1000);
         if (told) {
           // Told what to show: the gallery's. @see glass-state
@@ -459,6 +460,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
           const f = here?.fill ?? 0, at = (k: number) => (k < 0 ? f + (prev - f) * -k : f + (next - f) * k);
           fills = [at(from), at(to)];
           if (here && here.flow > 0.1) { speed = 0.35 + Math.min(2, here.flow) * 0.6; way = here.dir[0] * ax + here.dir[1] * ay < 0 ? -1 : 1; }
+          ice = here?.ice ?? 0;
           // How fouled the water in it is.
           slop = mainReportAt(g, x, y)?.fouled ?? 0;
         }
@@ -467,7 +469,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
         // WHAT IT LEFT where it stood: the film drains down toward the level, slop's slowly.
         const levels = [levelOf(fills[0]), levelOf(fills[1])], drain = (slop > 0.5 ? 0.06 : 0.25) * dt;
         for (const e of [0, 1] as const) p.film[e] = Math.max(Math.min(1, levels[e]), p.film[e] - drain);
-        show(p.pane, { ends: [{ level: levels[0], film: p.film[0] }, { level: levels[1], film: p.film[1] }], carried: p.carried, speed, slop });
+        show(p.pane, { ends: [{ level: levels[0], film: p.film[0] }, { level: levels[1], film: p.film[1] }], carried: p.carried, speed, slop, ice });
       }
       flush();
     }

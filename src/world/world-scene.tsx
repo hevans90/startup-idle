@@ -72,6 +72,9 @@ import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startF
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
 import { setPartRenderer } from "./render/gpu-part";
+import { holdIceTemp, iceTempAt, iceTempLooked } from "./water/ice";
+import { setWaterSnow } from "./render/water-gpu";
+import { holdLiveIce } from "./render/pipe-live";
 import { spreadTreeWrites } from "./render/tree-mesh";
 import { submitNow } from "./render/gpu-queue";
 import { stepGrowth, stepHarbour, stepPeople, stepPlumbing, stepSites, worksClock, type WorksSeen } from "./step-world";
@@ -81,7 +84,7 @@ import {
 } from "./render/bands";
 import { boundsCentre, fitScale, visibleBandRange, worldBounds } from "./render/camera";
 import { buildTerrain, createTerrainLayer, flushTerrain, type TerrainLayer } from "./render/terrain";
-import { canopyGround, castGround, destroyGroundMesh, seasonGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
+import { canopyGround, castGround, destroyGroundMesh, seasonGround, rimeGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
 import { setSunSeason, shadowRev, shadowSeason, sunHome, sunRev } from "./light";
 import { relightHouses } from "./houses/house-light";
 import { housesLoaded } from "./houses/houses-sheet";
@@ -1503,6 +1506,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         window.__frameCompare = async (
           frames = 60, sprayScene = false,
           bridged: boolean | "dry" | "road" | "full" = false,
+          temp?: number,
         ) => {
           const device = (app.renderer as unknown as { gpu?: { device: GPUDevice } })
             .gpu?.device;
@@ -1515,19 +1519,19 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // AND THE WORLD'S OWN CROSSING, which is the only one of the three
           // whose geometry somebody could actually build. @see crossingPoured
           if (bridged === "road") {
-            return compareFrames(device, frames, crossingPoured, undefined, SPRAY_BOUNDS);
+            return compareFrames(device, frames, crossingPoured, undefined, SPRAY_BOUNDS, temp);
           }
           if (bridged) {
             return compareFrames(
               device, frames,
               bridged === "dry" ? spannedDry : bridged === "full" ? spannedFull : spanned,
-              undefined, bridged === "dry" ? undefined : SPRAY_BOUNDS,
+              undefined, bridged === "dry" ? undefined : SPRAY_BOUNDS, temp,
             );
           }
           // THE WINDY SCENE ON ITS OWN BOUNDS. @see WIND_BOUNDS
           return sprayScene
-            ? compareFrames(device, frames, spray, undefined, SPRAY_BOUNDS)
-            : compareFrames(device, frames, accelScene, undefined, WIND_BOUNDS);
+            ? compareFrames(device, frames, spray, undefined, SPRAY_BOUNDS, temp)
+            : compareFrames(device, frames, accelScene, undefined, WIND_BOUNDS, temp);
         };
         // THE SAME POUR, DRIVEN LIKE THE TICK. @see checkPourLive
         // STARTED RATHER THAN AWAITED: it paces itself on animation frames, so
@@ -3236,6 +3240,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     if (import.meta.env.DEV) {
       // Off and on, for timing one against the other; and what it has done.
       // (And `moving`: the moving view's copy at fewer pixels, off and on.)
+      // (The warmth over the water held, to look at a freeze or a thaw; null lets the weather say. @see water/ice)
+      window.__iceTemp = holdIceTemp;
+      window.__pipeFrost = holdLiveIce;
       // (For one against the other: the map's tables sent by the parts that changed, or whole. @see gpu-part)
       window.__gpuParts = (on: boolean) => setPartRenderer(on ? (app.renderer as unknown as Renderer) : null);
       window.__groundCache = (on?: boolean, moving?: boolean) => {
@@ -3448,7 +3455,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       }
       const harbour = stepHarbour(useWorldStore.getState().grid, field, dt, useWorldStore.getState().playing);
       // MOMENTS: the first coaster or ship to call at a port sounds its horn; a river fallen too low for a port's ships is said. @see Traffic.firsts
-      if (harbour.firsts.length || harbour.lows.length) {
+      if (harbour.firsts.length || harbour.lows.length || harbour.ices.length) {
         const g = useWorldStore.getState().grid, playing = useWorldStore.getState().playing;
         for (const first of harbour.firsts) {
           sfx("horn");
@@ -3458,6 +3465,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         for (const id of harbour.lows) {
           const name = (structureDef(g.structures.get(id)?.def ?? "")?.name ?? "seaport").replace(/^seaport/, "Seaport");
           if (playing) useWorldStore.setState({ notice: { text: `River too low for ${name}'s bigger ships`, at: Date.now() } });
+        }
+        for (const id of harbour.ices) {
+          const name = (structureDef(g.structures.get(id)?.def ?? "")?.name ?? "seaport").replace(/^seaport/, "Seaport");
+          if (playing) useWorldStore.setState({ notice: { text: `River iced over: no ships for ${name}`, at: Date.now() } });
         }
       }
       // THE INVESTOR, ARRIVED: their yacht has called at the pontoon. @see callInvestor
@@ -4262,6 +4273,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // (By the calendar itself: a year looked at on the editor's slider pours nothing. @see held)
           const tRun = useCalendarStore.getState().real(), seconds = (tRun - R.t) * YEAR_SECONDS;
           if (seconds > 0 && seconds < 60) stepRain(st.grid, field, R.c, tRun, seconds, tRun === tCal ? R.lying : groundAt(tRun));
+          // (And how cold it is over the water, for its ice. @see water/ice)
+          // (In the editor a year held on the slider freezes as it looks; in play only the calendar does. @see iceTempLooked)
+          { const looked = st.playing ? null : useCalendarStore.getState().held;
+            field.columns.iceTemp = looked !== null ? iceTempLooked(looked) : iceTempAt(tRun, st.grid.w, st.grid.h); }
+          // (And how much of the water is ice, for the rime on its banks: a column in sixteen looked at.)
+          { const ice = field.columns.ice, deep = field.columns.depth; let wetN = 0, sum = 0;
+            if (field.columns.iced) for (let i = 0; i < ice.length; i += 16) if (ice[i] > 0 || deep[i] > 0) { wetN++; sum += Math.min(1, ice[i] / 0.12); }
+            const gmR = tlRef.current?.ground; if (gmR) rimeGround(gmR, wetN ? sum / wetN : 0); }
           R.t = tRun; R.at = now;
         }
         // (What hurts it: fouled water by it, and a drought or heatwave under way. @see vegetation/stress)
@@ -4310,6 +4329,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // (The season's sun: how far a shadow is thrown.)
         setSunSeason(smooth ? shadowSeason(yearPart(tCal)) : 1);
         setSnowLying(smooth ? L.snow : 0);
+        // (And on the ice. @see water-gpu waterLook)
+        setWaterSnow(smooth ? L.snow : 0);
         if (plRef.current) snowPaved(plRef.current, useWorldStore.getState().grid, snowStep());
         seasonGround(tlRef.current.ground, smooth ? { ...gs, dry: Math.min(2, gs.dry + scorch), snow: L.snow } : null, yearPart(tCal), smooth ? L.wet : 0, smooth ? L.frost : 0, useCalendarStore.getState().held !== null, smooth ? rainRef.current.front ?? null : null);
       }

@@ -118,7 +118,8 @@ function vert(m: PipeMesh, s: number, u: number, v: number, h: number, nu: numbe
   m.u32[o + 5] = colour;
   // Plain, it says nothing: three noughts.
   const of = along === undefined ? 0 : material;
-  m.f32[o + 6] = of ? along! : 0; m.f32[o + 7] = of ? across : 0; m.f32[o + 8] = of ? of + LIVE_BASE * slot : 0;
+  // (A plain piece built in a slot keeps the slot, and nothing else: a pump house's roof takes its frost by it.)
+  m.f32[o + 6] = of ? along! : 0; m.f32[o + 7] = of ? across : 0; m.f32[o + 8] = of + LIVE_BASE * slot;
   return m.nv++;
 }
 

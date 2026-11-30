@@ -105,7 +105,10 @@ const detail = (vec3: string) => `
     + 0.12 * bead * steel - 0.05 * spiral * steel + 0.1 * scuff * steel - 0.14 * stain * steel
     - 0.08 * board * concrete + 0.06 * pourTone * concrete
     + 0.12 * brickTone * (1.0 - mortar) * brick;
-  let base = base2 * wear;
+  // FROST, where the pipe behind it has ice in it: white on its top and thinner down its sides, grained. @see setLiveIce
+  let hoar = fract(sin(floor(al * 34.0) * 12.9898 + floor(ac * 18.0 + al * 7.0) * 78.233) * 43758.5453);
+  let rime = vLive.z * (0.42 + 0.5 * smoothstep(-0.2, 0.8, n.z)) * (0.75 + 0.25 * hoar * fine);
+  let base = mix(base2 * wear, ${vec3}(0.88, 0.93, 0.97), rime);
 `;
 /** The names in `detail` and `light` that are vectors: GLSL has to be told. */
 const VECTORS = "n|lit|basew|base0|base1|base2|base";
@@ -180,7 +183,7 @@ fn mainFragment(
   // ITS SLOT rides with its material, the same at every corner of a piece: read here, where a texture may be. @see LIVE_BASE
   let slot = floor((vMat.z + 0.5) / ${LIVE_BASE}.0);
   let mz = vMat.z - ${LIVE_BASE}.0 * slot;
-  let vLive = textureLoad(uLive, vec2<i32>(i32(slot) % ${LIVE_WIDE}, i32(slot) / ${LIVE_WIDE}), 0).xy;
+  let vLive = textureLoad(uLive, vec2<i32>(i32(slot) % ${LIVE_WIDE}, i32(slot) / ${LIVE_WIDE}), 0).xyz;
 ${light("vec3<f32>")}
   return vec4<f32>(lit * vColor.a, vColor.a) * vTint;
 }
@@ -227,7 +230,7 @@ uniform sampler2D uLive;
 void main() {
   float slot = floor((vMat.z + 0.5) / ${LIVE_BASE}.0);
   float mz = vMat.z - ${LIVE_BASE}.0 * slot;
-  vec2 vLive = texelFetch(uLive, ivec2(int(slot) % ${LIVE_WIDE}, int(slot) / ${LIVE_WIDE}), 0).xy;
+  vec3 vLive = texelFetch(uLive, ivec2(int(slot) % ${LIVE_WIDE}, int(slot) / ${LIVE_WIDE}), 0).xyz;
 ${light("vec3").replace(new RegExp(`\\blet (${VECTORS}) =`, "g"), "vec3 $1 =").replace(/\blet /g, "float ")}
   finalColor = vec4(lit * vColor.a, vColor.a) * vTint;
 }

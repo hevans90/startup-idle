@@ -46,7 +46,7 @@ export const DRY_WITHIN = 60;
 export const NEARLY_FULL = 0.9;
 
 /** The states that are the player's to be told of. A pipe not finished — no source, nothing fed, no exit — is not news. */
-const FAULTS = new Set(["dry", "burst", "backed-up", "unpaid", "surcharged", "no-head"]);
+const FAULTS = new Set(["dry", "burst", "backed-up", "unpaid", "surcharged", "no-head", "frozen"]);
 const TRUNK: Record<string, { title: string; text: string; tone: PipeTone }> = {
   flowing: { title: "Carrying", text: "Carrying slop to its exit", tone: "good" },
   idle: { title: "Empty", text: "Nothing in it", tone: "idle" },
@@ -54,6 +54,7 @@ const TRUNK: Record<string, { title: string; text: string; tone: PipeTone }> = {
   surcharged: { title: "Over full", text: "More than it carries: coming up at a manhole", tone: "bad" },
   "backed-up": { title: "Backed up", text: "Its slop is coming up at a manhole", tone: "bad" },
   unpaid: { title: "Lift stopped", text: "Not enough money to run its lift station", tone: "bad" },
+  frozen: { title: "Frozen", text: "Frozen: slop is backing up", tone: "bad" },
 };
 
 const named = (g: Grid, id: number) => {

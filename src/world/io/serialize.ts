@@ -23,7 +23,9 @@ import { restoreTanks, tankLevels } from "../slop/tanks";
 import { serviceDef } from "../agents/needs";
 import { startLadder, unlockedOf } from "../agents/unlocks";
 import { setSuggestOpen, suggestOpen } from "../pipes/suggest";
-import { pipesToMains } from "../water/mains";
+import { mainsIceSaved, pipesToMains, stashMainsIce } from "../water/mains";
+import { awayTemps, iceSaved, iceYear, stashIce } from "../water/ice";
+import { sewerIceSaved, stashSewerIce } from "../sewers/flow";
 import { vegAll } from "../vegetation/fields";
 
 export const WORLD_FILE_VERSION = 1;
@@ -156,6 +158,15 @@ export type WorldFile = {
   pollution?: string;
   slopTanks?: { id: number; level: number }[];
   /**
+   * ICE: on the water a tile at a time (base64 Float32Array, the mean of its columns), in the mains and in the
+   * sewers by the tile of each pipe that has any, and the year by the calendar it was saved in — a map opened
+   * later has its ice taken through the time between. OPTIONAL; only written when there is any. @see world/water/ice
+   */
+  ice?: string;
+  pipeIce?: [number, number][];
+  sewerIce?: [number, number][];
+  iceYear?: number;
+  /**
    * THE SERVICES THE TOWN HAS UNLOCKED, by id. OPTIONAL: a file from before
    * the ladder catches up to its headcount on its first step. @see stepLadder
    */
@@ -256,6 +267,13 @@ function vegSaved(grid: Grid, palette: readonly (string | null)[]): Pick<WorldFi
   };
 }
 
+/** A map's ice as its file keeps it: nothing where there is none. @see WorldFile.ice */
+function iceOf(grid: Grid, water?: WaterField | null) {
+  const ice = water ? iceSaved(water) : null, pipes = mainsIceSaved(grid), sewers = sewerIceSaved(grid);
+  if (!ice && !pipes.length && !sewers.length) return {};
+  return { ...(ice ? { ice: encodeF32(ice) } : {}), ...(pipes.length ? { pipeIce: pipes } : {}), ...(sewers.length ? { sewerIce: sewers } : {}), iceYear: iceYear() };
+}
+
 export function serializeWorld(
   grid: Grid,
   palette: { terrain: readonly (string | null)[]; paved: readonly (string | null)[] },
@@ -291,6 +309,7 @@ export function serializeWorld(
     ...(fleet ? { boats: saveFleet(fleet) } : {}),
     ...(water && pollutionSaved(water) ? { pollution: encodeF32(pollutionSaved(water)!) } : {}),
     ...(tankLevels(grid).length ? { slopTanks: tankLevels(grid) } : {}),
+    ...iceOf(grid, water),
     ...(unlockedOf(grid) ? { services: unlockedOf(grid) } : {}),
     // Which kinds of pipe the player has laid by hand and seen work: what opens their suggestions.
     ...(suggestOpen(grid).water || suggestOpen(grid).sewer ? { pipeHelp: suggestOpen(grid) } : {}),
@@ -443,6 +462,17 @@ export function deserializeWorld(
     if (b) boats.push(b);
   }
   if (typeof f.pollution === "string") stashPollution(grid, decodeF32(f.pollution, n));
+  {
+    const year = typeof f.iceYear === "number" && Number.isFinite(f.iceYear) ? f.iceYear : iceYear();
+    const pairs = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is [number, number] => Array.isArray(p) && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < n && typeof p[1] === "number" && p[1] > 0 && p[1] <= 1) : []);
+    if (typeof f.ice === "string") stashIce(grid, decodeF32(f.ice, n), year);
+    const mains = pairs(f.pipeIce), sewers = pairs(f.sewerIce);
+    if (mains.length || sewers.length) {
+      const { temps, dt } = awayTemps(year);
+      if (mains.length) stashMainsIce(grid, mains, temps, dt);
+      if (sewers.length) stashSewerIce(grid, sewers, temps, dt);
+    }
+  }
   if (Array.isArray(f.slopTanks)) {
     restoreTanks(grid, f.slopTanks.filter((t): t is { id: number; level: number } =>
       !!t && Number.isInteger(t.id) && typeof t.level === "number" && Number.isFinite(t.level) && t.level > 0 && grid.structures.has(t.id)));

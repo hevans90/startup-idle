@@ -29,6 +29,7 @@
  * does. @see wantFleet, wantDepth
  */
 import { wantDepth, type ColumnField } from "../../fluid/columns";
+import { ICE_SHIP } from "../../fluid/ice";
 import { COLUMNS_PER_TILE } from "../water/field";
 import { classOf } from "./classes";
 
@@ -128,7 +129,7 @@ const KEEP_APART = 0.62;
 export const createFleet = (): Fleet => ({ boats: [], next: 1, t: 0 });
 
 /** The water a boat reads, at a point in tile coordinates. */
-export type Sample = { surface: number; depth: number; ground: number; wet: boolean };
+export type Sample = { surface: number; depth: number; ground: number; wet: boolean; ice: number };
 
 /** Column coordinates of a point in tile coordinates: a tile is four columns. */
 const toColumns = (t: number) => (t + 0.5) * COLUMNS_PER_TILE - 0.5;
@@ -143,23 +144,25 @@ export function sampleWater(c: ColumnField, x: number, y: number): Sample {
   const x0 = Math.floor(fx), y0 = Math.floor(fy);
   const tx = fx - x0, ty = fy - y0;
   const dry = c.params.dryDepth;
-  let sw = 0, ss = 0, sd = 0, gw = 0, gs = 0;
+  // (Its ice with it: the surface a boat rides is the ice's top, and ice thick enough holds it. @see ICE_SHIP)
+  const iced = c.iced;
+  let sw = 0, ss = 0, sd = 0, gw = 0, gs = 0, si = 0;
   for (let j = 0; j < 2; j++) {
     for (let k = 0; k < 2; k++) {
       const cx = Math.min(c.nx - 1, Math.max(0, x0 + k));
       const cy = Math.min(c.ny - 1, Math.max(0, y0 + j));
       const w = (k ? tx : 1 - tx) * (j ? ty : 1 - ty);
       const i = cy * c.nx + cx;
-      const d = c.depth[i], g = c.ground[i];
+      const d = c.depth[i], g = c.ground[i], ice = iced ? c.ice[i] : 0;
       gw += w; gs += w * g;
-      if (d > dry) { sw += w; ss += w * (g + d); sd += w * d; }
+      if (d + ice > dry) { sw += w; ss += w * (g + d + ice); sd += w * d; si += w * ice; }
     }
   }
   if (sw <= 1e-6) {
     const ground = gw > 0 ? gs / gw : 0;
-    return { surface: ground, depth: 0, ground, wet: false };
+    return { surface: ground, depth: 0, ground, wet: false, ice: 0 };
   }
-  return { surface: ss / sw, depth: sd / sw, ground: gw > 0 ? gs / gw : 0, wet: true };
+  return { surface: ss / sw, depth: sd / sw, ground: gw > 0 ? gs / gw : 0, wet: true, ice: si / sw };
 }
 
 /** Whether a boat could float with its middle here. */
@@ -167,7 +170,9 @@ const floats = (c: ColumnField, x: number, y: number, draft = DRAFT) => {
   if (x < -0.5 || y < -0.5 || x > c.nx / COLUMNS_PER_TILE - 0.5 || y > c.ny / COLUMNS_PER_TILE - 0.5) {
     return false;
   }
-  return sampleWater(c, x, y).depth > draft;
+  const s = sampleWater(c, x, y);
+  // (Nor into ice it cannot break.)
+  return s.depth > draft && s.ice <= ICE_SHIP;
 };
 
 /** Put a boat on the water at tile (x, y), if there is water enough there. */
@@ -258,6 +263,9 @@ export function stepFleet(f: Fleet, c: ColumnField, dt: number, steer?: Steer): 
     if (b.moor) {
       b.vx += (MOOR_STIFF * (b.moor.x - b.x) - MOOR_DAMP * b.vx) * h;
       b.vy += (MOOR_STIFF * (b.moor.y - b.y) - MOOR_DAMP * b.vy) * h;
+    } else if (s.ice > ICE_SHIP) {
+      // ICED IN: held where it lies until the thaw, and leaving no wake.
+      b.vx = 0; b.vy = 0;
     } else if (b.afloat) {
       b.vx += (-SLOPE_PUSH * sx - DRAG * b.vx) * h;
       b.vy += (-SLOPE_PUSH * sy - DRAG * b.vy) * h;

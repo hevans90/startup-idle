@@ -961,6 +961,18 @@ export function canopyGround(gm: GroundMesh, grid: Grid, palette: Palette, cells
   if (moved) rows(gm, gm.edgeSource);
 }
 
+/**
+ * HOW MUCH OF THE WATER IS ICE, 0–1, for the rime on the banks round it: in sixteenths, and taken up as the year's
+ * small steps are (@see GroundMesh.drift) — it moves over minutes. @see mainFragment "SNOW ROUND FROZEN WATER"
+ */
+export function rimeGround(gm: GroundMesh, amount: number) {
+  const a = gm.uniforms.uniforms.uLieA as Float32Array, v = Math.round(Math.max(0, Math.min(1, amount)) * 16) / 16;
+  if (a[3] === v) return;
+  a[3] = v;
+  gm.uniforms.update();
+  gm.drift++;
+}
+
 /** The whole ground again, every cell written once: for a map that changed all over. @see markGround, which is for one cell */
 export function rebuildGround(gm: GroundMesh, grid: Grid, palette: Palette) {
   withCorners(grid, FINE, () => {
@@ -2211,6 +2223,17 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
     if (lieAt(vGround).z > 0.01 && !wetHere && !buried) {
       col = mix(col, vec3<f32>(0.84, 0.88, 0.93), lieAt(vGround).z * 0.5 * (0.6 + 0.4 * vnoise(vGround * 9.0)) * (1.0 - smoothstep(2.2, 4.8, steep)));
     }
+    // SNOW ROUND FROZEN WATER (uLieA.w how much of the water is ice): it gathers along the ice's edge — blown
+    // across the ice and caught where the bank begins — whole at the water's line and breaking up into the
+    // ground a few steps on, in the same drifts and the same snow as lies anywhere (@see snowAt), so the ice
+    // does not stop at a line where the land begins. RIME was tried: frost on the bank read as paint.
+    let rime = ground.uLieA.w;
+    if (rime > 0.01 && level > -900.0 && !buried) {
+      let reach = 0.5 + 1.5 * rime;
+      let near = (1.0 - smoothstep(0.0, reach, over)) * smoothstep(-0.6, -0.1, over);
+      let lie = near * (0.5 + 0.9 * rime) * 1.3 - 0.3 + (fbm(vGround * 1.3 + 5.0) - 0.5) * 0.7;
+      snowCover = max(snowCover, smoothstep(0.0, 0.12, lie) * (1.0 - smoothstep(2.2, 4.8, steep)));
+    }
     // SNOW where it lies: patchy as it comes and as it goes, more the higher, none on a slope too steep to hold it.
     if (snowCover > 0.0) { col = mix(col, snowAt(vGround, fp), snowCover); }
     // (A beach lies in the hollow the water is in, and is not darkened for it: pale sand in shade is no colour of sand.)
@@ -3022,6 +3045,15 @@ void main() {
     if (soaked > 0.01 && !wetHere) col *= 1.0 - 0.16 * soaked;
     if (lieAt(vGround).z > 0.01 && !wetHere) {
       col = mix(col, vec3(0.84, 0.88, 0.93), lieAt(vGround).z * 0.5 * (0.6 + 0.4 * vnoise(vGround * 9.0)) * (1.0 - smoothstep(2.2, 4.8, steep)));
+    }
+    // Snow round frozen water: see the WGSL twin.
+    float rime = uLieA.w;
+    if (rime > 0.01 && level > -900.0) {
+      float reach = 0.5 + 1.5 * rime;
+      float near = (1.0 - smoothstep(0.0, reach, over)) * smoothstep(-0.6, -0.1, over);
+      float lieE = near * (0.5 + 0.9 * rime) * 1.3 - 0.3 + (fbm(vGround * 1.3 + 5.0) - 0.5) * 0.7;
+      float coverE = smoothstep(0.0, 0.12, lieE) * (1.0 - smoothstep(2.2, 4.8, steep));
+      if (coverE > 0.0) col = mix(col, snowAt(vGround, fp), coverE);
     }
     if (lieAt(vGround).x > 0.0 && !wetHere) {
       float lie = lieAt(vGround).x * 1.3 - 0.3 + (fbm(vGround * 1.3 + 5.0) - 0.5) * 0.7 + vWall.y * 0.008;

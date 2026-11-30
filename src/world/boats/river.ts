@@ -20,6 +20,7 @@
  */
 import { COLUMNS_PER_TILE } from "../water/field";
 import type { ColumnField } from "../../fluid/columns";
+import { ICE_SHIP } from "../../fluid/ice";
 import { footprintCells, inBounds, type Grid } from "../grid";
 import { SHIP_CLASSES } from "./classes";
 
@@ -43,6 +44,8 @@ export type RiverMap = {
   exits: { x: number; y: number; river: number }[];
   /** How deep each tile stands, half steps. */
   depth: Float32Array;
+  /** How many tiles deep enough for a river are shut by ice. @see ICE_SHIP */
+  iced: number;
   /**
    * How many of the ship classes can get to a tile: from where its river
    * comes in, and on to a way out, through water deep enough for them all
@@ -89,6 +92,20 @@ export function tileDepthOf(c: ColumnField): (i: number, x: number, y: number) =
   };
 }
 
+/** The mean ice over a tile's columns, storey nought: what shuts a tile to boats. @see ICE_SHIP */
+export function tileIceOf(c: ColumnField): (i: number, x: number, y: number) => number {
+  const n = COLUMNS_PER_TILE;
+  return (_i, x, y) => {
+    if (!c.iced) return 0;
+    let s = 0;
+    for (let j = 0; j < n; j++) {
+      const row = (y * n + j) * c.nx + x * n;
+      for (let k = 0; k < n; k++) s += c.ice[row + k];
+    }
+    return s / (n * n);
+  };
+}
+
 /** A grid's own standing water as a depth per tile, for a map with no field yet. */
 export const poolDepthOf = (g: Grid) => (i: number) => g.pool[i];
 
@@ -98,8 +115,10 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 export function mapRiver(
   g: Grid, depthAt: (i: number, x: number, y: number) => number, minDepth = RIVER_DEPTH,
+  iceAt?: (i: number, x: number, y: number) => number,
 ): RiverMap {
   const n = g.w * g.h;
+  let iced = 0;
   const deep = new Uint8Array(n);
   const depth = new Float32Array(n);
   for (let y = 0; y < g.h; y++) {
@@ -108,6 +127,11 @@ export function mapRiver(
       depth[i] = depthAt(i, x, y);
       // A STRUCTURE'S FOOTPRINT is never river, whatever is under it.
       if (g.structureAt[i] < 0 && depth[i] > minDepth) deep[i] = 1;
+      // ICED OVER, it is no river to a boat, deep as it is under the ice.
+      if (iceAt && g.structureAt[i] < 0) {
+        const ice = iceAt(i, x, y);
+        if (ice > ICE_SHIP && depth[i] + ice > minDepth) { deep[i] = 0; iced++; }
+      }
     }
   }
   const river = new Int32Array(n);
@@ -248,7 +272,7 @@ export function mapRiver(
       if (river[j] && !shore[j]) { shore[j] = shore[i] + 1; queue[tail++] = j; }
     }
   }
-  return { w: g.w, h: g.h, river, toExit, sources, exits, depth, reach, toExitOf, shore };
+  return { w: g.w, h: g.h, river, toExit, sources, exits, depth, reach, toExitOf, shore, iced };
 }
 
 /**

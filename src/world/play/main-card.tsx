@@ -221,6 +221,7 @@ const TRUNK_SAYS: Record<SewerState, { text: string; tone: "good" | "warn" | "ba
   surcharged: { text: "More than it carries: coming up at a manhole", tone: "bad" },
   "backed-up": { text: "Backed up: its slop is coming up at a manhole", tone: "bad" },
   unpaid: { text: "Its lift station has stopped: not enough money to run it", tone: "bad" },
+  frozen: { text: "Frozen: slop is backing up", tone: "bad" },
 };
 
 /**

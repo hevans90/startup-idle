@@ -100,3 +100,43 @@ describe("a boat on the water", () => {
     expect(removeBoatNear(f, 0, 0)).toBe(false);
   });
 });
+
+describe("a boat in ice", () => {
+  test("rides the ice's top, is held where it lies, and goes on with the thaw", () => {
+    // A slope to drift down: the water's surface falls to the east.
+    const c = lake(12, 3, (cx) => -cx * 0.02);
+    for (let i = 0; i < c.depth.length; i++) c.depth[i] = 3 - (i % c.nx) * 0.01;
+    const f = createFleet();
+    const b = addBoat(f, c, 4, 6)!;
+    run(c, f, 2);
+    expect(b.x).toBeGreaterThan(4.01);
+    c.ice.fill(0.3); c.iced = true;
+    expect(sampleWater(c, 4, 6).ice).toBeCloseTo(0.3, 6);
+    expect(sampleWater(c, 4, 6).surface).toBeCloseTo(c.ground[24 * c.nx + 16] + c.depth[24 * c.nx + 16] + 0.3, 1);
+    run(c, f, 0.1);
+    const at = b.x;
+    run(c, f, 3);
+    expect(b.x).toBe(at);
+    expect(Math.hypot(b.vx, b.vy)).toBe(0);
+    c.ice.fill(0); c.iced = false;
+    run(c, f, 2);
+    expect(b.x).toBeGreaterThan(at + 0.01);
+  });
+
+  test("does not sail into ice it cannot break, and goes through a skin", () => {
+    const c = lake(12, 3);
+    // East of the middle, ice; and a push toward it.
+    const set = (ice: number) => { for (let cy = 0; cy < c.ny; cy++) for (let cx = 28; cx < c.nx; cx++) c.ice[cy * c.nx + cx] = ice; c.iced = true; };
+    set(0.3);
+    const f = createFleet();
+    const b = addBoat(f, c, 4, 6)!;
+    b.motor = 1;
+    const east = () => ({ x: 1, y: 0 });
+    for (let k = 0; k < 20 * 60; k++) stepFleet(f, c, 1 / 60, east);
+    expect(b.x).toBeGreaterThan(5);
+    expect(b.x).toBeLessThan(7);
+    set(0.05);
+    for (let k = 0; k < 10 * 60; k++) stepFleet(f, c, 1 / 60, east);
+    expect(b.x).toBeGreaterThan(7.5);
+  });
+});

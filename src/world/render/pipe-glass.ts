@@ -51,6 +51,8 @@ export type GlassState = {
   speed: number;
   /** How much of it is slop, nought to one. */
   slop: number;
+  /** The ice in the pipe here, a share of its bore: frost on the glass, and a white ring closing in. Left out, none. */
+  ice?: number;
 };
 
 /** A band's windows being built: vertices, triangles, and where each window's are. */
@@ -109,7 +111,8 @@ export function glassPane(
 export function writeGlass(f32: Float32Array, first: number, st: GlassState, along = true) {
   for (let v = 0; v < PANE_VERTS; v++) {
     const o = (first + v) * GLASS_WORDS, end = st.ends[(v % 2 === 0) === along ? 0 : 1];
-    f32[o + LIVE] = end.level; f32[o + LIVE + 1] = st.carried; f32[o + LIVE + 2] = st.slop; f32[o + LIVE + 3] = end.film;
+    // (The ice rides with the slop, in sixteenths over it: a vertex is no wider. Both are the same at every corner.)
+    f32[o + LIVE] = end.level; f32[o + LIVE + 1] = st.carried; f32[o + LIVE + 2] = Math.min(0.999, Math.max(0, st.slop)) + Math.round(Math.max(0, Math.min(1, st.ice ?? 0)) * 15); f32[o + LIVE + 3] = end.film;
     f32[o + SPEED] = st.speed;
   }
 }
@@ -137,7 +140,9 @@ const shade = (vec3: string) => `
   let zb = cT * vA.z - sT * vA.w;
   // Far off, the marks go and the level stays: a flat colour at the right height.
   let fine = 1.0 - smoothstep(0.03, 0.09, fwidth(al));
-  let slop = clamp(vB.z, 0.0, 1.0);
+  let slop = fract(vB.z);
+  // ITS ICE, a share of the bore, frozen on from the wall inward. @see GlassState.ice
+  let ice = floor(vB.z) / 15.0;
   let water = 1.0 - slop;
   let speed = vC.z;
   let run = smoothstep(0.02, 0.3, speed);
@@ -195,6 +200,16 @@ const shade = (vec3: string) => `
   let wet = mix(inner, liquid, stood * mix(0.12, 0.4, slop) * bead);
   let tide = (1.0 - smoothstep(0.02, 0.06, abs(zf - vB.w))) * slop * step(level + 0.06, vB.w) * fine;
 
+  // ICE IN IT: a white ring closing in from the wall — seen from the side, a band along its crown and its floor
+  // that meets in the middle as it shuts — and what is still open behind it milky. Its grain is the pipe's, and still.
+  let grain = 0.5 + 0.5 * sin(al * 23.0 + 3.0 * sin(ac * 9.0 + al * 5.0)) * sin(ac * 17.0 + 2.0 * sin(al * 11.0));
+  let ring = smoothstep(1.0 - ice - 0.1, 1.0 - ice + 0.03, abs(zf)) * step(0.01, ice);
+  let icy = clamp(max(ring, 0.5 * ice) * (0.9 + 0.1 * grain * fine), 0.0, 1.0);
+  let frozen = mix(wet, ${vec3}(0.86, 0.93, 0.98) * (0.93 + 0.07 * grain * fine), icy);
+  // AND FROST ON THE GLASS, feathered in from its edges, thicker the more ice there is behind it.
+  let feather = fract(sin(floor(al * 60.0 + ac * 22.0) * 39.3468 + floor(ac * 30.0 - al * 17.0) * 11.135) * 43758.5453);
+  let hoar = smoothstep(0.0, 0.35, ice) * smoothstep(0.35, 0.95, 1.0 - sT + 0.35 * feather) * (0.55 + 0.45 * feather) * fine;
+
   // THE GLASS: clear in the middle, brighter toward its edges where it is seen at a slant;
   // a sharp line of the sun along the top and a softer, wider one lower down.
   let top = dot(n, ${vec3}(${v3(UP)}));
@@ -204,10 +219,10 @@ const shade = (vec3: string) => `
   // Its thickness, a thin dark line at each end of the section.
   let ends = min(al - vC.x, vC.y - al);
   let cut = 1.0 - smoothstep(0.01, 0.022, ends);
-  let col = ((wet * (1.0 - 0.3 * tide)) + ${vec3}(1.0, 1.0, 1.0) * (0.05 + 0.38 * rim + 0.45 * sun + 0.14 * glow)) * (1.0 - 0.7 * cut);
+  let col = ((frozen * (1.0 - 0.3 * tide)) + ${vec3}(1.0, 1.0, 1.0) * (0.05 + 0.38 * rim + 0.45 * sun + 0.14 * glow + 0.3 * hoar)) * (1.0 - 0.7 * cut);
 `;
 /** The names in `shade` that are vectors. */
-const VECTORS = "n|liquid|wall|inner0|inner1|inner|wet|col";
+const VECTORS = "n|liquid|wall|inner0|inner1|inner|wet|frozen|col";
 
 export const glassShaderSource = () => /* wgsl */ `
 struct GlobalUniforms {

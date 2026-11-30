@@ -51,6 +51,8 @@
  * gathering allocates for what is actually there rather than the worst case.
  * @see createSheet, gatherQuads
  */
+import { ICE_FULL, SKIN } from "../../fluid/ice";
+import { ICE_ACROSS, ICE_DEPTH, ICE_PER_TILE, ICE_SIZE, LOTS_SIZE, iceLots, icePicture } from "./ice-texture";
 import { groundRowsSince } from "../../fluid/columns";
 import { updateRows } from "./gpu-part";
 import { oncePerRender } from "./frame-uniforms";
@@ -753,9 +755,21 @@ fn flowAt(cx: i32, cy: i32, d: f32, a: i32) -> vec2<f32> {
   return clamp(vec2<f32>(vx, vy), vec2<f32>(-${MAX_FLOW_SPEED}.0), vec2<f32>(${MAX_FLOW_SPEED}.0));
 }
 
+// ICE, from the material's byte: its top half is how thick, in sixteen steps (see fluid/ice iceByte). And the
+// number the foam is carried in, with ice in it: BELOW NOUGHT it is ice, by how thick (to minus one at its
+// thickest); above, foam, as ever. One number for both, so a corner between ice and open water passes through
+// nought — neither — and no new number is carried from the corners to the pixels. See waterLook.
+fn iceStepAt(cx: i32, cy: i32, a: i32) -> f32 {
+  return f32(i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) >> 4u);
+}
+fn icedFoam(foam: f32, steps: f32) -> f32 {
+  let t = steps / 15.0;
+  return select(foam, -t * t, steps > 0.0);
+}
 /** Depth, wash, foam and flow speed, averaged over the same contributors. */
 fn cornerExtras(vx: i32, vy: i32, mine: i32) -> vec4<f32> {
   var d = 0.0; var wash = 0.0; var foam = 0.0; var n = 0.0;
+  var iced = 0.0;
   var vel = vec2<f32>(0.0, 0.0);
   for (var k = 0; k < 4; k = k + 1) {
     let cx = vx - 1 + (k & 1);
@@ -778,12 +792,13 @@ fn cornerExtras(vx: i32, vy: i32, mine: i32) -> vec4<f32> {
       // deck's white is carried by the deck's own current. @see stepFoam
       wash = wash + textureLoad(uWash, vec2<i32>(cx, cy), 0).r;
       foam = foam + textureLoad(uFoam, vec2<i32>(cx, slotRow(cy, a)), 0).r;
+      iced = iced + iceStepAt(cx, cy, a);
       vel = vel + flowAt(cx, cy, dd, a);
       n = n + 1.0;
     }
   }
   if (n == 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 0.0); }
-  return vec4<f32>(d / n, wash / n, foam / n, length(vel / n));
+  return vec4<f32>(d / n, wash / n, icedFoam(foam / n, iced / n), length(vel / n));
 }
 
 /**
@@ -953,7 +968,7 @@ fn sidePart(cx: i32, cy: i32, axis: i32, corner: i32, fx0: f32, fy0: f32, step: 
   // Barely lightened: this is the side of a body of water seen edge on, not
   // spray. Whitened as hard as a fall it came out near white, and a ring of
   // near-white round every pool on a plateau read as a panel stuck to the rock.
-  let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5);
+  let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
   p.colour = fouled(aerated(mat, 0.08 + pace(cx, cy, d, a) * 0.14), cx, cy, a);
   // The same ramp the surface uses, on the water standing at this edge: you
   // see through the side of a puddle and not through the side of a lake. Flat
@@ -1090,6 +1105,7 @@ fn fieldCorner(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
   var gq = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
   var edge = false;
   var spanned = false;
+  var iced = 0.0;
   let piece = cornerPiece(vx, vy, cx, cy);
   for (var k = 0; k < 4; k++) {
     let qx = vx - 1 + (k % 2);
@@ -1112,6 +1128,7 @@ fn fieldCorner(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
     wets += 1.0; d += dq * (1.0 - ${DRAWDOWN} * brink);
     o.wash += textureLoad(uWash, vec2<i32>(qx, qy), 0).r;
     o.foam += textureLoad(uFoam, vec2<i32>(qx, slotRow(qy, a)), 0).r;
+    iced += iceStepAt(qx, qy, a);
     vel += flowAt(qx, qy, dq, a);
   }
   o.g = g / max(n, 1.0);
@@ -1125,7 +1142,7 @@ fn fieldCorner(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
     for (var m = 0; m < 4 * slots(); m++) { if (bitAt(mk, m) == 1 && (m % slots()) > 0) { up = true; } }
     if (up) { o.d = max(cornerOf(vx, vy, mk).x - o.g, 0.0); }
   }
-  if (wets > 0.0) { o.wash = o.wash / wets; o.foam = o.foam / wets; o.speed = length(vel / wets); }
+  if (wets > 0.0) { o.wash = o.wash / wets; o.foam = icedFoam(o.foam / wets, iced / wets); o.speed = length(vel / wets); }
   // HOW MUCH ROUND IT IS WATER, smoothed over the sixteen columns round the corner, the near ones counting for
   // more: so the line the surface is cut along bends round a front. Off the map, and any other piece of ground —
   // a wall that holds the water, a drop it goes over — count as water: those are not its edge.
@@ -1363,7 +1380,7 @@ fn fieldFace(cx: i32, cy: i32, axis: i32, corner: i32, a: i32) -> FieldFace {
 struct StepLook { rgb: vec3<f32>, alpha: f32, cover: f32, look: vec2<f32> };
 fn stepLook(cx: i32, cy: i32, f: FieldFace, a: i32) -> StepLook {
   var o: StepLook;
-  let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5);
+  let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
   let tint = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, cx, cy, a);
   let fed = fedOf(f.d);
   let over = smoothstep(0.0, 0.05, f.fall);
@@ -1536,7 +1553,7 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
       hx = c.hx; hy = c.hy;
       out.look = vec2<f32>(c.d, c.foam);
     }
-    let mat = i32(textureLoad(uMaterial, vec2<i32>(hx, slotRow(hy, a)), 0).r * 255.0 + 0.5);
+    let mat = i32(textureLoad(uMaterial, vec2<i32>(hx, slotRow(hy, a)), 0).r * 255.0 + 0.5) & 15;
     rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, hx, hy, a);
   } else if (part == 2) {
     // THE SURFACE.
@@ -1565,7 +1582,7 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
       dc = deckCorner(ccx, ccy, ccx + ox, ccy + oy, whole || cheap, a);
     }
     h = dc.h;
-    let mat = i32(textureLoad(uMaterial, vec2<i32>(ccx, slotRow(ccy, a)), 0).r * 255.0 + 0.5);
+    let mat = i32(textureLoad(uMaterial, vec2<i32>(ccx, slotRow(ccy, a)), 0).r * 255.0 + 0.5) & 15;
     rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, ccx, ccy, a);
     alpha = clamp(dc.lit, 0.0, 1.0);
     out.look = dc.look;
@@ -1602,7 +1619,7 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
       h = c.g + select(c.d, 0.0, corner >= 2);
       // (As dark as the body of deep water is: it is that water, cut through, not a pale veil. @see waterLook)
       alpha = 0.86;
-      let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5);
+      let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
       rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, cx, cy, a) * vec3<f32>(0.2, 0.3, 0.42);
       }
     } else {
@@ -2011,6 +2028,21 @@ ${fnDecl("lookSlope", [["p", v2]], v2)} {
   ${L("e", f)} = lookHash(i + ${v2}(1.0, 1.0));
   return du * ${v2}(b - a + (a - b - c + e) * u.y, c - a + (a - b - c + e) * u.x);
 }
+// The same noise's own value, 0–1: what is frozen into ice is laid by it. @see waterLook
+${fnDecl("lookNoise", [["p", v2]], f)} {
+  ${L("i", v2)} = floor(p); ${L("q", v2)} = fract(p);
+  ${L("u", v2)} = q * q * (3.0 - 2.0 * q);
+  return mix(mix(lookHash(i), lookHash(i + ${v2}(1.0, 0.0)), u.x), mix(lookHash(i + ${v2}(0.0, 1.0)), lookHash(i + ${v2}(1.0, 1.0)), u.x), u.y);
+}
+// HOW FAR A POINT IS FROM THE NEAREST CRACK between plates of ice: nought on one. A point scattered in every cell
+// of a lattice, the plates the ground nearest each, and a crack where two are as near as each other — straight
+// runs meeting at angles, as ice breaks, and not the round loops a smooth noise's level lines are.
+${fnDecl("lookCrack", [["p", v2]], f)} {
+  ${L("c", v2)} = floor(p);
+  ${V("f1", f)} = 9.0; ${V("f2", f)} = 9.0; ${V("dd", f)} = 0.0; ${V("q", v2)} = c;
+${[-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => `  q = c + ${v2}(${i}.0, ${j}.0); q = q + ${v2}(lookHash(q), lookHash(q + ${v2}(17.3, 4.1))) - p; dd = dot(q, q); if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }`)).join("\n")}
+  return sqrt(f2) - sqrt(f1);
+}
 // THE FINE RIPPLES' SLOPE at a point (tiles) and a time: two scales, each turned and drifting its own way.
 // (Rotations, in tiles: the finer the faster.)
 ${fnDecl("lookRipple", [["p", v2], ["t", f]], v2)} {
@@ -2022,39 +2054,199 @@ ${fnDecl("lookRipple", [["p", v2], ["t", f]], v2)} {
   return ${v2}(g1.x * 0.8 + g1.y * 0.6, g1.y * 0.8 - g1.x * 0.6) * 0.6
     + ${v2}(g2.x * 0.28 - g2.y * 0.96, g2.x * 0.96 + g2.y * 0.28) * 0.4;
 }
-${fnDecl("waterLook", [["lit", v4], ["lk", v2], ["p", v2], ["u", v4], ["skyTop", v4], ["skyLow", v4], ["sun", v4]], v4)} {
+${mirrored ? `// THE ICE'S OWN SHAPE at a point (tiles): which way its top leans, how high it stands, how open it is (nought in a
+// crack) — the baked relief (@see ice-texture), read where the eye's line meets it and not where it would on a
+// flat: a low point lies further from the camera than its place on the map, so a crack has a near wall and a far.
+// (By how many of its points a pixel covers: a tile is uMirror.x pixels wide on the screen.)
+fn iceLod() -> f32 { return clamp(log2(${2 * ICE_PER_TILE}.0 / max(look.uMirror.x, 1.0)), 0.0, 6.0); }
+// (And how open it is a way down into the ice, as the eye's line goes: the same cracks, seen deeper.)
+fn iceUnder(p: vec2<f32>, down: f32) -> f32 {
+  return textureSampleLevel(uIce, uIceSampler, (p + vec2<f32>(0.6124, 0.6124) * down) * ${(1 / ICE_ACROSS).toFixed(5)}, iceLod()).a;
+}
+// FOUR NOISES AT A LOOK, 0–1 each, f cells a tile: the lots' picture, read between its points. @see iceLots
+fn iceLots(p: vec2<f32>, f: f32) -> vec4<f32> {
+  return textureSampleLevel(uIceLots, uIceSampler, p * (f * ${(1 / 16).toFixed(4)}), 0.0);
+}
+// THE WATER LYING ON THE ICE at a point (tiles), between the four columns round it. (The lowest storey's: under a
+// deck there is none to speak of.)
+fn iceOver(p: vec2<f32>) -> f32 {
+  let most = vec2<i32>(i32(textureDimensions(uOver).x) - 1, i32(look.uMirror3.y * 4.0) - 1);
+  let t = p * 4.0 - vec2<f32>(0.5, 0.5);
+  let i = vec2<i32>(floor(t));
+  let w = fract(t);
+  let a = textureLoad(uOver, clamp(i, vec2<i32>(0, 0), most), 0).r;
+  let b = textureLoad(uOver, clamp(i + vec2<i32>(1, 0), vec2<i32>(0, 0), most), 0).r;
+  let c = textureLoad(uOver, clamp(i + vec2<i32>(0, 1), vec2<i32>(0, 0), most), 0).r;
+  let e = textureLoad(uOver, clamp(i + vec2<i32>(1, 1), vec2<i32>(0, 0), most), 0).r;
+  return mix(mix(a, b, w.x), mix(c, e, w.x), w.y);
+}
+fn iceRelief(p: vec2<f32>) -> vec4<f32> {
+  let lod = iceLod();
+  let uv = p * ${(1 / ICE_ACROSS).toFixed(5)};
+  let h = textureSampleLevel(uIce, uIceSampler, uv, lod).b;
+  return textureSampleLevel(uIce, uIceSampler, uv + vec2<f32>(0.6124, 0.6124) * (h - 0.55) * ${(ICE_DEPTH * 0.6 / ICE_ACROSS).toFixed(5)}, lod);
+}
+` : ""}${fnDecl("waterLook", [["lit", v4], ["lk", v2], ["p", v2], ["u", v4], ["skyTop", v4], ["skyLow", v4], ["sun", v4]], v4)} {
   ${L("d", f)} = lk.x;
   ${L("fade", f)} = min(1.0, d / ${SHOW_DEPTH});
+  // ICE AND FOAM IN ONE NUMBER: below nought it is ice, by how thick (minus one at its thickest); above, foam.
+  // A corner between ice and open water passes through nought, which is neither. @see icedFoam
+  ${L("foam", f)} = max(lk.y, 0.0);
+  ${L("ice", f)} = max(-lk.y, 0.0);
+  // (How much of the surface it covers: a skin first, open water showing through it.)
+  ${L("cov", f)} = smoothstep(0.0, ${(SKIN / ICE_FULL).toFixed(4)}, ice);
+  ${L("thick", f)} = smoothstep(0.12, 0.85, ice);
   // THE BODY: clear and tinted in the shallows, dark and closed up where deep.
   // (Depths as the solver has them: a pond or a river runs half a unit to one and a half, a lake's middle more.)
   ${L("deep", f)} = smoothstep(0.1, 2.2, d);
   ${V("a", f)} = (0.16 + 0.8 * (1.0 - exp(-d * 1.3))) * fade;
-  ${L("body", v3)} = mix(lit.rgb * ${v3}(0.62, 0.95, 0.85), lit.rgb * ${v3}(0.16, 0.27, 0.4), deep) * (0.72 + 0.56 * lit.a);
+  ${V("body", v3)} = mix(lit.rgb * ${v3}(0.62, 0.95, 0.85), lit.rgb * ${v3}(0.16, 0.27, 0.4), deep) * (0.72 + 0.56 * lit.a);
   // THE NORMAL: the solver's slope, and fine ripples under it, stronger in patches.
   ${L("t", f)} = u.x;
   // (Stronger where the current's own pattern is lit, so the ripples come in patches.)
   ${L("calm", f)} = 0.5 + 0.9 * lit.a;
-  ${L("r", v2)} = lookRipple(p, t);
+  // WATER LYING ON THE ICE (@see fluid/ice "over"): how deep, here; wet from the first of it, and water to look
+  // at once it is a film worth the name — which moves, as water does, over ice that does not.
+  ${V("ov", f)} = 0.0;
+${mirrored ? `  if (cov > 0.0) { ov = iceOver(p); }` : ""}
+  ${L("wetI", f)} = smoothstep(0.0, 0.03, ov);
+  ${L("film", f)} = smoothstep(0.03, 0.45, ov);
+  // (Under a whole dry cover only the caught one is worked out.)
+  ${V("r", v2)} = ${v2}(0.0, 0.0);
+  if (cov < 1.0 || film > 0.0) { r = lookRipple(p, t); }
+  // ICE IS THE WATER'S OWN SURFACE, STILLED: the ripples as they were caught — one moment of them, the same
+  // every frame, and a third as strong — so what it mirrors is clean and does not move. @see below
+  if (cov > 0.0) { r = mix(r, lookRipple(p * 0.7, 41.0) * 0.3, cov * (1.0 - film)); }
   // (The solver's slope as the vertex has already shaded it — its lean toward the camera, which is the lean that
   // decides how much sky a surface shows — rather than the slope again as two more numbers a vertex. @see VSOutput)
-  ${L("s", f)} = (lit.a - 0.5) * 0.6;
-  ${L("n", v3)} = normalize(${v3}(s + r.x * 0.06 * calm, s + r.y * 0.06 * calm, 1.0));
+  ${L("s", f)} = (lit.a - 0.5) * 0.6 * (1.0 - cov);
+  // AND ICE HAS A SHAPE OF ITS OWN once it is more than a skin: plates, the cracks between them, rubble along a
+  // break — a relief worked out once and read here. (Level, whole and mid-high where there is no picture of it.)
+  ${V("ih", v4)} = ${v4}(0.5, 0.5, 0.5, 1.0);
+${mirrored ? `  if (cov > 0.0) { ih = iceRelief(p); }` : ""}
+  ${L("rough", f)} = cov * smoothstep(0.04, 0.5, ice) * (1.0 - 0.8 * film);
+  ${L("lean", v2)} = (ih.xy - ${v2}(0.5, 0.5)) * 2.0 * rough;
+  ${L("n", v3)} = normalize(${v3}(s + r.x * 0.06 * calm + lean.x * 0.45, s + r.y * 0.06 * calm + lean.y * 0.45, 1.0));
   // THE SKY IT MIRRORS, from the camera's side: Schlick's Fresnel, for a view thirty degrees above the ground.
   ${L("view", v3)} = ${v3}(0.6124, 0.6124, 0.5);
   ${L("fres", f)} = 0.04 + 0.96 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
-  ${L("refl", f)} = clamp(fres * 1.5, 0.0, 0.5) * fade;
+  // (Ice polished by the wind mirrors a little more than water does, and all of it: nothing of this is lost to it.)
+  ${V("refl", f)} = clamp(fres * (1.5 + 2.4 * cov), 0.0, 0.5 + 0.25 * cov) * fade;
   ${L("rz", f)} = clamp(reflect(-view, n).z, 0.0, 1.0);
   // (The hour's sky: noon's blue, flushed at dawn and dusk, dim at night. @see lightAt)
   ${V("sky", v3)} = mix(skyLow.rgb, skyTop.rgb, rz);
   // WHAT STANDS OVER IT, in place of the sky where anything does: the same Fresnel, only what it sees. @see mirrorAt
   ${mirrored ? `let mir = mirrorAt(p, n, fragPx, fragH).pic; sky = mix(sky, mir.rgb / max(look.uGrade.rgb, vec3<f32>(0.05)), mir.a);` : ""}
-  // AND THE SUN, off the facets that face it, by day.
-  ${L("spec", f)} = pow(max(dot(n, normalize(${v3}(0.14, 0.24, 1.0))), 0.0), 1400.0) * 0.6 * sun.a * fade * (1.0 - lk.y);
+  // AND THE SUN, off the facets that face it, by day: a tighter, brighter glint off ice.
+  ${V("spec", f)} = pow(max(dot(n, normalize(${v3}(0.14, 0.24, 1.0))), 0.0), 1400.0 + 1500.0 * cov) * (0.6 + 0.5 * cov) * sun.a * fade * (1.0 - foam);
+  ${V("snow", f)} = 0.0;
+  ${V("snowLit", f)} = 1.0;
+  ${V("snowRoll", f)} = 0.5;
+  if (cov > 0.0) {
+    // ICE BY HOW THICK IT IS, and never one thing across a lake. NEW ICE is clear and dark — the water seen through
+    // glass, a cold grey-blue, hairline fractures and strings of bubbles in it — and mirrors as the water does.
+    // As it thickens it FROSTS OVER: pale and matt, from the shallows out and in slow patches, the wind keeping
+    // other patches swept bare and dark between them — so a lake in midwinter is white ice with black windows in
+    // it, each with the town in it. Thick ice the cold has worked has PRESSURE RIDGES across it, white rubble.
+    ${L("shore", f)} = 1.0 - smoothstep(0.15, 1.3, d);
+${mirrored ? `    // (Its lots, from the picture: broad, middling, close, fine, and drawn out along the wind.)
+    let nL = iceLots(p + vec2<f32>(7.0, 2.0), 0.22);
+    let nM = iceLots(p + vec2<f32>(11.0, 5.0), 0.8);
+    let nH = iceLots(p + vec2<f32>(4.0, 9.0), 2.4);
+    let nF = iceLots(p + vec2<f32>(2.0, 19.0), 13.0);
+    let nA = iceLots(vec2<f32>(p.x * 0.16 + p.y * 0.1, p.y * 0.55 - p.x * 0.34) + vec2<f32>(13.0, 3.0), 1.0);` : ""}
+    ${L("patches", f)} = ${mirrored ? `nL.r * 0.6 + nM.r * 0.4` : `lookNoise(p * 0.17 + ${v2}(7.0, 2.0)) * 0.6 + lookNoise(p * 0.55 + ${v2}(11.0, 5.0)) * 0.4`};
+    // (Never all of it: at its thickest a third of a lake is still swept bare.)
+    // AT ITS EDGE the ice is white with rime, whole against the bank and feathering out over the ice — the same
+    // rime the bank is white with (@see ground-mesh "RIME"), so the two are one band across the water's line.
+    ${L("rimmed", f)} = (1.0 - smoothstep(0.02, 0.2 + 0.8 * thick, d + (patches - 0.5) * 0.3)) * smoothstep(0.0, 0.5, ice * 6.0);
+    ${L("frost", f)} = max(smoothstep(0.0, 0.22, thick * 0.62 + shore * 0.3 * (0.3 + thick) - patches * 0.95 + 0.08), rimmed);
+    // (The clear ice: hairlines between its plates, bolder where it has worked, and the same again an ice's
+    // thickness down, shifted by the view; bubbles caught in strings; a sheen where it froze uneven.)
+    ${L("worked", f)} = smoothstep(0.35, 0.8, ${mirrored ? `nL.g` : `lookNoise(p * 0.21 + ${v2}(31.0, 4.0))`});
+${mirrored ? `    // (The relief's own breaks: read, where three patterns were worked out a pixel — most of what ice cost.)
+    let line = (1.0 - ih.a) * (0.3 + 0.7 * worked);
+    var deepLine = 0.0;
+    if (frost < 0.95) { deepLine = (1.0 - iceUnder(p, 0.06 + 0.1 * thick)) * (0.1 + 0.28 * thick) * (0.35 + 0.65 * worked); }` : `    ${L("warp", v2)} = p + 0.4 * ${v2}(lookNoise(p * 0.7 + ${v2}(3.1, 8.7)), lookNoise(p * 0.7 + ${v2}(9.4, 1.3)));
+    ${L("top", f)} = lookCrack(warp * 0.5);
+    ${L("line", f)} = (1.0 - smoothstep(0.0, 0.01 + 0.022 * worked, top)) * (0.3 + 0.7 * worked);
+    ${V("deepLine", f)} = 0.0;
+    if (frost < 0.95) { deepLine = (1.0 - smoothstep(0.0, 0.05, lookCrack((warp + ${v2}(0.5, 0.5) * (0.25 + 0.5 * thick)) * 0.5 + ${v2}(5.2, 1.7)))) * (0.1 + 0.28 * thick) * (0.35 + 0.65 * worked); }`}
+    ${L("fine", f)} = ${mirrored ? `nF.r` : `lookNoise(p * 13.0 + ${v2}(2.0, 19.0))`};
+    ${L("bubbles", f)} = smoothstep(0.86, 0.97, fine) * smoothstep(0.5, 0.75, ${mirrored ? `nH.r` : `lookNoise(p * 2.3 + ${v2}(4.0, 9.0))`});
+    ${L("sheen", f)} = ${mirrored ? `nH.b` : `lookNoise(${v2}(p.x * 0.9 + p.y * 0.5, p.y * 3.2 - p.x * 1.4) + ${v2}(6.0, 1.0))`};
+    ${V("clear", v3)} = mix(body * 0.8 + ${v3}(0.02, 0.05, 0.075), ${v3}(0.13, 0.3, 0.42), 0.35 + 0.4 * thick);
+    clear += ${v3}(0.1, 0.14, 0.17) * (sheen - 0.5) * 0.5;
+    clear += ${v3}(0.82, 0.93, 0.98) * (line * (0.45 + 0.4 * thick) + bubbles * 0.35) + ${v3}(0.45, 0.66, 0.8) * deepLine * (1.0 - line);
+    // (The frosted ice: pale, grained, streaked along the wind, lit by the sky and not mirroring it.)
+    // (Soft drifts of it along the wind, broad and faint: ruled close and strong they were a hatching.)
+    ${L("streak", f)} = ${mirrored ? `nA.r * 0.6 + nM.g * 0.4` : `lookNoise(${v2}(p.x * 0.16 + p.y * 0.1, p.y * 0.55 - p.x * 0.34) + ${v2}(13.0, 3.0)) * 0.6 + lookNoise(p * 0.9 + ${v2}(5.0, 21.0)) * 0.4`};
+    ${V("pale", v3)} = ${v3}(0.76, 0.84, 0.91) + ${v3}(0.1, 0.085, 0.07) * (streak - 0.5) + (fine - 0.5) * 0.05;
+    // (Blue where the wind has scoured it low and clean, whiter where it stands high and holds the rime.)
+    pale = mix(${v3}(0.5, 0.68, 0.84), pale, smoothstep(0.34, 0.62, ih.z + (streak - 0.5) * 0.22));
+    // (And on it, where the wind has packed what blew across: whiter crusts, broad and soft-edged.)
+    ${L("crust", f)} = smoothstep(0.48, 0.72, ${mirrored ? `nL.b` : `lookNoise(p * 0.27 + ${v2}(41.0, 9.0))`} * 0.55 + streak * 0.45) * thick;
+    pale = mix(pale, ${v3}(0.9, 0.93, 0.97), max(crust * 0.75, rimmed * 0.85));
+    // ITS CRACKS, in it and not on it: dark and blue down in them, the lip toward the light bright, the far one
+    // in shade — lit as the shape it is, from up the screen and to the left.
+    ${L("crackI", f)} = ${mirrored ? "(1.0 - ih.a)" : "(1.0 - smoothstep(0.0, 0.03, top))"} * smoothstep(0.04, 0.4, ice);
+    ${L("shadeI", f)} = clamp(1.0 - (lean.x * 0.8 + lean.y * 0.3) * 1.7, 0.5, 1.4);
+    pale = pale * (0.8 + 0.2 * rz) * shadeI - ${v3}(0.1, 0.07, 0.04) * line * 0.6;
+    pale = mix(pale, ${v3}(0.16, 0.36, 0.52), crackI * 0.85);
+    clear = clear * (0.75 + 0.25 * shadeI) + ${v3}(0.55, 0.72, 0.8) * crackI * 0.35;
+    // (A pressure ridge: rubble thrown up along a long break, on thick ice that has worked.)
+    ${L("ridge", f)} = ${mirrored ? `smoothstep(0.66, 0.8, ih.z)` : `(1.0 - smoothstep(0.0, 0.012 + 0.01 * fine, lookCrack(warp * 0.13 + ${v2}(8.0, 3.0)))) * smoothstep(0.4, 0.7, lookNoise(p * 0.11 + ${v2}(2.0, 2.0)))`} * smoothstep(0.45, 0.8, thick);
+    // (Never all of it matt: the thickest ice keeps a little of its depth and its mirror.)
+    ${V("frozen", v3)} = mix(clear, pale, frost * 0.9);
+    // (Where frost gives way to bare ice: a brighter, feathered edge.)
+    frozen += ${v3}(0.3, 0.34, 0.36) * frost * (1.0 - frost) * 1.4;
+    frozen = mix(frozen, ${v3}(0.93, 0.95, 0.98) * (0.82 + 0.3 * fine), ridge);
+    // (Its rim against open water: thin, bright, a little slush.)
+    frozen += ${v3}(0.5, 0.62, 0.68) * cov * (1.0 - cov) * 1.1;
+    body = mix(body, frozen, cov);
+    // (Whole to its very edge, where water thins away to nothing: ice lies on the bank it meets.)
+    a = mix(a, (0.86 + 0.14 * max(thick, frost)) * min(1.0, d / ${(SHOW_DEPTH * 0.3).toFixed(3)}), cov);
+    // (What is frosted mirrors little, and throws no glint.)
+    // WET, it is darker and it shines: the frost soaked, the mirror back. UNDER WATER it is the water's colour by
+    // how deep, the ice pale through the shallows of it, and a bright line where the film gives out on dry ice.
+    body = mix(body, body * ${v3}(0.6, 0.74, 0.88), wetI * 0.6);
+    body = mix(body, mix(${v3}(0.2, 0.44, 0.58), ${v3}(0.07, 0.2, 0.35), smoothstep(0.1, 1.2, ov)) * (0.72 + 0.56 * lit.a), film * 0.78);
+    body += ${v3}(0.35, 0.45, 0.5) * wetI * (1.0 - wetI) * 0.9;
+    ${L("matt", f)} = clamp(frost + ridge, 0.0, 1.0) * cov * (1.0 - 0.9 * wetI);
+    refl = refl * (1.0 - 0.72 * matt);
+    spec = spec * (1.0 - matt);
+    // SNOW GATHERS AT ITS EDGE: blown across the ice and caught where the bank begins — whole against the land,
+    // breaking up over the ice a little way out, the further the thicker the ice — the same snow, by the same
+    // rule, as the bank beside it wears (@see ground-mesh "SNOW ROUND FROZEN WATER"): one drift across the line.
+    // (A margin of it, not the lake's worth: a river's shallows all white were no ice to be seen. And its edge
+    // out on the ice thin and soft — dusted, then bare.)
+    ${L("nearBank", f)} = 1.0 - smoothstep(0.0, 0.22 + 0.6 * thick, d);
+    ${L("lieE", f)} = nearBank * (0.5 + 0.9 * min(1.0, ice * 4.0)) * 1.3 - 0.32 + (${mirrored ? `nM.b * 0.6 + nH.g * 0.4` : `lookNoise(p * 1.3 + ${v2}(5.0, 5.0)) * 0.6 + lookNoise(p * 3.1 + ${v2}(2.0, 7.0)) * 0.4`} - 0.5) * 0.8;
+    snow = cov * smoothstep(0.0, 0.4, lieE);
+    // SNOW LIES ON IT, in drifts the wind has laid, bare ice left between them: by how much lies on the ground.
+    ${L("lying", f)} = skyLow.a;
+    if (lying > 0.0) {
+      ${L("drift", f)} = ${mirrored ? `nL.a * 0.7 + nH.a * 0.3` : `lookNoise(p * 0.31 + ${v2}(17.0, 12.0)) * 0.7 + lookNoise(p * 1.9 + ${v2}(1.0, 6.0)) * 0.3`};
+      // (In drifts and never a blanket: under the deepest snow more than half a lake's ice is swept bare — it is
+      // ice that is being looked at. Thin over the cracks, which show through it, and off what stands high.)
+      snow = max(snow, cov * smoothstep(1.06 - lying * 0.52, 1.3 - lying * 0.52, drift + (ih.z - 0.5) * -0.35) * min(1.0, lying * 3.0) * 0.92 * (1.0 - 0.75 * crackI));
+    }
+    // (Snow that is rained or poured on is slush, and then gone.)
+    snow = snow * (1.0 - wetI);
+    snowLit = mix(1.0, shadeI, 0.45);
+    snowRoll = ${mirrored ? `nM.a` : `lookNoise(p * 0.9 + ${v2}(3.0, 14.0))`};
+  }
   ${V("rgb", v3)} = body * a * (1.0 - refl) + sky * refl + sun.rgb * spec;
   a = clamp(a * (1.0 - refl) + refl + spec * 0.5, 0.0, 1.0);
+  if (snow > 0.0) {
+    // (Matt, and lit by the sky's own light: it mirrors nothing.)
+    // (The ground's own snow: its shade and its light, in soft rolls. @see ground-mesh snowAt)
+    rgb = mix(rgb, mix(${v3}(0.73, 0.8, 0.925), ${v3}(1.0, 0.99, 0.975), clamp(0.6 + (snowRoll - 0.5) * 0.35 + 0.5 * (r.x + r.y), 0.0, 1.0)) * snowLit, snow);
+    a = mix(a, 1.0, snow);
+  }
   // FOAM: toward white, and closing it up. @see surfaceLook
-  ${L("fa", f)} = a + (1.0 - a) * lk.y * ${FOAM_COVER} * fade;
-  rgb = mix(rgb, ${v3}(0.92, 0.95, 0.96) * fa, lk.y);
+  ${L("fa", f)} = a + (1.0 - a) * foam * ${FOAM_COVER} * fade;
+  rgb = mix(rgb, ${v3}(0.92, 0.95, 0.96) * fa, foam);
   return ${v4}(rgb, fa);
 }
 `;
@@ -2198,6 +2390,12 @@ struct Look { uLook: vec4<f32>, uMirror: vec4<f32>, uMirror2: vec4<f32>, uMirror
 @group(2) @binding(22) var uMirrorFrame : texture_2d<f32>;
 @group(2) @binding(23) var uMirrorSampler : sampler;
 @group(2) @binding(24) var uMirrorWide : texture_2d<f32>;
+// The ice's relief, and how it is read: repeated, between its points and its smaller copies. @see ice-texture
+@group(2) @binding(25) var uIce : texture_2d<f32>;
+@group(2) @binding(26) var uIceSampler : sampler;
+@group(2) @binding(27) var uIceLots : texture_2d<f32>;
+// The water lying on the ice, a column a point: the solver's own. @see fluid/ice
+@group(2) @binding(28) var uOver : texture_2d<f32>;
 // (The pixel being shaded, and its surface's height: for what it mirrors. @see mirrorAt)
 var<private> fragPx : vec2<f32>;
 var<private> fragH : f32;
@@ -2630,7 +2828,7 @@ Part sidePart(int cx, int cy, int axis, int corner, float fx0, float fy0, float 
   float foot = onA ? s.z : s.w;
   p.h = onTop ? top : foot;
 
-  int mat = int(texelFetch(uMaterial, ivec2(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5);
+  int mat = int(texelFetch(uMaterial, ivec2(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
   p.colour = fouled(aerated(mat, 0.08 + pace(cx, cy, d, a) * 0.14), cx, cy, a);
   // The same ramp the surface uses — see the WGSL twin.
   // Floored at a brink, the same as the surface — see the WGSL twin.
@@ -2752,7 +2950,7 @@ void main() {
     float rough = min(1.0, (abs(gx) + abs(gy)) / ${SLOPE_REF * 2});
     float shown = max(rough, min(1.0, speed / ${STREAK_SPEED}));
     float lit = 0.5 + respond * 0.34 + wash * (0.2 + 0.8 * shown) * 0.3;
-    int mat = int(texelFetch(uMaterial, ivec2(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5);
+    int mat = int(texelFetch(uMaterial, ivec2(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
     rgb = fouled(texelFetch(uTint, ivec2(0, mat), 0).rgb, cx, cy, a);
     alpha = clamp(lit, 0.0, 1.0);
     vLook = vec2(cd, foam);
@@ -2865,6 +3063,8 @@ export type GpuWaterLayer = {
   lookT: number;
   /** The ground revision the texture holds, and of which field. @see ColumnField.groundRev */
   groundSent: number;
+  /** Whether the water on the ice, as last sent by the host, had any in it. @see OVER_AT */
+  overSent: boolean;
   groundOf: ColumnField | null;
   /**
    * THE BRINK'S ARRAY, and who fills it. The device's brink pass when there
@@ -2963,17 +3163,27 @@ function gpuLayout(): GPUBindGroupLayoutEntry[][] {
   own.push({ binding: m + 2, visibility: FRAGMENT_STAGE, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } });
   own.push({ binding: m + 3, visibility: FRAGMENT_STAGE, sampler: { type: "filtering" } });
   own.push({ binding: m + 4, visibility: FRAGMENT_STAGE, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } });
+  // And the ice's relief. @see ice-texture
+  own.push({ binding: m + 5, visibility: FRAGMENT_STAGE, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } });
+  own.push({ binding: m + 6, visibility: FRAGMENT_STAGE, sampler: { type: "filtering" } });
+  own.push({ binding: m + 7, visibility: FRAGMENT_STAGE, texture: { sampleType: "float", viewDimension: "2d", multisampled: false } });
+  own.push({ binding: m + 8, visibility: FRAGMENT_STAGE, texture: { sampleType: "unfilterable-float", viewDimension: "2d", multisampled: false } });
   return [[uniform(0)], [uniform(0)], own];
 }
 
 /** Which group each named resource belongs to — the other half Pixi infers. */
 function nameLayout(): Record<string, number>[] {
   const own: Record<string, number> = { water: 0 };
-  [...FLOAT_FIELDS, ...BYTE_FIELDS, ...UINT_FIELDS, "uShore", "look", "uCorner", "uCornerX", "uDeck", "uDeckAt", "uMirrorHit", "uMirrorH", "uMirrorFrame", "uMirrorSampler", "uMirrorWide"]
+  [...FLOAT_FIELDS, ...BYTE_FIELDS, ...UINT_FIELDS, "uShore", "look", "uCorner", "uCornerX", "uDeck", "uDeckAt", "uMirrorHit", "uMirrorH", "uMirrorFrame", "uMirrorSampler", "uMirrorWide", "uIce", "uIceSampler", "uIceLots", "uOver"]
     .forEach((n, k) => { own[n] = 1 + k; });
   return [{ globalUniforms: 0 }, { localUniforms: 0 }, own];
 }
 
+let iceTex: BufferImageSource | null = null;
+/** The ice's relief as a texture, made when first asked for and never put away: every band's shader shares it. @see ice-texture */
+const iceSource = () => iceTex ??= new BufferImageSource({ resource: icePicture(), width: ICE_SIZE, height: ICE_SIZE, format: "rgba8unorm", scaleMode: "linear", mipmapFilter: "linear", addressMode: "repeat", autoGenerateMipmaps: true });
+let lotsTex: BufferImageSource | null = null;
+const lotsSource = () => lotsTex ??= new BufferImageSource({ resource: iceLots(), width: LOTS_SIZE, height: LOTS_SIZE, format: "rgba8unorm", scaleMode: "linear", addressMode: "repeat" });
 let shared: { gpu: GpuProgram; slim: GpuProgram; gl: GlProgram } | null = null;
 function programs() {
   if (!shared) {
@@ -3087,6 +3297,8 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
   const wash = createFlowWash(columns);
   const foam = createFoam(columns);
   const washTex = viewOf(wash.now, nx, ny);
+  // THE WATER LYING ON THE ICE, a column: what the surface's pixels read to draw it wet, or under water. @see fluid/ice
+  const overTex = viewOf(columns.over, nx, ny * layers);
   const foamTex = viewOf(foam.now, nx, ny * layers);
   const material = new BufferImageSource({
     resource: columns.material, width: nx, height: ny * layers, format: "r8unorm",
@@ -3189,7 +3401,7 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
         uDepth: depth, uGround: ground, uWash: washTex, uFoam: foamTex,
         uFx: fx, uFy: fy, uRoof: roof, uBrink: brinkTex,
         uTint: tint, uMaterial: material, uFalling: fallingTex, uPollution: fouledTex, uQuads: quads, uShore: shoreTex, look, uCorner: cornerTex, uCornerX: spareTex, uDeck: deckTex, uDeckAt: deckAtTex,
-        uMirrorHit: mirror.hit, uMirrorH: mirror.heights, uMirrorFrame: mirror.frame, uMirrorSampler: mirror.style, uMirrorWide: mirror.wide,
+        uMirrorHit: mirror.hit, uMirrorH: mirror.heights, uMirrorFrame: mirror.frame, uMirrorSampler: mirror.style, uMirrorWide: mirror.wide, uIce: iceSource(), uIceSampler: iceSource().style, uIceLots: lotsSource(), uOver: overTex,
       },
     });
     const mesh = new Mesh<Geometry, Shader>({ geometry, shader });
@@ -3227,7 +3439,7 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
         uDepth: depth, uGround: ground, uWash: washTex, uFoam: foamTex,
         uFx: fx, uFy: fy, uRoof: roof, uBrink: brinkTex,
         uTint: tint, uMaterial: material, uFalling: fallingTex, uPollution: fouledTex, uQuads: quads, uShore: shoreTex, look, uCorner: cornerTex, uCornerX: spareTex, uDeck: deckTex, uDeckAt: deckAtTex,
-        uMirrorHit: mirror.hit, uMirrorH: mirror.heights, uMirrorFrame: mirror.frame, uMirrorSampler: mirror.style, uMirrorWide: mirror.wide,
+        uMirrorHit: mirror.hit, uMirrorH: mirror.heights, uMirrorFrame: mirror.frame, uMirrorSampler: mirror.style, uMirrorWide: mirror.wide, uIce: iceSource(), uIceSampler: iceSource().style, uIceLots: lotsSource(), uOver: overTex,
       },
     });
     const underMesh = new Mesh<Geometry, Shader>({ geometry: underGeom, shader: underShader });
@@ -3243,7 +3455,7 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
     underIdle: new Uint16Array(meshes.length),
     under,
     faces: 1,
-    sources: [depth, ground, washTex, foamTex, fx, fy, material, roof, brinkTex, fallingTex],
+    sources: [depth, ground, washTex, foamTex, fx, fy, material, roof, brinkTex, fallingTex, overTex],
     // THE SHADE RAMP, kept on the layer because the falls colour from it too:
     // a sheet and the surface it leaves are the same water, so they read the
     // same table. @see createSheet
@@ -3253,6 +3465,7 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
     corner: cornerTex, cornerRow, cornerRows: ny + 1, cornerSpare: spareTex, deck: deckTex, deckAt: deckAtTex, tableOn: 0, slimOn: false,
     wash, foam, layers, gather: null, fed: new Set(),
     groundSent: -1,
+    overSent: true,
     groundOf: null,
     brink: { data: brinkF32, byDevice: false, hostOn: false },
     latchOn: -1,
@@ -3278,12 +3491,17 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
  * reads THAT. @see createMatpack
  */
 const FED: readonly (readonly [number, FieldName, 1 | 4, number?])[] = [
-  [0, "depth", 4], [2, "washNow", 4], [3, "foamNow", 4],
+  // (The depth's texture from what is DRAWN of a slot: its water and its ice. @see gpu/state "shown")
+  [0, "shown", 4], [2, "washNow", 4], [3, "foamNow", 4],
   [4, "fx", 4], [5, "fy", 4], [6, "matByte", 1],
   // The fall latch as bytes, LATCH_ROW wide rather than the map's width — so
   // every map can take the copy, where at nx a byte texture needs 64 tiles.
   [9, "fallByte", 1, LATCH_ROW],
+  // The water lying on the ice. @see OVER_AT
+  [10, "over", 4],
 ];
+/** Where the water on the ice sits in `sources`. */
+const OVER_AT = 10;
 /** Where the ground sits in `sources`. The one the device never writes. */
 const GROUND_AT = 1;
 /** And the roofs, which are geometry and move only when the map does. */
@@ -3958,7 +4176,15 @@ export function setWaterLight(l: Light) {
   const u = waterLookGroup.uniforms, t = u.uSkyTop as Float32Array, b = u.uSkyLow as Float32Array, sun = u.uSun as Float32Array;
   if (t[0] === l.skyTop[0] && t[1] === l.skyTop[1] && t[2] === l.skyTop[2] && b[0] === l.skyLow[0] && b[1] === l.skyLow[1] && b[2] === l.skyLow[2]
     && sun[0] === l.sun[0] && sun[1] === l.sun[1] && sun[2] === l.sun[2] && sun[3] === l.sun[3]) return;
-  t.set(l.skyTop); b.set(l.skyLow); sun.set(l.sun);
+  t.set(l.skyTop); const lying = b[3]; b.set(l.skyLow); b[3] = lying; sun.set(l.sun);
+  waterLookGroup.update();
+}
+
+/** How much snow lies, 0–1: it settles on the ice. Kept in the sky's fourth number. @see waterLook */
+export function setWaterSnow(snow: number) {
+  const b = waterLookGroup.uniforms.uSkyLow as Float32Array, v = Math.round(Math.max(0, Math.min(1, snow)) * 64) / 64;
+  if (b[3] === v) return;
+  b[3] = v;
   waterLookGroup.update();
 }
 
@@ -4076,6 +4302,8 @@ export function drawGpuWater(
     // NOR A LATCH THE DEVICE IS NOT COPYING OUT: the host's copy is not the
     // solver's then, and the shaders have been told not to read it.
     if (carried && k === FALLING_AT) continue;
+    // THE WATER ON THE ICE ONLY WHILE THERE IS ANY, and once more after, to say it has gone.
+    if (k === OVER_AT) { const some = columns.overed; if (!some && !wl.overSent) continue; wl.overSent = some; }
     // THE GROUND AND THE ROOFS ONLY WHEN THEY MOVE, on either path: both are
     // written by `syncGround`, which bumps the revision, and never by the
     // solver. With the device filling the rest, this loop was uploading the

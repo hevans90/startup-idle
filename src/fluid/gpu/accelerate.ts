@@ -19,6 +19,10 @@
  */
 import { BAND_FULL, BAND_GONE, FLUX_FLOOR, type ColumnField } from "../columns";
 import { OPEN_SKY, PRESSURE_SLOT } from "../slots";
+import { ICE_FRICTION } from "../ice";
+
+/** A number WGSL will read as an f32. */
+const num = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
 import {
   STATE_WGSL, beginPass, bindState, stateLayout, type GpuState, shaderModule,} from "./state";
 
@@ -73,10 +77,11 @@ fn headOf(i: i32) -> f32 {
  * exact wherever the floor is the sill, which is nearly every edge — and
  * there it is exactly what the host gets. @see headOf
  */
-fn aboveSill(i: i32, sill: f32) -> f32 {
+fn aboveSill(i: i32, sill: f32, ice: f32) -> f32 {
   let floor = groundAt(i);
   let room = roofAt(i) - floor;
-  let d = depthAt(i);
+  // (Its ice with it: ice floats, and the level is the two together. See fluid/ice.)
+  let d = depthAt(i) + ice;
   return max(select(roofAt(i) + (d - room) * ${PRESSURE_SLOT} - sill, (floor - sill) + d, d <= room), 0.0);
 }
 
@@ -102,14 +107,20 @@ fn edgeAt(i: i32, j: i32) -> Edge {
   // accelerate in fluid/columns. On an uncovered slot the lid is the sky and
   // neither cap binds.
   let gap = lid - sill;
-  let hi = aboveSill(i, sill);
-  let hj = aboveSill(j, sill);
+  // UNDER ICE the level is the water and its ice, what is carried is the liquid alone, and the ice's underside
+  // drags on it. The twin of accelerate in fluid/columns.
+  let ici = select(0.0, iceAt(i), icedOn());
+  let icj = select(0.0, iceAt(j), icedOn());
+  let hi = aboveSill(i, sill, ici);
+  let hj = aboveSill(j, sill, icj);
   let head = hi - hj;
   // carry is the depth on whichever side is UPHILL: the water with a path
   // across the edge. It doubles as the dry gate, and on level ground it is the
   // upstream depth. NO BACKTICKS ANYWHERE BELOW: this is a template literal,
   // and one in a shader comment ends the shader.
-  let carry = min(hMax(), min(select(hj, hi, head > 0.0), gap));
+  let icf = select(icj, ici, head > 0.0);
+  let liquid = max((groundAt(select(j, i, head > 0.0)) - sill) + depthAt(select(j, i, head > 0.0)), 0.0);
+  let carry = min(hMax(), min(select(select(hj, hi, head > 0.0), liquid, icf > 0.0), gap));
   // upstream, not "from": that is a RESERVED KEYWORD in WGSL, and a shader
   // that fails to parse does not throw — the pass silently does nothing and
   // the readback shows the input unchanged, which reads exactly like a physics
@@ -119,9 +130,10 @@ fn edgeAt(i: i32, j: i32) -> Edge {
   e.carry = carry;
   // Between clean and fouled the drag is the mix's. @see foulAt
   let strength = foulAt(upstream);
-  e.drag = select(
+  let drag0 = select(
     keepOfAt(materialAt(upstream)), mix(keepOfAt(1u), keepOfAt(2u), strength), strength > 0.0,
   );
+  e.drag = select(drag0, drag0 * (1.0 - (1.0 - exp(-${num(ICE_FRICTION)} * dt())) * iceCover(icf)), icf > 0.0);
   return e;
 }
 
@@ -229,8 +241,10 @@ fn main(
     // sky, and the water under a bridge is not. On a map with no decks every
     // slot is, so this is the wind the field always had.
     let open = roofAt(ia) >= ${OPEN_SKY}.0;
-    let wx = select(0.0, wxv, open);
-    let wy = select(0.0, wyv, open);
+    // (No wind reaches water under a cover.)
+    let bare = select(1.0, 1.0 - iceCover(iceAt(ia)), icedOn());
+    let wx = select(0.0, wxv * bare, open);
+    let wy = select(0.0, wyv * bare, open);
     for (var b = 0; b < L; b = b + 1) {
       let p = pairBase(a, b) + i;
       let bit = 1u << u32(b);

@@ -432,12 +432,14 @@ function slotsOf(field: WaterField, grid: Grid) {
       // Only where there may be water: a field being built for the first
       // time finds every building's columns new, and none of them wet — but
       // with the device attached the host cannot know, so it asks anyway.
-      if (sid >= 0 && basin === 0 && floor > ground[i] && (columns.depth[i] > 0 || columns.arrivals)) {
-        if (columns.depth[i] > 0) {
+      if (sid >= 0 && basin === 0 && floor > ground[i] && (columns.depth[i] > 0 || columns.ice[i] > 0 || columns.arrivals)) {
+        // (Its ice with its water: what is pushed out of the way is all of what was there. @see fluid/ice)
+        const held = columns.depth[i] + columns.ice[i];
+        if (held > 0) {
           displaced.push(i);
-          volume += columns.depth[i];
-          const m = columns.material[i];
-          byMaterial.set(m, (byMaterial.get(m) ?? 0) + columns.depth[i]);
+          volume += held;
+          const m = columns.material[i] || 1;
+          byMaterial.set(m, (byMaterial.get(m) ?? 0) + held);
         }
         emptyColumn(columns, i);
       }
@@ -599,6 +601,9 @@ function growStoreys(field: WaterField) {
   carry(next.roof, old.roof, n);
   carry(next.depth, old.depth, n);
   carry(next.material, old.material, n);
+  carry(next.ice, old.ice, n);
+  carry(next.over, old.over, n);
+  next.iced = old.iced; next.iceTemp = old.iceTemp; next.overed = old.overed;
   // The motion. Without these the river stops dead and starts again.
   carry(next.fx, old.fx, n);
   carry(next.fy, old.fy, n);

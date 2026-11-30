@@ -17,6 +17,7 @@
  * manhole (the event) passes nothing on. Live state; not saved.
  * @see solveSewers, pipeGraph, stepSlop, plans/pipe-network.md §2
  */
+import { iceAfter } from "../../fluid/ice";
 import { sewerFlow } from "../../game/mains";
 import { SPILL_DEPTH } from "../../game/slop";
 import { SEWER_BORE, SEWER_FIT, SEWER_GRATE, type Grid } from "../grid";
@@ -71,6 +72,8 @@ export type SewerHooks = {
   storm?: (x: number, y: number, room: number) => { depth: number; strength: number } | null;
   /** A manhole backed up, passing nothing on: the event's. */
   backedUp: number | null;
+  /** How cold it is, °C: below nought, slop standing in a trunk in the open air freezes. Left out, none does. @see SEWER_FREEZE */
+  cold?: number;
 };
 
 let reports = new Map<number, SewerReport>();
@@ -97,6 +100,15 @@ export const STORM_LEAST = 0.08;
  */
 export const OUTFALL_CLEAR = 1;
 export const DROWNED = 2;
+/**
+ * ICE IN A SEWER. Only where a trunk is in the open air — a span over a gap, a lift station: a buried one is kept
+ * from the frost by the ground. Slop standing in such a run freezes, a share of its bore a second for each degree
+ * below nought, the less the harder the run is carrying (`SEWER_STILL`, the share of what it can); a run carries
+ * what its ice leaves of it, and shut (`SEWER_SHUT`) nothing, so the slop backs up behind. Above nought it thaws.
+ * Slower than a water main, slop being warm and foul: at three below, nine minutes to shut one that barely runs,
+ * and one carrying a tenth of what it can takes twelve times as long. @see mains PIPE_FREEZE
+ */
+export const SEWER_FREEZE = 6e-4, SEWER_THAW = 5.5e-3, SEWER_STILL = 0.03, SEWER_SHUT = 0.98;
 /** Half steps a unit of what a sewer carries stands as, over one tile. @see game/slop SPILL_DEPTH */
 const UNIT_DEPTH = SPILL_DEPTH;
 
@@ -114,6 +126,8 @@ type Trunk = {
   down: Int32Array;
   carries: Float64Array;
   lifted: Uint8Array;
+  /** Whether that run is anywhere in the open air — a span, a lift station — and so can freeze. */
+  open: Uint8Array;
   /** Its nodes from the furthest up to the exits. */
   order: number[];
   lifts: number[];
@@ -132,6 +146,8 @@ const trunksFor = new WeakMap<Grid, {
   runOf: Map<number, [Trunk, number]>;
   /** What each node has been sending down its run, a second, evened out; by its tile. */
   sent: Map<number, number>;
+  /** The ice in each node's run, a share of its bore; by its tile. Only runs in the open air have any. */
+  ice: Map<number, number>;
 }>();
 /** Seconds what a run sends is evened out over, for what is shown. */
 const SENT_OVER = 0.5;
@@ -147,14 +163,16 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
   if (was && was.rev === g.rev) return was;
   const graph = pipeGraph(g), s = solveSewers(g);
   const trunks: Trunk[] = [];
-  const kept = new Map<number, number>(), wet = new Map<number, number>();
+  const kept = new Map<number, number>(), wet = new Map<number, number>(), ice = new Map<number, number>();
+  const stashed = was ? undefined : iceStashed.get(g);
+  if (!was) iceStashed.delete(g);
   for (const net of s.nets) {
     const ids = graph.nodes.filter((n) => n.layer === "trunk" && s.of[n.cell] === net.id && s.drains[n.cell]).map((n) => n.id);
     const at = new Map(ids.map((id, k) => [id, k]));
     const n = ids.length;
     const t: Trunk = {
       net, cells: ids.map((id) => graph.nodes[id].cell), full: new Float64Array(n), manhole: new Uint8Array(n), storm: new Uint8Array(n), exit: new Uint8Array(n),
-      down: new Int32Array(n).fill(-1), carries: new Float64Array(n), lifted: new Uint8Array(n), order: [],
+      down: new Int32Array(n).fill(-1), carries: new Float64Array(n), lifted: new Uint8Array(n), open: new Uint8Array(n), order: [],
       lifts: net.cells.filter((i) => s.kind[i] === SEWER_KIND.lift), least: Infinity, wide: net.cells.every((i) => (g.sewer[i] & SEWER_BORE) !== 0),
     };
     for (const i of net.cells) if (s.drains[i] && s.down[i] >= 0) t.least = Math.min(t.least, s.capacity[i]);
@@ -171,7 +189,7 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
         const cells = link.a === id ? link.cells : [...link.cells].reverse();
         if (cells.length < 2 || s.down[cells[0]] !== cells[1]) continue;
         let carries = Infinity, lifted = 0;
-        for (const c of cells.slice(0, -1)) { carries = Math.min(carries, s.capacity[c]); if (s.kind[c] === SEWER_KIND.lift) lifted = 1; }
+        for (const c of cells.slice(0, -1)) { carries = Math.min(carries, s.capacity[c]); if (s.kind[c] === SEWER_KIND.lift) lifted = 1; if (s.kind[c] !== SEWER_KIND.buried) t.open[k] = 1; }
         t.down[k] = at.get(link.a === id ? link.b : link.a)!;
         t.carries[k] = carries;
         t.lifted[k] = lifted;
@@ -183,6 +201,7 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
     const reach = (k: number): number => (far[k] >= 0 ? far[k] : (far[k] = t.down[k] >= 0 ? reach(t.down[k]) + 1 : 0));
     t.order = ids.map((_, k) => k).sort((a, b) => reach(b) - reach(a));
     for (const c of t.cells) if (was?.held.has(c)) { kept.set(c, was.held.get(c)!); if (was.water.has(c)) wet.set(c, was.water.get(c)!); }
+    t.cells.forEach((c, k) => { const v = (was?.ice ?? stashed)?.get(c); if (v && t.open[k]) ice.set(c, v); });
     trunks.push(t);
   }
   if (was) for (const [c, v] of was.held) if (!kept.has(c) && v > 0) release(c % g.w, (c / g.w) | 0, v, 1 - (was.water.get(c) ?? 0) / v);
@@ -192,9 +211,21 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
     t.cells.forEach((c, k) => runOf.set(c, [t, k]));
     t.cells.forEach((c, k) => { for (let at = s.down[c], guard = 0; at >= 0 && !runOf.has(at) && guard < g.w * g.h; at = s.down[at], guard++) runOf.set(at, [t, k]); });
   }
-  const out = { rev: g.rev, trunks, held: kept, water: wet, runOf, sent: new Map<number, number>() };
+  const out = { rev: g.rev, trunks, held: kept, water: wet, runOf, sent: new Map<number, number>(), ice };
   trunksFor.set(g, out);
   return out;
+}
+
+/**
+ * THE SEWERS' ICE, SAVED WITH THE MAP: by the tile of each run that has any; and as a file read it, kept with its
+ * grid until its trunks are first made ready, taken through the time since it was saved. @see mainsIceSaved
+ */
+export const sewerIceSaved = (g: Grid): [number, number][] => [...(trunksFor.get(g)?.ice ?? [])].map(([c, v]) => [c, Math.round(v * 1000) / 1000]);
+const iceStashed = new WeakMap<Grid, Map<number, number>>();
+export function stashSewerIce(g: Grid, ice: readonly (readonly [number, number])[], temps: readonly number[], dt: number) {
+  const out = new Map<number, number>();
+  for (const [c, v0] of ice) { const v = iceAfter(v0, temps, dt, SEWER_FREEZE, SEWER_THAW, Infinity, 1); if (v > 0) out.set(c, v); }
+  if (out.size) iceStashed.set(g, out);
 }
 
 /** All the slop standing in a map's trunks, for sums that must not lose any. */
@@ -224,7 +255,7 @@ export function sewerFillAt(g: Grid, cell: number): number | null {
  * stands, nought to one, and how hard its run is carrying, as a share of
  * what it can. Null where no trunk that drains anywhere runs.
  */
-export function sewerLiveAt(g: Grid, cell: number): { fill: number; flow: number } | null {
+export function sewerLiveAt(g: Grid, cell: number): { fill: number; flow: number; ice: number } | null {
   const all = trunksFor.get(g), at = all?.runOf.get(cell);
   if (!all || !at) return null;
   const [t, k] = at, node = t.cells[k];
@@ -232,6 +263,7 @@ export function sewerLiveAt(g: Grid, cell: number): { fill: number; flow: number
   return {
     fill: Math.min(1, (all.held.get(node) ?? 0) / t.full[k]),
     flow: carries > 0 && Number.isFinite(carries) ? Math.min(1, (all.sent.get(node) ?? 0) / carries) : 0,
+    ice: all.ice.get(node) ?? 0,
   };
 }
 
@@ -253,7 +285,7 @@ export function stepSewers(g: Grid, tanks: ReadonlyMap<number, { level: number }
   if (steps === 1) { frame(g, tanks, dt, hooks); return; }
   const sum = new Map<number, { inflow: number; delivered: number; spilled: number; storm: number; worst: SewerReport["state"] }>();
   const taken = new Map<number, number>();
-  const RANK: Record<SewerReport["state"], number> = { "no-exit": 0, idle: 1, flowing: 2, surcharged: 3, unpaid: 4, "backed-up": 5 };
+  const RANK: Record<SewerReport["state"], number> = { "no-exit": 0, idle: 1, flowing: 2, surcharged: 3, unpaid: 4, frozen: 5, "backed-up": 6 };
   for (let k = 0; k < steps; k++) {
     frame(g, tanks, h, hooks);
     for (const [id, r] of reports) {
@@ -340,10 +372,24 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
     for (const i of net.nodes) inflow += into.get(i) ?? 0;
     for (const c of t.cells) standing += held.get(c) ?? 0;
     r.trunk.inflow = inflow / dt;
+    // ITS ICE: slop standing in a run in the open air freezes, the slower the harder it is carrying; it thaws above nought.
+    const cold = hooks.cold;
+    let shut = false, liftsShut = true;
+    for (let k = 0; k < n; k++) {
+      if (!t.open[k]) { if (t.lifted[k]) liftsShut = false; continue; }
+      const cell = t.cells[k], was = all.ice.get(cell) ?? 0;
+      let now = was;
+      if (cold !== undefined && cold < 0 && (held.get(cell) ?? 0) > 1e-9) {
+        const share = t.carries[k] > 0 && Number.isFinite(t.carries[k]) ? (all.sent.get(cell) ?? 0) / t.carries[k] : 0;
+        now = Math.min(1, was + (SEWER_FREEZE * -cold * dt) / (1 + (share / SEWER_STILL) ** 2));
+      } else if (cold === undefined || cold > 0) now = cold === undefined ? 0 : Math.max(0, was - SEWER_THAW * cold * dt);
+      if (now > 0) all.ice.set(cell, now); else all.ice.delete(cell);
+      if (now >= SEWER_SHUT) shut = true; else if (t.lifted[k]) liftsShut = false;
+    }
     if (!net.exits.length || standing <= 1e-12) continue;
-    // ITS LIFTS, paid for while there is slop in it; one unpaid stops them all.
+    // ITS LIFTS, paid for while there is slop in it and any of them can run; one unpaid stops them all.
     let lifting = true;
-    for (let k = 0; k < t.lifts.length && lifting; k++) lifting = hooks.pay(dt);
+    if (!liftsShut) for (let k = 0; k < t.lifts.length && lifting; k++) lifting = hooks.pay(dt);
     const has = t.cells.map((c) => held.get(c) ?? 0), wat = t.cells.map((c) => water.get(c) ?? 0);
     const outfalls = net.exits.filter((e) => g.sewerFit[e] === SEWER_FIT.outfall);
     // A DROWNED OUTFALL passes less the deeper the water stands over it, and under `DROWNED` of it nothing:
@@ -355,8 +401,10 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
     for (let k = 0; k < n; k++) if (t.exit[k] === SEWER_FIT.outfall) letsAt[k] = lets(t.cells[k]);
     // WHAT A RUN PASSES ON: what it carries when full, and less in proportion while its node is part full —
     // so a sewer stands as full as it is loaded, and slop takes a moment to come down it.
+    // (Less by its ice, and shut by it, nothing.)
+    const clear = (k: number) => { const v = t.open[k] ? (all.ice.get(t.cells[k]) ?? 0) : 0; return v >= SEWER_SHUT ? 0 : 1 - v; };
     const carries = (k: number) => (t.cells[k] === hooks.backedUp ? 0 : t.lifted[k] && !lifting ? 0
-      : Math.min(has[k], t.carries[k] * dt * Math.min(1, has[k] / t.full[k])));
+      : Math.min(has[k], t.carries[k] * clear(k) * dt * Math.min(1, has[k] / t.full[k])));
     // WHAT EACH CAN TAKE this frame, from the exits up: its room, and what it will pass on.
     const takes = new Float64Array(n), passes = new Float64Array(n);
     for (let j = n - 1; j >= 0; j--) {
@@ -434,6 +482,7 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
     r.trunk.spilled = spilt / dt;
     r.flow = r.trunk.delivered;
     r.state = hooks.backedUp !== null && net.cells.includes(hooks.backedUp) ? "backed-up"
+      : shut ? "frozen"
       : !lifting ? "unpaid"
       : spilt > 0 ? "surcharged"
       : "flowing";

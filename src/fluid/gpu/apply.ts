@@ -30,6 +30,7 @@
  * minus one — so that a map with no wet cell leaves it that way and `activeBox`
  * reads it as empty. The atomics are seeded the same, and for the same reason.
  */
+import { FILM_COLD, FILM_STILL, FREEZE, POND_SHARE, INSULATE, LOCK, MELT, SHEET_RATE, SKIN, V_STILL } from "../ice";
 import { BREAK_START, BREAK_STOP, FOUL_SETTLE, PERSIST, VERTICAL } from "../columns";
 import {
   CLAMP_SCALE, CLAMP_SLOT, DELTA_SCALE, DELTA_SLOT, REDUCE_SLOTS,
@@ -202,6 +203,68 @@ fn cell(x: i32, y: i32, li: u32) {
       setBroke(ia, 0.0);
     }
 
+    // THE COLD: water to ice and back, where there is ice or it is cold enough for some. The twin of applyDepths
+    // in fluid/columns, and of the rates in fluid/ice.
+    var dl = d;
+    var ic = 0.0;
+    var ov = 0.0;
+    if (icedOn()) {
+      let had = iceAt(ia);
+      // (With what drifted in and out of it. @see iceCarried)
+      ic = max(0.0, had + iceInAt(ia));
+      let temp = iceTemp();
+      // THE WATER ON ITS ICE: what ran on and off; through to the water under where the ice is no sheet any more;
+      // frozen on from above in the cold, where it lies still. The twin of applyDepths. @see fluid/ice
+      let ovWas = overAt(ia);
+      let ran = overInAt(ia);
+      ov = max(0.0, ovWas + ran);
+      if (ov > 0.0 && ic < ${f(LOCK)}) { dl = dl + ov; ov = 0.0; }
+      if (ov > 0.0 && temp < 0.0) {
+        let run = abs(ran) / dt() / ${f(FILM_STILL)};
+        let on = min(ov, ${f(FILM_COLD * FREEZE)} * -temp / (1.0 + run * run) * dt());
+        ov = ov - on;
+        ic = ic + on;
+      }
+      // (What was drawn of the sheet itself, under what lay on it.)
+      let sheetWas = shownAt(ia) - ovWas;
+      if (ic > 0.0 || had > 0.0 || (temp < 0.0 && dl > 0.0)) {
+        let p = pairBase(a, a) + i;
+        var q = abs(fxAt(p));
+        var w = abs(fyAt(p));
+        if (x > 0) { q = max(q, abs(fxAt(p - 1))); }
+        if (y > 0) { w = max(w, abs(fyAt(p - nx()))); }
+        let speed = select(0.0, max(q, w) / max(dl, 0.05), dl > 0.0);
+        if (temp < 0.0 && dl > 0.0) {
+          let grow = min(dl, ${f(FREEZE)} * -temp * iceStill(speed) / (1.0 + ic / ${f(INSULATE)}) * dt());
+          dl = dl - grow;
+          ic = ic + grow;
+        } else if (temp > 0.0 && ic > 0.0) {
+          let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
+          // (A sheet melts into ponds on itself; less than a sheet, into the water under it.)
+          if (ic >= ${f(LOCK)}) { ov = ov + melt * ${f(POND_SHARE)}; dl = dl + melt * ${f(1 - POND_SHARE)}; } else { dl = dl + melt; }
+          ic = ic - melt;
+          if (materialAt(ia) == 0u) { setMaterial(ia, select(1.0, bestMatAt(ia), bestMatAt(ia) != 0.0)); }
+        }
+        if (ov > 0.0 && ic < ${f(LOCK)}) { dl = dl + ov; ov = 0.0; }
+        setIce(ia, ic);
+        if (ic > 0.0) {
+          keep = true;
+          if (ic >= ${f(SKIN)}) { setBreakAge(ia, -1.0); setBroke(ia, 0.0); }
+        }
+      }
+      setOver(ia, ov);
+      if (ov > 0.0) { keep = true; }
+      // (Its ice and what lies on it before its depth: setDepth draws a slot under less than a skin as it stands.)
+      setDepth(ia, dl);
+      // A STIFF SHEET: what is drawn of it follows its level at no more than a rate, by how nearly locked it is;
+      // and what lies on it is drawn on top of that.
+      if (ic >= ${f(SKIN)}) {
+        let stiff = clamp((ic - ${f(SKIN)}) / ${f(LOCK - SKIN)}, 0.0, 1.0);
+        let gap = dl + ic - sheetWas;
+        setShown(ia, sheetWas + mix(gap, clamp(gap, -${f(SHEET_RATE)} * dt(), ${f(SHEET_RATE)} * dt()), stiff) + ov);
+      }
+    }
+
     // THE MIX: what stayed keeps its strength, what came in brought its own.
     // Mostly clean, it settles out; mostly fouling, it is sludge and stays.
     var s = foulAt(ia);
@@ -211,8 +274,9 @@ fn cell(x: i32, y: i32, li: u32) {
     s = clamp(s, 0.0, 1.0);
     setFoul(ia, s);
 
-    if (d <= 0.0) {
-      setMaterial(ia, 0.0);
+    if (dl <= 0.0) {
+      // (Frozen to the bed, it is still that water.)
+      if (ic <= 0.0) { setMaterial(ia, 0.0); }
       // A COLUMN WITH WATER IN THE AIR off one of its edges stays in the box
       // even when nothing is standing on it. Dropped out, the fall stops
       // being stepped and whatever is falling hangs there for ever. Every

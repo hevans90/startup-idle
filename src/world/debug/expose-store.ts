@@ -87,6 +87,10 @@ declare global {
     __groundCache?: (on?: boolean) => { made: number; reading: boolean };
     /** The map's tables sent to the device by the parts that changed (on), or whole. @see render/gpu-part */
     __gpuParts?: (on: boolean) => void;
+    /** Holds the warmth over the water, °C, for its ice; null lets the weather say. @see water/ice */
+    __iceTemp?: (temp: number | null) => void;
+    /** Holds the frost on every sewer tube in the open at an amount, nought to one; null lets the sewers say. @see pipe-live */
+    __pipeFrost?: (ice: number | null) => void;
     /** Walks the box, not the listed tiles. @see setByBox */
     __byBox?: (on: boolean) => void;
     /** Leaves passes out of the frame, for bisecting a fault. @see setSkip */
@@ -175,7 +179,7 @@ declare global {
     __pourLiveResult?: unknown;
     /** Whole frames, both solvers. @see compareFrames */
     __frameCompare?: (
-      frames?: number, spray?: boolean, bridged?: boolean | "dry" | "road" | "full",
+      frames?: number, spray?: boolean, bridged?: boolean | "dry" | "road" | "full", temp?: number,
     ) => Promise<unknown>;
     /** The cliff index, both ways. @see compareCliffs */
     __cliffCompare?: (

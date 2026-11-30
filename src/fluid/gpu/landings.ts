@@ -111,7 +111,8 @@ fn water(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (fouling > 0.0 || foulAt(ia) > 0.0) {
       setFoul(ia, min(1.0, (foulAt(ia) * depthAt(ia) + fouling) / (depthAt(ia) + came)));
     }
-    setDepth(ia, depthAt(ia) + came);
+    // (On a sheet it lies on top; less than a sheet it breaks: its ice first, then its depth. @see ontoIce)
+    setDepth(ia, depthAt(ia) + ontoIce(ia, came));
   }
 }
 

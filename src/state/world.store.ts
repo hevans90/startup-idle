@@ -55,6 +55,7 @@ import {
   wetTiles, type WaterField,
 } from "../world/water/field";
 import { restorePollution } from "../world/water/pollution";
+import { restoreIce } from "../world/water/ice";
 import { derivedSlope } from "../world/edit/slope";
 import { RAMP } from "../world/iso";
 import { demolishCommand, placeCommand, upgradeCommand, validatePlacement, type PlaceRules } from "../world/structures/place";
@@ -2176,6 +2177,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if (boats?.length) restoreFleet(fleet, water.columns, boats);
     // And the slop in it. @see restorePollution
     restorePollution(water, grid);
+    // And its ice, taken through the time since it was saved. @see restoreIce
+    restoreIce(water, grid);
     setWaterEdge(water, get().openEdge);          // a new field, the same world
     dirty.clear();   // the scene rebuilds wholesale on a new grid identity
     // A saved map's terrain indices only mean anything against the palette it

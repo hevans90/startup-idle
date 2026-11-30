@@ -10,7 +10,7 @@ import { createWaterField, stepWater } from "../water/field";
 import { layMain, mainReportAt, routeMain, runMains } from "../water/mains";
 import { foulingIn } from "../water/pollution";
 import { planLateral, planSewer, routeSewer } from "./lay";
-import { lateralsOf, sewerFillAt, sewerReportsFor, slopInSewers, stepSewers, type SewerHooks } from "./flow";
+import { lateralsOf, sewerFillAt, sewerLiveAt, sewerReportsFor, slopInSewers, stepSewers, type SewerHooks } from "./flow";
 import { lateralReach } from "./reach";
 import { lateralStrokePlan, laysConnection, sewerStrokePlan } from "./tool";
 import { pipeClick } from "../pipes/connect-points";
@@ -365,5 +365,78 @@ describe("slop through the sewers", () => {
     const unpaid = hooks({ pay: () => false });
     stepSewers(g, new Map([[a.id, { level: 100 }]]), 1, unpaid);
     expect([...sewerReportsFor(g).values()][0].state).toBe("unpaid");
+  });
+});
+
+describe("ice in a sewer", () => {
+  /** A trickle of slop for `secs` at `cold` °C; the report after, and what came out by tile. */
+  const run = (g: Grid, id: number, cold: number, secs: number, feed = 0.02) => {
+    const h = hooks({ cold }), tank = { level: 0 };
+    for (let k = 0; k < secs * 4; k++) { tank.level += feed * 0.25; stepSewers(g, new Map([[id, tank]]), 0.25, h); }
+    return { r: [...sewerReportsFor(g).values()][0], h, tank };
+  };
+  const iceOf = (g: Grid) => Math.max(...solveSewers(g).nets[0].cells.map((i) => sewerLiveAt(g, i)?.ice ?? 0));
+
+  test("a buried trunk never freezes, however cold and however little runs in it", () => {
+    const { g, a } = street();
+    trunk(g);
+    lateral(g);
+    const { r } = run(g, a.id, -15, 900);
+    expect(iceOf(g)).toBe(0);
+    expect(r.state).toBe("flowing");
+    expect(r.trunk.delivered).toBeCloseTo(0.02, 4);
+  });
+
+  test("a lift station barely running freezes shut, the slop backs up behind it, and a thaw clears it", () => {
+    const { g, a } = street((x) => (x >= 6 && x <= 8 ? 9 : 2));
+    trunk(g);
+    lateral(g);
+    const cold = run(g, a.id, -6, 600);
+    expect(iceOf(g)).toBeGreaterThanOrEqual(0.98);
+    expect(cold.r.state).toBe("frozen");
+    expect(cold.r.trunk.delivered).toBeLessThan(1e-9);
+    // What cannot get by comes up at the manhole above it; none is lost.
+    expect(cold.r.trunk.spilled).toBeGreaterThan(0);
+    expect([...cold.h.out.values()].reduce((n, v) => n + v, 0) + slopInSewers(g) + cold.tank.level).toBeCloseTo(0.02 * 600, 6);
+    const warm = run(g, a.id, 5, 120);
+    expect(iceOf(g)).toBe(0);
+    expect(warm.r.state).toBe("flowing");
+    expect(warm.r.trunk.delivered).toBeGreaterThan(0);
+  });
+
+  test("one carrying its fill stays all but clear through the same cold", () => {
+    const { g, a } = street((x) => (x >= 6 && x <= 8 ? 9 : 2));
+    trunk(g);
+    lateral(g);
+    const { r } = run(g, a.id, -6, 600, 1);
+    expect(iceOf(g)).toBeLessThan(0.1);
+    expect(r.state).not.toBe("frozen");
+    expect(r.trunk.delivered).toBeGreaterThan(0.9);
+  });
+
+  test("its ice is saved with the map and is there when it is opened", async () => {
+    const { fromJSON, serializeWorld, toJSON } = await import("../io/serialize");
+    const { sewerIceSaved } = await import("./flow");
+    const { g, a } = street((x) => (x >= 6 && x <= 8 ? 9 : 2));
+    trunk(g);
+    lateral(g);
+    run(g, a.id, -6, 200);
+    const was = iceOf(g);
+    expect(was).toBeGreaterThan(0.3);
+    expect(sewerIceSaved(g).length).toBeGreaterThan(0);
+    const loaded = fromJSON(toJSON(serializeWorld(g, { terrain: [null], paved: [null] }))).grid;
+    // At nought nothing freezes and nothing thaws: what the file had.
+    stepSewers(loaded, new Map(), 0.25, hooks({ cold: 0 }));
+    expect(iceOf(loaded)).toBeCloseTo(was, 2);
+  });
+
+  test("a frozen lift station is not paid for", () => {
+    const { g, a } = street((x) => (x >= 6 && x <= 8 ? 9 : 2));
+    trunk(g);
+    lateral(g);
+    run(g, a.id, -6, 600);
+    let paid = 0;
+    stepSewers(g, new Map([[a.id, { level: 1 }]]), 0.25, hooks({ cold: -6, pay: (s) => { paid += s; return true; } }));
+    expect(paid).toBe(0);
   });
 });

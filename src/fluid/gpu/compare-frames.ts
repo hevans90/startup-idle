@@ -51,6 +51,10 @@ export type FrameDiff = {
   depthScale: number;
   /** The mean disagreement, which is what drift looks like when it is real. */
   meanDepth: number;
+  /** The ice each holds, and the most they differ by in a column. @see fluid/ice */
+  ice: { cpu: number; gpu: number; worst: number };
+  /** The water lying on the ice: each side's total, and the worst slot. */
+  over: { cpu: number; gpu: number; worst: number };
   /** Milliseconds a frame, each way. Host time — the device's own is less. */
   ms: { cpu: number; gpu: number };
   deviceSaid: string | null;
@@ -189,11 +193,14 @@ const AIR = 1e-3;
 export async function compareFrames(
   device: GPUDevice, frames = 60, build: () => ColumnField = scene,
   settle = 30, bounds: Bounds = { worst: WORST, air: AIR },
+  /** The warmth over the water held on both, °C: below nought, the frames freeze. @see fluid/ice */
+  temp?: number,
 ): Promise<FrameDiff> {
   const cpu = build(), gpu = build();
   // SETTLED THE SAME WAY, ON THE CPU, so both start from identical bits and
   // the frames under test are the only thing being compared.
   for (let n = 0; n < settle; n++) { stepFlow(cpu, 1 / 60); stepFlow(gpu, 1 / 60); }
+  if (temp !== undefined) { cpu.iceTemp = temp; gpu.iceTemp = temp; }
 
   const started = totalWater(cpu);
   const trace: unknown[] = [];
@@ -371,6 +378,11 @@ export async function compareFrames(
     if (gpu.depth[i] > gpu.params.dryDepth) wetGpu++;
   }
   const meanDepth = sum / cpu.depth.length;
+  // THE ICE, the same way: how much each holds, and the most they differ by in a column.
+  let overCpu = 0, overGpu = 0, worstOver = 0;
+  for (let i = 0; i < cpu.over.length; i++) { overCpu += cpu.over[i]; overGpu += gpu.over[i]; worstOver = Math.max(worstOver, Math.abs(cpu.over[i] - gpu.over[i])); }
+  let iceCpu = 0, iceGpu = 0, worstIce = 0;
+  for (let i = 0; i < cpu.ice.length; i++) { iceCpu += cpu.ice[i]; iceGpu += gpu.ice[i]; worstIce = Math.max(worstIce, Math.abs(cpu.ice[i] - gpu.ice[i])); }
   const vCpu = totalWater(cpu), vGpu = totalWater(gpu);
   const drift = Math.abs(vCpu - vGpu) / Math.max(1e-9, vCpu);
 
@@ -514,6 +526,8 @@ export async function compareFrames(
     lips: { cpu: cpu.falls.cliffN, gpu: gpu.falls.cliffN },
     drips: { cpu: cpu.drips.live, gpu: gpu.drips.live },
     worstDepth, depthScale: scale, meanDepth,
+    ice: { cpu: +iceCpu.toFixed(4), gpu: +iceGpu.toFixed(4), worst: worstIce },
+    over: { cpu: +overCpu.toFixed(4), gpu: +overGpu.toFixed(4), worst: worstOver },
     ms: { cpu: +(cpuMs / frames).toFixed(3), gpu: +(gpuMs / frames).toFixed(3) },
     deviceSaid: said,
     // THE VERDICT, AND IT HAS TO BE ABLE TO FAIL. It used to be volume and the
@@ -522,6 +536,8 @@ export async function compareFrames(
     ok: said === null && drift < LEAK
       && meanDepth < DRIFT * Math.max(1e-9, scale)
       && worstDepth < bounds.worst * Math.max(1e-9, scale)
+      && worstIce < bounds.worst * Math.max(1e-9, scale)
+      && worstOver < bounds.worst * Math.max(1e-9, scale)
       && Math.abs(airCpu - airGpu)
          <= bounds.air * Math.max(1e-6, Math.abs(airCpu), Math.abs(airGpu)),
   };

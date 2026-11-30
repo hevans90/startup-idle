@@ -29,6 +29,7 @@
  * shoreline stable.
  */
 
+import { ICE_FRICTION, LOCK, MILD, POND_SHARE, SKIN, WEAR, coverOf, filmFreeze, filmMoved, freezeRate, iceBroken, iceCarried, thawRate } from "./ice";
 import {
   createFalls, dropAt, intoAir, markCliffs, stepFalls, waterInAir, type FallState,
 } from "./falls";
@@ -459,6 +460,25 @@ export type ColumnField = {
   readonly foulIn: Float32Array;
   /** Whether any column may be fouled: while none is, carrying it costs nothing. */
   fouled: boolean;
+  /**
+   * WATER LOCKED AS ICE, a slot: the same units as `depth`, which is the liquid over and under it. It does not
+   * move; it comes of the cold and goes with the warmth. @see fluid/ice
+   */
+  readonly ice: Float32Array;
+  /** Scratch: the ice that drifted into each slot this step, less what drifted out of it. @see iceCarried */
+  readonly iceIn: Float32Array;
+  /**
+   * WATER LYING ON THE ICE, a slot: what a sheet carries on top of it. The third part of what a slot holds, with
+   * `depth` and `ice`. And scratch: what ran onto each slot's ice this step, less what ran off it. @see fluid/ice
+   */
+  readonly over: Float32Array;
+  readonly overIn: Float32Array;
+  /** Whether any slot may have water on its ice: while none has, carrying it costs nothing. */
+  overed: boolean;
+  /** Whether any column may hold ice, or it is cold enough for some to form: while neither, ice costs nothing. */
+  iced: boolean;
+  /** How warm it is over the water, °C: told each frame by what knows the weather. @see setIceTemp */
+  iceTemp: number;
   /** Scratch: the largest inflow into each cell this step, and where from. */
   readonly bestIn: Float32Array;
   readonly bestMat: Uint8Array;
@@ -657,6 +677,13 @@ export function createColumnField(
     breaking: false,
     material: new Uint8Array(n),
     foul: new Float32Array(n),
+    ice: new Float32Array(n),
+    iceIn: new Float32Array(n),
+    over: new Float32Array(n),
+    overIn: new Float32Array(n),
+    overed: false,
+    iced: false,
+    iceTemp: MILD,
     volIn: new Float32Array(n),
     foulIn: new Float32Array(n),
     fouled: false,
@@ -1009,6 +1036,9 @@ export const pairOf = (f: ColumnField, a: number, b: number) => a * f.layers + b
 export function totalWater(f: ColumnField): number {
   let sum = 0;
   for (let i = 0; i < f.depth.length; i++) sum += f.depth[i];
+  // Ice counts: it is the same water, standing still. @see fluid/ice
+  if (f.iced) for (let i = 0; i < f.ice.length; i++) sum += f.ice[i];
+  if (f.overed) for (let i = 0; i < f.over.length; i++) sum += f.over[i];
   // Water in the air counts. A drop on its way down is still a drop, whether
   // it is a sheet coming off a lip or a parcel out of a pipe.
   return sum + waterInAir(f) + waterInDrips(f.drips);
@@ -1020,6 +1050,19 @@ export function totalWater(f: ColumnField): number {
  * A `material` of 0 leaves whatever is there alone, so draining never rewrites
  * what it is draining.
  */
+/**
+ * WATER THAT CAME DOWN ON ICE, already counted into the slot's depth: on a sheet it is taken back out and lies on
+ * top, wearing a little of the ice into itself; on less than a sheet it breaks through. @see fluid/ice
+ */
+function ontoIce(f: ColumnField, i: number, came: number) {
+  const ic = f.ice[i];
+  if (ic >= LOCK) {
+    const worn = Math.min(ic, came * WEAR);
+    f.depth[i] -= came; f.ice[i] = ic - worn; f.over[i] += came + worn;
+    f.overed = true;
+  } else { const m = iceBroken(came, ic); f.ice[i] = ic - m; f.depth[i] += m; }
+}
+
 export function addWater(
   f: ColumnField, x: number, y: number, amount: number, material = 0, a = 0,
 ) {
@@ -1037,7 +1080,10 @@ export function addWater(
   // WHAT ACTUALLY WENT IN, which is not always what was asked for: a drain
   // that asks for more than is there takes what is there.
   if (f.arrivals) note(f.arrivals, i, next - f.depth[i], material);
+  const came = next - f.depth[i];
   f.depth[i] = next;
+  // (Poured on ice, it breaks through. @see iceBroken)
+  if (came > 0 && f.iced && f.ice[i] > 0) ontoIce(f, i, came);
   if (next <= 0) { f.material[i] = 0; f.foul[i] = 0; }
   if (next > 0) include(f, x, y);
   if (next > f.deepest) f.deepest = next;
@@ -1167,6 +1213,8 @@ export function emptyColumn(f: ColumnField, i: number) {
   f.depth[i] = 0;
   f.material[i] = 0;
   f.foul[i] = 0;
+  f.ice[i] = 0;
+  f.over[i] = 0;
 }
 
 /** The same, for a flux an arrival pushed — see the crater in `splashInto`. */
@@ -1397,6 +1445,8 @@ export function applyLandings(f: ColumnField) {
       landFoul[i] = 0;
     }
     depth[i] += landing[i];
+    // (A fall breaks the ice it lands on. @see iceBroken)
+    if (f.iced && f.ice[i] > 0) ontoIce(f, i, landing[i]);
   }
   // 3. THE PUSH, from the depth as it now stands.
   for (let ia = 0; ia < impulse.length; ia++) {
@@ -1922,6 +1972,10 @@ export function accelerate(f: ColumnField, c: PassConsts) {
   const { windX, windY, wnx, wstride } = f;
   const keepOf = f.keepOf;
   const { foul, fouled } = f;
+  // UNDER ICE: the level is the water and its ice together (it floats), what moves is the liquid alone, the ice's
+  // underside drags on it, and the wind does not reach it. @see fluid/ice
+  const { ice, iced } = f;
+  const iceKeep = Math.exp(-ICE_FRICTION * dt);
   const keepClean = keepOf[CLEAN_MATERIAL], keepGap = keepOf[FOUL_MATERIAL] - keepClean;
   const material = f.material;
   // Accelerate every edge by the head across it and the water able to CARRY
@@ -2010,18 +2064,19 @@ export function accelerate(f: ColumnField, c: PassConsts) {
           // enough on its own: two bridges at opposite corners make a box
           // the size of the world. @see slotBox
           if (ra <= fa) { fx[p] = 0; fy[p] = 0; continue; }
-          const da = depth[ia];
+          const da = depth[ia], ica = iced ? ice[ia] : 0, la = da + ica;
           // The HYDRAULIC surface, written out rather than called: past the
           // roof the extra depth goes on buying height, which is what lets a
           // full conduit go on flowing. @see head, PRESSURE_SLOT
           const rma = ra - fa;
-          const sa = da <= rma ? fa + da : ra + (da - rma) * PRESSURE_SLOT;
+          const sa = la <= rma ? fa + la : ra + (la - rma) * PRESSURE_SLOT;
           // SHELTERED SLOTS GET NO WEATHER. A gust is a thing that happens to
           // a surface open to the sky; the water under a bridge is not open
           // to the sky. On a map with no decks every slot is, so both of
           // these are the wind the field always had.
-          const wxs = ra >= OPEN_SKY ? wxv : 0;
-          const wys = ra >= OPEN_SKY ? wyv : 0;
+          const open = ica > 0 ? 1 - coverOf(ica) : 1;
+          const wxs = ra >= OPEN_SKY ? wxv * open : 0;
+          const wys = ra >= OPEN_SKY ? wyv * open : 0;
           if (x + 1 < nx) {
             const jb = B + i + 1;
             const fb = ground[jb], rb = roof[jb];
@@ -2035,8 +2090,8 @@ export function accelerate(f: ColumnField, c: PassConsts) {
               fx[p] = 0;
             } else {
               const gap = lid - sill;
-              const db = depth[jb], rmb = rb - fb;
-              const sb = db <= rmb ? fb + db : rb + (db - rmb) * PRESSURE_SLOT;
+              const db = depth[jb], icb = iced ? ice[jb] : 0, lb = db + icb, rmb = rb - fb;
+              const sb = lb <= rmb ? fb + lb : rb + (lb - rmb) * PRESSURE_SLOT;
               // THE PUSH IS THE WHOLE HEAD; ONLY WHAT IT MOVES IS CAPPED BY
               // THE GAP. Both were capped once, and for a slot running full
               // that is both sides reading exactly `gap` and a head of nought:
@@ -2046,11 +2101,14 @@ export function accelerate(f: ColumnField, c: PassConsts) {
               const hi = sa > sill ? sa - sill : 0;
               const hj = sb > sill ? sb - sill : 0;
               const head = hi - hj;
-              const up = head > 0 ? hi : hj;
-              const carry = Math.min(hMax, up < gap ? up : gap);
               const from = head > 0 ? ia : jb;
+              // (What can be carried is the liquid over the sill on the side it leaves: ice over it is not.)
+              const icf = head > 0 ? ica : icb;
+              const up = icf > 0 ? Math.max(0, (head > 0 ? fa + da : fb + db) - sill) : head > 0 ? hi : hj;
+              const carry = Math.min(hMax, up < gap ? up : gap);
               // Between clean and fouled the drag is the mix's. @see ColumnField.foul
-              const k = fouled && foul[from] > 0 ? keepClean + keepGap * foul[from] : keepOf[material[from]];
+              const k0 = fouled && foul[from] > 0 ? keepClean + keepGap * foul[from] : keepOf[material[from]];
+              const k = icf > 0 ? k0 * (1 - (1 - iceKeep) * coverOf(icf)) : k0;
               const push = carry > 0 && Math.abs(head) > deadBand(minHead, carry);
               const q = push ? (fx[p] + gain * carry * head) * k : fx[p] * k;
               // The wind is added AFTER the drag, so it is this step's push
@@ -2082,8 +2140,8 @@ export function accelerate(f: ColumnField, c: PassConsts) {
               fy[p] = 0;
             } else {
               const gap = lid - sill;
-              const db = depth[jb], rmb = rb - fb;
-              const sb = db <= rmb ? fb + db : rb + (db - rmb) * PRESSURE_SLOT;
+              const db = depth[jb], icb = iced ? ice[jb] : 0, lb = db + icb, rmb = rb - fb;
+              const sb = lb <= rmb ? fb + lb : rb + (lb - rmb) * PRESSURE_SLOT;
               // THE PUSH IS THE WHOLE HEAD; ONLY WHAT IT MOVES IS CAPPED BY
               // THE GAP. Both were capped once, and for a slot running full
               // that is both sides reading exactly `gap` and a head of nought:
@@ -2093,10 +2151,13 @@ export function accelerate(f: ColumnField, c: PassConsts) {
               const hi = sa > sill ? sa - sill : 0;
               const hj = sb > sill ? sb - sill : 0;
               const head = hi - hj;
-              const up = head > 0 ? hi : hj;
-              const carry = Math.min(hMax, up < gap ? up : gap);
               const from = head > 0 ? ia : jb;
-              const k = fouled && foul[from] > 0 ? keepClean + keepGap * foul[from] : keepOf[material[from]];
+              // (What can be carried is the liquid over the sill on the side it leaves: ice over it is not.)
+              const icf = head > 0 ? ica : icb;
+              const up = icf > 0 ? Math.max(0, (head > 0 ? fa + da : fb + db) - sill) : head > 0 ? hi : hj;
+              const carry = Math.min(hMax, up < gap ? up : gap);
+              const k0 = fouled && foul[from] > 0 ? keepClean + keepGap * foul[from] : keepOf[material[from]];
+              const k = icf > 0 ? k0 * (1 - (1 - iceKeep) * coverOf(icf)) : k0;
               const push = carry > 0 && Math.abs(head) > deadBand(minHead, carry);
               const q = push ? (fy[p] + gain * carry * head) * k : fy[p] * k;
               // Nothing where nothing stands above the sill. @see fx above
@@ -2208,10 +2269,32 @@ export function limit(f: ColumnField, c: PassConsts) {
  * `air` is not a scatter at all. An edge belongs to exactly one cell, so the
  * water going over a lip has one writer either way and needs no atomic.
  */
+/**
+ * What the film on one slot's ice sends to the next by the edge between them this step: off its own top, and onto
+ * the other's ice where that is a sheet, into its water where it is not — or, where the edge is a lip it would go
+ * over (`lip`), down through to its own water, which goes over as water does. @see fluid/ice filmMoved
+ */
+function filmOver(f: ColumnField, from: number, to: number, lip: boolean, dt: number) {
+  const { ground, depth, ice, over, overIn, delta } = f;
+  const q = filmMoved(over[from], ground[from] + depth[from] + ice[from] + over[from], ground[to] + depth[to] + ice[to] + over[to], dt);
+  if (!(q > 0)) return;
+  overIn[from] -= q;
+  if (lip) delta[from] += q;
+  else if (ice[to] >= LOCK) overIn[to] += q;
+  else {
+    delta[to] += q;
+    if (q > f.bestIn[to]) { f.bestIn[to] = q; f.bestMat[to] = f.material[from] || CLEAN_MATERIAL; }
+  }
+}
+
 export function divergence(f: ColumnField, c: PassConsts) {
   const { x0: X0, y0: Y0, x1: X1, y1: Y1, spread } = c;
   const { nx, ny, cells, layers, fx, fy, delta, material } = f;
   const { bestIn, bestMat, foul, volIn, foulIn, fouled } = f;
+  // THE ICE THAT GOES WITH IT: thin ice rides the water, counted out of one column and into the next. @see iceCarried
+  const { ice, iceIn, depth } = f, drift = f.iced;
+  // AND THE WATER ON THE ICE, which goes by no flux: counted here, edge by edge, after the water's own. @see filmOver
+  const film = f.overed;
   for (let a = 0; a < layers; a++) {
     const base = a * cells;
     const k = a * 4, sb = f.slotBox;
@@ -2229,6 +2312,8 @@ export function divergence(f: ColumnField, c: PassConsts) {
       // cells of stale argmax on every scene, each with nothing arriving.
       bestMat.fill(0, row + cx0, row + cx1 + 1);
       if (fouled) { volIn.fill(0, row + cx0, row + cx1 + 1); foulIn.fill(0, row + cx0, row + cx1 + 1); }
+      if (drift) iceIn.fill(0, row + cx0, row + cx1 + 1);
+      if (film) f.overIn.fill(0, row + cx0, row + cx1 + 1);
     }
   }
   // Note the biggest contributor to each cell as we go, so a cell that fills
@@ -2292,10 +2377,12 @@ export function divergence(f: ColumnField, c: PassConsts) {
                 if (move > 0) {
                   if (move > bestIn[jb]) { bestIn[jb] = move; bestMat[jb] = material[ia]; }
                   if (fouled) { volIn[jb] += move; foulIn[jb] += move * foul[ia]; }
+                  if (drift && ice[ia] > 0) { const g = iceCarried(move, ice[ia], depth[ia], ice[jb]); iceIn[ia] -= g; iceIn[jb] += g; }
                 } else {
                   const up = -move;
                   if (up > bestIn[ia]) { bestIn[ia] = up; bestMat[ia] = material[jb]; }
                   if (fouled) { volIn[ia] += up; foulIn[ia] += up * foul[jb]; }
+                  if (drift && ice[jb] > 0) { const g = iceCarried(up, ice[jb], depth[jb], ice[ia]); iceIn[jb] -= g; iceIn[ia] += g; }
                 }
               }
             }
@@ -2317,15 +2404,36 @@ export function divergence(f: ColumnField, c: PassConsts) {
                 if (move > 0) {
                   if (move > bestIn[jb]) { bestIn[jb] = move; bestMat[jb] = material[ia]; }
                   if (fouled) { volIn[jb] += move; foulIn[jb] += move * foul[ia]; }
+                  if (drift && ice[ia] > 0) { const g = iceCarried(move, ice[ia], depth[ia], ice[jb]); iceIn[ia] -= g; iceIn[jb] += g; }
                 } else {
                   const up = -move;
                   if (up > bestIn[ia]) { bestIn[ia] = up; bestMat[ia] = material[jb]; }
                   if (fouled) { volIn[ia] += up; foulIn[ia] += up * foul[jb]; }
+                  if (drift && ice[jb] > 0) { const g = iceCarried(up, ice[jb], depth[jb], ice[ia]); iceIn[jb] -= g; iceIn[ia] += g; }
                 }
               }
             }
           }
         }
+      }
+    }
+  }
+  // THE WATER ON THE ICE, last: it goes whether or not the water under it does, by its own rule and in the lowest
+  // storey alone — each edge both ways, between two columns that are both walked. @see filmOver
+  if (film) {
+    const sb = f.slotBox, x0 = Math.max(X0, sb[0]), x1 = Math.min(X1, sb[2]), y0 = Math.max(Y0, sb[1]), y1 = Math.min(Y1, sb[3]);
+    const over = f.over, dt = c.dt;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * nx + x;
+      if (x < x1 && (over[i] > 0 || over[i + 1] > 0)) {
+        const d = dropAt(f, i, 0, 0, 0);
+        if (over[i] > 0) filmOver(f, i, i + 1, d > 0, dt);
+        if (over[i + 1] > 0) filmOver(f, i + 1, i, d < 0, dt);
+      }
+      if (y < y1 && (over[i] > 0 || over[i + nx] > 0)) {
+        const d = dropAt(f, i, 1, 0, 0);
+        if (over[i] > 0) filmOver(f, i, i + nx, d > 0, dt);
+        if (over[i + nx] > 0) filmOver(f, i + nx, i, d < 0, dt);
       }
     }
   }
@@ -2349,6 +2457,9 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
   const { foul, volIn, foulIn, fouled } = f;
   const settle = Math.exp(-dt / FOUL_SETTLE);
   let any = false;
+  // THE COLD: water to ice and back, where there is ice or it is cold enough for some. @see fluid/ice
+  const { ice, fx, fy, over, overIn } = f, temp = f.iceTemp, iced = f.iced || temp < 0;
+  let anyIce = false, anyOver = false;
   const b = f.box;
   b.x0 = f.nx; b.y0 = f.ny; b.x1 = -1; b.y1 = -1;
   let deepest = 0;
@@ -2394,6 +2505,46 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
           f.breakAge[ia] = -1;
           f.broke[ia] = 0;
         }
+        if (iced) {
+          // (With what drifted in and out. Only where the divergence counted any: it does while there is ice.)
+          let ic = f.iced ? Math.max(0, ice[ia] + f.iceIn[ia]) : ice[ia];
+          let d = depth[ia];
+          // THE WATER ON ITS ICE: what ran on and off; through to the water under where the ice is no sheet any
+          // more; frozen on from above in the cold. @see fluid/ice
+          let ov = 0;
+          if (f.overed) {
+            ov = Math.max(0, over[ia] + overIn[ia]);
+            if (ov > 0 && ic < LOCK) { d += ov; depth[ia] = d; ov = 0; }
+            if (ov > 0 && temp < 0) { const on = Math.min(ov, filmFreeze(temp, Math.abs(overIn[ia]) / dt) * dt); ov -= on; ic += on; }
+          }
+          if (ic > 0 || ice[ia] > 0 || (temp < 0 && d > 0)) {
+            // (How fast it moves here: the most of what crosses its four edges, over what there is of it.)
+            const p = (a * layers + a) * cells + i;
+            let q = Math.abs(fx[p]), w = Math.abs(fy[p]);
+            if (x > 0) { const e = Math.abs(fx[p - 1]); if (e > q) q = e; }
+            if (y > 0) { const e = Math.abs(fy[p - nx]); if (e > w) w = e; }
+            const speed = d > 0 ? (q > w ? q : w) / (d > 0.05 ? d : 0.05) : 0;
+            if (temp < 0 && d > 0) {
+              const grow = Math.min(d, freezeRate(temp, speed, ic) * dt);
+              depth[ia] = d - grow; ic += grow;
+            } else if (temp > 0 && ic > 0) {
+              const melt = Math.min(ic, thawRate(temp, speed) * dt);
+              // (A sheet melts into ponds on itself; less than a sheet, into the water under it.)
+              if (ic >= LOCK) { ov += melt * POND_SHARE; depth[ia] = d + melt * (1 - POND_SHARE); } else depth[ia] = d + melt;
+              ic -= melt;
+              // (What thaws where nothing was liquid is water again, the same water.)
+              if (!material[ia]) material[ia] = bestMat[ia] || CLEAN_MATERIAL;
+            }
+            ice[ia] = ic;
+            if (ov > 0 && ic < LOCK) { depth[ia] += ov; ov = 0; }
+            if (ic > 0) {
+              anyIce = true; keep = true;
+              // (Nothing breaks under a cover.)
+              if (ic >= SKIN) { f.breakAge[ia] = -1; f.broke[ia] = 0; }
+            }
+          }
+          if (f.overed || ov > 0) { over[ia] = ov; if (ov > 0) { anyOver = true; keep = true; } }
+        }
         if (fouled) {
           // THE MIX: what stayed keeps its strength, what came in brought its own.
           const d = depth[ia];
@@ -2409,7 +2560,8 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
           foul[ia] = s;
         }
         if (depth[ia] <= 0) {
-          material[ia] = 0;
+          // (Frozen to the bed, it is still that water.)
+          if (!(iced && ice[ia] > 0)) material[ia] = 0;
           // A column with water in the AIR off one of its edges stays in the
           // box even when nothing is standing on it. Dropped out, the fall
           // stops being stepped and whatever is falling hangs there for ever
@@ -2440,6 +2592,9 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
   f.deepest = deepest;
   // Nothing fouled left in what was walked: the next step carries nothing. A pour of it says so again.
   if (fouled && !any) f.fouled = false;
+  // (Ice in what was walked, or cold enough for some: carried on. Neither: nothing of it is looked at again.)
+  f.iced = anyIce || temp < 0;
+  if (iced) f.overed = anyOver;
 }
 
 /**

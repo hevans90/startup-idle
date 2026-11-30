@@ -17,9 +17,10 @@
  *  - `no-source` / `no-outlet`: it has no intake, or feeds nothing;
  *  - `burst`, `backed-up`: the events'.
  */
-export type MainState = "flowing" | "full" | "dry" | "no-head" | "unpaid" | "no-source" | "no-outlet" | "burst" | "backed-up";
+/** (`icing`: ice narrowing it; `frozen`: ice has shut it; `iced`: the water at its intake has frozen to the bed. @see water/mains freeze) */
+export type MainState = "flowing" | "full" | "dry" | "no-head" | "unpaid" | "no-source" | "no-outlet" | "burst" | "backed-up" | "icing" | "frozen" | "iced";
 /** A trunk's state. */
-export type SewerState = "flowing" | "idle" | "no-exit" | "surcharged" | "backed-up" | "unpaid";
+export type SewerState = "flowing" | "idle" | "no-exit" | "surcharged" | "backed-up" | "unpaid" | "frozen";
 export type PipeState = MainState | SewerState;
 
 /** What only a trunk has to say: slop a second in at its manholes, put somewhere, and brought up in the street; its lift stations by cell. */
@@ -38,6 +39,8 @@ export type PipeReport<S extends PipeState = PipeState> = {
   /** Tiles long; its bore, 1 or 2. */
   length: number;
   bore: number;
+  /** The most any stretch of it has frozen shut, nought to one; not set where it has no ice. @see water/mains freeze */
+  ice?: number;
   /** Each outlet's building, what it could take a second, and whether a pump is doing the lifting. */
   outlets: { cell: number; building: number; capacity: number; pumped: boolean }[];
   /** Each intake's water surface, or null if dry, how deep it stands there, and how fouled (nought to one); whether it is a pump. */

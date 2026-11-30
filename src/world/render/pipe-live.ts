@@ -15,7 +15,7 @@ import { BufferImageSource } from "pixi.js";
 
 /** Texels across; slots in all. Past the last, a piece has no slot: it is drawn still. */
 export const LIVE_WIDE = 256, LIVE_SLOTS = LIVE_WIDE * 64;
-/** A texel's bytes: fill, phase, and two spare. Alpha stays opaque: WebGL premultiplies on upload. */
+/** A texel's bytes: fill, phase, ice, and one spare. Alpha stays opaque: WebGL premultiplies on upload. */
 const bytes = new Uint8Array(LIVE_SLOTS * 4);
 for (let i = 3; i < bytes.length; i += 4) bytes[i] = 255;
 /** How far each slot's marks have run, in lengths: kept whole here, its fraction in the texture. */
@@ -44,8 +44,21 @@ export function setLive(slot: number, fill: number, speed: number, dt: number): 
   return true;
 }
 
+let heldIce: number | null = null;
+/** Hold every slot's frost at `ice`, to look at it; null lets the pipes say again. A debug's. */
+export const holdLiveIce = (ice: number | null) => { heldIce = ice; };
+/** Say how much ice a slot's pipe has in it, nought to one: frost on the tube. Returns whether it changed. */
+export function setLiveIce(slot: number, ice: number): boolean {
+  if (slot <= 0 || slot >= LIVE_SLOTS) return false;
+  const v = Math.round(Math.max(0, Math.min(1, heldIce ?? ice)) * 255);
+  if (bytes[slot * 4 + 2] === v) return false;
+  bytes[slot * 4 + 2] = v;
+  dirty = true;
+  return true;
+}
+
 /** What a slot's texel says: for tests. */
-export const liveOf = (slot: number) => ({ fill: bytes[slot * 4] / 255, phase: bytes[slot * 4 + 1] / 255 });
+export const liveOf = (slot: number) => ({ fill: bytes[slot * 4] / 255, phase: bytes[slot * 4 + 1] / 255, ice: bytes[slot * 4 + 2] / 255 });
 
 /** Send what changed, if anything did: once a frame, after every slot is said. Returns whether it went. */
 export function flushLive(): boolean {

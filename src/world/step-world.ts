@@ -231,6 +231,8 @@ export type HarbourSeen = {
   firsts: { port: number; cls: number }[];
   /** Ports whose river has fallen too low for their bigger ships. */
   lows: number[];
+  /** Ports the ice has shut, since the last look. */
+  ices: number[];
   /** The investor's yacht has called. @see callInvestor */
   vip: boolean;
   /** Calls paid for. */
@@ -250,7 +252,7 @@ export function stepHarbour(g: Grid, field: WaterField, dt: number, playing: boo
   const traffic = getTraffic(), fleet = getFleet();
   stepTraffic(traffic, fleet, g, field.columns, dt);
   stepTrade(dt);
-  const seen: HarbourSeen = { firsts: traffic.firsts.splice(0), lows: traffic.lows.splice(0), vip: false, paid: 0 };
+  const seen: HarbourSeen = { firsts: traffic.firsts.splice(0), lows: traffic.lows.splice(0), ices: traffic.ices.splice(0), vip: false, paid: 0 };
   if (traffic.calls.length) {
     const st = useWorldStore.getState();
     for (const call of traffic.calls.splice(0)) {

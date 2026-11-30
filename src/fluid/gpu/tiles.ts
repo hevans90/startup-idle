@@ -38,6 +38,8 @@ fn mark(
       let i = y * nx() + x;
       for (var a = 0; a < slots(); a = a + 1) {
         if (depthAt(slotBase(a) + i) > 0.0) { wet = 1; }
+        // (Ice with no water under it is walked too: it is there to thaw.)
+        if (icedOn() && iceAt(slotBase(a) + i) > 0.0) { wet = 1; }
       }
     }
   }

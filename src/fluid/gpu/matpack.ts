@@ -21,6 +21,7 @@
  * straddles two rows. If that ever stops being true this needs a remainder,
  * and the assert for it is that `cells` divides by four.
  */
+import { ICE_FULL } from "../ice";
 import {
   STATE_WGSL, beginPass, bindState, stateLayout, type GpuState, shaderModule,} from "./state";
 
@@ -31,6 +32,10 @@ ${STATE_WGSL}
 
 // NO BACKTICKS IN HERE — see the note at the top of the shared header.
 
+fn iceStep(i: i32) -> u32 {
+  if (!icedOn()) { return 0u; }
+  return u32(round(15.0 * sqrt(clamp(iceAt(i) / ${ICE_FULL}, 0.0, 1.0))));
+}
 @compute @workgroup_size(${WORKGROUP})
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let n = i32(gid.x);
@@ -46,10 +51,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // materialAt returns the index as a u32 already; masked because a texel is a
   // byte and a material out of range would spill into its neighbour rather
   // than merely being wrong about itself.
-  let a = materialAt(i) & 255u;
-  let b = materialAt(i + 1) & 255u;
-  let c = materialAt(i + 2) & 255u;
-  let d = materialAt(i + 3) & 255u;
+  // AND ITS ICE IN THE BYTE'S TOP HALF: how thick, in sixteen steps, the thin ones closest together — a material
+  // is under sixteen, and the picture reads both from the one texel. The twin of iceByte in fluid/ice.
+  let a = (materialAt(i) & 15u) | (iceStep(i) << 4u);
+  let b = (materialAt(i + 1) & 15u) | (iceStep(i + 1) << 4u);
+  let c = (materialAt(i + 2) & 15u) | (iceStep(i + 2) << 4u);
+  let d = (materialAt(i + 3) & 15u) | (iceStep(i + 3) << 4u);
   setMatByte(n, a | (b << 8u) | (c << 16u) | (d << 24u));
 }
 

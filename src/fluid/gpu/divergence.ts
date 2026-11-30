@@ -35,6 +35,7 @@
 import {
   STATE_WGSL, beginPass, bindState, stateLayout, type GpuState, shaderModule,} from "./state";
 import type { Box } from "./accelerate";
+import { LOCK } from "../ice";
 
 const WORKGROUP = 8;
 
@@ -97,6 +98,7 @@ fn main(
       setBestMat(ia, 0.0);
       setVolIn(ia, 0.0);
       setFoulIn(ia, 0.0);
+      if (icedOn()) { setIceIn(ia, 0.0); setOverIn(ia, 0.0); }
       continue;
     }
     var d = 0.0;
@@ -109,6 +111,10 @@ fn main(
     // strength of the slot it left. The apply pass mixes it. @see foulAt
     var vin = 0.0;
     var fin = 0.0;
+    // AND THE ICE THAT WENT WITH IT: in with what arrived, out with what left by an edge and not over a lip.
+    // The same number worked out by the slot it left and the slot it came to. @see iceCarried
+    let drift = icedOn();
+    var icein = 0.0;
 
     for (var b = 0; b < L; b = b + 1) {
       // 1. The row above's southward move into this slot. Only if that row
@@ -123,6 +129,8 @@ fn main(
         if (!(moved > 0.0 && divertedAt(i - nx(), 1, b, a, moved))) {
           d = d + moved;
           if (moved > 0.0) { vin = vin + moved; fin = fin + moved * foulAt(slotBase(b) + i - nx()); }
+          if (drift && moved > 0.0) { icein = icein + iceCarried(moved, slotBase(b) + i - nx(), ia); }
+          if (drift && moved < 0.0 && !divertedAt(i - nx(), 1, b, a, moved)) { icein = icein - iceCarried(-moved, ia, slotBase(b) + i - nx()); }
           if (moved > bestIn) {
             bestIn = moved;
             bestMat = field[consts.o0.z + slotBase(b) + i - nx()];
@@ -136,6 +144,8 @@ fn main(
         if (!(moved > 0.0 && divertedAt(i - 1, 0, b, a, moved))) {
           d = d + moved;
           if (moved > 0.0) { vin = vin + moved; fin = fin + moved * foulAt(slotBase(b) + i - 1); }
+          if (drift && moved > 0.0) { icein = icein + iceCarried(moved, slotBase(b) + i - 1, ia); }
+          if (drift && moved < 0.0 && !divertedAt(i - 1, 0, b, a, moved)) { icein = icein - iceCarried(-moved, ia, slotBase(b) + i - 1); }
           if (moved > bestIn) {
             bestIn = moved;
             bestMat = field[consts.o0.z + slotBase(b) + i - 1];
@@ -155,6 +165,8 @@ fn main(
         if (!held) {
           d = d - moved;
           if (moved < 0.0) { vin = vin - moved; fin = fin - moved * foulAt(slotBase(b) + i + 1); }
+          if (drift && moved < 0.0) { icein = icein + iceCarried(-moved, slotBase(b) + i + 1, ia); }
+          if (drift && moved > 0.0 && !divertedAt(i, 0, a, b, moved)) { icein = icein - iceCarried(moved, ia, slotBase(b) + i + 1); }
           if (moved < 0.0 && -moved > bestIn) {
             bestIn = -moved;
             bestMat = field[consts.o0.z + slotBase(b) + i + 1];
@@ -167,6 +179,8 @@ fn main(
         if (!held) {
           d = d - moved;
           if (moved < 0.0) { vin = vin - moved; fin = fin - moved * foulAt(slotBase(b) + i + nx()); }
+          if (drift && moved < 0.0) { icein = icein + iceCarried(-moved, slotBase(b) + i + nx(), ia); }
+          if (drift && moved > 0.0 && !divertedAt(i, 1, a, b, moved)) { icein = icein - iceCarried(moved, ia, slotBase(b) + i + nx()); }
           if (moved < 0.0 && -moved > bestIn) {
             bestIn = -moved;
             bestMat = field[consts.o0.z + slotBase(b) + i + nx()];
@@ -175,10 +189,53 @@ fn main(
       }
     }
 
+    // THE WATER ON THE ICE, last: it goes whether or not the water under it does, by its own rule, in the lowest
+    // storey alone, between two columns that are both walked. Off its own top; onto the other's ice where that
+    // is a sheet, into its water where it is not; and at a lip it would go over, down through to its own water.
+    // The twin of fluid/columns filmOver.
+    if (drift) {
+      var ovin = 0.0;
+      if (a == 0) {
+        let mine = overAt(ia);
+        let myTop = groundAt(ia) + depthAt(ia) + iceAt(ia) + mine;
+        let sheet = iceAt(ia) >= ${LOCK};
+        for (var k = 0; k < 4; k = k + 1) {
+          var j = ia;
+          var ok = false;
+          // (Which way the edge falls, as this slot sees it: over nought it is a lip this one pours down, under it the other's.)
+          var lip = 0.0;
+          if (k == 0) { j = ia - nx(); ok = inRegion(x, y - 1); if (ok) { lip = -dropAt(i - nx(), 1, 0, 0); } }
+          else if (k == 1) { j = ia - 1; ok = inRegion(x - 1, y); if (ok) { lip = -dropAt(i - 1, 0, 0, 0); } }
+          else if (k == 2) { j = ia + 1; ok = inRegion(x + 1, y); if (ok) { lip = dropAt(i, 0, 0, 0); } }
+          else { j = ia + nx(); ok = inRegion(x, y + 1); if (ok) { lip = dropAt(i, 1, 0, 0); } }
+          if (!ok) { continue; }
+          let theirs = overAt(j);
+          if (mine <= 0.0 && theirs <= 0.0) { continue; }
+          let top = groundAt(j) + depthAt(j) + iceAt(j) + theirs;
+          if (mine > 0.0) {
+            let q = iceFilm(mine, myTop, top);
+            ovin = ovin - q;
+            if (lip > 0.0) { d = d + q; }
+          }
+          if (theirs > 0.0 && !(lip < 0.0)) {
+            let q = iceFilm(theirs, top, myTop);
+            if (q > 0.0) {
+              if (sheet) { ovin = ovin + q; }
+              else {
+                d = d + q;
+                if (q > bestIn) { bestIn = q; bestMat = max(field[consts.o0.z + j], 1.0); }
+              }
+            }
+          }
+        }
+      }
+      setOverIn(ia, ovin);
+    }
     setDelta(ia, d);
     setBestMat(ia, bestMat);
     setVolIn(ia, vin);
     setFoulIn(ia, fin);
+    if (drift) { setIceIn(ia, icein); }
 
     // And what went over a lip is held in the air on the edge it left by. One
     // writer per edge, so this is the same write the scatter makes.

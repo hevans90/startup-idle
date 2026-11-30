@@ -1,0 +1,116 @@
+/**
+ * ICE SAVED WITH THE MAP, and taken through the time it was away. @see ice, serializeWorld
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { iceAfter, INSULATE } from "../../fluid/ice";
+import { totalWater } from "../../fluid/columns";
+import { YEAR_SECONDS } from "../calendar";
+import { createGrid, fillTerrain, idx, setHeight } from "../grid";
+import { fromJSON, serializeWorld, toJSON } from "../io/serialize";
+import { createWaterField } from "./field";
+import { AWAY_LOOK, awayTemps, holdIceTemp, iceSaved, iceYear, restoreIce, stashIce } from "./ice";
+
+afterEach(() => holdIceTemp(null));
+
+/** A lake four deep over the west of a small map, and its water. */
+function lake() {
+  const g = createGrid(12, 8);
+  fillTerrain(g, 1);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 12; x++) { setHeight(g, x, y, x <= 5 ? -2 : 2); if (x <= 5) g.pool[idx(g, x, y)] = 4; }
+  return { g, field: createWaterField(g) };
+}
+/** Freeze `ice` out of every wet column of tiles x 1–3. */
+function freeze(field: ReturnType<typeof createWaterField>, ice: number) {
+  const c = field.columns;
+  for (let cy = 0; cy < c.ny; cy++) for (let cx = 4; cx < 16; cx++) { const i = cy * c.nx + cx; c.depth[i] -= ice; c.ice[i] = ice; }
+  c.iced = true;
+}
+
+describe("ice left through time away", () => {
+  test("grows in the cold, slower the thicker, and goes in the warm", () => {
+    const cold = new Array(60).fill(-5), warm = new Array(60).fill(8);
+    const thin = iceAfter(0.05, cold, 10) - 0.05, thick = iceAfter(1, cold, 10) - 1;
+    expect(thin).toBeGreaterThan(0);
+    expect(thick).toBeLessThan(thin);
+    expect(thick).toBeCloseTo((5e-4 * 5 * 600) / (1 + 1 / INSULATE), 1);
+    expect(iceAfter(0.3, warm, 10)).toBe(0);
+    expect(iceAfter(0.3, [], 10)).toBe(0.3);
+    expect(iceAfter(0.9, cold, 10, 1, 1, Infinity, 1)).toBe(1);
+  });
+
+  test("only the last of a long absence is gone through", () => {
+    holdIceTemp(-4);
+    expect(awayTemps(3, 3).temps.length).toBe(0);
+    expect(awayTemps(3, 3 + 100 / YEAR_SECONDS).temps.length).toBe(10);
+    const long = awayTemps(1, 9);
+    expect(long.temps.length * long.dt).toBe(AWAY_LOOK);
+    expect(long.temps.every((t) => t === -4)).toBe(true);
+  });
+});
+
+describe("saved with the map", () => {
+  test("a map without ice says nothing of it", () => {
+    const { g, field } = lake();
+    expect(iceSaved(field)).toBeNull();
+    const file = serializeWorld(g, { terrain: [null], paved: [null] }, field);
+    expect("ice" in file || "iceYear" in file || "pipeIce" in file || "sewerIce" in file).toBe(false);
+  });
+
+  test("the ice on the water comes back with the file, and no water is made or lost", () => {
+    const { g, field } = lake();
+    const whole = totalWater(field.columns);
+    freeze(field, 0.4);
+    expect(totalWater(field.columns)).toBeCloseTo(whole, 3);
+    const loaded = fromJSON(toJSON(serializeWorld(g, { terrain: [null], paved: [null] }, field)));
+    const next = createWaterField(loaded.grid);
+    expect(next.columns.iced).toBeFalsy();
+    restoreIce(next, loaded.grid, iceYear());
+    const c = next.columns;
+    expect(c.iced).toBe(true);
+    expect(c.ice[10 * c.nx + 8]).toBeCloseTo(0.4, 5);
+    expect(c.depth[10 * c.nx + 8]).toBeCloseTo(3.6, 5);
+    expect(c.ice[10 * c.nx + 20]).toBe(0);
+    expect(totalWater(c)).toBeCloseTo(whole, 3);
+    // Once: it is the file's, not put on again.
+    restoreIce(next, loaded.grid, iceYear());
+    expect(c.ice[10 * c.nx + 8]).toBeCloseTo(0.4, 5);
+  });
+
+  test("opened after a warm spell it has gone, and after a cold one it is thicker", () => {
+    const { g, field } = lake();
+    freeze(field, 0.4);
+    const saved = iceSaved(field)!;
+    const open = (temp: number) => {
+      holdIceTemp(temp);
+      const next = createWaterField(g);
+      stashIce(g, saved, 5);
+      restoreIce(next, g, 5 + 600 / YEAR_SECONDS);
+      return next.columns;
+    };
+    const warm = open(8);
+    expect(warm.iced).toBeFalsy();
+    expect(warm.depth[10 * warm.nx + 8]).toBeCloseTo(4, 5);
+    const cold = open(-8);
+    expect(cold.ice[10 * cold.nx + 8]).toBeGreaterThan(0.45);
+    expect(cold.ice[10 * cold.nx + 8] + cold.depth[10 * cold.nx + 8]).toBeCloseTo(4, 5);
+  });
+});
+
+describe("a year looked at in the editor", () => {
+  test("is as cold as it looks: below nought wherever snow lies, mild in summer, and held where a warmth is held", async () => {
+    const { iceTempLooked } = await import("./ice");
+    const { groundAt, weatherAt } = await import("../weather");
+    let snowy = 0, summers = 0;
+    for (let k = 0; k < 400; k++) {
+      const year = 2 + k / 400, snow = groundAt(year).snow, temp = iceTempLooked(year);
+      if (snow > 0.2) { snowy++; expect(temp).toBeLessThan(0); expect(temp).toBeLessThanOrEqual(weatherAt(year).temp); }
+      else expect(temp).toBe(weatherAt(year).temp);
+      // (The year turns at the spring: its middle is high summer.)
+      if (weatherAt(year).temp > 12) { summers++; expect(temp).toBeGreaterThan(0); }
+    }
+    expect(snowy).toBeGreaterThan(20);
+    expect(summers).toBeGreaterThan(50);
+    holdIceTemp(-7);
+    expect(iceTempLooked(2.5)).toBe(-7);
+  });
+});

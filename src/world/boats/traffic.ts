@@ -27,7 +27,7 @@ import { addBoat, sampleWater, type Boat, type Fleet, type Steer } from "./fleet
 import { notable } from "../../game/machine";
 import { inAiDistrictNow } from "../ai/district";
 import {
-  basinAt, berthsBeside, downhill, downstream, isExit, mapRiver, midstream, stepsFrom, tileDepthOf,
+  basinAt, berthsBeside, downhill, downstream, isExit, mapRiver, midstream, stepsFrom, tileDepthOf, tileIceOf,
   type BerthSpot, type RiverMap,
 } from "./river";
 import { berthsAlong, channelTo } from "./quay";
@@ -237,6 +237,8 @@ export type Traffic = {
   firsts: { port: number; cls: number }[];
   /** Ports the river has fallen too low for the biggest ships they were taking, since the last look. */
   lows: number[];
+  /** Ports the ice has shut to the ships they were taking, since the last look. */
+  ices: number[];
   /** Investors on their way: the next boats in are their yachts, for a pontoon. @see callInvestor */
   investors: number;
   /** What each port was taking when last mapped. */
@@ -270,7 +272,7 @@ export function callInvestor(t: Traffic): boolean {
 }
 
 export const createTraffic = (): Traffic => ({
-  rivers: null, ports: new Map(), queues: new Map(), sinceMap: Infinity, untilSpawn: new Map(), sent: 0, calls: [], turned: [], yards: createYards(), clock: 0, ahead: new Map(), rush: 1, convoy: false, firsts: [], lows: [], investors: 0, took: new Map(), falling: new Map(), turn: new Map(),
+  rivers: null, ports: new Map(), queues: new Map(), sinceMap: Infinity, untilSpawn: new Map(), sent: 0, calls: [], turned: [], yards: createYards(), clock: 0, ahead: new Map(), rush: 1, convoy: false, firsts: [], lows: [], ices: [], investors: 0, took: new Map(), falling: new Map(), turn: new Map(),
 });
 
 /** Every seaport's berths, on the rivers as they stand. */
@@ -710,22 +712,27 @@ export function stepTraffic(t: Traffic, f: Fleet, g: Grid, c: ColumnField, dt: n
   t.clock += dt * t.rush;
   t.sinceMap += dt;
   if (!t.rivers || t.sinceMap >= REMAP_EVERY || t.rivers.w !== g.w || t.rivers.h !== g.h) {
-    t.rivers = mapRiver(g, tileDepthOf(c));
+    t.rivers = mapRiver(g, tileDepthOf(c), undefined, tileIceOf(c));
     t.ports = portsOf(g, t.rivers);
     const since = Number.isFinite(t.sinceMap) ? t.sinceMap : 0;
     t.sinceMap = 0;
     // THE RIVER FALLEN: a port that took bigger ships a moment ago, and cannot now.
     // Said once it has STAYED fallen: a river a hair over a ship's depth dips
     // under it with every wake, and said so every few seconds. @see LOW_HOLD
-    for (const p of t.ports.values()) {
-      const was = t.took.get(p.id);
-      if (was === undefined || p.takes >= was) { t.took.set(p.id, p.takes); t.falling.delete(p.id); continue; }
-      const held = (t.falling.get(p.id) ?? 0) + since;
-      if (held < LOW_HOLD) { t.falling.set(p.id, held); continue; }
-      t.lows.push(p.id);
-      t.took.set(p.id, p.takes);
-      t.falling.delete(p.id);
-    }
+    // ICED OVER, the same, and of a port the ice has shut altogether: it is on no river while it is, and
+    // is looked for by what it took. @see RiverMap.iced
+    const iced = t.rivers.iced > 0;
+    const fall = (id: number, takes: number) => {
+      const was = t.took.get(id);
+      if (was === undefined || takes >= was) { t.took.set(id, takes); t.falling.delete(id); return; }
+      const held = (t.falling.get(id) ?? 0) + since;
+      if (held < LOW_HOLD) { t.falling.set(id, held); return; }
+      (iced ? t.ices : t.lows).push(id);
+      t.took.set(id, takes);
+      t.falling.delete(id);
+    };
+    for (const p of t.ports.values()) fall(p.id, p.takes);
+    if (iced) for (const id of [...t.took.keys()]) if (!t.ports.has(id)) { if (g.structures.has(id)) fall(id, -1); else t.took.delete(id); }
   }
   const r = t.rivers;
   const sailed: { port: number; cls: number }[] = [];

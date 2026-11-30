@@ -455,6 +455,10 @@ export function createGpuWater(
     + state.nx * state.ny * state.layers
     // And how fouled it is, the same rows of the same storeys. @see ColumnField.foul
     + state.nx * state.ny * state.layers
+    // And its ice, the same again. @see ColumnField.ice
+    + state.nx * state.ny * state.layers
+    // And the water on its ice. @see ColumnField.over
+    + state.nx * state.ny * state.layers
     // And the named cells beside it: a full readback carries both. @see requestFull
     + WANT_MAX
     + Math.max(
@@ -526,6 +530,9 @@ export function createGpuWater(
   let sentGround = f.groundRev;
   /** What was last sent of each, kept by these. @see gpu-part writeRun */
   const sentOf = { ground: {}, roof: {}, mask: {}, splash: {} };
+  /** Readings in a row that held no ice; and how many go round the map twice. @see ColumnField.iced */
+  let iceless = 0;
+  const ICE_ROUNDS = 2 * DEPTH_ROLL;
   /** The storeys' mask as last worked out, and the ground's count then. */
   let maskKept: Float32Array | null = null, sentMask = -1;
   /** The rim revision the device is holding. @see ColumnField.rimRev */
@@ -738,6 +745,18 @@ export function createGpuWater(
         const fouling = raw.subarray(state.offset.foul + base + from, state.offset.foul + base + upto);
         into.foul.set(fouling, base + from);
         if (!into.fouled) for (let k = 0; k < fouling.length; k++) if (fouling[k] > 0) { into.fouled = true; break; }
+        // And their ice. Any of it says there is some to look at; none of it in as many readings as go round the
+        // whole map, and warm, says there is none. @see ColumnField.iced
+        const frozen = raw.subarray(state.offset.ice + base + from, state.offset.ice + base + upto);
+        into.ice.set(frozen, base + from);
+        let some = false;
+        for (let k = 0; k < frozen.length; k++) if (frozen[k] > 0) { some = true; break; }
+        // And the water lying on it: any says there is some to look at. @see ColumnField.overed
+        const lying = raw.subarray(state.offset.over + base + from, state.offset.over + base + upto);
+        into.over.set(lying, base + from);
+        if (!into.overed) for (let k = 0; k < lying.length; k++) if (lying[k] > 0) { into.overed = true; break; }
+        if (some) { into.iced = true; iceless = 0; }
+        else if (into.iced && into.iceTemp >= 0 && ++iceless > ICE_ROUNDS * into.layers) { into.iced = false; into.overed = false; }
       }
     }
     // OFF THE DEVICE'S OWN TALLY. @see GpuFrame.deviceWater
@@ -1076,6 +1095,16 @@ export function createGpuWater(
       // time, a few times a second, and the overlay draws it. @see pollution
       ...Array.from({ length: state.layers }, (_, a) => ({
         at: state.offset.foul + a * state.cells + band.y0 * state.nx,
+        len: bandRows,
+      })),
+      // ITS ICE, by the same rows: the boats and the intakes read it, and it is what is saved. @see fluid/ice
+      ...Array.from({ length: state.layers }, (_, a) => ({
+        at: state.offset.ice + a * state.cells + band.y0 * state.nx,
+        len: bandRows,
+      })),
+      // And the water on it, the same.
+      ...Array.from({ length: state.layers }, (_, a) => ({
+        at: state.offset.over + a * state.cells + band.y0 * state.nx,
         len: bandRows,
       })),
     ];
@@ -1490,6 +1519,8 @@ export function createGpuWater(
         gravity: p.gravity, breaking: p.breaking,
         room: dripRoom(field.drips), cell: field.cell, frameDt: whole,
         arriveN, wantN,
+        // (Ice looked at while there is some, or it is cold enough for some. @see fluid/ice)
+        iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp,
         // The device counts its own cliff edges; this is only the ceiling the
         // falls dispatch is sized from — the worst case, two per cell, and
         // deliberately so. @see cliffCount, and the note on FallsPass.encode

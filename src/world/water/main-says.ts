@@ -17,6 +17,9 @@ export const SAYS: Record<MainState, Say> = {
   unpaid: { title: "Pump stopped", text: "Its pump has stopped: not enough money to run it", tone: "bad" },
   "no-source": { title: "No water source", text: "Draws from nothing: one end must be at water", tone: "bad" },
   "no-outlet": { title: "Feeds nothing", text: "Feeds nothing: one end must be at an inlet of a building that drinks", tone: "bad" },
+  icing: { title: "Icing up", text: "Icing: too little flow to keep it clear", tone: "warn" },
+  frozen: { title: "Frozen", text: "Frozen: no flow until it thaws", tone: "bad" },
+  iced: { title: "Iced intake", text: "Iced: the water at its intake has frozen", tone: "bad" },
 };
 /** And a sewer's. Nothing moves in one till workplaces fill with slop. @see solveSewer */
 export const SEWER_SAYS: Partial<Record<MainState, Say>> = {

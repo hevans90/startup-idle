@@ -12,6 +12,7 @@
  * doing and why. @see pipes/hydraulics, game/mains, plans/pipe-network.md
  */
 import { surfaceAt, wantDepth, addWater } from "../../fluid/columns";
+import { iceAfter } from "../../fluid/ice";
 import { isDrinker } from "../../game/cooling";
 import { PUMP_MOST, pumpLift, sewerFlow } from "../../game/mains";
 import {
@@ -174,7 +175,65 @@ type Solved = {
    * it is its intake's. @see mixIn
    */
   foul?: number;
+  /**
+   * ICE IN IT, a link: how much of its bore has frozen shut, nought to one. Not set while there is none. The
+   * model the solvers run is then `base` with each link narrowed by it (@see iced), made again when the ice,
+   * in eighths, changes. @see freeze
+   */
+  ice?: Float64Array;
+  base?: WaterModel;
+  iceSig?: string;
 };
+/**
+ * ICE IN A MAIN. Water stands in a pipe (@see WaterState.held), every main is above ground, and standing water
+ * in the cold freezes: by how far below nought it is, and hardly at all where it is moving — which is the whole
+ * of what keeps a main clear. A main feeding tanks that are full stands still and ices up; one with steady
+ * demand does not; a wide one moves slowly and ices sooner. Warmth thaws it, and flow wears it away. An empty
+ * pipe has nothing in it to freeze.
+ */
+const PIPE_FREEZE = 1.85e-3, PIPE_THAW = 5.5e-3, PIPE_FLUSH = 0.02, V_PIPE = 0.1;
+/** The ice that shuts a link; and the steps of it the solvers' model is made again at. */
+export const PIPE_SHUT = 0.98;
+const ICE_STEPS = 8;
+/** A model with each link narrowed by its ice: what gets through goes as the bore left open, and a link shut passes nothing. */
+function iced(base: WaterModel, ice: Float64Array): WaterModel {
+  const openOf = (k: number) => { const q = Math.round(ice[k] * ICE_STEPS) / ICE_STEPS; return ice[k] >= PIPE_SHUT ? 0 : 1 - Math.min(q, 0.9); };
+  // (What stands in a pipe frozen shut is ice, and no outlet on it gives any: an outlet passes as the widest way to it is open.)
+  const reach = new Float64Array(base.nodes.length);
+  base.links.forEach((l, k) => { const o = openOf(k); if (o > reach[l.a]) reach[l.a] = o; if (o > reach[l.b]) reach[l.b] = o; });
+  return {
+    ...base,
+    links: base.links.map((l, k) => { const open = openOf(k); return open >= 1 ? l : { ...l, loss: open > 0 ? l.loss / (open * open) : l.loss * 1e9, most: l.most * open }; }),
+    outlets: base.outlets.map((o) => (reach[o.node] >= 1 ? o : { ...o, most: o.most * reach[o.node] })),
+  };
+}
+/** A frame of a network's ice at `temp` °C. True when the model the solvers run has changed for it. */
+function freeze(s: Solved, temp: number, dt: number): boolean {
+  if (!s.state || !(dt > 0) || (!s.ice && temp >= 0)) return false;
+  const base = s.base ?? s.model, n = base.links.length;
+  if (!s.ice || s.ice.length !== n) s.ice = new Float64Array(n);
+  const flows = s.mean && s.mean.length === n ? s.mean : s.state.flow;
+  let any = false, sig = "";
+  for (let k = 0; k < n; k++) {
+    const l = base.links[k], v = Math.abs(flows[k]);
+    const wet = s.state.held[l.a] > 1e-6 || s.state.held[l.b] > 1e-6;
+    let ic = s.ice[k];
+    if (temp < 0 && wet) ic += ((PIPE_FREEZE * -temp) / (1 + (v / V_PIPE) * (v / V_PIPE))) * dt;
+    else if (temp > 0) ic -= PIPE_THAW * temp * dt;
+    ic -= PIPE_FLUSH * v * dt;
+    ic = ic < 0 ? 0 : ic > 1 ? 1 : ic;
+    s.ice[k] = ic;
+    if (ic > 0) any = true;
+    sig += ic >= PIPE_SHUT ? "x" : Math.round(ic * ICE_STEPS);
+  }
+  if (!any) { sig = ""; s.ice = undefined; }
+  if (sig === (s.iceSig ?? "")) return false;
+  s.iceSig = sig;
+  s.base ??= s.model;
+  s.model = s.ice ? iced(s.base, s.ice) : s.base;
+  s.steady = null;
+  return true;
+}
 /** What a network drew this frame, at the strength it was drawn, mixed into the water it holds. */
 function mixIn(s: Solved, drew: number, strength: number) {
   if (s.foul === undefined) { s.foul = strength; return; }
@@ -227,6 +286,26 @@ function stormDrains(g: Grid): number[] {
   for (let i = 0; i < g.sewer.length; i++) if ((g.sewer[i] & SEWER_GRATE) !== 0 && g.sewerFit[i] === SEWER_FIT.node) out.push(i);
   return out;
 }
+/**
+ * THE MAINS' ICE, SAVED WITH THE MAP: by the tile of each pipe that has any, the most of the runs meeting there —
+ * or none; and as a file read it, kept with its grid until its mains are first worked out, taken through the
+ * cold and the warmth since it was saved (`temps`, one each `dt` seconds). @see serializeWorld, awayTemps
+ */
+export function mainsIceSaved(g: Grid): [number, number][] {
+  const at = new Map<number, number>();
+  for (const s of solvedFor.get(g)?.nets.values() ?? []) s.ice?.forEach((v, k) => {
+    if (!(v > 0)) return;
+    const l = (s.base ?? s.model).links[k];
+    for (const c of [s.model.cells[l.a], s.model.cells[l.b]]) at.set(c, Math.max(at.get(c) ?? 0, v));
+  });
+  return [...at].map(([c, v]) => [c, Math.round(v * 1000) / 1000]);
+}
+const iceStashed = new WeakMap<Grid, Map<number, number>>();
+export function stashMainsIce(g: Grid, ice: readonly (readonly [number, number])[], temps: readonly number[], dt: number) {
+  const out = new Map<number, number>();
+  for (const [c, v0] of ice) { const v = iceAfter(v0, temps, dt, PIPE_FREEZE, PIPE_THAW, Infinity, 1); if (v > 0) out.set(c, v); }
+  if (out.size) iceStashed.set(g, out);
+}
 const solvedFor = new WeakMap<Grid, { rev: number; nets: Map<number, Solved>; packed?: Packed | null; where?: Where; grates?: number }>();
 let packs = 0;
 
@@ -245,6 +324,14 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
   const carried = new Map<number, number>();
   /** How fouled the water each tile's pipe held was: a network cut or joined keeps what was in it. */
   const foulAt = new Map<number, number>();
+  /** And the ice each tile's pipe had in it. */
+  const iceAt = new Map<number, number>(was ? [] : iceStashed.get(g) ?? []);
+  if (!was) iceStashed.delete(g);
+  if (was) for (const s of was.nets.values()) s.ice?.forEach((v, k) => {
+    if (!(v > 0)) return;
+    const l = (s.base ?? s.model).links[k];
+    for (const c of [s.model.cells[l.a], s.model.cells[l.b]]) iceAt.set(c, Math.max(iceAt.get(c) ?? 0, v));
+  });
   if (was) for (const s of was.nets.values()) s.state?.held.forEach((v, k) => {
     if (!(v > 0)) return;
     carried.set(s.model.cells[k], (carried.get(s.model.cells[k]) ?? 0) + v);
@@ -272,7 +359,10 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
       });
       if (water > 0) foul = fouling / water;
     }
-    nets.set(net.cells[0], { model, state, steady: null, foul });
+    // (A link keeps the ice both its ends had: one newly laid has none.)
+    let ice: Float64Array | undefined;
+    if (iceAt.size) { ice = Float64Array.from(model.links, (l) => Math.min(iceAt.get(model.cells[l.a]) ?? 0, iceAt.get(model.cells[l.b]) ?? 0)); if (!ice.some((v) => v > 0)) ice = undefined; }
+    nets.set(net.cells[0], ice ? { model: iced(model, ice), base: model, ice, state, steady: null, foul } : { model, state, steady: null, foul });
   }
   const mid = Math.floor(COLUMNS_PER_TILE / 2);
   for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v);
@@ -469,7 +559,7 @@ export function mainFillAt(g: Grid, cell: number): number | null {
  * no water main has been solved. FOR THE TUBES: what a window shows is what
  * is in the pipe behind it. @see plans/pipe-network.md §5
  */
-export type MainLive = { fill: number; flow: number; dir: readonly [number, number] };
+export type MainLive = { fill: number; flow: number; dir: readonly [number, number]; /** The ice in the run here, a share of its bore. */ ice: number };
 export function mainLiveAt(g: Grid, cell: number): MainLive | null {
   const entry = solvedFor.get(g);
   if (!entry || entry.rev !== g.rev) return null;
@@ -506,7 +596,9 @@ export function mainLiveAt(g: Grid, cell: number): MainLive | null {
       if (q > 0 && (!out || q > flow)) { flow = q; dir = step(cell, beside); out = true; }
       else if (q < 0 && !out && -q > flow) { flow = -q; dir = step(beside, cell); }
     });
-    return { fill: fillAt(s, k), flow, dir };
+    let ice = 0;
+    if (s.ice) s.model.links.forEach((l, li) => { if ((l.a === k || l.b === k) && s.ice![li] > ice) ice = s.ice![li]; });
+    return { fill: fillAt(s, k), flow, dir, ice };
   }
   const li = graph.linkAt.main[cell], at = li >= 0 ? entry.where.link.get(li) : undefined;
   if (!at || !at[0].state) return null;
@@ -516,6 +608,7 @@ export function mainLiveAt(g: Grid, cell: number): MainLive | null {
     fill: fillAt(s, l.a) * (1 - t) + fillAt(s, l.b) * t,
     flow: Math.abs(q),
     dir: q > 0 ? step(cell, cells[p + 1]) : q < 0 ? step(cell, cells[p - 1]) : [0, 0],
+    ice: s.ice?.[k] ?? 0,
   };
 }
 
@@ -652,6 +745,16 @@ const FREE: MainPumps = { pay: () => true };
 let reports = new Map<number, MainReport>();
 let reportOf: Int32Array | null = null, reportGrid: Grid | null = null;
 
+/** The most ice on any column of a tile, depth. */
+function iceOnTile(field: WaterField, x: number, y: number): number {
+  const c = field.columns;
+  let most = 0;
+  for (let dy = 0; dy < COLUMNS_PER_TILE; dy++) for (let dx = 0; dx < COLUMNS_PER_TILE; dx++) {
+    const cx = columnOf(x) + dx, cy = columnOf(y) + dy;
+    if (cx < c.nx && cy < c.ny && c.ice[cy * c.nx + cx] > most) most = c.ice[cy * c.nx + cx];
+  }
+  return most;
+}
 /**
  * ONE FRAME OF THE MAINS: every network solved, its outlets' share poured
  * into their tanks — as much as each has room for — and that much taken out
@@ -668,6 +771,7 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
   if (!port) entry.packed = null;
   else if (!entry.packed || entry.packed.port !== port) entry.packed = flows.size || (entry.grates ??= stormDrains(g).length) ? packMains(g, field, flows, port) : null;
   const packed = entry.packed ?? null;
+  let repack = false;
   for (const net of list) {
     // A SEWER carries what the tanks last gave it, until they say again this frame. @see stepSlop
     if (net.sewer) {
@@ -681,12 +785,23 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
     const solved = flows.get(net.cells[0]);
     const burst = burstAt !== null && of[burstAt] === net.id;
     if (solved) {
-      out.set(net.cells[0], packed ? runOnDevice(g, field, net, solved, packed, dt, pumps, burst) : runSolved(g, field, net, solved, dt, pumps, burst));
+      const r = packed ? runOnDevice(g, field, net, solved, packed, dt, pumps, burst) : runSolved(g, field, net, solved, dt, pumps, burst);
       fold(solved, dt);
+      // ITS ICE: this frame's, and what it makes of the main. The device is told of a model that changed for it
+      // by being packed again. @see freeze
+      if (freeze(solved, field.columns.iceTemp, dt)) repack = true;
+      const most = solved.ice ? solved.ice.reduce((m, v) => (v > m ? v : m), 0) : 0;
+      if (most > 0) r.ice = most;
+      // (Shut: what it could carry is nothing, or as good as.)
+      if (most >= PIPE_SHUT && (r.state === "no-head" || ((r.state === "flowing" || r.state === "full") && r.capacity < 0.01))) r.state = "frozen";
+      else if ((r.state === "flowing" || r.state === "full") && most >= 0.25) r.state = "icing";
+      else if (r.state === "dry" && r.intakes.some((k) => iceOnTile(field, k.cell % g.w, (k.cell / g.w) | 0) > 0)) r.state = "iced";
+      out.set(net.cells[0], r);
     }
   }
   // THE FRAME, to the device: what each outlet may be given and whether each pump runs. Its pass runs once for it.
   if (packed && dt > 0) packed.port.frame(packed.frame, dt);
+  if (repack) entry.packed = null;
   reports = out;
   reportOf = of;
   reportGrid = g;

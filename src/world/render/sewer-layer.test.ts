@@ -25,6 +25,12 @@ function map(exit = true) {
 const wait = (ms: number) => { jest.advanceTimersByTime(ms); };
 const count = (tiers: { children: unknown[] }[]) => tiers.reduce((n, t) => n + t.children.length, 0);
 
+/** Every vertex's colour and material in a tier's meshes. */
+const verts = (tiers: { children: unknown[] }[]) => tiers.flatMap((t) => t.children).filter((c): c is Mesh => c instanceof Mesh).flatMap((mesh) => {
+  const data = mesh.geometry.attributes.aPosition.buffer.data as Float32Array, words = new Uint32Array(data.buffer, data.byteOffset, data.length);
+  return Array.from({ length: data.length / WORDS }, (_, v) => ({ colour: words[v * WORDS + 5], material: data[v * WORDS + 8] % LIVE_BASE, slot: Math.floor(data[v * WORDS + 8] / LIVE_BASE) }));
+});
+
 describe("the sewer layer", () => {
   test("draws its tubes under the ground, shown only in the underground view", () => {
     const g = map(), bands = createBandLayer(g.w, g.h), layer = createSewerLayer(bands);
@@ -51,12 +57,6 @@ describe("the sewer layer", () => {
     const paved = count(bands.pavedOf);
     layer.sync(g, 1, false, null, true);
     expect(count(bands.pavedOf)).toBe(paved);
-  });
-
-  /** Every vertex's colour and material in a tier's meshes. */
-  const verts = (tiers: { children: unknown[] }[]) => tiers.flatMap((t) => t.children).filter((c): c is Mesh => c instanceof Mesh).flatMap((mesh) => {
-    const data = mesh.geometry.attributes.aPosition.buffer.data as Float32Array, words = new Uint32Array(data.buffer, data.byteOffset, data.length);
-    return Array.from({ length: data.length / WORDS }, (_, v) => ({ colour: words[v * WORDS + 5], material: data[v * WORDS + 8] % LIVE_BASE, slot: Math.floor(data[v * WORDS + 8] / LIVE_BASE) }));
   });
 
   test("the way a trunk falls is a pattern of its own tube: nothing is drawn over it", () => {
@@ -100,7 +100,7 @@ describe("the sewer layer", () => {
     const slots = [...new Set(before.filter((v) => v.material === MATERIAL.trunkBack).map((v) => v.slot))];
     expect(slots.length).toBe(5);
     expect(slots.includes(0)).toBe(false);
-    for (const s of slots) expect(liveOf(s)).toEqual({ fill: 0, phase: 0 });
+    for (const s of slots) expect(liveOf(s)).toEqual({ fill: 0, phase: 0, ice: 0 });
     // Water down its grate for a while: the sewer carries it to its outfall.
     const hooks = {
       pay: () => true, room: () => 0, take: () => {}, release: () => {}, backedUp: null,
@@ -156,5 +156,31 @@ describe("the sewer layer", () => {
     // Looked at again with nothing new to say, nothing is written.
     layer.sync(g, 1, true);
     expect(verts(bands.sewerOf).map((v) => v.colour)).toEqual(after);
+  });
+});
+
+describe("frost on a sewer in the open", () => {
+  test("a lift station's bricks answer to its tile's slot, and its run's ice is written there, looked at from under the ground or not", async () => {
+    const { holdLiveIce } = await import("./pipe-live");
+    const { solveSewers, SEWER_KIND } = await import("../sewers/solve");
+    // A hill in the way of the map's sewer: it is lifted over.
+    const g = map();
+    for (let y = 0; y < 8; y++) for (const x of [3, 4]) g.height[idx(g, x, y)] = 14;
+    g.rev++;
+    const s = solveSewers(g), lifts = s.nets[0].cells.filter((i) => s.kind[i] === SEWER_KIND.lift);
+    expect(lifts.length).toBeGreaterThan(0);
+    const bands = createBandLayer(g.w, g.h), layer = createSewerLayer(bands);
+    layer.sync(g, 1, false);
+    const brick = verts(bands.structureOf).filter((v) => v.material === MATERIAL.brick);
+    expect(brick.length).toBeGreaterThan(0);
+    const slot = brick[0].slot;
+    expect(slot).toBeGreaterThan(0);
+    expect(liveOf(slot).ice).toBe(0);
+    holdLiveIce(0.8);
+    layer.sync(g, 1, false);
+    expect(liveOf(slot).ice).toBeCloseTo(0.8, 2);
+    holdLiveIce(null);
+    layer.sync(g, 1, false);
+    expect(liveOf(slot).ice).toBe(0);
   });
 });

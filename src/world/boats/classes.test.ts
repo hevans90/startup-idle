@@ -247,6 +247,34 @@ describe("moments on the river", () => {
     expect(t.lows).toEqual([s.id]);
   });
 
+  test("a river iced over shuts its ports, said as ice and not as a low river, and they open again with the thaw", () => {
+    const g = river(6);
+    const s = port(g, 3);
+    const t = createTraffic(), f = createFleet(), c = fieldOf(g);
+    const go = (secs: number) => { for (let k = 0; k < secs; k++) stepTraffic(t, f, g, c, 1); };
+    go(3);
+    expect(t.ports.get(s.id)!.takes).toBe(2);
+    // Ice a boat does not break, the whole river over; as deep under it as it was.
+    c.ice.fill(0.3); c.iced = true;
+    go(3);
+    expect(t.rivers!.iced).toBeGreaterThan(0);
+    expect(t.ports.has(s.id)).toBe(false);
+    expect(t.ices).toEqual([]);
+    go(LOW_HOLD);
+    expect(t.ices).toEqual([s.id]);
+    expect(t.lows).toEqual([]);
+    // Said once, however long it lasts.
+    go(LOW_HOLD * 3);
+    expect(t.ices).toEqual([s.id]);
+    // A skin of it a ship goes through.
+    c.ice.fill(0.05);
+    go(3);
+    expect(t.ports.get(s.id)!.takes).toBe(2);
+    c.ice.fill(0); c.iced = false;
+    go(3);
+    expect(t.rivers!.iced).toBe(0);
+  });
+
   test("a river dipping under a ship's depth and back is not noticed", () => {
     const g = river(6);
     port(g, 3);

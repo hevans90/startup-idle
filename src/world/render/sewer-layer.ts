@@ -31,7 +31,7 @@ import { lateralReach } from "../sewers/reach";
 import type { BandLayer } from "./bands";
 import { destroyPipeDrawable, pipeDrawable, recolour } from "./pipe-gpu";
 import { LATERAL_R } from "./mains-layer";
-import { LIVE_SLOTS, flushLive, setLive } from "./pipe-live";
+import { LIVE_SLOTS, flushLive, setLive, setLiveIce } from "./pipe-live";
 import { portsOf, type PortCell } from "../water/ports";
 import { MATERIAL, ZT, box as plainBox, disc, footing, live, made, pipeCell, pipeMesh, hring, solid, tube as solidTube, type Limb, type PipeMesh } from "./pipe-mesh";
 
@@ -308,7 +308,7 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
   /** The map's own trunks, by network: which vertices of which mesh, and their colour clear and backed up. */
   let owned: { mesh: Mesh<Geometry, Shader>; net: number; from: number; to: number; clear: number; backed: number }[] = [];
   /** Each drawn trunk tile's live slot. @see pipe-live */
-  let slotted: { cell: number; slot: number }[] = [];
+  let slotted: { cell: number; slot: number; open: boolean }[] = [];
   let livedAt = -1;
   /** The networks drawn backed up now. */
   let painted = new Set<number>();
@@ -326,7 +326,7 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
     clear(into);
     // The map's own trunks take their slots afresh; the old ones go quiet.
     let nextSlot = 1;
-    const slots: { cell: number; slot: number }[] = [];
+    const slots: { cell: number; slot: number; open: boolean }[] = [];
     // THE TUBES FIRST, solid, a mesh a band — under the ground, or on its piers
     // with the town — so what is drawn on them after (chevrons, drops) shows.
     const tubes = new Map<number, PipeMesh>(), spans = new Map<number, PipeMesh>();
@@ -371,7 +371,7 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
         const tubeMesh = meshOf(s.kind[i] === SEWER_KIND.span ? spans : tubes, b), first = tubeMesh.nv;
         // ITS SLOT: what the shader looks up to know how full this tile stands and how far its chevrons have run. @see pipe-live
         const at = !o.only && nextSlot < LIVE_SLOTS ? nextSlot++ : 0;
-        if (at) slots.push({ cell: i, slot: at });
+        if (at) slots.push({ cell: i, slot: at, open: s.kind[i] !== SEWER_KIND.buried });
         live(at, () => pipeCell(tubeMesh, scale, x, y, lvl, limbs, {
           r, colour, sides: TRUNK_SIDES, flanges: (x + y) % 2 === 0, bolts: false, end: null, material,
         }));
@@ -417,7 +417,8 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
         const x = i % g.w, y = (i / g.w) | 0, b = bandOf(x, y), ground = g.height[i];
         const kind = s.kind[i];
         // A LIFT STATION: a brick pump house over where it lifts.
-        if (kind === SEWER_KIND.lift) liftStation(meshOf(ups, b), scale, x, y, ground);
+        // (In its tile's slot, for the frost on it when its run freezes. @see setLiveIce)
+        if (kind === SEWER_KIND.lift) live(slots.find((k) => k.cell === i)?.slot ?? 0, () => liftStation(meshOf(ups, b), scale, x, y, ground));
         const fit = g.sewerFit[i];
         // A HEADWALL where it pours out — or feeds a processor with no inlet to rise into. @see riserPort
         if (fit === SEWER_FIT.outfall || (fit === SEWER_FIT.inlet && !riserPort(g, x, y))) {
@@ -448,7 +449,7 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
       else if (!ringed || ringed.rev !== g.rev || ringed.scale !== scale) { drawReach(g, scale); ringed = { rev: g.rev, scale }; }
       // WHAT EACH NETWORK IS DOING: red-brown while backed up, surcharging or stopped.
       const now = performance.now();
-      for (const [id, r] of sewerReportsFor(g)) if (r.state === "backed-up" || r.state === "surcharged" || r.state === "unpaid") trouble.set(id, now);
+      for (const [id, r] of sewerReportsFor(g)) if (r.state === "backed-up" || r.state === "surcharged" || r.state === "unpaid" || r.state === "frozen") trouble.set(id, now);
       for (const [id, t] of trouble) if (now - t > TROUBLE_HOLD_MS) trouble.delete(id);
       const key = [...trouble.keys()].sort((a, b) => a - b).join();
       // A NETWORK'S COLOUR, CHANGED IN PLACE: its own vertices written again, nothing made or taken away. @see recolour
@@ -484,8 +485,10 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
           const l = sewerLiveAt(g, k.cell);
           setLive(k.slot, l?.fill ?? 0, l && l.flow > 0.01 ? CHEVRON_SLOW + (CHEVRON_FAST - CHEVRON_SLOW) * l.flow : 0, dt);
         }
-        flushLive();
       } else livedAt = -1;
+      // AND ITS ICE, looked at from under the ground or not: frost on a span and a lift station, which stand in the open.
+      for (const k of slotted) if (k.open) setLiveIce(k.slot, sewerLiveAt(g, k.cell)?.ice ?? 0);
+      flushLive();
     },
     destroy: () => { clear(drawn); clear(ghosts); clear(rings); },
   };
