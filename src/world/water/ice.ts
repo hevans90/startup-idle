@@ -16,6 +16,10 @@ const asked = typeof location !== "undefined" ? /[?&]temp=(-?\d+(?:\.\d+)?)/.exe
 let held: number | null = asked ? Number(asked[1]) : null;
 /** Hold the warmth over the water at `temp` °C, or let the weather say again. */
 export const holdIceTemp = (temp: number | null) => { held = temp; };
+let hurry = 1;
+/** How many times as fast as it would the ice comes and goes — on water, in mains, in sewers: to look at a freeze or a thaw without waiting a winter for it. One is as it is. */
+export const holdIceSpeed = (times: number) => { hurry = Math.max(0, times); };
+export const iceSpeed = (): number => hurry;
 /** The warmth it is held at, or null where the weather says. For the editor's slider. */
 export const heldIceTemp = (): number | null => held;
 /** The warmth over the water of a map `w` by `h` cells at the calendar's `t` (years), °C. */

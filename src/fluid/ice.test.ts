@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { FLOW_DEFAULTS, addWater, createColumnField, stepFlow, totalWater, type ColumnField } from "./columns";
-import { FILM_COLD, ICE_BREAK, SNOW_DEEP, onSnow, INSULATE, LOCK, SKIN, WEAR, coverOf, driftOf, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
+import { FILM_COLD, ICE_BREAK, thawPatch, SNOW_DEEP, onSnow, INSULATE, LOCK, SKIN, WEAR, coverOf, driftOf, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
 
 const CALM = { ...FLOW_DEFAULTS, wind: 0 };
 const flat = (nx = 16, ny = 16) => { const f = createColumnField(nx, ny, CALM, 0.5); f.ground.fill(0); return f; };
@@ -38,7 +38,8 @@ describe("ice in the solver", () => {
     run(f, 600, 6);
     expect(iceIn(f)).toBe(0);
     expect(f.iced).toBe(false);
-    expect(totalWater(f)).toBeCloseTo(before, 2);
+    // (To a part in ten thousand of what froze and thawed: each step's sliver is rounded into a 32-bit number.)
+    expect(Math.abs(totalWater(f) - before)).toBeLessThan(0.03);
   });
 
   test("starts no current: a still pond freezing stays still", () => {
@@ -372,7 +373,7 @@ describe("water on snow", () => {
       f.iceSnow = snow;
       let secs = 0;
       const i = 8 * f.nx + 8;
-      while (secs < 2000 && f.depth[i] > f.ice[i]) { run(f, 5, -3); secs += 5; }
+      while (secs < 2000 && f.depth[i] > f.ice[i]) { run(f, 1, -3); secs += 1; }
       return secs;
     };
     const snowy = puddle(1, 0.2), bare = puddle(0, 0.2);
@@ -380,5 +381,53 @@ describe("water on snow", () => {
     // (Deep water: how long till a skin, snow or none.)
     const skin = (snow: number) => { const f = pond(3); f.iceSnow = snow; let secs = 0; while (secs < 2000 && f.ice[8 * f.nx + 8] < SKIN) { run(f, 5, -3); secs += 5; } return secs; };
     expect(skin(1)).toBe(skin(0));
+  });
+});
+
+describe("ice hurried, to be looked at", () => {
+  test("ten times as fast freezes in a second what takes ten, and nothing else is hurried", () => {
+    const slow = pond(3), fast = pond(3);
+    fast.iceSpeed = 10;
+    run(slow, 30, -6); run(fast, 3, -6);
+    const i = 8 * slow.nx + 8;
+    expect(fast.ice[i]).toBeGreaterThan(0.02);
+    expect(fast.ice[i] / slow.ice[i]).toBeGreaterThan(0.85);
+    expect(fast.ice[i] / slow.ice[i]).toBeLessThan(1.2);
+    expect(totalWater(fast)).toBeCloseTo(totalWater(slow), 2);
+  });
+});
+
+describe("a thaw is not even", () => {
+  test("its rate is by the place: about one over a map, within its bounds, the same every time, and not the same next door", () => {
+    let sum = 0, lo = 9, hi = 0, steps = 0;
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) {
+      const v = thawPatch(x, y);
+      sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+      if (v !== thawPatch(x, y)) steps += 1e9;
+      if (x && Math.abs(v - thawPatch(x - 1, y)) > 0.25) steps++;
+    }
+    expect(sum / (96 * 96)).toBeGreaterThan(0.9);
+    expect(sum / (96 * 96)).toBeLessThan(1.1);
+    expect(lo).toBeGreaterThanOrEqual(0.4);
+    expect(hi).toBeLessThanOrEqual(1.6);
+    expect(hi - lo).toBeGreaterThan(0.7);
+    // Smooth from a column to the next: patches, not a salt of single columns.
+    expect(steps).toBeLessThan(96 * 96 * 0.02);
+  });
+
+  test("a sheet goes in holes: part way through a thaw some of it is open water and some still a sheet", () => {
+    const n = 40, f = flat(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (x === 0 || y === 0 || x === n - 1 || y === n - 1) f.ground[y * n + x] = 50; else addWater(f, x, y, 3); }
+    for (let i = 0; i < f.depth.length; i++) if (f.depth[i] > 1) { f.under[i] = f.depth[i] - 0.5; f.ice[i] = 0.5; f.depth[i] = 0; }
+    f.iced = true;
+    const before = totalWater(f);
+    run(f, 45, 6);
+    let open = 0, sheet = 0;
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const v = f.ice[y * n + x]; if (v <= 0) open++; else if (v >= LOCK) sheet++; }
+    expect(open).toBeGreaterThan(38 * 38 * 0.05);
+    expect(sheet).toBeGreaterThan(38 * 38 * 0.05);
+    run(f, 300, 6);
+    expect(iceIn(f)).toBe(0);
+    expect(Math.abs(totalWater(f) - before)).toBeLessThan(0.1);
   });
 });

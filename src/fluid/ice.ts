@@ -15,7 +15,7 @@
  */
 
 /** Ice a degree below nought makes of still, open water in a second, depth. */
-export const FREEZE = 5e-4;
+export const FREEZE = 8e-4;
 /** The ice that halves how fast more of it grows: what is under it is kept from the cold. */
 export const INSULATE = 0.3;
 /** Ice a degree above nought takes back in a second under still water, depth. */
@@ -36,11 +36,42 @@ export const coverOf = (ice: number): number => {
   const t = ice / SKIN;
   return t * t * (3 - 2 * t);
 };
-/** How still water moving at `speed` is, 1 (standing) down toward 0. */
-export const stillOf = (speed: number): number => 1 / (1 + (speed / V_STILL) * (speed / V_STILL));
+/**
+ * THE COLDER, THE FASTER WATER MAY RUN AND STILL FREEZE: the speed that halves it is `V_STILL` at nought and as much
+ * again for every `COLD_STILLS` degrees below. Tuned to the winters there are (about three below, seven at their
+ * worst; @see water/ice-year.test): a pond is covered in December, a slow river with it, a river's middle in the
+ * depth of January and not before, and fast water — a race, the head of a fall — never.
+ */
+export const COLD_STILLS = 4;
+/** How still water moving at `speed` is at `temp` °C, 1 (standing) down toward 0. */
+export const stillOf = (speed: number, temp = 0): number => {
+  const r = speed / (V_STILL * (1 + (temp < 0 ? -temp : 0) / COLD_STILLS));
+  return 1 / (1 + r * r);
+};
 /** Depth a second that freezes at `temp` °C (below nought), moving at `speed`, under `ice` already. */
 export const freezeRate = (temp: number, speed: number, ice: number): number =>
-  temp >= 0 ? 0 : (FREEZE * -temp * stillOf(speed)) / (1 + ice / INSULATE);
+  temp >= 0 ? 0 : (FREEZE * -temp * stillOf(speed, temp)) / (1 + ice / INSULATE);
+/**
+ * A THAW IS NOT EVEN. Ice that went everywhere at one rate went by the lake's bed — a tile of it at a time, in
+ * squares, each tile's ice as thick as its neighbours' and gone on the same step. So how fast a column's ice goes
+ * is `thawPatch` of where it is: a slow noise over the map with a finer one on it, fixed to the map, from two
+ * fifths of the rate to eight — and a sheet rots in holes that open and spread, and is last ice in the places
+ * between. Whole numbers and a hash of them, so the host's and the device's are the same number. @see gpu/state
+ */
+export const PATCH_BROAD = 7, PATCH_FINE = 3;
+const patchHash = (x: number, y: number, salt: number): number => {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(salt, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+};
+const patchNoise = (x: number, y: number, period: number, salt: number): number => {
+  const i = Math.floor(x / period), j = Math.floor(y / period), u = ((x - i * period) + 0.5) / period, v = ((y - j * period) + 0.5) / period;
+  const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  const top = patchHash(i, j, salt) * (1 - a) + patchHash(i + 1, j, salt) * a, low = patchHash(i, j + 1, salt) * (1 - a) + patchHash(i + 1, j + 1, salt) * a;
+  return top * (1 - b) + low * b;
+};
+/** What a column's thaw is multiplied by, where it is (columns): about one over the map, 0.4 to 1.6. */
+export const thawPatch = (x: number, y: number): number => Math.fround(0.4 + 1.2 * (0.65 * patchNoise(x, y, PATCH_BROAD, 11) + 0.35 * patchNoise(x, y, PATCH_FINE, 29)));
 /** Depth of ice a second that thaws at `temp` °C (above nought), water moving under it at `speed`. */
 export const thawRate = (temp: number, speed: number): number =>
   temp <= 0 ? 0 : MELT * temp * (1 + speed / V_STILL);

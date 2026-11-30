@@ -1518,7 +1518,7 @@ export function createGpuWater(
         room: dripRoom(field.drips), cell: field.cell, frameDt: whole,
         arriveN, wantN,
         // (Ice looked at while there is some, or it is cold enough for some. @see fluid/ice)
-        iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp, iceSnow: field.iceSnow,
+        iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp, iceSnow: field.iceSnow, iceSpeed: field.iceSpeed,
         // The device counts its own cliff edges; this is only the ceiling the
         // falls dispatch is sized from — the worst case, two per cell, and
         // deliberately so. @see cliffCount, and the note on FallsPass.encode

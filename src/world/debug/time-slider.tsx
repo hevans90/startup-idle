@@ -7,11 +7,11 @@
  * @see useCalendarStore.held, useCalendarStore.hour
  */
 import { IconClock } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCalendarStore } from "../../state/calendar.store";
 import { useWorldStore } from "../../state/world.store";
-import { heldIceTemp, holdIceTemp } from "../water/ice";
+import { heldIceTemp, holdIceSpeed, holdIceTemp, iceSpeed } from "../water/ice";
 import { SEASONS, yearPart } from "../calendar";
 import { dayPhase } from "../daylight";
 import { SUN_HOME_ANGLE, SUN_HOME_HEIGHT, setSunAround } from "../light";
@@ -43,14 +43,20 @@ export function TimeSlider() {
     const id = setInterval(() => { setNow({ t: useCalendarStore.getState().real(), p: dayPhase(Date.now()) }); setCold(warmth()); }, 1000);
     return () => clearInterval(id);
   }, []);
-  const holdTemp = (t: number | null) => { holdIceTemp(t); setCold({ temp: t ?? cold.temp, held: t }); };
+  // (Whether THIS panel set the warmth or the speed: only then is it this panel's to let go on leaving. A warmth
+  // held from the address is not — and an effect's leaving runs once at the start too, where React checks them.)
+  const mine = useRef(false);
+  const holdTemp = (t: number | null) => { mine.current = true; holdIceTemp(t); setCold({ temp: t ?? cold.temp, held: t }); };
+  // HOW FAST THE ICE COMES AND GOES, times: to watch a freeze or a thaw without waiting a winter. @see holdIceSpeed
+  const [fast, setFast] = useState(iceSpeed);
+  const hurry = (n: number) => { mine.current = true; holdIceSpeed(n); setFast(n); };
   // THE SUN'S BEARING round the map, degrees; null where it always stands. @see setSunAround
   const [sun, setSun] = useState<{ bearing: number; height: number } | null>(null);
   const turnSun = (to: { bearing: number; height: number } | null) => { setSun(to); setSunAround(to && (to.bearing * Math.PI) / 180, to && to.height); };
   // (Leaving the editor: the clock's again, and the sun home.)
-  useEffect(() => () => { useCalendarStore.getState().look(null, null); setSunAround(null); holdIceTemp(null); }, []);
+  useEffect(() => () => { useCalendarStore.getState().look(null, null); setSunAround(null); if (mine.current) { holdIceTemp(null); holdIceSpeed(1); } }, []);
 
-  const year = yearPart(held ?? now.t), phase = hour ?? now.p, live = held === null && hour === null && sun === null && cold.held === null;
+  const year = yearPart(held ?? now.t), phase = hour ?? now.p, live = held === null && hour === null && sun === null && cold.held === null && fast === 1;
   const bearing = sun?.bearing ?? Math.round(((SUN_HOME_ANGLE * 180) / Math.PI + 360) % 360), height = sun?.height ?? SUN_HOME_HEIGHT;
   const setYear = (y: number) => look(Math.floor(now.t) + y, hour);
   const setHour = (p: number) => look(held, p);
@@ -63,7 +69,7 @@ export function TimeSlider() {
         <input type="range" min={0} max={0.9999} step={1 / 360} value={year} aria-label="Day of the year"
           onChange={(e) => setYear(Number(e.target.value))}
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
-        <button type="button" title="Run with the clock" aria-label="Run with the clock" aria-pressed={live} onClick={() => { look(null, null); turnSun(null); holdTemp(null); }}
+        <button type="button" title="Run with the clock" aria-label="Run with the clock" aria-pressed={live} onClick={() => { look(null, null); turnSun(null); holdTemp(null); hurry(1); }}
           className={`shrink-0 rounded p-0.5 ${live ? "text-accent" : "text-fg-muted hover:text-fg"}`}>
           <IconClock size={14} />
         </button>
@@ -93,6 +99,13 @@ export function TimeSlider() {
         </span>
         <input type="range" min={-30} max={30} step={0.5} value={cold.held ?? cold.temp ?? 0} aria-label="Temperature"
           onChange={(e) => holdTemp(Number(e.target.value))}
+          className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
+        <span className="w-[18px] shrink-0" />
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <span className={`w-24 shrink-0 ${fast !== 1 ? "text-accent" : ""}`} title="How fast ice forms and melts">Ice ×{fast}</span>
+        <input type="range" min={1} max={50} step={1} value={fast} aria-label="Ice speed"
+          onChange={(e) => hurry(Number(e.target.value))}
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
         <span className="w-[18px] shrink-0" />
       </div>

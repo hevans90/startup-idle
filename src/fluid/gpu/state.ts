@@ -55,7 +55,7 @@
  * upload and every readback, and a translation is a place to be wrong that
  * nothing in the physics is asking for.
  */
-import { FILM_COLD, ICE_BREAK, SNOW_DEEP, UNDER_RUN, LOCK, MILD, SKIN, V_STILL, WEAR } from "../ice";
+import { COLD_STILLS, FILM_COLD, PATCH_BROAD, PATCH_FINE, ICE_BREAK, SNOW_DEEP, UNDER_RUN, LOCK, MILD, SKIN, V_STILL, WEAR } from "../ice";
 import {
   MATERIAL_SLOTS, MAX_FLOW_SPEED, rimLength, type Arrivals, type ColumnField,
 } from "../columns";
@@ -520,7 +520,7 @@ export type GpuState = {
 
 export type PassUniforms = {
   /** Whether any ice is looked at this step, and the warmth over the water, °C. Left out: none, and mild. @see fluid/ice */
-  iced?: boolean; iceTemp?: number; iceSnow?: number;
+  iced?: boolean; iceTemp?: number; iceSnow?: number; iceSpeed?: number;
   x0: number; y0: number; x1: number; y1: number;
   gain: number; bedGain: number; hMax: number; minHead: number;
   dt: number; windDepth: number; spread: number;
@@ -1189,7 +1189,7 @@ export function writeConsts(
   // The ice: where it is kept, whether any of it is looked at, and how warm it is over the water. @see fluid/ice
   i32[92] = o.ice; i32[93] = u.iced ? 1 : 0; f32[94] = u.iceTemp ?? MILD; i32[95] = o.shown;
   i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.under; f32[99] = u.iceSnow ?? 0;
-  i32[100] = o.underIn;
+  i32[100] = o.underIn; f32[101] = u.iceSpeed ?? 1;
   s.device.queue.writeBuffer(s.consts, (slot % CONSTS_SLOTS) * CONSTS_STRIDE, buf);
 }
 
@@ -1285,7 +1285,7 @@ struct Consts {
   o16: vec4<i32>,        // tiles: whether walked, tileOn, tileList, reach
   o17: vec4<i32>,        // ice: offset, whether looked at, the warmth over the water (a float's bits); shown: offset
   o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, under; the snow lying (a float's bits)
-  o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out)
+  o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out); how hurried the ice is (a float's bits)
 };
 
 @group(0) @binding(0) var<uniform> consts : Consts;
@@ -1400,6 +1400,30 @@ fn slotMaskAt(i: i32) -> u32 { return bitcast<u32>(field[consts.o15.x + i]); }
 fn icedOn() -> bool { return consts.o17.y != 0; }
 fn iceTemp() -> f32 { return bitcast<f32>(consts.o17.z); }
 fn iceSnow() -> f32 { return bitcast<f32>(consts.o18.w); }
+// A THAW IS NOT EVEN: what a column's thaw is multiplied by, where it is. Whole numbers and a hash of them — the
+// twins of fluid/ice patchHash, patchNoise and thawPatch, to the bit of the hash.
+fn patchHash(x: i32, y: i32, salt: u32) -> f32 {
+  var h = (bitcast<u32>(x) * 0x27d4eb2du) ^ (bitcast<u32>(y) * 0x165667b1u) ^ (salt * 0x9e3779b1u);
+  h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+  h = h ^ (h >> 13u);
+  return f32(h) / 4294967296.0;
+}
+fn patchNoise(x: i32, y: i32, period: i32, salt: u32) -> f32 {
+  let i = x / period;
+  let j = y / period;
+  let u = (f32(x - i * period) + 0.5) / f32(period);
+  let v = (f32(y - j * period) + 0.5) / f32(period);
+  let a = u * u * (3.0 - 2.0 * u);
+  let b = v * v * (3.0 - 2.0 * v);
+  let top = patchHash(i, j, salt) * (1.0 - a) + patchHash(i + 1, j, salt) * a;
+  let low = patchHash(i, j + 1, salt) * (1.0 - a) + patchHash(i + 1, j + 1, salt) * a;
+  return top * (1.0 - b) + low * b;
+}
+fn thawPatch(x: i32, y: i32) -> f32 {
+  return 0.4 + 1.2 * (0.65 * patchNoise(x, y, ${PATCH_BROAD}, 11u) + 0.35 * patchNoise(x, y, ${PATCH_FINE}, 29u));
+}
+// (The step its freezing and thawing go by: the step, times how hurried it is asked to be.)
+fn iceDt() -> f32 { return dt() * bitcast<f32>(consts.o19.y); }
 // What shallow water's freezing is multiplied by on snow, or ground frozen hard. The twin of fluid/ice onSnow.
 fn onSnow(depth: f32, temp: f32) -> f32 {
   if (depth >= ${num(SNOW_DEEP)} || temp >= 0.0) { return 1.0; }
@@ -1423,7 +1447,8 @@ fn iceCover(ice: f32) -> f32 {
   let t = clamp(ice / ${num(SKIN)}, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
-fn iceStill(speed: f32) -> f32 { let r = speed / ${num(V_STILL)}; return 1.0 / (1.0 + r * r); }
+// (The colder, the faster water may run and still freeze. The twin of fluid/ice stillOf.)
+fn iceStill(speed: f32, temp: f32) -> f32 { let r = speed / (${num(V_STILL)} * (1.0 + max(0.0, -temp) / ${num(COLD_STILLS)})); return 1.0 / (1.0 + r * r); }
 fn foulAt(i: i32) -> f32 { return field[consts.o15.y + i]; }
 fn setFoul(i: i32, v: f32) { field[consts.o15.y + i] = v; }
 fn foulInAt(i: i32) -> f32 { return field[consts.o15.z + i]; }

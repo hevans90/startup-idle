@@ -72,7 +72,7 @@ import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startF
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
 import { setPartRenderer } from "./render/gpu-part";
-import { holdIceTemp, iceTempAt, iceTempLooked } from "./water/ice";
+import { holdIceTemp, iceSpeed, iceTempAt, iceTempLooked } from "./water/ice";
 import { setWaterSnow } from "./render/water-gpu";
 import { holdLiveIce } from "./render/pipe-live";
 import { spreadTreeWrites } from "./render/tree-mesh";
@@ -4277,6 +4277,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // (In the editor a year held on the slider freezes as it looks; in play only the calendar does. @see iceTempLooked)
           { const looked = st.playing ? null : useCalendarStore.getState().held;
             field.columns.iceTemp = looked !== null ? iceTempLooked(looked) : iceTempAt(tRun, st.grid.w, st.grid.h);
+            field.columns.iceSpeed = iceSpeed();
             // (And how much snow lies: shallow water that falls on it freezes fast. @see fluid/ice onSnow)
             field.columns.iceSnow = (looked !== null ? groundAt(looked) : tRun === tCal ? R.lying : groundAt(tRun)).snow; }
           // (And how much of the water is ice, for the rime on its banks: a column in sixteen looked at.)

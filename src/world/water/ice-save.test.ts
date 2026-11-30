@@ -2,7 +2,7 @@
  * ICE SAVED WITH THE MAP, and taken through the time it was away. @see ice, serializeWorld
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { iceAfter, INSULATE } from "../../fluid/ice";
+import { FREEZE, iceAfter, INSULATE } from "../../fluid/ice";
 import { totalWater } from "../../fluid/columns";
 import { YEAR_SECONDS } from "../calendar";
 import { createGrid, fillTerrain, idx, setHeight } from "../grid";
@@ -32,7 +32,9 @@ describe("ice left through time away", () => {
     const thin = iceAfter(0.05, cold, 10) - 0.05, thick = iceAfter(1, cold, 10) - 1;
     expect(thin).toBeGreaterThan(0);
     expect(thick).toBeLessThan(thin);
-    expect(thick).toBeCloseTo((5e-4 * 5 * 600) / (1 + 1 / INSULATE), 1);
+    // (About what a sheet one thick grows at five below in ten minutes, and less as it thickens.)
+    expect(thick).toBeGreaterThan(0.6 * (FREEZE * 5 * 600) / (1 + 1 / INSULATE));
+    expect(thick).toBeLessThanOrEqual((FREEZE * 5 * 600) / (1 + 1 / INSULATE));
     expect(iceAfter(0.3, warm, 10)).toBe(0);
     expect(iceAfter(0.3, [], 10)).toBe(0.3);
     expect(iceAfter(0.9, cold, 10, 1, 1, Infinity, 1)).toBe(1);

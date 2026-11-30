@@ -201,7 +201,7 @@ export function stepSlop(
   // DOWN THE LATERALS AND UNDER THE GROUND: to the processors, the outfalls, or up at a manhole.
   stepSewers(g, tanks, dt, {
     pay, backedUp: backedUpCell(),
-    ...(field ? { cold: field.columns.iceTemp } : {}),
+    ...(field ? { cold: field.columns.iceTemp, coldSpeed: field.columns.iceSpeed } : {}),
     room: roomLeft,
     take: (id, amount) => taken.set(id, (taken.get(id) ?? 0) + amount),
     release: (x, y, amount, strength) => { if (field) release(g, field, x, y, amount, strength); },

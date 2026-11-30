@@ -790,7 +790,7 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
       fold(solved, dt);
       // ITS ICE: this frame's, and what it makes of the main. The device is told of a model that changed for it
       // by being packed again. @see freeze
-      if (freeze(solved, field.columns.iceTemp, dt)) repack = true;
+      if (freeze(solved, field.columns.iceTemp, dt * field.columns.iceSpeed)) repack = true;
       const most = solved.ice ? solved.ice.reduce((m, v) => (v > m ? v : m), 0) : 0;
       if (most > 0) r.ice = most;
       // (Shut: what it could carry is nothing, or as good as.)

@@ -74,6 +74,8 @@ export type SewerHooks = {
   backedUp: number | null;
   /** How cold it is, °C: below nought, slop standing in a trunk in the open air freezes. Left out, none does. @see SEWER_FREEZE */
   cold?: number;
+  /** How many times as fast as it would its ice comes and goes: one, left out. @see ColumnField.iceSpeed */
+  coldSpeed?: number;
 };
 
 let reports = new Map<number, SewerReport>();
@@ -373,7 +375,7 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
     for (const c of t.cells) standing += held.get(c) ?? 0;
     r.trunk.inflow = inflow / dt;
     // ITS ICE: slop standing in a run in the open air freezes, the slower the harder it is carrying; it thaws above nought.
-    const cold = hooks.cold;
+    const cold = hooks.cold, hurry = hooks.coldSpeed ?? 1;
     let shut = false, liftsShut = true;
     for (let k = 0; k < n; k++) {
       if (!t.open[k]) { if (t.lifted[k]) liftsShut = false; continue; }
@@ -381,8 +383,8 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
       let now = was;
       if (cold !== undefined && cold < 0 && (held.get(cell) ?? 0) > 1e-9) {
         const share = t.carries[k] > 0 && Number.isFinite(t.carries[k]) ? (all.sent.get(cell) ?? 0) / t.carries[k] : 0;
-        now = Math.min(1, was + (SEWER_FREEZE * -cold * dt) / (1 + (share / SEWER_STILL) ** 2));
-      } else if (cold === undefined || cold > 0) now = cold === undefined ? 0 : Math.max(0, was - SEWER_THAW * cold * dt);
+        now = Math.min(1, was + (SEWER_FREEZE * -cold * dt * hurry) / (1 + (share / SEWER_STILL) ** 2));
+      } else if (cold === undefined || cold > 0) now = cold === undefined ? 0 : Math.max(0, was - SEWER_THAW * cold * dt * hurry);
       if (now > 0) all.ice.set(cell, now); else all.ice.delete(cell);
       if (now >= SEWER_SHUT) shut = true; else if (t.lifted[k]) liftsShut = false;
     }

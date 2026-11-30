@@ -29,7 +29,7 @@
  * shoreline stable.
  */
 
-import { FILM_COLD, ICE_FRICTION, LOCK, UNDER_KEEP, underMoved, MILD, POND_SHARE, SKIN, WEAR, coverOf, freezeRate, iceBroken, iceCarried, onSnow, thawRate } from "./ice";
+import { FILM_COLD, ICE_FRICTION, LOCK, UNDER_KEEP, underMoved, MILD, POND_SHARE, SKIN, WEAR, coverOf, freezeRate, iceBroken, iceCarried, onSnow, thawPatch, thawRate } from "./ice";
 import {
   createFalls, dropAt, intoAir, markCliffs, stepFalls, waterInAir, type FallState,
 } from "./falls";
@@ -484,6 +484,8 @@ export type ColumnField = {
   iced: boolean;
   /** How warm it is over the water, °C: told each frame by what knows the weather. @see setIceTemp */
   iceTemp: number;
+  /** How many times as fast as it would the water freezes and thaws: one, but where it is hurried to be looked at. @see water/ice holdIceSpeed */
+  iceSpeed: number;
   /** How much snow lies on the ground over the map, nought to one: shallow water on it freezes fast. @see fluid/ice onSnow */
   iceSnow: number;
   /** Scratch: the largest inflow into each cell this step, and where from. */
@@ -693,6 +695,7 @@ export function createColumnField(
     iced: false,
     iceTemp: MILD,
     iceSnow: 0,
+    iceSpeed: 1,
     volIn: new Float32Array(n),
     foulIn: new Float32Array(n),
     fouled: false,
@@ -2483,6 +2486,8 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
   // THE COLD: water to ice and back, where there is ice or it is cold enough for some. @see fluid/ice
   const { ice, fx, fy, over, under } = f, temp = f.iceTemp, iced = f.iced || temp < 0;
   let anyIce = false, anyOver = false;
+  // (Its freezing and thawing by the step, hurried where it is asked to be: nothing else is.)
+  const idt = dt * f.iceSpeed;
   const b = f.box;
   b.x0 = f.nx; b.y0 = f.ny; b.x1 = -1; b.y1 = -1;
   let deepest = 0;
@@ -2547,20 +2552,20 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
               // into what is parked, slowly, the ice between it and the cold. A thaw takes it from the top, into
               // ponds on it, and from under. @see fluid/ice
               if (temp < 0) {
-                if (d > 0) { const on = Math.min(d, FILM_COLD * freezeRate(temp, speed, 0) * dt); d -= on; ic += on; }
-                if (un > UNDER_KEEP) { const grow = Math.min(un - UNDER_KEEP, freezeRate(temp, 0, ic) * dt); un -= grow; ic += grow; }
+                if (d > 0) { const on = Math.min(d, FILM_COLD * freezeRate(temp, speed, 0) * idt); d -= on; ic += on; }
+                if (un > UNDER_KEEP) { const grow = Math.min(un - UNDER_KEEP, freezeRate(temp, 0, ic) * idt); un -= grow; ic += grow; }
               } else if (temp > 0) {
-                const melt = Math.min(ic, thawRate(temp, speed) * dt);
+                const melt = Math.min(ic, thawRate(temp, speed) * thawPatch(x, y) * idt);
                 d += melt * POND_SHARE; un += melt * (1 - POND_SHARE); ic -= melt;
               }
               // (Thinned to less than a sheet it floats again, on what was under it and what was on it.)
               if (ic < LOCK) { d += un; un = 0; }
             } else {
               if (temp < 0 && d > 0) {
-                const grow = Math.min(d, freezeRate(temp, speed, ic) * onSnow(d, f.iceSnow, temp) * dt);
+                const grow = Math.min(d, freezeRate(temp, speed, ic) * onSnow(d, f.iceSnow, temp) * idt);
                 d -= grow; ic += grow;
               } else if (temp > 0 && ic > 0) {
-                const melt = Math.min(ic, thawRate(temp, speed) * dt);
+                const melt = Math.min(ic, thawRate(temp, speed) * thawPatch(x, y) * idt);
                 d += melt; ic -= melt;
                 // (What thaws where nothing was liquid is water again, the same water.)
                 if (!material[ia]) material[ia] = bestMat[ia] || CLEAN_MATERIAL;

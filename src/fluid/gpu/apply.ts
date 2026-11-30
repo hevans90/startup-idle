@@ -231,17 +231,17 @@ fn cell(x: i32, y: i32, li: u32) {
           // of applyDepths in fluid/columns.
           if (temp < 0.0) {
             if (dl > 0.0) {
-              let on = min(dl, ${f(FILM_COLD * FREEZE)} * -temp * iceStill(speed) * dt());
+              let on = min(dl, ${f(FILM_COLD * FREEZE)} * -temp * iceStill(speed, temp) * iceDt());
               dl = dl - on;
               ic = ic + on;
             }
             if (un > ${f(UNDER_KEEP)}) {
-              let grow = min(un - ${f(UNDER_KEEP)}, ${f(FREEZE)} * -temp / (1.0 + ic / ${f(INSULATE)}) * dt());
+              let grow = min(un - ${f(UNDER_KEEP)}, ${f(FREEZE)} * -temp / (1.0 + ic / ${f(INSULATE)}) * iceDt());
               un = un - grow;
               ic = ic + grow;
             }
           } else if (temp > 0.0) {
-            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
+            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * thawPatch(x, y) * iceDt());
             dl = dl + melt * ${f(POND_SHARE)};
             un = un + melt * ${f(1 - POND_SHARE)};
             ic = ic - melt;
@@ -250,11 +250,11 @@ fn cell(x: i32, y: i32, li: u32) {
           if (ic < ${f(LOCK)}) { dl = dl + un; un = 0.0; }
         } else {
           if (temp < 0.0 && dl > 0.0) {
-            let grow = min(dl, ${f(FREEZE)} * -temp * iceStill(speed) / (1.0 + ic / ${f(INSULATE)}) * onSnow(dl, temp) * dt());
+            let grow = min(dl, ${f(FREEZE)} * -temp * iceStill(speed, temp) / (1.0 + ic / ${f(INSULATE)}) * onSnow(dl, temp) * iceDt());
             dl = dl - grow;
             ic = ic + grow;
           } else if (temp > 0.0 && ic > 0.0) {
-            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * dt());
+            let melt = min(ic, ${f(MELT)} * temp * (1.0 + speed / ${f(V_STILL)}) * thawPatch(x, y) * iceDt());
             dl = dl + melt;
             ic = ic - melt;
             if (materialAt(ia) == 0u) { setMaterial(ia, select(1.0, bestMatAt(ia), bestMatAt(ia) != 0.0)); }
