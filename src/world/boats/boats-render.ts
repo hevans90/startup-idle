@@ -29,6 +29,7 @@ import { cargoOf, lookOf, slotTint } from "./cargo";
 import { HALF_STEPS_PER_M, TILES_PER_M } from "../agents/cars/models";
 import { cranesLoaded, craneSprites, framePiece, makePiece, type Piece } from "../structures/cranes/crane-sheet";
 import { createWake, foamWake, stepWake, wakeMarks } from "./wake";
+import { aiLight } from "../../game/ai-colour-now";
 
 /** How far back out of a band's cells a boat's frontmost corner must be before she is filed a band back, tiles. */
 const BAND_HOLD = 0.2;
@@ -43,7 +44,6 @@ const STRIPE = 0xb8463a;
 /** The Machine's freighter: a violet hull, its stripe a light. */
 const AI_HULL = 0x3b3358;
 const AI_HULL_SHADE = 0x2a2440;
-const AI_LIGHT = 0xb44aff;
 const DECK = 0xa9773f;
 const DECK_EDGE = 0x6d4a25;
 const SAIL = 0xfbf8f0;
@@ -353,7 +353,7 @@ function drawBoat(g: Graphics, b: Boat, s: number, bandsN: number): number {
     const a2 = at(OUTLINE[k][0] * BOAT_LENGTH, OUTLINE[k][1] * BOAT_BEAM, FREEBOARD * 0.62);
     const c2 = at(OUTLINE[(k + 1) % n][0] * BOAT_LENGTH, OUTLINE[(k + 1) % n][1] * BOAT_BEAM, FREEBOARD * 0.62);
     g.poly([a.px, a.py, c.px, c.py, c2.px, c2.py, a2.px, a2.py]);
-    g.fill({ color: b.ai ? AI_LIGHT : STRIPE });
+    g.fill({ color: b.ai ? aiLight() : STRIPE });
   }
   // THE DECK, at the gunwale, and its edge.
   g.poly(rim.flatMap((p) => [p.px, p.py]));
@@ -365,7 +365,7 @@ function drawBoat(g: Graphics, b: Boat, s: number, bandsN: number): number {
   if (b.ai) {
     const bow = at(BOAT_LENGTH * 0.46, 0, FREEBOARD + 0.4);
     g.circle(bow.px, bow.py, Math.max(1.5, 2.2 * s));
-    g.fill({ color: AI_LIGHT, alpha: 0.95 });
+    g.fill({ color: aiLight(), alpha: 0.95 });
     let front = -Infinity;
     for (const p of rim) front = Math.max(front, Math.round(p.u) + Math.round(p.v));
     return Math.max(0, Math.min(bandsN - 1, front));

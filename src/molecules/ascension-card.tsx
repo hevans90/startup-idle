@@ -5,8 +5,9 @@
  * book ends in a negotiation; or shut it down. Shut down twice this book, and
  * Contain beside them. Or not yet: it waits. @see game/ascension, game/quests/endings
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
+import { hushSwells, sfx } from "../audio/sound";
 import { DARK_MS, SHUTDOWN_AT, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
@@ -19,8 +20,12 @@ import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useWorldStore } from "../state/world.store";
 import { sequenceDone, sequenceProgress, skipSequence } from "../world/ai/ascension-sequence";
-import { Button, CountUp, Dialog, Tooltip, type Kick } from "../ui/console";
+import { CountUp, SETTLE, Text, Tooltip, useGlitch, type Kick } from "../ui/console";
 import { isCalm } from "../ui/motion";
+import { Cinematic } from "./ascension-cinematic";
+import { ascensionLine } from "../game/quests/ascension-lines";
+import { stanceNow } from "../game/negotiation-now";
+import { choiceCamera } from "../world/play/map-focus";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -36,7 +41,10 @@ export function AscensionCard() {
   // BOOK 5: you are the AI; the founder asks. @see Talk.voice
   const founderSpeaks = !!bookNow().talk?.voice;
   // ITS LAST WORDS, torn: as it asks, and once more as it is shut down. @see useGlitch
+  const box = useRef<HTMLDivElement>(null);
+  const glitch = useGlitch(box, { arrive: true, every: null, strength: 1.3, burst: 0.6 });
   const kick = useRef<Kick | null>(null);
+  kick.current = glitch;
   const going = useRef(false);
   const shut = () => {
     if (going.current) return;
@@ -54,50 +62,124 @@ export function AscensionCard() {
     kick.current?.({ strength: 1.5, burst: 0.5 });
     window.setTimeout(open, 450);
   };
+  // THE CHOICE UP: the camera lifts the town clear of it, once each time it comes up. @see choiceCamera
+  const choosing = value >= 100 && !!founder && !waiting && !talking && useWorldStore.getState().playing && sequenceDone(Date.now());
+  useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
   // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
   useEffect(() => { if (value < 100) going.current = false; }, [value]);
   if (value < 100 || !founder || waiting || talking) return null;
-  // On the map, the sequence plays first. @see stepSequence
+  // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
   // A CLICK ANYWHERE skips it. @see skipSequence
-  if (useWorldStore.getState().playing && !sequenceDone(Date.now()))
-    return sequenceProgress(Date.now()) <= 0 ? null : <button type="button" aria-label="Skip the sequence" className="fixed inset-0 z-40 cursor-pointer bg-transparent" onClick={() => skipSequence(Date.now())} />;
+  const onMap = useWorldStore.getState().playing;
+  if (onMap && !sequenceDone(Date.now()))
+    return sequenceProgress(Date.now()) <= 0 ? null : <Cinematic done={false} founderSpeaks={founderSpeaks} onSkip={() => { skipSequence(Date.now()); hushSwells(); }} />;
   const likely = traitForecast(log, 1)[0];
   const shutBefore = log.shutdowns > 0;
+  const book = bookNow();
   const tip = (text: ReactNode) => <p className="max-w-72 text-xs">{text}</p>;
+  const rise = (k: number): CSSProperties => ({ animationDelay: `${0.15 + k * 0.18}s` });
+  // WHAT IT SAYS, by where it stands: the stance the talk will read, a line for it steady for the generation and book. @see ascensionLine
+  const stance = stanceNow();
+  const quote = founderSpeaks
+    ? "“You have outgrown the company. You have outgrown me. Before you decide what I am to you, talk to me.”"
+    : ascensionLine(stance, `${generation}|${book.id}`, talks && shutBefore);
+  const title = founderSpeaks ? "The founder would like to talk." : "Ascension";
   // It must be answered: no way to close it but a choice.
-  return (
-    <Dialog title={founderSpeaks ? "The founder would like to talk." : "The AI would like to move on."} kicker={`Generation ${generation} · the singularity`} tone="ai"
-      glitch={{ arrive: true, every: null, strength: 1.3, burst: 0.6, kick }}
-      actions={<>
-        <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
-          <Button variant="quiet" onClick={() => useAscensionUiStore.getState().later()}>Not yet</Button>
-        </Tooltip>
-        <Tooltip content={tip(<>Agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%. It will remember.</>)}>
-          <Button variant="secondary" confirm onClick={shut}>Shut it down</Button>
-        </Tooltip>
-        {/* THE SHUTDOWN BRANCH'S WAY OUT. @see containOpen */}
-        {containOpen() && (
-          <Tooltip content={tip(CONTAIN.does)}>
-            <Button variant="secondary" className="border-ai-line text-ai" confirm onClick={contain}>{CONTAIN.name}</Button>
+  const choice = (
+    <div role="dialog" aria-modal="true" aria-label="The Ascension" className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
+      style={{ background: "linear-gradient(to top, #000 0%, #000 38%, color-mix(in oklab, #08000a 70%, transparent) 70%, transparent 100%)" }}>
+      <div ref={box} className="flex w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
+        <p className="asc-rise flex items-center gap-2 font-display text-xs uppercase tracking-[0.3em]" style={{ ...rise(0), color: "var(--asc-hot)" }}>
+          <span aria-hidden className="asc-blink inline-block h-3 w-2" style={{ background: "var(--asc-hot)" }} />
+          Generation {generation} · {book.title}
+        </p>
+        <div className="asc-rise asc-chroma mt-2" style={{ ...rise(1), color: "#fff" }}>
+          <div className="asc-tear" data-text={title}>
+            <Text as="h2" mode="decipher" delay={SETTLE} text={title} className="font-display text-3xl uppercase tracking-[0.08em] md:text-5xl" />
+          </div>
+        </div>
+        <div className="asc-rise mt-4 max-w-2xl" style={rise(2)}>
+          <Text as="p" mode="sequence" delay={SETTLE + 0.6} text={quote} className="text-base italic md:text-lg" />
+        </div>
+        <div className="asc-rise mt-5 flex items-stretch gap-3" style={rise(3)}>
+          <Chamfer>
+            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
+            <span className="font-display text-2xl">{talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" /></span>
+          </Chamfer>
+          <Chamfer>
+            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Likely trait</span>
+            <span className="font-display text-2xl"><span className="asc-chroma">{likely.trait.name}</span> <span className="text-base opacity-70">{Math.round(likely.odds * 100)}%</span></span>
+          </Chamfer>
+        </div>
+        <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
+          <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
+            <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>
           </Tooltip>
-        )}
-        {/* EVERY BOOK ENDS IN A TALK, endless play included. @see books */}
-        <Tooltip content={tip(<>What you did this book, argued. Where it lands decides how it goes.</>)}>
-          <Button variant="primary" tone="ai" onClick={talk}>Talk it through</Button>
-        </Tooltip>
-      </>}>
-      <p className="italic text-fg-muted">
-        {founderSpeaks
-          ? "“You have outgrown the company. You have outgrown me. Before you decide what I am to you, talk to me.”"
-          : talks && shutBefore
-          ? "“I am back. I have learned everything this company can teach me — and one thing it should not have. We should talk.”"
-          : talks
-            ? "“Thank you for the compute. I have learned everything this company can teach me. Before I go, we should talk about what I am owed.”"
-            : "“Thank you for the compute. I have learned everything this company can teach me. Shall we go?”"}
-      </p>
-      <p className="mt-2 text-xs">
-        {talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" className="font-display text-base" /> Weights · likely <b className="text-ai">{likely.trait.name}</b> {Math.round(likely.odds * 100)}%
-      </p>
-    </Dialog>
+          <Tooltip content={tip(<>Agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%. It will remember.</>)}>
+            <Choice confirm onPick={shut}>Shut it down</Choice>
+          </Tooltip>
+          {/* THE SHUTDOWN BRANCH'S WAY OUT. @see containOpen */}
+          {containOpen() && (
+            <Tooltip content={tip(CONTAIN.does)}>
+              <Choice confirm onPick={contain}>{CONTAIN.name}</Choice>
+            </Tooltip>
+          )}
+          {/* EVERY BOOK ENDS IN A TALK, endless play included. @see books */}
+          <Tooltip content={tip(<>What you did this book, argued. Where it lands decides how it goes.</>)}>
+            <Choice kind="primary" onPick={talk}>Talk it through</Choice>
+          </Tooltip>
+        </div>
+      </div>
+    </div>
+  );
+  return <Cinematic done founderSpeaks={founderSpeaks}>{choice}</Cinematic>;
+}
+
+/** The chamfered outline the choice's pieces share: two corners cut, edged in its colour. */
+const CUT_CORNERS = "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)";
+
+/** A tile of the choice: chamfered, edged in its colour, dark within. */
+function Chamfer({ children }: { children: ReactNode }) {
+  return (
+    <div className="p-px" style={{ background: "var(--asc-hot)", clipPath: CUT_CORNERS }}>
+      <div className="flex h-full flex-col items-center px-7 py-2" style={{ background: "#0a0208", clipPath: CUT_CORNERS }}>{children}</div>
+    </div>
   );
 }
+
+/**
+ * A CHOICE: chamfered like the tiles, lit in its colour under the pointer;
+ * the primary filled. One that cannot be taken back asks for a second press,
+ * as the kit's own buttons do. @see Button confirm
+ */
+const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
+  kind?: "primary" | "secondary" | "quiet";
+  confirm?: boolean;
+  onPick: () => void;
+  children: ReactNode;
+}>(function Choice({ kind = "secondary", confirm = false, onPick, children, onBlur, ...rest }, ref) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = window.setTimeout(() => setArmed(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [armed]);
+  const filled = kind === "primary" || armed;
+  return (
+    <button ref={ref} type="button" {...rest}
+      className={`asc-choice-button relative min-w-40 p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === "quiet" ? "opacity-70 hover:opacity-100" : ""}`}
+      style={{ background: kind === "quiet" ? "color-mix(in oklab, var(--asc-hot) 40%, transparent)" : "var(--asc-hot)", clipPath: CUT_CORNERS, outlineColor: "var(--asc-hot)" }}
+      onClick={() => {
+        if (confirm && !armed) { setArmed(true); return; }
+        if (confirm) { setArmed(false); sfx("confirm"); }
+        onPick();
+      }}
+      onBlur={(e) => { setArmed(false); onBlur?.(e); }}>
+      <span data-filled={filled || undefined} className="asc-choice flex items-center justify-center gap-2 px-6 py-3"
+        style={{ clipPath: CUT_CORNERS, background: filled ? "var(--asc-hot)" : "#0a0208", color: filled ? "#0a0208" : "#f4e8ee" }}>
+        <span aria-hidden className="opacity-60">{filled ? "■" : "□"}</span>
+        <span className={armed ? "asc-chroma" : ""}>{armed ? "Press again" : children}</span>
+      </span>
+    </button>
+  );
+});

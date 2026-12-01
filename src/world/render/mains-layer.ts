@@ -15,7 +15,8 @@
  *
  * A main lies just off the ground, but RIDES ON STILTS over a road, and over
  * a dip it spans level with the banks either side. A widened bore is a fatter
- * tube; the AI's mains are banded in its violet.
+ * tube; the AI's mains are banded in its colour where it stands, built again
+ * when that moves. @see game/ai-colour-now
  *
  * THE WATER OVERLAY, with the Pipe tool in hand or turned on: the town dimmed,
  * every main coloured by what it is doing, each building that drinks with its
@@ -35,6 +36,7 @@ import { sayOf, type Say } from "../water/main-says";
 import { pointerRead } from "../debug/pointer-at";
 import type { BandLayer } from "./bands";
 import { lookOf } from "../structures/projects/looks";
+import { aiColourKey, aiLight } from "../../game/ai-colour-now";
 import { portSetback } from "../structures/projects/entries";
 import { destroyPipeDrawable, pipeDrawable } from "./pipe-gpu";
 import { glassDrawable, glassMesh, glassPane, type GlassState } from "./pipe-glass";
@@ -122,7 +124,6 @@ const BORE_WIDE = 1.4;
 /** A SEWER: a little wider, banded brown. The AI's mains: banded violet. */
 const SEWER_BAND = 0x9a6a3a, SEWER_WIDE = 1.18;
 export const LATERAL_R = TUBE_R * SEWER_WIDE;
-const AI_BAND = 0xb44aff;
 /** A port's nozzle: blue for water, brown for slop. */
 const PORT_COLOUR = { water: 0x3f86c6, slop: 0x7a5230 } as const;
 /** The water in a main, for the overlay's marks, and the warning at one that cannot deliver. */
@@ -545,7 +546,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
       const next = g.main[idx(g, x + l.dx, y + l.dy)];
       if (next) l.meets = tubeR(next) * (d === "far" ? FAR_THICK : 1);
     }
-    const band = (sewer || ai) && (x + y) % 4 === 3 ? (sewer ? SEWER_BAND : AI_BAND) : null;
+    const band = (sewer || ai) && (x + y) % 4 === 3 ? (sewer ? SEWER_BAND : aiLight()) : null;
     // A pump building stands over its own pump: no pump house drawn under it.
     const fit = FITTINGS[end] ?? null;
     const own = fit === "pump" && g.structures.get(structureAt(g, x, y))?.def === "pump";
@@ -706,7 +707,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
     sync(g, scale, zoom = 1) {
       detail = detailFor(2 * HW * scale * zoom, detail);
       // (By what the pipes are drawn from, not by the map's every edit: ground raised away from them leaves them be. @see mainsKey)
-      const b = `${mainsKey(g)}|${scale}|${g.w}x${g.h}`, k = `${b}|${detail}`;
+      const b = `${mainsKey(g)}|${scale}|${g.w}x${g.h}|${aiColourKey()}`, k = `${b}|${detail}`;
       if (k === key) return;
       key = k;
       // THE PIPES CHANGED: every level goes. Only the zoom did: the level wanted is shown, built if it never was.

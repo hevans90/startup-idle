@@ -10,6 +10,7 @@
 import { MIRROR_EXITS, useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import type { TraitId } from "./traits";
+import { imprintOf, NO_MARKS, type Marks } from "./imprints";
 
 export type FusionEffects = {
   incomeMult: number;
@@ -38,12 +39,14 @@ export type FusionEffects = {
   officeCostMult: number;
   /** Exits the founder's own bonus counts on top of their real ones. */
   exitsBonus: number;
+  /** Valuation accrual, multiplied. */
+  valuationMult: number;
 };
 
 export const NO_FUSION: FusionEffects = {
   incomeMult: 1, moraleLean: 0, hireCostMult: 1, agentBoostMult: 1, meterMult: 1, trainingJumpMult: 1, trainingTimeMult: 1,
   rackCostMult: 1, agentCostMult: 1, agentsPerRack: 0, waterView: 5, houseDesire: 0, floodsDamage: true,
-  serviceReach: 0, lotCostMult: 1, officeCostMult: 1, exitsBonus: 0,
+  serviceReach: 0, lotCostMult: 1, officeCostMult: 1, exitsBonus: 0, valuationMult: 1,
 };
 
 /** Each trait, fused: what it changes, and how the founder card says it. Half what it was: the story is the reward now. @see plans/ascension-overhaul.md */
@@ -79,5 +82,18 @@ export const fusedInto = (founder: string | null | undefined): TraitId[] => {
   return (founder ? g.fused[founder] : undefined) ?? [];
 };
 
-/** What the founder of this company carries, now. */
-export const fusionNow = (): FusionEffects => fusionOf(fusedInto(useFounderStore.getState().selectedFounderId));
+/** The book's marks bound into a founder. @see game/imprints */
+export const imprintsOf = (founder: string | null | undefined): Marks =>
+  (founder ? useGenerationStore.getState().imprints?.[founder] : undefined) ?? NO_MARKS;
+
+/** What the founder of this company carries, now: the traits fused into them and the marks bound to them. */
+export const fusionNow = (): FusionEffects => {
+  const founder = useFounderStore.getState().selectedFounderId;
+  const e = fusionOf(fusedInto(founder));
+  const i = imprintOf(imprintsOf(founder));
+  e.incomeMult *= i.incomeMult;
+  e.agentBoostMult *= i.agentBoostMult;
+  e.hireCostMult *= i.hireCostMult;
+  e.valuationMult *= i.valuationMult;
+  return e;
+};

@@ -10,6 +10,7 @@ import type { Chapter } from "../game/quests/types";
 import { loadQuestUi } from "./load";
 import { ROLES } from "../ui/theme/tokens";
 import { Frame } from "../ui/console";
+import { holdStance } from "../ui/theme/install-ai";
 
 /** A chapter to show: the plan's third, Thirst. */
 const SAMPLE: Chapter = {
@@ -50,6 +51,22 @@ const Kit = lazy(() => loadQuestUi().then(({ Transmission, Tracker, DossierView 
   };
 }));
 
+const Film = lazy(() => loadQuestUi().then(({ ChapterFilm }) => ({
+  default: function Film({ onDone }: { onDone: () => void }) {
+    return (
+      <ChapterFilm kicker="Chapter 3" title={SAMPLE.title} lines={SAMPLE.transmission(new Set())} options={SAMPLE.options}
+        preferred={SAMPLE.preferred} at={{ autonomy: 1, machine: -1 }} left={512} total={600} onChoose={() => { sfx("decision"); onDone(); }} />
+    );
+  },
+})));
+
+/** Stances to see the film in. @see holdStance */
+const STANCES = [
+  { label: "Free, machine", d: { autonomy: 3, machine: 3 } },
+  { label: "Held, people", d: { autonomy: -3, machine: -3 } },
+  { label: "Middle", d: { autonomy: 0, machine: 0 } },
+];
+
 /** THE TOKENS: every role on every surface — its colour, its tint and its line — and the console's mix. @see ui/theme */
 function Swatches({ mix }: { mix: number }) {
   return (
@@ -75,6 +92,7 @@ function Swatches({ mix }: { mix: number }) {
 export function QuestGallery() {
   const [run, setRun] = useState(0);
   const [mix, setMix] = useState(0);
+  const [film, setFilm] = useState(false);
   // Both themes at once: the page's own dark class off, the dark column its own.
   useEffect(() => { document.documentElement.classList.remove("dark"); }, []);
   const again = () => { unlock(); sfx("transmission"); setRun((n) => n + 1); };
@@ -83,6 +101,15 @@ export function QuestGallery() {
       <button type="button" onClick={again} className="w-fit cursor-pointer border border-primary-500 px-2 py-1 text-sm text-primary-900 hover:bg-primary-300 dark:text-primary-100">
         Play again (transmission tone)
       </button>
+      <div className="flex flex-wrap gap-2">
+        {STANCES.map((s) => (
+          <button key={s.label} type="button" onClick={() => { unlock(); holdStance(s.d); sfx("transmission"); setFilm(true); }}
+            className="cursor-pointer border border-primary-500 px-2 py-1 text-sm text-primary-900 hover:bg-primary-300 dark:text-primary-100">
+            Chapter film · {s.label}
+          </button>
+        ))}
+      </div>
+      {film && <Suspense fallback={null}><Film onDone={() => setFilm(false)} /></Suspense>}
       <label className="flex items-center gap-2 text-sm text-primary-900 dark:text-primary-100">
         The takeover mix (--console-ai) <input type="range" min={0} max={1} step={0.05} value={mix} onChange={(e) => setMix(Number(e.target.value))} /> {mix.toFixed(2)}
       </label>

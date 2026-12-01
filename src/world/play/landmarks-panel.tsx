@@ -64,7 +64,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
   const only = useFounderStore((s) => s.onlyGenerator);
   const unlocked = useGateUnlocks();
   const isOpen = useSessionStore((s) => s.projectsOpen);
-  const driving = useAiDriving("landmarks");
+  const driving = useAiDriving();
   const setOpen = useSessionStore((s) => s.setProjectsOpen);
   const seen = useSessionStore((s) => s.seenProjects);
   const markSeen = useSessionStore((s) => s.markProjectsSeen);
@@ -107,7 +107,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
     if (anyBuilt && freshKey) setOpen(true);
   }, [anyBuilt, freshKey, setOpen]);
 
-  // UNDER AI MODE the landmarks are the pilot's: on its tab, and pinned on the map. @see PilotTab
+  // UNDER AI MODE the landmarks are the pilot's: in its view, and pinned on the map. @see AiAtWork
   if ((!shown.length || driving) && !slop) return null;
   const status = busy ? "Building" : ready.length ? `${ready.length} ready` : null;
   return (
@@ -213,7 +213,7 @@ function ReadyFoot({ p }: { p: ProjectDef }) {
           <span className="text-fg-muted"> · {who}</span>
         </span>
       )}
-      <Manual desk="landmarks">
+      <Manual>
       <Button size="sm" variant="primary" className="shrink-0 font-bold" onClick={() => placeProject(p.id)}
         title={here ? `Built over the ${structureDef(here.def)?.name ?? "building"}, where it stands` : "Then click a spot beside a road"}>
         {here ? "Build" : "Choose site"}
@@ -256,7 +256,7 @@ function GoingFoot({ p }: { p: ProjectDef }) {
         <span>{crew.working + crew.walking} building · {b.delivered}/{b.deliveries} loads</span>
         {problem && <span className={twMerge("truncate", stalledFor > 0 ? "text-bad" : "text-warn")}>{problem}</span>}
       </div>
-      <Manual desk="landmarks">
+      <Manual>
       <div className="flex items-center justify-between gap-2"
         title={p.founderBuilds ? "You build it yourself."
           : `How much of the company builds: ${buildersFor(p, b.priority, owned, site.w * site.h)} of your ${who} now. Builders don't work at their desks.`}>

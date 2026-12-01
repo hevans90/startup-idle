@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { choose, newMemory, type Purse } from "./chooser";
 import { clock, dollars, shownAs, type Job } from "./job";
+import { viewOf } from "./game";
 import { CANCEL_REST, FAULT_REST, GOAL_LEAN, PACE, WATCHDOG, createPilot, type Desk } from "./pilot";
 
 const purse = (money: number, income = 0, reserve = 0): Purse => ({ money, income, reserve, innovation: 0, innovationRate: 0 });
@@ -116,6 +117,17 @@ describe("the pilot", () => {
     expect(p.last()).toBe("Hire 1 intern");
     expect(p.status().says.length).toBeGreaterThan(0);
     expect(p.log().every((l) => l.kind === "did")).toBe(true);
+  });
+
+  test("its log carries what it did in short — its words, its price, where — and the view says how short it is", () => {
+    const p = createPilot([desk(() => [job("lot", 40, 4, { says: "Build a lot", at: { x: 3, y: 4 } }), job("dear", 500, 400, { says: "Build a tower" })])]);
+    run(p, PACE + 1, () => purse(100, 10));
+    const did = p.log().find((l) => l.kind === "did");
+    expect(did).toMatchObject({ says: "Build a lot", cost: 40, costs: "money", where: { x: 3, y: 4 } });
+    const v = viewOf(p).queue.find((j) => j.id === "dear");
+    expect(v).toMatchObject({ state: "saving" });
+    expect(v!.short).toBeGreaterThan(0);
+    expect(v!.seconds).toBeGreaterThan(0);
   });
 
   test("given how to read the purse, reads it when it looks and not every frame", () => {

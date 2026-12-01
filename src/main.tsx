@@ -15,6 +15,9 @@ import './index.css'
 // The console's tokens, before anything is drawn. @see installTheme
 import { installTheme } from './ui/theme/install'
 installTheme()
+// …and the AI's colour over them, kept to where it stands. @see installAiColour
+import { installAiColour } from './ui/theme/install-ai'
+installAiColour()
 import App from './App.tsx'
 import { useFounderStore } from './state/founder.store'
 import { loadCompanyMap } from './world/play/company-map-loader'

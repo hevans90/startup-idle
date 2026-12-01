@@ -261,7 +261,7 @@ export function computeModifiers(ctx: ModifierContext): GameModifiers {
 
     // Founder
     founderGlobalMoney: founder.globalMoneyMult,
-    founderValuation: founder.valuationAccrualMult,
+    founderValuation: founder.valuationAccrualMult * fusionNow().valuationMult,
     founderMoney: { ...founder.generatorMoneyMult },
     founderInnovation: { ...founder.generatorInnovationMult },
     founderAutoBuy: founder.autoBuyMult,

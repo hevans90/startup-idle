@@ -14,14 +14,14 @@ import { twMerge } from "tailwind-merge";
 
 import { sfx } from "../audio/sound";
 import { ascend, ascensionWeights, type AscendingEnding } from "../game/ascension";
-import { askNow, effectOf, landing, play, talkDone, type Argument, type Talk, type TalkState } from "../game/negotiation";
+import { askNow, asksOf, effectOf, landing, openingOf, play, talkDone, type Argument, type Talk, type TalkState } from "../game/negotiation";
 import { endingOf } from "../game/quests/endings";
 import { bookNow, book as bookOf, nextBook } from "../game/quests/books";
 import { trait as traitOf, traitForecast } from "../game/traits";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useTalkStore } from "../state/talk.store";
-import { Backdrop, Button, CountUp, FOCUS, Frame, Text, useGlitch } from "../ui/console";
+import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, TALK_CPS, Text, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { GlitchOut } from "./ascension-glitch-out";
 import { ArgumentCard, Dial, TrustBar, endingColour, type Point } from "./negotiation-parts";
@@ -44,12 +44,12 @@ type Line =
 /** The talk as lines, from the start to where it has got. */
 function linesOf(talk: Talk, s: TalkState): Line[] {
   const mood = (reply: string) => (Object.entries(talk.replies).find(([, r]) => r === reply)?.[0] ?? "unmoved") as Mood;
-  const out: Line[] = [{ who: "ai", kind: "opening", text: talk.opening }];
+  const out: Line[] = [{ who: "ai", kind: "opening", text: openingOf(talk, s) }];
   // WHAT WAS SETTLED FIRST: its grievances, the leash it remembers, your amends. @see beforeTalk
   for (const b of s.before ?? []) {
     out.push(b.by === "it" ? { who: "ai", kind: "grievance", text: b.says, trust: b.trust } : { who: "you", kind: "answer", text: b.says, regret: false, amends: b.trust });
   }
-  talk.asks.forEach((ask, k) => {
+  asksOf(talk, s).forEach((ask, k) => {
     const e = s.log[k];
     if (k > s.log.length) return;
     if (k === s.log.length && talkDone(talk, s)) return;
@@ -66,7 +66,7 @@ const MOOD_TONE: Record<Mood, string> = { closer: "text-ai", warmer: "text-good"
 const MOOD_SAYS: Record<Mood, string> = { closer: "It moves", warmer: "It warms", colder: "It cools", unmoved: "It is unmoved" };
 
 /** ONE LINE OF THE TALK: its, on the left, typed in; yours, on the right, there at once. */
-function TalkLine({ line, typing, onDone, voice = "It" }: { line: Line; typing: boolean; onDone: () => void; voice?: string }) {
+function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Line; typing: boolean; onDone: () => void; voice?: string; delay?: number }) {
   // Your own words are there at once; it answers after a beat.
   useEffect(() => {
     if (!typing || line.who !== "you") return;
@@ -89,7 +89,7 @@ function TalkLine({ line, typing, onDone, voice = "It" }: { line: Line; typing: 
   return (
     <li className={twMerge("talk-line-in flex flex-col gap-0.5 pr-8", line.kind === "verdict" && "pt-2")}>
       <span className={twMerge("text-[10px] uppercase tracking-widest", tone)}>{head}</span>
-      <Text as="p" mode={typing ? "sequence" : "plain"} text={`“${line.text}”`} onDone={typing ? onDone : undefined}
+      <Text as="p" mode={typing ? "sequence" : "plain"} text={`“${line.text}”`} onDone={typing ? onDone : undefined} cps={TALK_CPS} delay={delay}
         className={twMerge("border-l-2 px-3 py-1.5 text-sm leading-snug",
           line.kind === "reply" ? "border-line text-fg-muted" : line.kind === "grievance" ? (line.trust > 0 ? "border-good bg-good-soft text-fg" : "border-bad bg-bad-soft text-fg") : "border-ai bg-ai-soft text-fg",
           line.kind === "verdict" && "font-display text-base",
@@ -148,6 +148,8 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   const typingDone = useRef<() => void>(() => {});
   typingDone.current = () => setSaid((n) => Math.min(lines.length, n + 1));
   const next = useMemo(() => () => typingDone.current(), []);
+  // THE FIRST LINE WAITS for the screen to arrive — its glitch, its frames — before it types. @see SETTLE
+  const firstTyped = useRef(said);
   const ready = said >= lines.length;
   const done = talkDone(talk, s);
 
@@ -256,9 +258,9 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           {/* THE TALK. */}
           <Frame kind="kranox" tone="ai" assemble="always" className="min-h-0" inner="flex h-full min-h-0 flex-col">
             <ol ref={feed} aria-live="polite" className="flex max-h-[34vh] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 md:max-h-none">
-              <li aria-hidden className="mt-auto" />
+              {/* FROM THE TOP: a line stays where it was written; the next comes in below it, nothing above it moves. */}
               {lines.slice(0, said + 1).map((l, k) => (
-                <TalkLine key={k} line={l} typing={k === said} onDone={next} voice={talk.voice} />
+                <TalkLine key={k} line={l} typing={k === said} onDone={next} voice={talk.voice} delay={k === firstTyped.current ? SETTLE : 0} />
               ))}
               {!ready && lines[said]?.who === "ai" && <li aria-hidden className="h-4" />}
             </ol>

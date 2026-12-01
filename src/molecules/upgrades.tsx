@@ -19,7 +19,6 @@ import { formatCurrency } from "../utils/money-utils";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
 import { useAiDriving } from "../hooks/use-ai-driving";
-import { JobState } from "./pilot-tab";
 
 function GenLabel({
   id,
@@ -113,7 +112,7 @@ export const Upgrades = () => {
 
   const { money } = useMoneyStore();
   // UNDER AI MODE each is a readout: the pilot buys them. @see useAiDriving
-  const driving = useAiDriving("people");
+  const driving = useAiDriving();
   // WHAT OPENS NEXT, when there is nothing to buy: the cheapest still locked.
   const next = [...UPGRADES].sort((a, b) => a.cost - b.cost).find((u) => !unlockedUpgrades.some((b) => b.id === u.id) && !availableUpgrades.includes(u));
 
@@ -132,7 +131,6 @@ export const Upgrades = () => {
                     <GenLabel id={upg.id} text={upg.name} />
                     <span className={twMerge("tabular-nums", can ? "text-money" : "text-fg-faint")}>{formatCurrency(upg.cost)}</span>
                     <OpensMark upg={upg} />
-                    {driving && <JobState id={`upgrade:${upg.id}`} />}
                   </Tile>
                 </PopoverTrigger>
                 <PopoverContent className={POPOVER_BARE}>

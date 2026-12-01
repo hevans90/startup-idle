@@ -6,6 +6,8 @@ import type { QuestWorld } from "../game/quests/objectives";
 import { questIncomeMult } from "../game/quests/effects";
 import { CHAPTER_WAIT, LONGEST_STEP, REQUEST_EVERY, REQUEST_WAIT, setFamilyLean, useQuestStore } from "./quest.store";
 import { useGenerationStore } from "./generation.store";
+import { useFounderStore } from "./founder.store";
+import { marksOf } from "../game/imprints";
 
 afterEach(() => { resetAllGameStores(); setFamilyLean(() => ({})); });
 
@@ -171,3 +173,16 @@ function answer(id: string, option: number) {
   expect(q().offer?.id).toBe(id);
   q().choose(option, ARC);
 }
+
+describe("the founder's marks", () => {
+  test("a choice you make marks the founder you play by how it leans the AI; one it makes for itself does not", () => {
+    useFounderStore.setState({ selectedFounderId: "hacker" });
+    step({ meter: 61 });
+    const opt = LEDGER.options[0];
+    q().choose(0, ARC);
+    expect(q().marks.hacker).toEqual(marksOf(opt.axis));
+    step({ meter: 61 });
+    for (let k = 0; k < CHAPTER_WAIT + 1; k++) step({ meter: 61 });
+    expect(q().marks.hacker).toEqual(marksOf(opt.axis));
+  });
+});

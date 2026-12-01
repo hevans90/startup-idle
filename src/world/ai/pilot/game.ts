@@ -11,7 +11,7 @@ import { allDesks, livePurse } from "./live";
 import { usePilotView, type PilotView } from "../../../state/pilot-view.store";
 import { useFounderStore } from "../../../state/founder.store";
 import { useSessionStore } from "../../../state/session.store";
-import { shownAs, type DeskId } from "./job";
+import { shownAs } from "./job";
 import { LOOK_EVERY, PACE, createPilot, type Pilot } from "./pilot";
 import { ownCancel } from "./desks/own";
 import { useQuestStore } from "../../../state/quest.store";
@@ -30,6 +30,8 @@ export function viewOf(p: Pilot): PilotView {
     queue: p.queue().map(({ job, shown }) => ({
       id: job.id, desk: job.desk, says: job.says, why: job.why, at: job.at, puts: job.at ? job.puts : undefined,
       cost: job.cost, costs: job.costs ?? "money", state: shown.state, shown: shownAs(shown, job.costs),
+      ...(shown.state === "saving" ? { short: shown.short, seconds: shown.seconds } : {}),
+      ...(shown.state === "waiting" ? { on: shown.on.says } : shown.state === "blocked" ? { on: shown.because } : {}),
     })),
     log: [...p.log()].reverse(),
   };
@@ -37,16 +39,13 @@ export function viewOf(p: Pilot): PilotView {
 
 export const gamePilot = (): Pilot => pilot;
 
-const DESKS: readonly DeskId[] = ["people", "town", "landmarks", "water", "harbour", "culture", "machine", "events", "own"];
-
 /** HOW THE PLAYER HAS STEERED IT, taken from the session as often as it looks. @see steerAi */
 function steer() {
-  const s = useSessionStore.getState(), off = s.aiDesksOff ?? [];
+  const s = useSessionStore.getState();
   pilot.setGoal(s.aiGoal === "landmark" ? "landmark" : "grow");
   // THE STORY'S ASK: what an objective waits to see built, leaned toward. @see tiltOf
   const o = useQuestStore.getState().objective;
   pilot.setStory(o?.spec.kind === "buildBy" ? o.spec.def : null);
-  for (const d of DESKS) if (pilot.desksOff().has(d) !== off.includes(d)) pilot.setDesk(d, !off.includes(d));
 }
 
 /** THE PLAYER'S HAND, from the interface; said back at once. @see PilotAct */

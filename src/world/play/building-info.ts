@@ -36,6 +36,7 @@ import { groundTruth } from "../../game/ground-truth";
 import { notable } from "../../game/machine";
 import type { FarmInfo } from "../farms/ledger";
 import { cafeStock, dairy } from "../farms/oat-milk";
+import { aiLight } from "../../game/ai-colour-now";
 
 /** A café's oat milk, as months left: a unit is a season. */
 const oatLine = (units: number): InfoLine => {
@@ -300,7 +301,7 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
   const ai = AI_SAYS[s.def];
   if (ai) {
     const c = coolingLine(s.id);
-    return { title: def.name, accent: 0xb44aff, lines: [...ai.lines(), ...(c ? [c] : [])], leaks: ai.leaks };
+    return { title: def.name, accent: aiLight(), lines: [...ai.lines(), ...(c ? [c] : [])], leaks: ai.leaks };
   }
 
   // A PUMP HOUSE: how far it lifts, and what it costs to run. @see PUMP

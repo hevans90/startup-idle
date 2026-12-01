@@ -109,10 +109,19 @@ describe("FOUNDERS catalog", () => {
     }
   });
 
-  test("NEET: compute(0) globalMoneyMult=1, compute(3)=8", () => {
+  test("NEET: compute(0) globalMoneyMult=1, half the way at 3 exits, never past ×3", () => {
     const neet = FOUNDERS.find((f) => f.id === "neet")!;
     expect(neet.scalingModifier.compute(0, 0).globalMoneyMult).toBe(1);
-    expect(neet.scalingModifier.compute(3, 0).globalMoneyMult).toBe(8);
+    expect(neet.scalingModifier.compute(3, 0).globalMoneyMult).toBe(2);
+    expect(neet.scalingModifier.compute(1000, 0).globalMoneyMult).toBeLessThan(3);
+  });
+
+  test("every founder's exit bonus is bounded: a thousand exits buy little more than twenty", () => {
+    const nums = (m: object): number[] => Object.values(m).flatMap((v) => (typeof v === "number" ? [v] : v && typeof v === "object" ? nums(v) : []));
+    for (const f of FOUNDERS) {
+      const at20 = nums(f.scalingModifier.compute(20, 0)), at1000 = nums(f.scalingModifier.compute(1000, 0));
+      at20.forEach((v, k) => expect(at1000[k] / v).toBeLessThan(1.2));
+    }
   });
 
   test("each curve-bending dimension is covered by at least one founder at exits=0", () => {

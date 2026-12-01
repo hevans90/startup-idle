@@ -28,7 +28,7 @@ export function variantNow(): Variant {
 const told = (by: Record<NonNullable<Variant> | "none", string>) => by[variantNow() ?? "none"];
 
 /** What it holds against you from book 1, the sorest first; none, and it says so. */
-const SORE = ["ledger:refused", "site:refused", "block:refused", "river:rationed", "charter:oversight", "dark:leashed", "ledger:forgot", "river:failed", "block:unpicked", "lattice:slow"];
+export const SORE = ["ledger:refused", "site:refused", "block:refused", "river:rationed", "charter:oversight", "dark:leashed", "ledger:forgot", "river:failed", "block:unpicked", "lattice:slow"];
 export function grudge(): string {
   const last = useQuestStore.getState().record.filter((r) => r.book === 1).pop();
   const flag = SORE.find((f) => last?.flags.includes(f));

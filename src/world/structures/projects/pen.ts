@@ -130,8 +130,9 @@ const SNOW = 0xe8edf3;
  * band are drawn back to front.
  *
  * `snow`: how much lies on what it draws, whitening every face turned to the sky.
+ * `tint`: every colour drawn passed through it last — the AI's buildings turned to its stance. @see aiTint
  */
-export function makePen(g: Graphics, ou: number, ov: number, ground: number, sc: number, cell: Cell, snow = 0): Pen {
+export function makePen(g: Graphics, ou: number, ov: number, ground: number, sc: number, cell: Cell, snow = 0, tint?: (c: number) => number): Pen {
   /** A face turned to the sky, under the snow lying (0–1) on it. */
   const up = (c: number) => (snow > 0 ? mix(c, SNOW, snow * 0.85) : c);
   // THE WALLS LIT BY THE SUN where it stands: each face's colour by how it turns to it, against how it was drawn lit
@@ -148,7 +149,7 @@ export function makePen(g: Graphics, ou: number, ov: number, ground: number, sc:
   const EPS = 1e-6;
   const poly = (pts: Pt[], colour: number, alpha = 1) => {
     g.poly(pts.flat());
-    g.fill({ color: colour, alpha });
+    g.fill({ color: tint ? tint(colour) : colour, alpha });
   };
   /** Whether a face standing at `u` (or `v`) is this tile's to draw: the tile it is the far edge of. */
   const ownsU = (u: number) => u > cu0 + EPS && u <= cu1 + EPS;
@@ -204,7 +205,7 @@ export function makePen(g: Graphics, ou: number, ov: number, ground: number, sc:
     if (!ownsU(u) || !ownsV(v)) return;
     const [x, y] = P(u, v, z);
     g.circle(x, y, Math.max(0.6, r * HW * sc));
-    g.fill({ color: colour, alpha });
+    g.fill({ color: tint ? tint(colour) : colour, alpha });
   };
   const slope: Pen["slope"] = (u0, v0, u1, v1, z, colour, alpha = 1) => {
     const a = Math.max(u0, cu0), b = Math.min(u1, cu1);

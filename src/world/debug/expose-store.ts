@@ -10,6 +10,7 @@
  */
 import { getNetwork, netComponentAt, useWorldStore } from "../../state/world.store";
 import { useGeneratorStore } from "../../state/generators.store";
+import { holdStance } from "../../ui/theme/install-ai";
 import { getAiRunner } from "../ai/ai-runner";
 
 declare global {
@@ -36,7 +37,7 @@ declare global {
     /** Set to start an event of a kind now, if it can come. @see pickEvent */
     __eventNow?: import("../events/events").EventKind;
     /** A look at the AI's map layer without a late game: the meter, and the Ascension's intensity. @see createAiLayer */
-    __aiPreview?: { value: number; ascension?: number; training?: boolean; plan?: import("../ai/masterplan/plan").Masterplan };
+    __aiPreview?: { value: number; ascension?: number; beats?: import("../ai/ascension-sequence").Beats; training?: boolean; plan?: import("../ai/masterplan/plan").Masterplan };
     /**
      * The live water field, for the same reason.
      *
@@ -201,6 +202,8 @@ declare global {
     __bands?: unknown;
     /** The takeover's drones and the takeovers it has announced, outside any store. @see getAiRunner */
     __aiRunner?: ReturnType<typeof getAiRunner>;
+    /** Colour the AI as if it stood here, without touching the persisted quest store; null lets go. @see holdStance */
+    __aiStance?: typeof holdStance;
   }
 }
 
@@ -208,6 +211,7 @@ if (import.meta.env.DEV) {
   window.__world = useWorldStore;
   window.__net = { get: getNetwork, at: netComponentAt };
   window.__aiRunner = getAiRunner();
+  window.__aiStance = holdStance;
   // The economy's store, to READ — what a rate costs to work out. Never set from here: it is persisted.
   (window as unknown as { __gens?: typeof useGeneratorStore }).__gens = useGeneratorStore;
 }

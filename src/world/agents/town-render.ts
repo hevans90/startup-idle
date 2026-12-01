@@ -35,6 +35,7 @@ import { makeRiders, poseRiders, type Riders } from "./cars/occupants";
 import { bakedPeople, peopleSprites, posePerson, type PeopleSprites, type PoseSet } from "./people/people-sheet";
 import { AI_TRUCK_COLOUR, atWork, HALF_STEP_IN_TILES, LEG, SWING, type Mover, type Town } from "./town";
 import { offRoad } from "../fleet/fleet";
+import { aiLight } from "../../game/ai-colour-now";
 
 /** A car, tiles long and wide, and its body and cabin heights in half steps. */
 const CAR_L = 0.38;
@@ -74,7 +75,6 @@ const BED = 0x5b5f66;
 const LOAD = 0xb08a55;
 const LOAD_TOP = 0xc9a46c;
 /** The Machine's lorry: its light bar, and its crates. */
-const AI_LIGHT_BAR = 0xb44aff;
 const AI_LOAD = 0x2a2440;
 const AI_LOAD_TOP = 0x3b3358;
 
@@ -751,7 +751,7 @@ export function drawMoverFront(
         0.04, TRUCK_CAB * 0.55, m.colour);
       prism([[front0 - 0.02, TRUCK_W * 0.46], [cabBack, TRUCK_W * 0.46], [cabBack, -TRUCK_W * 0.46], [front0 - 0.02, -TRUCK_W * 0.46]],
         TRUCK_CAB * 0.55, TRUCK_CAB, ai ? shade(m.colour, 0.94) : GLASS, shade(m.colour, 0.92));
-      if (ai) prism(box2(cabBack + 0.1, cabBack + 0.02, TRUCK_W * 0.4), TRUCK_CAB, TRUCK_CAB + 0.05, AI_LIGHT_BAR);
+      if (ai) prism(box2(cabBack + 0.1, cabBack + 0.02, TRUCK_W * 0.4), TRUCK_CAB, TRUCK_CAB + 0.05, aiLight());
     };
     const drawCargo = () => {
       prism(box2(cabBack - 0.02, -TRUCK_L / 2, TRUCK_W / 2), 0.04, 0.32, BED);

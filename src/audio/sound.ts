@@ -21,7 +21,7 @@
  * settings. @see SoundControls
  */
 export type Sfx = "click" | "build" | "pop" | "coin" | "crumble" | "transmission" | "decision"
-  | "tick" | "open" | "close" | "confirm" | "deny" | "alert" | "horn";
+  | "tick" | "open" | "close" | "confirm" | "deny" | "alert" | "horn" | "ascend" | "surge" | "glitch";
 /** The interface's sounds, on its own bus. */
 export const INTERFACE: ReadonlySet<Sfx> = new Set(["click", "transmission", "decision", "tick", "open", "close", "confirm", "deny", "alert"]);
 
@@ -162,6 +162,30 @@ export function sfx(name: Sfx): void {
     case "transmission": for (let k = 0; k < 3; k++) note("sine", 520 * 1.26 ** k, 780 * 1.26 ** k, t + k * 0.09, 0.14, 0.09); break;
     // A DECISION: two notes up a fifth, the second held.
     case "decision": note("triangle", 660, 660, t, 0.08, 0.14); note("triangle", 990, 990, t + 0.08, 0.24, 0.12); break;
+    // THE ASCENSION BEGINS: the alert, then a long swell under it — a detuned
+    // pair climbing, its filter opening, a sub sine beneath — to the surge. @see FLASH_AT
+    case "ascend":
+      for (let k = 0; k < 3; k++) note("triangle", 1046, 1046, t + k * 0.16, 0.1, 0.1);
+      swell(bus, "sawtooth", 55, 220, t + 0.3, 15, 0.09, 200, 4200);
+      swell(bus, "sawtooth", 55.6, 222, t + 0.3, 15, 0.09, 200, 4200);
+      swell(bus, "sine", 41, 82, t + 0.3, 15, 0.22, 400, 400);
+      break;
+    // A SIGNAL CUT: the picture tearing, heard — stuttering square chirps over chopped noise. @see CUTS
+    case "glitch":
+      for (let k = 0; k < 7; k++) {
+        const at = t + k * 0.032 + Math.random() * 0.01;
+        tone(bus, "square", 180 + Math.random() * 2400, 90 + Math.random() * 600, at, 0.025, 0.05);
+        if (k % 2 === 0) burst(bus, at, 0.03, 1200 + Math.random() * 5000, 0.18);
+      }
+      tone(bus, "sawtooth", 60, 40, t, 0.25, 0.12);
+      break;
+    // THE SURGE at its height: a low boom, a wash of noise, a shimmer going up.
+    case "surge":
+      tone(bus, "sine", 90, 28, t, 1.6, 0.6);
+      burst(bus, t, 1.4, 2400, 0.35);
+      burst(bus, t + 0.05, 2.2, 700, 0.3);
+      for (let k = 0; k < 5; k++) tone(bus, "sine", 880 * 1.5 ** (k / 2), 1760 * 1.5 ** (k / 2), t + 0.1 + k * 0.07, 1.2, 0.035);
+      break;
   }
 }
 
@@ -196,6 +220,41 @@ function tone(b: Bus, type: OscillatorType, f0: number, f1: number, at: number, 
   o.connect(g).connect(out);
   o.start(at);
   o.stop(at + dur + 0.02);
+}
+
+/** The swells still sounding, to be cut short. @see hushSwells */
+let swells: { o: OscillatorNode; g: GainNode }[] = [];
+
+/** Cut the swells short, quickly faded: the Ascension's sequence skipped. */
+export function hushSwells(): void {
+  if (!bus) return;
+  const t = bus.ctx.currentTime;
+  for (const { o, g } of swells) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(0.0001, t, 0.05);
+    o.stop(t + 0.3);
+  }
+  swells = [];
+}
+
+/** A swell: a tone climbing `f0`→`f1` and its low-pass opening `c0`→`c1` over `dur`, loudest at its end, then cut. */
+function swell(b: Bus, type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number, c0: number, c1: number) {
+  const o = b.ctx.createOscillator(), f = b.ctx.createBiquadFilter(), g = b.ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, at);
+  o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(c0, at);
+  f.frequency.exponentialRampToValueAtTime(c1, at + dur);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + dur);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.15);
+  o.connect(f).connect(g).connect(b.sfx);
+  o.start(at);
+  o.stop(at + dur + 0.2);
+  const held = { o, g };
+  swells.push(held);
+  o.onended = () => { swells = swells.filter((x) => x !== held); };
 }
 
 /** A burst of noise through a low-pass at `cutoff`, `dur` seconds. */

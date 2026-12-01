@@ -21,9 +21,9 @@ import { DESKS } from "../agents/commute";
 import { notable } from "../../game/machine";
 import { serviceOf } from "../agents/needs";
 import { SHOP_LOOK, shopfrontsOf } from "./shopfronts";
+import { aiLight } from "../../game/ai-colour-now";
 
 const WINDOW = 0xffc46b;
-const NIGHT_SHIFT_WINDOW = 0xb44aff;
 /** Crunch Week's: the offices' strip lights, cold and bright, everyone still in. */
 const CRUNCH_WINDOW = 0xd8ecff;
 const LAMP = 0xffe2a0;
@@ -215,7 +215,7 @@ export function createLights(stage: Container, zIndex: number): Lights {
         s.x = wx;
         s.y = wy - l.rise * scale;
         if (l.kind === "window") {
-          s.tint = l.violet ? NIGHT_SHIFT_WINDOW : l.crunch ? CRUNCH_WINDOW : WINDOW;
+          s.tint = l.violet ? aiLight() : l.crunch ? CRUNCH_WINDOW : WINDOW;
           s.scale.set((l.crunch ? 1.6 : 1) * (1.1 + 0.5 * Math.max(l.w, l.h)) * scale);
           s.alpha = l.crunch ? 0.8 : 0.55;
         } else if (l.kind === "sign") {

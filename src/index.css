@@ -406,3 +406,80 @@ html.ui-calm .talk-line-in, html.ui-calm .talk-beacon { animation: none; }
 :root:not(.dark) .ui-frame[data-lit] {
   --arwes-frames-bg-color: color-mix(in oklab, var(--frame-tone) 12%, var(--ui-surface-3));
 }
+
+/* THE ASCENSION'S CHOICE, rising out of the lower bar a piece at a time. @see AscensionCard */
+@keyframes asc-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.asc-rise { animation: asc-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .asc-rise { animation: none; }
+}
+
+/*
+ * THE ASCENSION'S FILM: the map the whole screen, and nothing over it but the
+ * film — the panels, the bar and the map's own cards hidden, not removed, so
+ * nothing loses its place. @see Cinematic
+ */
+body.asc-film #root { visibility: hidden; }
+/* (Forced: text that types itself sets its own visibility.) */
+body.asc-film #root *:not([data-film="map"] canvas):not([data-film="screen"]):not([data-film="screen"] *) { visibility: hidden !important; }
+body.asc-film [data-film="map"] { position: fixed; inset: 0; z-index: 30; }
+body.asc-film [data-film="map"] canvas,
+body.asc-film [data-film="screen"] { visibility: visible; }
+
+/*
+ * THE ASCENSION'S BROKEN SIGNAL: its code running past, its letters split
+ * in the AI's colour and its opposite (`--ui-ai-glow`, `--ui-ai-split`) and jumping now and then, a title torn into slices. Shadows
+ * and transforms only — no filter over the map. @see Cinematic, AscensionCard
+ */
+@keyframes asc-code { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes asc-code-back { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+.asc-code { animation: asc-code 22s linear infinite; }
+.asc-code-back { animation: asc-code-back 30s linear infinite; }
+.asc-chroma { text-shadow: -2px 0 color-mix(in srgb, var(--ui-ai-glow) 75%, transparent), 2px 0 color-mix(in srgb, var(--ui-ai-split) 60%, transparent), 0 0 18px color-mix(in srgb, var(--ui-ai-glow) 35%, transparent); }
+@keyframes asc-jitter {
+  0%, 86%, 100% { transform: none; }
+  87% { transform: translate(-3px, 1px) skewX(-6deg); }
+  89% { transform: translate(4px, -1px); }
+  91% { transform: translate(-1px, 0) skewX(4deg); }
+  93% { transform: none; }
+  96% { transform: translate(2px, 0); }
+}
+.asc-jitter { animation: asc-jitter 2.7s steps(1, end) infinite; }
+/* A title torn: two copies of it over itself, in its colour and its opposite, each showing only a slice, the slices jumping. */
+.asc-tear { position: relative; }
+.asc-tear::before, .asc-tear::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  animation-delay: 2.4s;
+  animation-fill-mode: both;
+}
+.asc-tear::before { color: var(--ui-ai-glow); transform: translateX(-3px); animation: asc-slice-a 3.1s steps(1, end) infinite 2.4s; }
+.asc-tear::after { color: var(--ui-ai-split); transform: translateX(3px); animation: asc-slice-b 2.3s steps(1, end) infinite 2.4s; }
+@keyframes asc-slice-a {
+  0%, 70%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); }
+  71% { opacity: 0.85; clip-path: inset(12% 0 70% 0); }
+  74% { opacity: 0.85; clip-path: inset(55% 0 20% 0); transform: translateX(-6px); }
+  77% { opacity: 0.85; clip-path: inset(30% 0 52% 0); transform: translateX(4px); }
+  80% { opacity: 0; }
+}
+@keyframes asc-slice-b {
+  0%, 60%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); }
+  61% { opacity: 0.7; clip-path: inset(70% 0 8% 0); transform: translateX(5px); }
+  64% { opacity: 0.7; clip-path: inset(5% 0 80% 0); transform: translateX(-4px); }
+  67% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asc-code, .asc-code-back, .asc-jitter, .asc-tear::before, .asc-tear::after { animation: none; }
+}
+@keyframes asc-blink { 50% { opacity: 0; } }
+.asc-blink { animation: asc-blink 1s steps(1, end) infinite; }
+/* A choice under the pointer, lit in the Ascension's colour. (Over its inline dark.) @see Choice */
+.asc-choice-button:hover .asc-choice:not([data-filled]),
+.asc-choice-button:focus-visible .asc-choice:not([data-filled]) {
+  background: color-mix(in oklab, var(--asc-hot) 24%, #0a0208) !important;
+}

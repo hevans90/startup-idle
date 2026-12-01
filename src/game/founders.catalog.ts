@@ -91,6 +91,16 @@ export const HACKER_LABS = 2;
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * WHAT EXITS ADD, BOUNDED: each exit adds less than the one before, and the
+ * sum never passes `most` — half of it at `half` exits. The big, lasting
+ * bonuses are the AI's books, bound to the founder at the Ascension.
+ * @see game/imprints
+ */
+export const EXIT_HALF = 3;
+export const byExits = (exits: number, most: number, half = EXIT_HALF) => (exits <= 0 ? 0 : (most * exits) / (exits + half));
+const round = (n: number, places = 3) => Number(n.toFixed(places));
+
 /** A cut to a hire's or a mandate's cost exponent. @see costExponent */
 const slower = (what: string | undefined, by: number) => costExponent(-by, what);
 
@@ -106,12 +116,12 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 5,
     scalingModifier: {
       label: "Compounding Grind",
-      perExitDescription: "Money ×2 an exit",
+      perExitDescription: "Money, more with each exit, up to ×3",
       compute: (exits) => ({
-        globalMoneyMult: Math.pow(2, exits),
+        globalMoneyMult: 1 + byExits(exits, 2),
       }),
     },
-    perks: (exits) => [exits === 0 ? "No perks" : describe({ money: Math.pow(2, exits) })],
+    perks: (exits) => [exits === 0 ? "No perks" : describe({ money: round(1 + byExits(exits, 2)) })],
   },
 
   // ── The Bootstrapper (1 exit) ────────────────────────────────────────────────
@@ -128,13 +138,13 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 30,
     scalingModifier: {
       label: "Scar Tissue",
-      perExitDescription: "Cost exponent −0.012 an exit",
+      perExitDescription: "Cost exponent cut, more with each exit, up to −0.06",
       compute: (exits) => ({
-        costExponentReduction: 0.02 + exits * 0.012,
+        costExponentReduction: 0.02 + byExits(exits, 0.04),
         autoBuyMult: 1.4,
       }),
     },
-    perks: (exits) => [slower(undefined, 0.02 + exits * 0.012), describe({ autoBuy: 1.4 })],
+    perks: (exits) => [slower(undefined, round(0.02 + byExits(exits, 0.04))), describe({ autoBuy: 1.4 })],
   },
 
   // ── The Hacker (2 exits) ─────────────────────────────────────────────────────
@@ -151,13 +161,13 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 40,
     scalingModifier: {
       label: "Stack Overflow",
-      perExitDescription: "Innovation's boost +0.15 · vibe coders' innovation +20% an exit",
+      perExitDescription: "Innovation's boost up to ×2.2 · vibe coders' innovation up to ×2.5, with exits",
       compute: (exits) => ({
-        innovationLogMult: 1.4 + exits * 0.15,
-        generatorInnovationMult: { vibe_coder: 1.5 + exits * 0.2 },
+        innovationLogMult: 1.4 + byExits(exits, 0.8),
+        generatorInnovationMult: { vibe_coder: 1.5 + byExits(exits, 1) },
       }),
     },
-    perks: (exits) => [`Innovation's boost ×${Number((1.4 + exits * 0.15).toFixed(2))}`, describe({ innovation: 1.5 + exits * 0.2 }, "Vibe coders'")],
+    perks: (exits) => [`Innovation's boost ×${round(1.4 + byExits(exits, 0.8), 2)}`, describe({ innovation: round(1.5 + byExits(exits, 1)) }, "Vibe coders'")],
   },
 
   // ── The Visionary (3 exits + $5k) ───────────────────────────────────────────
@@ -174,13 +184,13 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 50,
     scalingModifier: {
       label: "Track Record",
-      perExitDescription: "Valuation ×1.25 an exit",
+      perExitDescription: "Valuation, more with each exit, up to ×3",
       compute: (exits) => ({
-        valuationAccrualMult: 1.35 * Math.pow(1.25, exits),
+        valuationAccrualMult: 1.35 + byExits(exits, 1.65),
         mandateCostGrowthReduction: 0.025,
       }),
     },
-    perks: (exits) => [describe({ valuation: 1.35 * Math.pow(1.25, exits) }), slower("Mandate", 0.025)],
+    perks: (exits) => [describe({ valuation: round(1.35 + byExits(exits, 1.65)) }), slower("Mandate", 0.025)],
   },
 
   // ── The Hustler (5 exits + $50k) ─────────────────────────────────────────────
@@ -197,13 +207,13 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 100,
     scalingModifier: {
       label: "Network Deepens",
-      perExitDescription: "Money per employee +0.5% an exit",
+      perExitDescription: "Money per employee, more with each exit, up to +1.9%",
       compute: (exits) => ({
-        headcountMoneyPerEmployee: 0.007 + exits * 0.005,
+        headcountMoneyPerEmployee: 0.007 + byExits(exits, 0.012),
         autoBuyMult: 1.3,
       }),
     },
-    perks: (exits) => [describe({ perEmployee: 1 + 0.007 + exits * 0.005 }), describe({ autoBuy: 1.3 })],
+    perks: (exits) => [describe({ perEmployee: round(1 + 0.007 + byExits(exits, 0.012), 4) }), describe({ autoBuy: 1.3 })],
   },
 
   // ── The Agentic Delusionist (8 exits + $500k) ───────────────────────────────
@@ -219,17 +229,17 @@ export const FOUNDERS: FounderDef[] = [
     startingCash: 150,
     scalingModifier: {
       label: "AGI Proximity",
-      perExitDescription: "Vibe coders' money +100% · innovation +75% an exit",
+      perExitDescription: "Vibe coders' money up to ×9 · innovation up to ×7, with exits",
       compute: (exits) => ({
         onlyGenerator: "vibe_coder",
-        generatorMoneyMult: { vibe_coder: 3 + exits * 1.0 },
-        generatorInnovationMult: { vibe_coder: 2.5 + exits * 0.75 },
+        generatorMoneyMult: { vibe_coder: 3 + byExits(exits, 6) },
+        generatorInnovationMult: { vibe_coder: 2.5 + byExits(exits, 4.5) },
         headcountMoneyPerEmployee: 0.006,
       }),
     },
     perks: (exits) => [
       "Vibe coders only",
-      describe({ money: 3 + exits * 1.0, innovation: 2.5 + exits * 0.75 }, "Vibe coders'"),
+      describe({ money: round(3 + byExits(exits, 6)), innovation: round(2.5 + byExits(exits, 4.5)) }, "Vibe coders'"),
       describe({ perEmployee: 1.006 }),
     ],
   },

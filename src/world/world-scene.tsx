@@ -39,9 +39,11 @@ import { farmDronesAt } from "./farms/farm-drones";
 import { dairy, harvestMilk } from "./farms/oat-milk";
 import { wallRunInfo } from "./events/flood-reach";
 import { createStreetHeat, type StreetHeat } from "./render/street-heat";
-import { STAGE_COLOUR, createAiLayer, type AiLayer } from "./ai/ai-layer";
+import { STAGE_COLOUR, aiPalette, createAiLayer, type AiLayer } from "./ai/ai-layer";
+import { rgbOf, type Hue } from "../game/ai-colour";
+import { aiHue, aiLight } from "../game/ai-colour-now";
 import { inherited } from "./ai/planner";
-import { aiFixturePreview, sequenceDone, sequenceIntensity, skipSequence, stepSequence } from "./ai/ascension-sequence";
+import { CUTS, SEQUENCE_MS, aiFixturePreview, beatsAt, FLASH_AT, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ai/ascension-sequence";
 import { answerCounter, catchUpAi, droneAt, getAiRunner, refuseTakeover, takenBoxes, restorePending, savedPending, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
 import { buildDronesOn, dronePort } from "./drones/build-drones";
 import { VETO_REPLIES } from "./ai/memos";
@@ -50,7 +52,7 @@ import { stepGamePilot } from "./ai/pilot/game";
 import { usePilotView } from "../state/pilot-view.store";
 import { aiDriving } from "../hooks/use-ai-driving";
 import { useFounderStore } from "../state/founder.store";
-import { showMe } from "./play/map-focus";
+import { filmCamera } from "./play/map-focus";
 import { runningAgents, setThrottled, useAgentsStore } from "../state/agents.store";
 import { liveMeter, setLatticeReader, stageNow, stageOf, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { stageChanges } from "../game/ai-stages";
@@ -167,6 +169,10 @@ import { SETTLE_LOOKS, SETTLE_TRAFFIC, bayMarksOf, buildLaneGraph, deferLanes, l
  * columns, which stack and so multiply their own alpha.
  */
 const XRAY_GROUND = 0.26;
+/** The Ascension's cast before it breaks out: a deep violet night. */
+const FILM_GRADE = 0x3a2468;
+/** …and as it breaks out: its own colour where it stands, deep (a dark red, free and machine). @see Beats.breach, game/ai-colour */
+const breachGrade = (hue: Hue) => rgbOf(hue, 25);
 /** A workplace's tint, by the share of its desks taken: dim when empty, as drawn when full. */
 const deskTint = (share: number) => {
   const k = Math.round(255 * (0.55 + 0.45 * Math.max(0, Math.min(1, share))));
@@ -724,6 +730,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   /** How dark it was last frame, 0–1: for the vehicles' lamps. */
   const nightNowRef = useRef(0);
   const nightKey = useRef("");
+  /** Where the Ascension sequence was last frame, to hear its surge once. */
+  const lastSeqP = useRef(0);
   const lightsRef = useRef<Lights | null>(null);
   const carGlowRef = useRef<CarGlow | null>(null);
   /** The night's light worked out on the map, where it is asked for; the lights that stand still, as last listed; and the night's grade this frame. @see render/gi */
@@ -1870,7 +1878,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           };
         });
         streetHeatRef.current = createStreetHeat(overlayRoot.current);
-        aiLayerRef.current = createAiLayer(overlayRoot.current);
+        aiLayerRef.current = createAiLayer(overlayRoot.current, app.stage);
         // HOLOGRAMS mount in the bands, at true depth; their scan lines go over everything.
         holoRef.current = createHolograms();
         juiceRef.current = createJuice();
@@ -3777,7 +3785,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             }
             if (JSON.stringify(next) !== JSON.stringify(st.events)) useWorldStore.getState().setEvents(next);
             // IN AI MODE, the AI answers the moment it comes. @see answerFor
-            if (fresh && def && aiDriving("events")) {
+            if (fresh && def && aiDriving()) {
               useWorldStore.getState().respondToEvent(fresh.id, answerFor(def, fresh, view, useMoneyStore.getState().money.toNumber()));
             }
           }
@@ -4211,12 +4219,19 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // SEEN ALREADY at this 100% — a reload — it goes straight to the card. @see aiSequenceSeen
         if (useSessionStore.getState().aiSequenceSeen) skipSequence(now);
         else {
-          // THE CAMERA to what it built: the Data Centre, and the Lattice and the Monolith with it, between them. @see showMe
-          const marks = [...useWorldStore.getState().grid.structures.values()].filter((x) => !x.build && ["datacentre", "lattice", "monolith"].includes(x.def));
-          if (marks.length) showMe({ x: marks.reduce((n, x) => n + x.x + x.w / 2, 0) / marks.length, y: marks.reduce((n, x) => n + x.y + x.h / 2, 0) / marks.length });
-          sfx("alert");
+          // THE CAMERA in on the Data Centre, where it rises from. @see filmCamera
+          const marks = [...useWorldStore.getState().grid.structures.values()].filter((x) => !x.build && x.def === "datacentre");
+          if (marks.length) filmCamera({ x: marks.reduce((n, x) => n + x.x + x.w / 2, 0) / marks.length, y: marks.reduce((n, x) => n + x.y + x.h / 2, 0) / marks.length }, SEQUENCE_MS);
+          sfx("ascend");
         }
       }
+      // THE SURGE at the sequence's height: the column's flash, heard. @see FLASH_AT
+      const seqP = playing ? sequenceProgress(now) : 0;
+      if (seqP >= FLASH_AT && lastSeqP.current < FLASH_AT && lastSeqP.current > 0 && seqP < 1) sfx("surge");
+      // And each signal cut, heard. @see CUTS
+      if (CUTS.some((c) => seqP >= c && lastSeqP.current < c && lastSeqP.current > 0 && seqP < 1)) sfx("glitch");
+      lastSeqP.current = seqP;
+      const beats = beatsAt(seqP);
       // Seen to its end, remembered; the meter off 100, forgotten. @see aiSequenceSeen
       if (playing) {
         const seen = useSessionStore.getState().aiSequenceSeen;
@@ -4234,11 +4249,15 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // THE SKY TURNS as the AI rises: a violet cast from the Manager on, and at the Ascension.
         // By the stage, so Hard Takeoff's early Overseer brings it with it. @see stagesNow
         const skyStage = stageOf(meter).stage;
-        const tint = (skyStage === "overseer" || skyStage === "ascension" ? 0.08 : skyStage === "manager" ? 0.04 : 0) + 0.3 * ascension;
+        const tint = (skyStage === "overseer" || skyStage === "ascension" ? 0.08 : skyStage === "manager" ? 0.04 : 0) + 0.75 * (ascension > 0 ? beats.dim : 0);
         // A HEATWAVE OR A DROUGHT: the map graded warm, half while it is coming.
         const dry = playing ? useWorldStore.getState().events.find((e) => (e.kind === "heatwave" || e.kind === "drought") && e.phase !== "over") : undefined;
         const warm = dry ? (dry.phase === "active" ? 1 : 0.5) : 0;
-        const colour = mixColour(multiplyColour(mixColour(0xffffff, HEAT_GRADE, warm), light.grade), STAGE_COLOUR.overseer, tint);
+        // (Turning red as the Ascension breaks out. @see Beats.breach)
+        // (Deep, not bright: multiplied in, a bright violet hardly darkens a day, and the breach must read as night.)
+        const hue = aiHue();
+        const cast = ascension > 0 ? mixColour(FILM_GRADE, breachGrade(hue), beats.breach) : aiPalette(hue).stage.overseer;
+        const colour = mixColour(multiplyColour(mixColour(0xffffff, HEAT_GRADE, warm), light.grade), cast, tint);
         gradeRef.current = colour;
         setWaterGrade(colour);
         // Redrawn only when it changes: a colour a step at a time, or the screen's size.
@@ -4487,11 +4506,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
                 // (A lamp is a point: small and hard, not a soft pool laid on the road.)
                 // (A light with nothing to hang from is no light: a street with no lamp posts is lit by its windows and its traffic.)
                 if (l.kind === "lamp") continue;
-                else if (l.kind === "window") { const tone = l.violet ? 0xb44aff : l.crunch ? 0xd8ecff : 0xffc46b; // (An office at work has more of its windows lit than a street of houses has.)
+                else if (l.kind === "window") { const tone = l.violet ? aiLight() : l.crunch ? 0xd8ecff : 0xffc46b; // (An office at work has more of its windows lit than a street of houses has.)
                   if (o.windows && l.id !== undefined) lit.set(l.id, { colour: tone, bias: l.violet || l.crunch ? 0.3 : 0 });
                   // (Its windows' own light falls outside, where they are shown; a glow the size of it, where they are not.)
                   const bare = l.id !== undefined && !hasWindows(st.grid.structures.get(l.id)!);
-                  if (o.windows && (!o.floors || bare)) list.push({ x, y, hx: l.w * 2 * 0.8, hy: l.h * 2 * 0.8, ...rgb(l.violet ? 0xb44aff : l.crunch ? 0xd8ecff : 0xffc46b, GI_WINDOW), solid: 1 }); }
+                  if (o.windows && (!o.floors || bare)) list.push({ x, y, hx: l.w * 2 * 0.8, hy: l.h * 2 * 0.8, ...rgb(l.violet ? aiLight() : l.crunch ? 0xd8ecff : 0xffc46b, GI_WINDOW), solid: 1 }); }
                 else if (o.windows) list.push({ x, y, hx: 1.5, hy: 1.5, ...rgb(l.tint ?? 0xffffff, l.neon ? GI_SIGN * 1.6 : GI_SIGN), solid: 1, z: 1.5 });
               }
               giStill.current = { key, lights: list, lit };
@@ -4632,7 +4651,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const v = preview?.value ?? meter;
         ai.draw(useWorldStore.getState().grid, scale, {
           stage: stageOf(v).stage, value: v, running: preview ? 1 : runningAgents(), training: preview?.training ?? training() !== null,
-          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension,
+          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, sky: app.screen.height, skyW: app.screen.width, hue: aiHue(),
           drones: getAiRunner().jobs.map(droneAt),
           // The Machine's Coolant Loop and Holo-Concierges, where bought. @see game/machine
           coolant: !modelRun && notable("coolant"),

@@ -13,7 +13,8 @@ import { useValuationStore } from "../state/valuation.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { useSessionStore } from "../state/session.store";
 import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionWeights, inheritTrait, weightsNow, shutDown, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
-import { FUSIONS, fusionNow, fusionOf } from "./fusion";
+import { FUSIONS, fusedInto, fusionNow, fusionOf } from "./fusion";
+import { IMPRINT, imprintOf, marksOf, NO_MARKS } from "./imprints";
 import { refundRetired } from "./modules";
 import { INHERITANCE, ringRevealed } from "./machine";
 import { trait } from "./traits";
@@ -199,3 +200,29 @@ describe("fusion", () => {
     expect(fusionNow().agentsPerRack).toBe(1);
   });
 });
+
+describe("the book's marks", () => {
+  test("bind to the founders who made the choices at the Ascension, for good, and the recap says so", () => {
+    useFounderStore.setState({ selectedFounderId: "neet" });
+    useQuestStore.setState({ marks: { neet: { ...NO_MARKS, held: 4, wired: 2 }, hacker: { ...NO_MARKS, free: 3 } } });
+    const before = fusionNow();
+    ascend(() => 0.5);
+    const g = useGenerationStore.getState();
+    expect(g.imprints.neet).toEqual({ ...NO_MARKS, held: 4, wired: 2 });
+    expect(g.imprints.hacker).toEqual({ ...NO_MARKS, free: 3 });
+    expect(g.announce?.bound?.neet?.held).toBe(4);
+    expect(useQuestStore.getState().marks).toEqual({});
+    useFounderStore.setState({ selectedFounderId: "neet" });
+    expect(before.incomeMult).toBe(1);
+    expect(fusionNow().incomeMult / fusionOf(fusedInto("neet")).incomeMult).toBeCloseTo(1 + IMPRINT.held * 4);
+    expect(fusionNow().valuationMult).toBeCloseTo(1 + IMPRINT.wired * 2);
+    useFounderStore.setState({ selectedFounderId: "hacker" });
+    expect(imprintOf(useGenerationStore.getState().imprints.hacker).agentBoostMult).toBeCloseTo(1 + IMPRINT.free * 3);
+  });
+
+  test("a choice that leans neither way still marks: Steady", () => {
+    expect(marksOf({})).toEqual({ ...NO_MARKS, steady: 1 });
+    expect(marksOf({ autonomy: -2, machine: 1 })).toEqual({ ...NO_MARKS, held: 2, wired: 1 });
+  });
+});
+

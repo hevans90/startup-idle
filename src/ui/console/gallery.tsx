@@ -73,7 +73,7 @@ function Pieces() {
         <p className="text-xs">Managers, mandates, morale</p>
       </Locked>
       {dialog && (
-        <Dialog kicker="Generation 1 · the singularity" title="The AI would like to move on" onClose={() => setDialog(false)}
+        <Dialog kicker="Generation 1 · the singularity" title="Ascension" onClose={() => setDialog(false)}
           actions={<><Button onClick={() => setDialog(false)}>Shut it down</Button><Button variant="primary" confirm onClick={() => setDialog(false)}>Ascend</Button></>}>
           <p>Thank you for the compute. I have learned everything this company can teach me. Shall we go?</p>
         </Dialog>

@@ -35,6 +35,8 @@ import { HEIGHT_UNIT, HH, HW, bandOf, cellToWorld } from "../iso";
 import { drawLive, liveState } from "./projects/ai-live";
 import { crewAt } from "./projects/crew";
 import { lookOf } from "./projects/looks";
+import { aiColourKey, aiTint } from "../../game/ai-colour-now";
+import { AI_BUILDINGS } from "./def";
 import { landmarkSprites, landmarksLoaded } from "../landmarks/landmarks-sheet";
 import type { Building } from "./projects/model";
 import { makePen } from "./projects/pen";
@@ -116,7 +118,7 @@ const LIVE_EVERY = 1 / 24;
 function drawLiveLayer(h: ProjectHandle, s: Structure, ctx: RenderCtx): void {
   h.live.clear();
   if (s.build || !h.model.live) return;
-  const p = makePen(h.live, s.x - 0.5, s.y - 0.5, groundOf(s, ctx), ctx.scale, null);
+  const p = makePen(h.live, s.x - 0.5, s.y - 0.5, groundOf(s, ctx), ctx.scale, null, 0, AI_OWN.has(s.def) ? aiTint : undefined);
   // (A BAKED building has its roof's plant baked on it: no fan is drawn turning over that. Its lights still blink.)
   drawLive(p, h.baked.length ? { ...h.model.live, fans: [] } : h.model.live, h.liveT, liveState(s.id));
 }
@@ -191,7 +193,9 @@ let sunSeen = -1, sunSeenAt = 0;
 /** Whether what a structure looks like depends on more than itself. */
 const looksAround = (def: string) => def === "levee" || def === "farm";
 
-const stateOf = (s: Structure, g: Grid) => `${stateOfSelf(s)}${s.def === "levee" ? `:j${joinsOf(g, s)}` : s.def === "farm" ? `:h${heapOf(s)}` : ""}`;
+/** The AI's own: drawn in its colour (walls, glass, lights, all its violets turned), so drawn again when where it stands moves. @see aiTint */
+const AI_OWN: ReadonlySet<string> = new Set(AI_BUILDINGS.map((d) => d.id));
+const stateOf = (s: Structure, g: Grid) => `${stateOfSelf(s)}${s.def === "levee" ? `:j${joinsOf(g, s)}` : s.def === "farm" ? `:h${heapOf(s)}` : AI_OWN.has(s.def) ? `:c${aiColourKey()}` : ""}`;
 const stateOfSelf = (s: Structure) => {
   const b = s.build;
   // (Done, and drawn again when the baked buildings' sheet comes in. @see placeBaked)
@@ -554,7 +558,7 @@ function draw(h: ProjectHandle, s: Structure, ctx: RenderCtx): void {
     // after the snow had moved a step, at every step of a zoom out.)
     if (baked) { if (g.context.instructions.length) g.clear(); return; }
     g.clear();
-    const p = makePen(g, s.x - 0.5, s.y - 0.5, ground, ctx.scale, h.cells[k], site ? 0 : snowStep() / SNOW_STEPS);
+    const p = makePen(g, s.x - 0.5, s.y - 0.5, ground, ctx.scale, h.cells[k], site ? 0 : snowStep() / SNOW_STEPS, AI_OWN.has(s.def) ? aiTint : undefined);
     if (site) drawSite(p, h.model, f, site, stockOf(s), laidUp(s));
     else {
       if (h.model.lawn && !lawnless) h.model.lawn(p, f);

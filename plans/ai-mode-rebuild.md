@@ -3,7 +3,7 @@
 ## Where it stands (checked 2026-12-01)
 
 - The pilot is in `src/world/ai/pilot/`. `pilot.ts` holds the queue, the pace (`PACE`, 2 s, quickened by drone hangars), the goal and the reserve. `chooser.ts` picks the next job, `job.ts` defines one, `live.ts` reads the purse and `game.ts` steps it in the scene.
-- Its desks are in `pilot/desks/`: people, town, landmarks, water, harbour, culture, machine, events and own (the company AI's takeovers). Each switches off on the Pilot tab, and a desk that is off gives its controls back (`hooks/use-ai-driving.ts`, `ui/manual.tsx`).
+- Its desks are in `pilot/desks/`: people, town, landmarks, water, harbour, culture, machine, events and own (the company AI's takeovers). There is no switching one off: AI mode drives every desk, and while it does the sidebar is one view of its work (`molecules/ai-at-work.tsx`) and the map's cards hide their controls (`ui/manual.tsx`).
 - The interface: `world/play/pilot-bar.tsx`, `pilot-pins.tsx`, `needs-you.tsx` and `molecules/pilot-tab.tsx`. It is open to the Model, and to any founder from generation 2 on (`aiModeOpen`).
 - The town runs headless in `world/step-world.ts` (`stepPeople`, `stepGrowth`, `stepSites`, `stepHarbour`), and the whole-run sim is `simulation/pilot-run.ts` (`SALE=1 BALANCE=1 SEED=n bun test src/simulation/pilot-run.test.ts`).
 - The old autopilot, its panel and `masterplan.worker.ts` are gone. `masterplan/schedule.ts` `nextStep` is called only by tests; its steps are the Town desk's.

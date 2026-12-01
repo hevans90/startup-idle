@@ -19,6 +19,7 @@ import type { DatasetId } from "../game/training";
 import type { AscendingEnding } from "../game/quests/endings";
 import type { LatticeForm } from "../game/quests/finale";
 import type { TraitId } from "../game/traits";
+import type { Marks } from "../game/imprints";
 import { DEV_WEIGHTS } from "./dev-bank";
 
 export type BehaviourLog = {
@@ -48,6 +49,8 @@ export type PastGeneration = {
   generation: number; trait: TraitId; mutated: boolean; founder: string; weights: number; book?: BookId;
   /** How its book ended; a Merge's second trait; companies sold; the Lattice's form. Missing from saves before the recap. @see AscensionRecap */
   ending?: AscendingEnding | null; also?: TraitId; sales?: number; form?: LatticeForm | null;
+  /** The book's marks it bound, by founder id. @see game/imprints */
+  bound?: Record<string, Marks>;
 };
 
 type GenerationState = {
@@ -70,6 +73,8 @@ type GenerationState = {
   machine: string[];
   /** The traits fused into each founder, by founder id. @see game/fusion */
   fused: Record<string, TraitId[]>;
+  /** The book's marks bound into each founder, by founder id. @see game/imprints */
+  imprints: Record<string, Marks>;
   past: PastGeneration[];
   /**
    * THE ENDING the last generation's arc closed on, and what it leaves this
@@ -113,6 +118,7 @@ export const useGenerationStore = create<GenerationState>()(
       slotted: [],
       machine: [],
       fused: {},
+      imprints: {},
       past: [],
       legacy: null,
       ruin: false,
@@ -143,7 +149,7 @@ export const useGenerationStore = create<GenerationState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         generation: s.generation, book: s.book, sales: s.sales, log: s.log, equity: s.equity, peakAgents: s.peakAgents,
-        weights: Math.max(0, s.weights - DEV_WEIGHTS), modules: s.modules, slotted: s.slotted, machine: s.machine, fused: s.fused, past: s.past, announce: s.announce,
+        weights: Math.max(0, s.weights - DEV_WEIGHTS), modules: s.modules, slotted: s.slotted, machine: s.machine, fused: s.fused, imprints: s.imprints, past: s.past, announce: s.announce,
         legacy: s.legacy, ruin: s.ruin, contained: s.contained, discovered: s.discovered,
       }),
       merge: (p, current) => ({

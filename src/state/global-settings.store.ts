@@ -7,8 +7,7 @@ export type SidebarTab =
   | "valuation"
   | "acquisition"
   | "achievements"
-  | "ai"
-  | "pilot";
+  | "ai";
 
 type GlobalSettingsStore = {
   sidebarTab: SidebarTab;

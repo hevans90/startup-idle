@@ -88,7 +88,7 @@ export function dockItems(has: { objective: boolean; offer: boolean; events: rea
 /** How many cards: `DOCK_MOST`, or on a phone one, its "+n" the rest. */
 export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
   const objective = useQuestStore((s) => !!s.objective);
-  const offer = useQuestStore((s) => !!s.offer);
+  const offer = useQuestStore((s) => s.offer?.kind === "request");
   const events = liveEvents(useWorldStore((s) => s.events));
   const reports = useCommsStore((s) => s.live).filter((e) => e.kind === "report").reverse();
   const logged = useCommsStore((s) => s.log.length);

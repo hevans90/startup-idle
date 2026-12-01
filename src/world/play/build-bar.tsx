@@ -215,9 +215,8 @@ export function BuildBar({ className }: { className?: string }) {
   const setAiMode = useSessionStore((s) => s.setAiMode);
   const open = useAiModeOpen();
   const driving = useAiDriving();
-  // ITS HANDS ON THE MAP: with any of the desks that build switched off, the tools are the player's again. @see steerAi
-  const desksOff = useSessionStore((s) => s.aiDesksOff) ?? [];
-  const handsOff = driving && !["town", "landmarks", "water", "harbour"].some((d) => desksOff.includes(d));
+  // ITS HANDS ON THE MAP: while it drives, every tool is its. @see steerAi
+  const handsOff = driving;
   // HANDS OFF, the moment it drives: whatever was in hand is put down. @see useAiDriving
   useEffect(() => {
     if (!handsOff) return;
@@ -483,8 +482,8 @@ export function BuildBar({ className }: { className?: string }) {
 
         {/* THE TOOLS: a rail that scrolls, on a phone. */}
         <div className="dock-scroll flex min-w-0 items-center max-md:overflow-x-auto">
-          {/* UNDER AI MODE, no tools: what the pilot is doing, and a pause. @see PilotBar */}
-          {driving && <PilotBar className="flex-1 md:w-[34rem]" />}
+          {/* UNDER AI MODE, no tools: its mark and a pause. @see PilotBar */}
+          {driving && <PilotBar />}
           {!handsOff && (<>
           <Slide>
           {shown.map((t, k) => {

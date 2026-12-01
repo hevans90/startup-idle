@@ -7,7 +7,6 @@
  */
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore, type AiFocus } from "../../state/session.store";
-import { aiDriving } from "../../hooks/use-ai-driving";
 
 export const FOCUSES: readonly { id: AiFocus; name: string; blurb: string; says: string }[] = [
   { id: "grow", name: "Grow the town", blurb: "Lots and streets in its district. Never takes a house.", says: "You asked me to grow the town." },
@@ -27,8 +26,8 @@ export const FOCUS_WEIGHT: Record<AiFocus, Partial<Record<string, number>>> = {
   "hands-off": { pipe: 1 },
 };
 
-/** Its focus — hands off, under AI mode, while its own desk is switched off. @see ownDesk */
-export const aiFocus = (): AiFocus => (aiDriving() && !aiDriving("own") ? "hands-off" : useSessionStore.getState().aiFocus ?? "grow");
+/** Its focus. */
+export const aiFocus = (): AiFocus => useSessionStore.getState().aiFocus ?? "grow";
 
 /** How much the focus reaches for a kind of job. */
 export const focusWeight = (focus: AiFocus, kind: string): number =>

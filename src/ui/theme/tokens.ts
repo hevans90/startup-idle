@@ -11,6 +11,8 @@
  */
 import { createThemeColor, createThemeMultiplier, createThemeUnit } from "@arwes/theme";
 
+import { cssOf, NEUTRAL as AI_NEUTRAL, splitOf, type Hue } from "../../game/ai-colour";
+
 export type Theme = "light" | "dark";
 
 /** A hue's scale by its lightness, 0 to 100, at a saturation: arwes's HSL creator (it rounds the step, so the step is the lightness). */
@@ -25,7 +27,8 @@ const GREY = createThemeColor([
 const HUES = {
   // The founder's teal — the company's own — and the AI's violet: the two the takeover moves between.
   accent: scale(160, 62),
-  ai: scale(275, 72),
+  // (Its violet is where it stands at the middle; it moves with its stance. @see aiTokens)
+  ai: scale(AI_NEUTRAL.h, AI_NEUTRAL.s),
   money: scale(152, 58),
   innovation: scale(190, 75),
   valuation: scale(40, 85),
@@ -72,6 +75,21 @@ export function tokens(theme: Theme): Record<string, string> {
     out[`${role}-line`] = c(s.line);
   }
   return out;
+}
+
+/**
+ * THE AI'S FACES AT ITS STANCE: `ai`, `-soft` and `-line` in its colour where
+ * it stands (red, free and machine; cyan, held among people; …), and two the
+ * same in both themes for what burns on the dark of its film — `ai-glow`, its
+ * colour bright, and `ai-split`, the opposite its picture tears against.
+ * Written over the role's own by installAiColour. @see game/ai-colour
+ */
+export function aiTokens(theme: Theme, hue: Hue): Record<string, string> {
+  const s = STEP[theme];
+  return {
+    ai: cssOf(hue, s.main), "ai-soft": cssOf(hue, s.soft), "ai-line": cssOf(hue, s.line),
+    "ai-glow": cssOf(hue, 60), "ai-split": cssOf(splitOf(hue), 62),
+  };
 }
 
 /**

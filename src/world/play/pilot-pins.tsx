@@ -12,7 +12,7 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
 import { usePilotView, type JobView, type PilotState } from "../../state/pilot-view.store";
 import { useWorldStore } from "../../state/world.store";
 import { Card } from "../../ui/console";
-import { JobHand } from "../../molecules/pilot-tab";
+import { JobHand } from "../../molecules/ai-at-work";
 import { formatCurrency } from "../../utils/money-utils";
 import { idx, inBounds } from "../grid";
 import { cellToWorld } from "../iso";

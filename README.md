@@ -6,14 +6,14 @@ It runs in the browser (React, with the map drawn by PixiJS on WebGPU) and as a 
 
 ## How a run plays
 
-1. **Found a company.** Pick a founder (more unlock as you sell companies), pick the land the map is generated from, and sign a term sheet with an investor, which sets a goal for the run.
+1. **Found a company.** Pick a founder (more unlock as you sell companies). Each founder's bonus grows with the companies they have sold, but each sale adds less than the last, up to a cap, pick the land the map is generated from, and sign a term sheet with an investor, which sets a goal for the run.
 2. **Build the Garage.** Everything on the map is built by trucks and crews, not bought outright. Once the Garage stands you can hire interns.
 3. **Grow the town.** Hires need beds: you place housing lots along roads and they grow into houses. They also need desks in offices, a short commute, and shops and services nearby, which the town opens by itself. All of that adds up to their mood, and mood scales how much they earn.
 4. **Climb the landmarks.** Upgrades open new buildings: the Vibe Coder Studio, Company HQ, Campus (for 10x devs), Harbour Office, and the wonders: Data Centre, Conference Centre or Hackerspace, and the IPO Tower.
 5. **Deal with the mess.** Vibe coders produce *slop*. It fills tanks, which drain through underground sewers to processors or out into the river, where it pollutes the real water simulation. The Data Centre needs cooling water piped in through mains. Rivers flood, freeze and dry up, and events (heatwaves, strikes, investor visits, fires) ask you to choose.
 6. **Sell.** Selling the company pays **Equity**, which you spend in a large skill tree that carries over to every run after.
-7. **The AI.** Once the Data Centre stands, an AI meter climbs from Tool to Overseer. The AI builds in its own district, announces takeovers you can refuse, and talks to you through a story told in five books. At 100% comes the **Ascension**: the company is wiped and you get **Weights**, spent in the Machine, the AI's own upgrade tree. Your founder also inherits a trait from the AI that was played.
-8. **AI mode.** From the second generation you can let the AI run the company. A pilot plays through the same actions you would, and you steer it.
+7. **The AI.** Once the Data Centre stands, an AI meter climbs from Tool to Overseer. The AI builds in its own district, announces takeovers you can refuse, and talks to you through a story told in five books. Each chapter of a book takes over the whole screen as a short film, and nothing else can be touched until you choose (or it chooses for itself when its time runs out); the smaller requests between chapters stay as cards on the map (`src/quest-ui/chapter-film.tsx`). At 100% comes the **Ascension**, played as a short film on the map: the town's light drawn into the Data Centre, the AI rising through a wall in the sky, the picture breaking up in its colour as it goes. Everything of the AI's, on the map and in the console, is coloured by where your choices left it on its grid: red when it stands free and machine, cyan when held among people, magenta and cobalt on the other corners, violet in the middle (`src/game/ai-colour.ts`). It then asks to go, in a line chosen by where your choices left it (three lines for each of its 49 stances, `src/game/quests/ascension-lines.ts`). Let it go and the company is wiped and you get **Weights**, spent in the Machine, the AI's own upgrade tree. Your founder also inherits a trait from the AI. Every choice you make in the AI's book marks the founder you were playing, by which way it leans the AI (more or less free, more machine or more human). At the Ascension those marks are bound to that founder for good: more income, stronger agents, more valuation or cheaper hiring (`src/game/imprints.ts`).
+8. **AI mode.** From the second generation you can let the AI run the company. A pilot plays through the same actions you would. While it drives, the sidebar's tabs give way to one view of what it is doing now, what is next and what it just did, with its goal, a reserve, a pause and a button to take over (`src/molecules/ai-at-work.tsx`). It is all or nothing: it drives every part of the company.
 
 ## Getting started
 
@@ -55,7 +55,7 @@ src/
   state/           Zustand stores, one per system, saved to localStorage
   game/            Game rules: catalogues, costs, upgrades, quests, the AI's story
   molecules/ ui/   Screens and panels; the console UI kit and theme (ui/theme/)
-  quest-ui/        The AI's story cards and dossier
+  quest-ui/        The AI's chapter films, request cards and dossier
   audio/           Sound, synthesised with Web Audio (no audio files)
   fluid/           The water solver; fluid/gpu/ is its WebGPU version
   simulation/      Headless runs of the game, used by balance tests

@@ -12,6 +12,7 @@ import { FORM_NAMES } from "../game/quests/finale";
 import { ringRevealed } from "../game/machine";
 import { trait as traitOf } from "../game/traits";
 import { FOUNDERS } from "../game/founders.catalog";
+import { anyMarks, imprintRows } from "../game/imprints";
 import { Backdrop, Button, CountUp, Frame, Text } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
 
@@ -71,6 +72,17 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
                 </li>
               ))}
             </ol>
+          </section>
+        )}
+
+        {Object.entries(gone.bound ?? {}).some(([, m]) => anyMarks(m)) && (
+          <section aria-label="Bound to your founders" className="flex flex-col gap-1.5">
+            <h3 className="text-[10px] uppercase tracking-widest text-fg-muted">Bound to your founders, for good</h3>
+            {Object.entries(gone.bound ?? {}).filter(([, m]) => anyMarks(m)).map(([who, m]) => (
+              <p key={who} className="border-l-2 border-ai bg-ai-soft px-3 py-2 text-sm text-ai">
+                <b>{FOUNDERS.find((f) => f.id === who)?.name ?? who}</b>: {imprintRows(m).join(" · ")}
+              </p>
+            ))}
           </section>
         )}
 

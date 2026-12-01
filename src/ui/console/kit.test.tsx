@@ -39,7 +39,7 @@ describe("the console's kit", () => {
 
   test("calm, text is whole and visible at once — whatever its mode", async () => {
     const { host, unmount } = await render(<><Text mode="decipher" text="Chapter 3 · Thirst" /><Text mode="sequence" text="I am thirsty." /></>);
-    const spans = [...host.querySelectorAll("span > span")] as HTMLElement[];
+    const spans = [...host.querySelectorAll("span > span > span")] as HTMLElement[];
     expect(spans.map((s) => s.textContent)).toEqual(["Chapter 3 · Thirst", "I am thirsty."]);
     for (const s of spans) expect(s.style.visibility).toBe("visible");
     await unmount();
@@ -47,7 +47,7 @@ describe("the console's kit", () => {
 
   test("before the console deciphers (the stage's mix too low), `auto` text is plain", async () => {
     const { host, unmount } = await render(<Text text="The Data Centre" />, { mix: 0, calm: false });
-    expect((host.querySelector("span > span") as HTMLElement).style.visibility).toBe("visible");
+    expect((host.querySelector("span > span > span") as HTMLElement).style.visibility).toBe("visible");
     await unmount();
   });
 

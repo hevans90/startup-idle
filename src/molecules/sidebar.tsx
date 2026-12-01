@@ -21,7 +21,7 @@ import { InnovationSummary } from "./innovation/innovation-summary";
 import { PurchaseModeToggle } from "./purchase-mode-toggle";
 import { Manual } from "../ui/manual";
 import { useAiDriving } from "../hooks/use-ai-driving";
-import { PilotTab } from "./pilot-tab";
+import { AiAtWork } from "./ai-at-work";
 import { Upgrades } from "./upgrades";
 import { ValuationTab } from "./valuation-tab";
 import { useValuationVisible } from "../hooks/use-valuation-visible";
@@ -54,17 +54,15 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
     ...(acquisitionVisible ? [{ id: "acquisition" as SidebarTab, label: "Acquisition" }] : []),
     ...(vapeVisible ? [{ id: "achievements" as SidebarTab, label: "Vape shop" }] : []),
     ...(aiVisible ? [{ id: "ai" as SidebarTab, label: "AI" }] : []),
-    // UNDER AI MODE, its own: the queue and the log. @see PilotTab
-    ...(driving ? [{ id: "pilot" as SidebarTab, label: "Pilot" }] : []),
   ];
-  // A tab no longer shown — the AI's, after a sale — falls back to the first, and says so.
+  // A tab no longer shown — the AI's, after a sale — falls back to the first, and says so. (Not while it drives: the tab you left is there when you take over.)
   const tab = tabs.some((t) => t.id === sidebarTab) ? sidebarTab : tabs[0].id;
-  useEffect(() => { if (tab !== sidebarTab) setSidebarTab(tab); }, [tab, sidebarTab, setSidebarTab]);
+  useEffect(() => { if (!driving && tab !== sidebarTab) setSidebarTab(tab); }, [driving, tab, sidebarTab, setSidebarTab]);
 
   const body: Record<SidebarTab, ReactNode> = {
     employees: (
       <div className="flex flex-col gap-6 p-2">
-        <Manual desk="people"><PurchaseModeToggle /></Manual>
+        <Manual><PurchaseModeToggle /></Manual>
         <Generators />
         {/* MORALE, here until the HQ opens the Innovation tab, where it is in full. */}
         {!managersOpen && <MoraleStrip className="mx-2" />}
@@ -84,8 +82,17 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
     acquisition: <AcquisitionTab />,
     achievements: <AchievementsTab />,
     ai: <AiTab />,
-    pilot: <PilotTab />,
   };
+
+  // UNDER AI MODE, no tabs: the sidebar is its, one view of what it is doing. @see AiAtWork
+  if (driving) {
+    return (
+      <div className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>
+        <OverseerBackdrop />
+        <div className="relative min-h-0 flex-1 overflow-y-auto"><AiAtWork /></div>
+      </div>
+    );
+  }
 
   return (
     <div className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>

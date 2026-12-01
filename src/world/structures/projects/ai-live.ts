@@ -7,7 +7,7 @@
  * each panel's frame, glass and empty channel, each trace's dim copper, each
  * fan's housing. `drawLive` is what moves, drawn over it every few frames
  * into one unclipped Graphics: coolant running along the channels as fast as
- * the building's tank meets its demand, the traces from a calm violet pulse
+ * the building's tank meets its demand, the traces from a calm pulse in its colour
  * to a flickering red as it falls short, and the blades. @see liveState
  */
 import { damageOf } from "../../events/damage";
@@ -23,6 +23,7 @@ const OUT = 0.004;
 export const COOLANT = 0x52e6ff, COOLANT_GLOW = 0x1f8fc0;
 const CHANNEL = 0x123848, GLASS = 0x0a111c, FRAME = 0x3a3550, MANIFOLD = 0x6a7280;
 const COPPER = 0x3a2a63, PAD = 0x4d3a80;
+/** Its traces calm in its violet (turned to where it stands as they are drawn, @see aiTint); hot, red to orange. */
 export const CALM = 0x9a5cff, HOT = 0xff3b2f, HOTTER = 0xffa040;
 const HOUSING = 0x2c2838, WELL = 0x0b0910, BLADE = 0x8a93a3;
 

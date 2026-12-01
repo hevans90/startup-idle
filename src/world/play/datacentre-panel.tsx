@@ -1,16 +1,17 @@
 /**
  * World v2 — THE DATA CENTRE'S CONTROL ROOM, in the AI tab — which clicking
- * the Data Centre opens: where the singularity stands; the throttle — how many of the
- * company's AI agents are running, every one earning and pushing the
- * singularity on; training runs; the racks; and what the AI is turning into.
- * @see runningAgents, singularityRate, game/training, game/traits
+ * the Data Centre opens. Where the singularity stands and what comes next;
+ * the three things you touch — the agents running, training, its focus —
+ * open; and the rest a line each that opens (its work, cooling, the racks,
+ * its allowance, the Lattice, what it is becoming), lit only when it needs you.
+ * @see runningAgents, singularityRate, game/training, game/traits, Fold
  */
 import { useRef } from "react";
 import { twMerge } from "tailwind-merge";
 import { LATTICE_AT } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore } from "../../state/session.store";
-import { Button, Empty, Label, Meter, Panel, Slider, Tile, Tooltip, useTakeoverGlitch } from "../../ui/console";
+import { Button, Empty, Fold, Label, Meter, Section, Slider, Tile, Tooltip, useTakeoverGlitch } from "../../ui/console";
 import { meterMovers, meterStatus, nextStage, stageChanges } from "../../game/ai-stages";
 import { useAscensionUiStore } from "../../state/ascension-ui.store";
 import { formatCurrency } from "../../utils/money-utils";
@@ -46,7 +47,6 @@ import { allTanks, hotAgents } from "../projects/cooling";
 import { powered as rackPowered } from "../projects/racks";
 import { showMe } from "./map-focus";
 import { useAiDriving } from "../../hooks/use-ai-driving";
-import { JobState } from "../../molecules/pilot-tab";
 
 /** A rate a second as so much a minute, signed. */
 const perMinute = (r: number) =>
@@ -57,7 +57,7 @@ export function DataCentre({ className }: { className?: string }) {
   const agents = useAgentsStore((s) => s.agents);
   const setRunning = useAgentsStore((s) => s.setRunning);
   // Under AI mode the throttle is the pilot's. @see machineDesk
-  const driving = useAiDriving("machine");
+  const driving = useAiDriving();
   const value = useAiSingularityStore((s) => s.value);
   const waiting = useAscensionUiStore((s) => s.waiting);
   const built = agentsOpen();
@@ -101,7 +101,8 @@ export function DataCentre({ className }: { className?: string }) {
       {built ? (
         <>
           {/* THE THROTTLE. */}
-          <Panel tone="ai" title="The throttle" help="More agents running: more income, and the AI rises faster." className={SECTION}>
+          <div className={SECTION} title="More agents running: more income, and the AI rises faster">
+          <Section label="Agents">
             {agents > 0 ? (
               <>
                 <label
@@ -137,15 +138,19 @@ export function DataCentre({ className }: { className?: string }) {
                 No agents yet (Employees tab)
               </p>
             )}
-          </Panel>
+          </Section>
+          </div>
 
-          <Lattice />
-          <Focus />
-          <Allowance />
-          <Cooling />
           <Training />
-          <Roster />
-          <Forecast />
+          <Focus />
+          <div className={SECTION}>
+            <Lattice />
+            <Work />
+            <Cooling />
+            <Roster />
+            <Allowance />
+            <Forecast />
+          </div>
         </>
       ) : (
         <p className="mt-2 text-fg-muted">
@@ -163,17 +168,13 @@ function NextStage() {
   const { brings, takes } = stageChanges(next.stage);
   const when = next.minutes === null ? "" : next.minutes < 1 ? " · <1 min" : next.minutes < 600 ? ` · ~${Math.round(next.minutes)} min` : "";
   return (
-    <div className="mt-1 text-fg-muted">
-      <p className="tabular-nums">Next: <b className="text-ai">{next.name}</b> · {next.from}%{when}</p>
-      <ul>
-        {brings.map((b) => <li key={b} className="text-fg">+ {b}</li>)}
-        {takes.map((t) => <li key={t} className="text-warn">− {t}</li>)}
-      </ul>
-    </div>
+    <Tooltip content={<ul className="max-w-72 text-xs">{brings.map((b) => <li key={b}>+ {b}</li>)}{takes.map((t) => <li key={t} className="text-warn">− {t}</li>)}</ul>}>
+      <p className="mt-1 w-fit tabular-nums text-fg-muted">Next: <b className="text-ai">{next.name}</b> · {next.from}%{when}</p>
+    </Tooltip>
   );
 }
 
-/** Each of the control room's parts: a panel in the AI's violet. */
+/** Each of the control room's parts, spaced. */
 const SECTION = "mt-3";
 
 /**
@@ -194,8 +195,9 @@ function Lattice() {
       {met ? "✓" : "✗"} {text}
     </li>
   );
+  const met = [n.built, n.dc, n.agents, n.water].filter(Boolean).length;
   return (
-    <Panel tone="ai" title={`The Lattice · holds at ${LATTICE_AT}%`} help="Its last build. Meet all four to charge it; charged, the AI can reach 100%." className={SECTION}>
+    <Fold label="The Lattice" value={`${met}/4 · ${Math.round(charge * 100)}% charged`} alert title={`Its last build: it holds at ${LATTICE_AT}% till all four are met and it is charged`}>
       <ul>
         {need(
           n.built,
@@ -214,31 +216,42 @@ function Lattice() {
         detail={`${Math.round(charge * 100)}%`}
         className="mt-1"
       />
-    </Panel>
+    </Fold>
   );
 }
 
-/**
- * ITS FOCUS: what the company's AI is to work at, one of four; and how it
- * stands — when its next job is due, and how well what it runs is cooled.
- * @see world/ai/focus
- */
+/** ITS FOCUS: what the company's AI is to work at, one of four. How it stands is its work's row. @see world/ai/focus, Work */
 function Focus() {
   const focus = useSessionStore((s) => s.aiFocus);
   const setFocus = useSessionStore((s) => s.setAiFocus);
   const founder = useFounderStore((s) => s.selectedFounderId);
+  // The Model's own runs are AI mode's. @see AiAtWork
+  if (founder === "model") return null;
+  // AIR-GAPPED, there is nothing for it to work at. @see game/machine KEYSTONES
+  if (keystone("airgap")) return null;
+  return (
+    <div className={SECTION}>
+      <Section label="Focus">
+        <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="The AI's focus">
+          {FOCUSES.map((f) => (
+            <Tile key={f.id} role="radio" aria-checked={focus === f.id} selected={focus === f.id} title={f.blurb} onClick={() => setFocus(f.id)} className="px-2 py-1.5">
+              <b>{f.name}</b>
+            </Tile>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+/** ITS WORK: when its next job is due, what it owns, its next takeover; air-gapped, that it is off the map. @see Focus */
+function Work() {
+  const founder = useFounderStore((s) => s.selectedFounderId);
   const value = useAiSingularityStore((s) => s.value);
   const grid = useWorldStore((s) => s.grid);
   const agents = useAgentsStore((s) => s.agents);
-  // The Model's own runs are AI mode's. @see PilotTab
   if (founder === "model") return null;
-  // AIR-GAPPED, there is nothing for it to work at. @see game/machine KEYSTONES
-  if (keystone("airgap"))
-    return (
-      <Panel tone="ai" title="Air-gapped" help="A Machine keystone: no district, no drones, no takeover." className={SECTION}>
-        <p>Off the map · agents ×1.6</p>
-      </Panel>
-    );
+  if (keystone("airgap")) return <Fold label="Air-gapped" value="agents ×1.6" title="A Machine keystone: no district, no drones, no takeover" />;
   const stage = stageOf(value).stage;
   const interval = INTERVAL[stage];
   const pace = aiPace(grid, { stage, running: runningAgents(), agents }, 1);
@@ -247,8 +260,6 @@ function Focus() {
     : pace <= 0
       ? "Waiting: no agents running"
       : `Next job ${Math.max(1, Math.ceil((interval - getAiRunner().clock) / pace))} s`;
-  const shares = [...allTanks().values()].map((t) => t.share);
-  const cooled = shares.length ? Math.round(Math.min(...shares) * 100) : null;
   // WHAT IT OWNS: its own buildings, and what it has taken. @see AI_BUILDINGS, aiTaken
   const taken = useSessionStore.getState().aiTaken ?? [];
   let owns = 0;
@@ -257,37 +268,9 @@ function Focus() {
   const now = Date.now(), soon = [...getAiRunner().pending].sort((a, b) => a.until - b.until)[0];
   const takes = soon ? `${structureDef(soon.def)?.name ?? "A building"} in ${Math.max(0, Math.ceil((soon.until - now) / 1000))} s` : null;
   return (
-    <Panel tone="ai" title="Its focus" help="What it builds in its district. Hover a focus for what it does." className={SECTION}>
-      <div
-        className="grid grid-cols-2 gap-1"
-        role="radiogroup"
-        aria-label="The AI's focus"
-      >
-        {FOCUSES.map((f) => (
-          <Tile
-            key={f.id}
-            role="radio"
-            aria-checked={focus === f.id}
-            selected={focus === f.id}
-            title={f.blurb}
-            onClick={() => setFocus(f.id)}
-            className="px-2 py-1.5"
-          >
-            <b>{f.name}</b>
-          </Tile>
-        ))}
-      </div>
-      <p className="mt-1 tabular-nums text-fg-muted">
-        {next} · Owns {owns}
-        {takes && <> · <span className="text-warn">Takes: {takes}</span></>}
-        {cooled !== null && (
-          <>
-            {" · cooled "}
-            <b className={cooled > 95 ? "text-good" : "text-warn"}>{cooled}%</b>
-          </>
-        )}
-      </p>
-    </Panel>
+    <Fold label="Its work" value={takes ? `Takes: ${takes}` : next} alert={!!takes}>
+      <p className="tabular-nums text-fg-muted">{next} · Owns {owns}</p>
+    </Fold>
   );
 }
 
@@ -301,11 +284,11 @@ function Allowance() {
   const wallet = useSessionStore((s) => s.aiWallet);
   const set = useSessionStore((s) => s.setAiWallet);
   const founder = useFounderStore((s) => s.selectedFounderId);
-  // The Model's own runs are AI mode's, with its own reserve; air-gapped, it spends nothing. @see PilotTab
+  // The Model's own runs are AI mode's, with its own reserve; air-gapped, it spends nothing. @see AiAtWork
   if (founder === "model" || keystone("airgap")) return null;
   const cap = walletCap();
   return (
-    <Panel tone="ai" title="Its allowance" help="The share of income it may spend. From the Colleague, it pays for its builds from this." className={SECTION}>
+    <Fold label="Allowance" value={`${Math.round(share * 100)}% · ${formatCurrency(wallet)}`} title="The share of income it may spend. From the Colleague, it pays for its builds from this">
       <label
         className="flex justify-between tabular-nums"
         htmlFor="dc-allowance"
@@ -348,7 +331,7 @@ function Allowance() {
           </div>
         </div>
       )}
-    </Panel>
+    </Fold>
   );
 }
 
@@ -380,14 +363,10 @@ function Cooling() {
         lattice: "The Lattice",
       }) as Record<string, string>
     )[def] ?? def;
+  const least = Math.round(Math.min(...tanks.map((r) => r.t.share)) * 100);
   return (
-    <Panel tone="ai" title="Cooling" help="What it runs drinks water. Under 100%, agents run hot and slow." className={SECTION}>
-      {hot > 0 && (
-        <p className="mb-1 text-warn">
-          Running hot: {hot} agent{hot === 1 ? "" : "s"} at half power. Pipe
-          water in from a river or lake with the Pipe tool.
-        </p>
-      )}
+    <Fold label="Cooling" value={hot > 0 ? `${least}% · ${hot} hot` : `${least}%`} alert={hot > 0 || least < 95}
+      title="What it runs drinks water. Under 100%, agents run hot and slow: pipe water in from a river or lake">
       <div className="flex max-h-32 flex-col divide-y divide-line-quiet overflow-y-auto">
         {tanks.map(({ id, t, s }) => (
           <button
@@ -423,7 +402,7 @@ function Cooling() {
           {pumps} pump{pumps === 1 ? "" : "s"} · {formatCurrency(Math.round(upkeep))}/s each
         </p>
       )}
-    </Panel>
+    </Fold>
   );
 }
 
@@ -438,13 +417,14 @@ function Training() {
   const skills = useTrainingStore((s) => s.skills);
   const blocked = useTrainingStore.getState().blocked();
   // Under AI mode the runs are the pilot's. @see machineDesk
-  const driving = useAiDriving("machine");
+  const driving = useAiDriving();
   const seconds = useTrainingStore.getState().seconds();
   const truth = groundTruth();
   const on = dataset(current?.dataset);
   const level = on ? (skills[on.id] ?? 0) : 0;
   return (
-    <Panel tone="ai" title={`Training · ${fmtSeconds(seconds)}`} help="Trades the agent boost for a skill this company, and jumps the AI. Shapes what it becomes." className={SECTION}>
+    <div className={SECTION} title="Trades the agent boost for a skill this company, and jumps the AI. Shapes what it becomes">
+    <Section label={`Training · ${fmtSeconds(seconds)}`}>
       {/* GROUND TRUTH banked by the farms' drones: what the next run spends. @see groundTruth */}
       {(notable("drones") || truth > 0) && (
         <p className="mb-1 w-fit border border-ai/40 px-1 text-[10px] tabular-nums text-ai"
@@ -481,7 +461,6 @@ function Training() {
                 className="flex w-full items-center justify-between gap-1 px-2 py-1"
               >
                 <b className="truncate">{d.name}</b>
-                {driving && <JobState id={`train:${d.id}`} />}
                 <span className="shrink-0 tabular-nums text-ai" aria-label={`level ${n} of ${MAX_SKILL}, jumps ${d.jump}%`}>
                   {"●".repeat(n)}{"○".repeat(MAX_SKILL - n)} +{d.jump}%
                 </span>
@@ -490,7 +469,8 @@ function Training() {
           })}
         </div>
       )}
-    </Panel>
+    </Section>
+    </div>
   );
 }
 
@@ -514,7 +494,8 @@ function Roster() {
   const each = agentsARack();
   const halves = rows.filter((r) => !r.on).length;
   return (
-    <Panel tone="ai" title={`Racks · ${rows.reduce((a, r) => a + r.n, 0)}/${rows.length * each} running${halves ? ` · ${halves} at half power` : ""}`} help="A tile a rack, a pip an agent. Unpowered racks run at half. Click one to find it." className={SECTION}>
+    <Fold label="Racks" value={`${rows.reduce((a, r) => a + r.n, 0)}/${rows.length * each}${halves ? ` · ${halves} unpowered` : ""}`} alert={halves > 0}
+      title="A tile a rack, a pip an agent. Unpowered racks run at half. Click one to find it">
       {/* A TILE A RACK: a pip an agent, lit when running; its edge, its power. A click to look. */}
       <div className="flex flex-wrap gap-1">
         {rows.map(({ s, on, n }, k) => (
@@ -532,7 +513,7 @@ function Roster() {
           </button>
         ))}
       </div>
-    </Panel>
+    </Fold>
   );
 }
 
@@ -540,8 +521,9 @@ function Roster() {
 function Forecast() {
   const log = useGenerationStore((s) => s.log);
   const forecast = traitForecast(log);
+  const top = forecast[0];
   return (
-    <Panel tone="ai" title="Training log" help="The trait it will likely become at the Ascension, from how you run and train it." className={SECTION}>
+    <Fold label="Likely trait" value={top ? `${top.trait.name} ${Math.round(top.odds * 100)}%` : undefined} title="The trait it will likely become at the Ascension, from how you run and train it">
       {forecast.map(({ trait, odds }) => (
         <p key={trait.id} className="flex flex-col gap-1 py-1">
           <span className="flex justify-between gap-2">
@@ -558,7 +540,7 @@ function Forecast() {
           </span>
         </p>
       ))}
-    </Panel>
+    </Fold>
   );
 }
 

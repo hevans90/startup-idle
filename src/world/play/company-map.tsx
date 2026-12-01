@@ -40,7 +40,7 @@ import { LeaderTags } from "./leader-tags";
 import { PerfHud } from "../debug/perf-hud";
 import { Anchored } from "./anchored";
 import { MainInfo, TrunkInfo } from "./main-card";
-import { QuestArcMarkers } from "../../quest-ui/arc";
+import { QuestArcChapter, QuestArcMarkers } from "../../quest-ui/arc";
 
 /** The frame meter over the play view, with `?perf`: what each part of a frame costs. @see PerfHud */
 const SHOW_PERF = typeof location !== "undefined" && new URLSearchParams(location.search).has("perf");
@@ -84,7 +84,7 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
   }), []);
   const phone = isPhone();
   return (
-    <div ref={setRef} className="@container absolute inset-0 min-h-0 bg-surface-0">
+    <div ref={setRef} data-film="map" className="@container absolute inset-0 min-h-0 bg-surface-0">
       <WorldCanvas wrapperRef={wrapperRef} size={size} />
       <BuildingLabels />
       <LeaderPlacement />
@@ -123,6 +123,8 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
       <PilotPins />
       {/* THE ARC's ring on the map, where an objective has a place. @see QuestArcMarkers */}
       <QuestArcMarkers />
+      {/* A CHAPTER of its book: a film over everything, till it is answered. @see QuestChapter */}
+      <QuestArcChapter />
       <LeaderTags />
       {/* WHAT WAS LOOKED AT, beside it: a water main's card. @see Anchored */}
       <LookedCard />

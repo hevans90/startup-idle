@@ -4,7 +4,6 @@ import { Locked, Tile } from "../../ui/console";
 import { formatCurrency } from "../../utils/money-utils";
 import { showProject } from "../../world/play/map-focus";
 import { useAiDriving } from "../../hooks/use-ai-driving";
-import { JobState } from "../pilot-tab";
 
 /**
  * THE BOARD'S MANDATES: a tile each — its name and level, what it does, and
@@ -18,7 +17,7 @@ export const ValuationMandatesPanel = () => {
   const getMandateCost = useValuationStore((s) => s.getMandateCost);
   const open = featureGateOpen("mandates");
   // UNDER AI MODE each is a readout: the pilot passes them. @see useAiDriving
-  const driving = useAiDriving("culture");
+  const driving = useAiDriving();
 
   return (
     <div className="flex flex-col gap-2">
@@ -39,7 +38,6 @@ export const ValuationMandatesPanel = () => {
               <span className="mt-auto pt-1 text-xs tabular-nums text-valuation">
                 {formatCurrency(getMandateCost(m.id), { showDollarSign: false })} valuation
               </span>
-              {driving && <JobState id={`mandate:${m.id}`} />}
             </Tile>
           );
         })}

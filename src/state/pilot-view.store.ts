@@ -22,9 +22,15 @@ export type JobView = {
   state: PilotState;
   /** Its state in words: "Next", "Saving · $71 short · 0:20", "After: a bed for an intern". */
   shown: string;
+  /** Saving for it: how much it is short, and the seconds till it has it (Infinity: never at this rate). */
+  short?: number;
+  seconds?: number;
+  /** Waiting or blocked: on what, in a few words. */
+  on?: string;
 };
 
-export type PilotLine = { at: number; kind: "did" | "refused" | "fault"; text: string };
+/** A line of its log; what it did carries the job in short, its price and where. @see LogLine */
+export type PilotLine = { at: number; kind: "did" | "refused" | "fault"; text: string; says?: string; cost?: number; costs?: "money" | "innovation"; where?: { x: number; y: number } };
 
 export type PilotView = {
   kind: "did" | "next" | "saving" | "waiting" | "blocked" | "idle" | "paused" | "stuck";

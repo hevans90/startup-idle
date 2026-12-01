@@ -1950,6 +1950,7 @@ export function pump(f: Footprint): Building {
 // walls, circuits traced across them and fans on its roof, running as its
 // tank lets it. @see AI_BUILDINGS, world/ai/planner, ai-live
 
+// (Drawn in its violet at the middle; turned to where it stands as it is drawn. @see aiTint)
 const AI_GLASS = 0x1b1530;
 const AI_LIGHT = 0xb44aff;
 const AI_WALL = 0x221d36;

@@ -54,7 +54,7 @@ export function ownDesk(): Desk {
 }
 
 /**
- * A JOB OF ITS OWN CANCELLED from the Pilot tab: a takeover refused, and
+ * A JOB OF ITS OWN CANCELLED from the AI's view or its pin: a takeover refused, and
  * countered; a drone called off, noted. What the AI says, or null if it was
  * not one of its own. @see vetoAt, refuseTakeover
  */

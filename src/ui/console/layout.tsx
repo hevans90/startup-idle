@@ -5,7 +5,7 @@
  * and given back, Esc to close where it can be closed, its entrance in steps:
  * the frame, the title, the body, the actions. @see Frame, useSequence
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
@@ -22,6 +22,29 @@ import { Text } from "./text";
 export const Label = ({ children, className }: { children: ReactNode; className?: string }) => (
   <span className={twMerge("text-[10px] uppercase tracking-widest text-fg-muted", className)}>{children}</span>
 );
+
+/**
+ * A ROW THAT OPENS: what it is and how it reads at a glance, on one line; a
+ * click shows the rest. Lit `alert` — in the bad colour — only when it needs
+ * you. For a tab that would otherwise be a wall of panels.
+ */
+export function Fold({ label, value, alert, title, children }: {
+  label: ReactNode; value?: ReactNode; alert?: boolean; title?: string; children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="border-t border-line-quiet">
+      <button type="button" aria-expanded={open} aria-controls={id} title={title} onClick={() => setOpen(!open)}
+        className={twMerge("flex min-h-8 w-full cursor-pointer items-center gap-2 px-1 text-left text-xs hover:bg-surface-2", FOCUS)}>
+        <span className={alert ? "text-bad" : "text-fg-muted"}>{label}</span>
+        <span className={twMerge("ml-auto min-w-0 truncate tabular-nums", alert ? "text-bad" : "text-fg")}>{value}</span>
+        <span aria-hidden className={twMerge("shrink-0 text-fg-faint transition-transform", open && "rotate-90")}>›</span>
+      </button>
+      {open && <div id={id} className="px-1 pb-2 text-xs">{children}</div>}
+    </div>
+  );
+}
 
 /**
  * A standing part of the console: a surface with a hairline round it, a

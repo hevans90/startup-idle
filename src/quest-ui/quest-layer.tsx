@@ -20,6 +20,7 @@ import { Tracker } from "./tracker";
 import { runningAgents } from "../state/agents.store";
 import { LATTICE_AGENTS, latticeNeeds } from "../world/ai/lattice";
 import { Transmission } from "./transmission";
+import { ChapterFilm } from "./chapter-film";
 import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../state/counter.store";
 import { answerCounter, counterSays, getAiRunner, type CounterAnswer } from "../world/ai/ai-runner";
 import type { Disposition, Option } from "../game/quests/types";
@@ -118,7 +119,6 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
   const offer = useQuestStore((s) => s.offer);
   const objective = useQuestStore((s) => s.objective);
   const at = useQuestStore((s) => s.disposition);
-  const flags = useQuestStore((s) => s.flags);
   const picking = useQuestStore((s) => s.picking);
   const block = useQuestStore((s) => s.block);
   const keep = useQuestStore((s) => s.keep);
@@ -154,15 +154,13 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
   // A TRANSMISSION ARRIVING: its tone, once.
   const heard = useRef<string | null>(null);
   useEffect(() => {
-    if (!offer || heard.current === offer.id) return;
+    if (offer?.kind !== "request" || heard.current === offer.id) return;
     heard.current = offer.id;
     sfx("transmission");
   }, [offer]);
-  const q = offer ? offered(offer) : null;
-  // ITS OWN: the options open to the family it asked in, each answered by its place among them all. @see Option.family
+  const q = offer?.kind === "request" ? offered(offer) : null;
+  const request = q && offer ? bookNow().requests.find((r) => r.id === offer.id) : null;
   const open = q ? openTo(q.options, offer?.voice) : [];
-  const chapter = offer?.kind === "chapter" ? chapterOf(offer.id) : null;
-  const request = offer?.kind === "request" ? bookNow().requests.find((r) => r.id === offer.id) : null;
   return (
     <>
         {tracker && objective && (
@@ -171,19 +169,55 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
         )}
         {/* ITS COUNTER, when nothing else is asked. @see CounterTransmission */}
         {showOffer && !offer && <CounterTransmission at={at} />}
-        {showOffer && offer && q && (chapter || request) && (
+        {/* A REQUEST, in comms; a chapter is a film of its own. @see QuestChapter */}
+        {showOffer && offer && q && request && (
           <Transmission
             className="quest-slide-in"
-            kicker={chapter ? chapterKicker(chapter) : "Between chapters"}
-            title={chapter ? chapter.title : "A request"}
-            lines={chapter ? [...[voiceOf(chapter.voices, offer.voice)].filter((l): l is string => !!l), ...chapter.transmission(new Set(flags))] : [request!.text]}
+            kicker="Between chapters"
+            title="A request"
+            lines={[request.text]}
             options={open.map((x) => x.o)}
             preferred={Math.max(0, open.findIndex((x) => x.i === q.preferred))}
             at={at}
-            left={(offer.kind === "chapter" ? CHAPTER_WAIT : REQUEST_WAIT) - offer.waited}
+            left={REQUEST_WAIT - offer.waited}
             onChoose={(i) => { sfx("decision"); useQuestStore.getState().choose(open[i].i); }}
           />
         )}
     </>
+  );
+}
+
+/**
+ * A CHAPTER, over everything: the film, till it is answered — its tone as it
+ * arrives, the decision's as it is. Its options are those open to the family
+ * it asked in, each answered by its place among them all. @see ChapterFilm, Option.family
+ */
+export function QuestChapter() {
+  const offer = useQuestStore((s) => s.offer);
+  const at = useQuestStore((s) => s.disposition);
+  const flags = useQuestStore((s) => s.flags);
+  const heard = useRef<string | null>(null);
+  const chapter = offer?.kind === "chapter" ? chapterOf(offer.id) : null;
+  useEffect(() => {
+    if (!chapter || heard.current === chapter.id) return;
+    heard.current = chapter.id;
+    sfx("transmission");
+  }, [chapter]);
+  if (!offer || !chapter) return null;
+  const q = offered(offer);
+  if (!q) return null;
+  const open = openTo(q.options, offer.voice);
+  return (
+    <ChapterFilm
+      kicker={chapterKicker(chapter)}
+      title={chapter.title}
+      lines={[...[voiceOf(chapter.voices, offer.voice)].filter((l): l is string => !!l), ...chapter.transmission(new Set(flags))]}
+      options={open.map((x) => x.o)}
+      preferred={Math.max(0, open.findIndex((x) => x.i === q.preferred))}
+      at={at}
+      left={CHAPTER_WAIT - offer.waited}
+      total={CHAPTER_WAIT}
+      onChoose={(i) => { sfx("decision"); useQuestStore.getState().choose(open[i].i); }}
+    />
   );
 }

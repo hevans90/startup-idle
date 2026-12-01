@@ -18,11 +18,11 @@ Every Zustand store in `src/state/`. "Key" is the `localStorage` key of a saved 
 | `useFounderStore` (founder) | `founder` | The chosen founder | Cleared | Cleared |
 | `useSessionStore` (session) | `session` | The company's own settings: last seen, founding time, map choice, term sheet, hints, events, the AI's takeovers and wallet, AI mode | Reset | Reset |
 | `useLinkedOutStore` (linkedout) | `linkedout` | Job posts, applicants, connections | Posts reset, leaders become connections | Same |
-| `useQuestStore` (quest) | `quests` | The AI's story: choices, disposition, record | Map site cleared | Arc closed into the record |
+| `useQuestStore` (quest) | `quests` | The AI's story: choices, disposition, record, the founder marks waiting for the Ascension (`marks`) | Map site cleared | Arc closed into the record |
 | `usePrestigeStore` (prestige) | `prestige` | Equity, the skill tree | Kept | Kept |
 | `useExitsStore` (exits) | `founder-exits` | Sales per founder, best exit | Kept | Kept |
 | `useVapeAchievementsStore` (vape-achievements) | `vape-achievements` | Achievements and vape juice | Kept | Kept |
-| `useGenerationStore` (generation) | `generation` | Sales this generation, behaviour log, Weights, modules, the Machine, fused traits, past generations | Sale counted | Moves on to the next generation |
+| `useGenerationStore` (generation) | `generation` | Sales this generation, behaviour log, Weights, modules, the Machine, fused traits, the book's marks bound to each founder (`imprints`), past generations | Sale counted | Moves on to the next generation |
 | `useCalendarStore` (calendar) | `calendar` | The year on the map | Kept | Kept |
 | `useGlobalSettingsStore` (global-settings) | `global-settings` | Sidebar tab, day and night, sound, FPS | Kept | Kept |
 | `useThemeStore` (theme) | `theme` | Light or dark (first run follows the OS) | Kept | Kept |

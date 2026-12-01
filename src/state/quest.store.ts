@@ -28,6 +28,8 @@ import { measure, type QuestWorld } from "../game/quests/objectives";
 import type { Family } from "../game/traits";
 import type { Stage } from "./ai-singularity.store";
 import { useGenerationStore } from "./generation.store";
+import { useFounderStore } from "./founder.store";
+import { addMarks, marksOf, NO_MARKS, type Marks } from "../game/imprints";
 
 /** Seconds a chapter, and a request, waits before it picks for itself. */
 export const CHAPTER_WAIT = 600;
@@ -84,6 +86,8 @@ type QuestState = {
   latticeForm: "spire" | "garden" | "open" | "vault" | "river" | null;
   /** What it has to say of how things turned out, for the memos; taken by the scene. */
   said: string[];
+  /** The founder marks this generation's choices have left, by founder id: bound at the Ascension. @see game/imprints */
+  marks: Record<string, Marks>;
   record: ArcRecord[];
   /** Whether the Data Centre is fully cooled, as last measured: what an agent cap may wait on. Not saved. */
   dcCooled: boolean;
@@ -109,7 +113,7 @@ type QuestState = {
 
 const fresh = () => ({
   offer: null, chapters: {}, requests: {}, objective: null, disposition: { autonomy: 0, machine: 0 }, path: [],
-  flags: [], effects: [], clock: 0, requestIn: null, block: null, keep: null, site: null, picking: null, actions: [], latticeForm: null, said: [],
+  flags: [], effects: [], clock: 0, requestIn: null, block: null, keep: null, site: null, picking: null, actions: [], latticeForm: null, said: [], marks: {},
 });
 /** Effects split: those read while they last — a lasting one timed from `clock` — and those done once. */
 const split = (es: readonly Effect[], clock: number) => ({
@@ -155,6 +159,7 @@ export const useQuestStore = create<QuestState>()(
         const opt = q?.options[index];
         if (!opt) return;
         const s = get();
+        const founder = useFounderStore.getState().selectedFounderId;
         // Picked for itself, it leaves the disposition where it was.
         const disposition = picked ? s.disposition
           : { autonomy: clamp(s.disposition.autonomy + (opt.axis.autonomy ?? 0)), machine: clamp(s.disposition.machine + (opt.axis.machine ?? 0)) };
@@ -165,6 +170,8 @@ export const useQuestStore = create<QuestState>()(
           effects: [...s.effects, ...split(opt.effects, s.clock).lasting],
           actions: [...s.actions, ...split(opt.effects, s.clock).once],
           said: opt.reply ? [...s.said, opt.reply] : s.said,
+          // THE FOUNDER MARKED: a choice you made, not one it made for itself. @see game/imprints
+          marks: picked || !founder ? s.marks : { ...s.marks, [founder]: addMarks(s.marks[founder] ?? NO_MARKS, marksOf(opt.axis)) },
           flags: [...new Set([...s.flags, ...opt.effects.flatMap((e) => (e.kind === "flag" ? [e.name] : []))])],
           // One objective at a time: a new one takes the place of one still running, which is let go, not failed.
           objective: opt.objective ? { kind: offer.kind, id: offer.id, option: index, spec: opt.objective, elapsed: 0, progress: 0, held: 0 } : s.objective,

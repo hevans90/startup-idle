@@ -57,7 +57,8 @@ const LEANS: Record<Goal, readonly DeskId[]> = { grow: [], landmark: ["landmarks
 export const tiltOf = (goal: Goal, story: string | null = null) => (j: Job): number =>
   (LEANS[goal].includes(j.desk) ? GOAL_LEAN : 1) * (story && j.puts === story ? GOAL_LEAN : 1);
 
-export type LogLine = { at: number; kind: "did" | "refused" | "fault"; text: string };
+/** A line of its log: when, what kind, the line; and, for what it did, the job in short — its words, its price and where. */
+export type LogLine = { at: number; kind: "did" | "refused" | "fault"; text: string; says?: string; cost?: number; costs?: "money" | "innovation"; where?: { x: number; y: number } };
 
 export type PilotOptions = {
   /** Throw on a fault: for a simulation, which must fail loudly. */
@@ -122,7 +123,10 @@ export function createPilot(desks: readonly Desk[], options: PilotOptions = {}):
   /** Since when a job has been ready with none done: for the watchdog. */
   let readySince: number | null = null;
   const off = new Set<DeskId>();
-  const note = (kind: LogLine["kind"], text: string) => { log.push({ at: t, kind, text }); if (log.length > LOG_KEPT) log = log.slice(-LOG_KEPT); };
+  const note = (kind: LogLine["kind"], text: string, job?: Job) => {
+    log.push({ at: t, kind, text, ...(job ? { says: job.says, cost: job.cost, costs: job.costs ?? "money", where: job.at } : {}) });
+    if (log.length > LOG_KEPT) log = log.slice(-LOG_KEPT);
+  };
 
   const look = (purse: Purse, rev: number): Status => {
     const jobs: Job[] = [];
@@ -168,7 +172,7 @@ export function createPilot(desks: readonly Desk[], options: PilotOptions = {}):
     done++; sinceJob = 0; readySince = null;
     last = job.says;
     if (memory.pinned === job.id) memory.pinned = null;
-    note("did", `${job.says}. ${job.why.charAt(0).toUpperCase()}${job.why.slice(1)}.`);
+    note("did", `${job.says}. ${job.why.charAt(0).toUpperCase()}${job.why.slice(1)}.`, job);
     return { kind: "did", says: job.says, job };
   };
 

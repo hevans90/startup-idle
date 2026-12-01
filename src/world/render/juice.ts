@@ -25,6 +25,7 @@ import { TIERS, tierOf } from "../agents/services";
 import { partsOf } from "./holograms";
 import { EASE, createTweens } from "./tween";
 import { sfx } from "../../audio/sound";
+import { aiLight } from "../../game/ai-colour-now";
 
 /** How far a new building drops, screen pixels at scale 1, and over how long. */
 const DROP_PX = 14;
@@ -47,7 +48,6 @@ const POP_MS = 380;
 const NAME_PX = 34;
 const NAME_MS = 2600;
 /** A drone's light, as it is drawn: the overseer's violet. @see ai-layer */
-const DRONE = 0xb44aff;
 
 type Mote = { s: Sprite; vx: number; vy: number; at: number; life: number; grow: number; alpha: number; fall?: number; emitted?: Emitted };
 
@@ -418,7 +418,7 @@ export function createJuice(opts: { texture?: (kind: Recipe["texture"]) => Textu
     },
     landed(at, ctx) {
       const x = Math.round(at.x), y = Math.round(at.y);
-      puff(ctx, { id: -1, def: "", x, y, w: 1, h: 1 }, 9, DRONE, 30);
+      puff(ctx, { id: -1, def: "", x, y, w: 1, h: 1 }, 9, aiLight(), 30);
     },
     emit(at, recipe, ctx) {
       const x = at.x + at.w - 1, y = at.y + at.h - 1;

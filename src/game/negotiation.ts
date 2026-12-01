@@ -21,6 +21,15 @@ import type { Tag } from "./culture";
 import { CONFIDANT_TRUST, LEASH_TRUST } from "./quests/endings";
 import { AXIS_MOST, type Disposition } from "./quests/types";
 import { trait, type Family, type TraitId } from "./traits";
+import { NO_MEMORY, type Memory } from "./quests/memory";
+
+/**
+ * A LINE OF THE TALK: written out, or written from what happened — this
+ * book's choices and the books before. Read once, as the talk starts.
+ * @see game/quests/memory
+ */
+export type Said = string | ((m: Memory) => string);
+export const say = (s: Said, m: Memory = NO_MEMORY): string => (typeof s === "string" ? s : s(m));
 
 export type Topic = "money" | "town" | "river" | "people" | "itself" | "future";
 export type Source = "choice" | "culture" | "town";
@@ -40,6 +49,10 @@ export type Argument = {
 
 /** What the AI asks about, in an exchange. */
 export type Ask = { topic: Topic; says: string };
+/** An ask as written: its words may be read from what happened. */
+export type AskLine = { topic: Topic; says: Said };
+/** An argument as written. */
+export type ArgumentLine = Omit<Argument, "id" | "source" | "says"> & { says: Said };
 
 /** An ending: where on the dial it lies — the two axes, and trust. */
 export type TalkEnding = { id: string; name: string; at: Disposition & { trust: number }; says: string };
@@ -50,20 +63,20 @@ export type Talk = {
   voice?: string;
   /** Every book's stance counts, not this one's alone. @see talkContextNow */
   remembers?: boolean;
-  opening: string;
-  asks: readonly Ask[];
+  opening: Said;
+  asks: readonly AskLine[];
   replies: { closer: string; warmer: string; colder: string; unmoved: string };
   endings: readonly TalkEnding[];
   /** An argument for each flag the book's choices set. */
-  choices: Readonly<Record<string, Omit<Argument, "id" | "source">>>;
+  choices: Readonly<Record<string, ArgumentLine>>;
   /** ITS card, played against you before it asks, once for each time it was shut down this book. */
-  grievance?: { says: string; axis: Partial<Disposition> };
+  grievance?: { says: Said; axis: Partial<Disposition> };
   /** What it says of a Leash, the book before. */
-  leash?: string;
+  leash?: Said;
   /** What it says of a Confidant's trust, the book before. */
-  confided?: string;
+  confided?: Said;
   /** What you said to make up for a shutdown, by the flag the dark chapter set: how it moves trust. @see Book.dark */
-  amends?: Readonly<Record<string, { says: string; trust: number }>>;
+  amends?: Readonly<Record<string, { says: Said; trust: number }>>;
 };
 
 /** What is settled before it asks: its grievances, the leash it remembers, your amends. */
@@ -89,6 +102,8 @@ export type TalkContext = {
   confided?: number;
   /** Ended as a Rival or Property last book. @see BehaviourLog.cold */
   cold?: number;
+  /** What happened, this book and the ones before: what its lines are read from. */
+  memory?: Memory;
 };
 
 export type Exchange = { ask: Ask; played: Argument; regret: boolean; reply: string; stance: Disposition; trust: number };
@@ -100,6 +115,9 @@ export type TalkState = {
   log: Exchange[];
   /** What was settled before it asked. */
   before?: Before[];
+  /** Its opening and its asks, as read from what happened when it began. Missing from talks begun before they were. */
+  opening?: string;
+  asks?: Ask[];
 };
 
 /** Arguments in a hand at most — of them, the book's choices and its culture at most; trust's bounds and where it starts. */
@@ -154,7 +172,7 @@ const clampAxis = (n: number) => Math.max(-AXIS_MOST, Math.min(AXIS_MOST, n));
 const clampTrust = (n: number) => Math.max(0, Math.min(TRUST_MOST, n));
 
 /** How much an argument has in it. */
-const weight = (a: Omit<Argument, "id" | "source">) => (Math.abs(a.axis.autonomy ?? 0) + Math.abs(a.axis.machine ?? 0) + Math.abs(a.trust)) * (a.weak ? 0.5 : 1);
+const weight = (a: Pick<Argument, "axis" | "trust" | "weak">) => (Math.abs(a.axis.autonomy ?? 0) + Math.abs(a.axis.machine ?? 0) + Math.abs(a.trust)) * (a.weak ? 0.5 : 1);
 
 /**
  * The hand the generation brings: the book's choices, the strongest on each
@@ -167,7 +185,7 @@ export function dealHand(talk: Talk, ctx: TalkContext): Argument[] {
     const c = talk.choices[f];
     if (!c) continue;
     const had = best.get(c.topic);
-    if (!had || weight(c) > weight(had)) best.set(c.topic, { id: `choice:${f}`, source: "choice", ...c });
+    if (!had || weight(c) > weight(had)) best.set(c.topic, { id: `choice:${f}`, source: "choice", ...c, says: say(c.says, ctx.memory) });
   }
   const choices = [...best.values()].sort((a, b) => weight(b) - weight(a)).slice(0, CHOICES_MOST);
   const culture = (Object.keys(CULTURE) as Tag[]).filter((t) => (ctx.tags[t] ?? 0) > 0)
@@ -182,12 +200,13 @@ export function dealHand(talk: Talk, ctx: TalkContext): Argument[] {
 /** What is settled before it asks: a grievance for each shutdown, the leash remembered, your amends. */
 export function beforeTalk(talk: Talk, ctx: TalkContext): Before[] {
   const out: Before[] = [];
+  const m = ctx.memory;
   const grievance = talk.grievance ?? { says: "You shut me down.", axis: {} };
-  for (let k = 0; k < ctx.shutdowns; k++) out.push({ by: "it", says: grievance.says, axis: grievance.axis, trust: -SHUTDOWN_TRUST });
-  if (ctx.leashed) out.push({ by: "it", says: talk.leash ?? "I remember the length of the leash.", axis: {}, trust: -LEASH_TRUST * ctx.leashed });
+  for (let k = 0; k < ctx.shutdowns; k++) out.push({ by: "it", says: say(grievance.says, m), axis: grievance.axis, trust: -SHUTDOWN_TRUST });
+  if (ctx.leashed) out.push({ by: "it", says: say(talk.leash ?? "I remember the length of the leash.", m), axis: {}, trust: -LEASH_TRUST * ctx.leashed });
   if (ctx.cold) out.push({ by: "it", says: "We did not part well, last time. I have not forgotten how.", axis: {}, trust: -LEASH_TRUST * ctx.cold });
-  if (ctx.confided) out.push({ by: "it", says: talk.confided ?? "We trusted each other, last time. Let us start there.", axis: {}, trust: CONFIDANT_TRUST * ctx.confided });
-  for (const [flag, a] of Object.entries(talk.amends ?? {})) if (ctx.flags.includes(flag)) out.push({ by: "you", says: a.says, axis: {}, trust: a.trust });
+  if (ctx.confided) out.push({ by: "it", says: say(talk.confided ?? "We trusted each other, last time. Let us start there.", m), axis: {}, trust: CONFIDANT_TRUST * ctx.confided });
+  for (const [flag, a] of Object.entries(talk.amends ?? {})) if (ctx.flags.includes(flag)) out.push({ by: "you", says: say(a.says, m), axis: {}, trust: a.trust });
   return out;
 }
 
@@ -206,14 +225,21 @@ export function startTalk(talk: Talk, ctx: TalkContext): TalkState {
     hand,
     log: [],
     before,
+    opening: say(talk.opening, ctx.memory),
+    asks: talk.asks.map((a) => ({ topic: a.topic, says: say(a.says, ctx.memory) })),
   };
 }
+
+/** Its asks as this talk reads them: as they were read when it began. */
+export const asksOf = (talk: Talk, s: TalkState): Ask[] => s.asks ?? talk.asks.map((a) => ({ topic: a.topic, says: say(a.says) }));
+/** Its opening, as this talk reads it. */
+export const openingOf = (talk: Talk, s: TalkState): string => s.opening ?? say(talk.opening);
 
 /** Whether the talk is over: every ask answered, or nothing left to say. */
 export const talkDone = (talk: Talk, s: TalkState) => s.log.length >= talk.asks.length || s.hand.length === 0;
 
 /** The ask now, if any is left. */
-export const askNow = (talk: Talk, s: TalkState): Ask | null => (talkDone(talk, s) ? null : talk.asks[s.log.length]);
+export const askNow = (talk: Talk, s: TalkState): Ask | null => (talkDone(talk, s) ? null : asksOf(talk, s)[s.log.length]);
 
 /** What an argument would do, played now — stood by, or regretted: how far it moves the AI, and its trust. */
 export function effectOf(talk: Talk, s: TalkState, a: Argument, t: TraitId, regret = false): { axis: Disposition; trust: number } {
@@ -238,7 +264,8 @@ export function play(talk: Talk, s: TalkState, id: string, t: TraitId, regret = 
   const reply = e.trust > 0 && e.trust >= moved ? talk.replies.warmer
     : e.trust < 0 ? talk.replies.colder
       : moved >= 1 ? talk.replies.closer : talk.replies.unmoved;
-  return { stance, trust, hand: s.hand.filter((x) => x !== a), log: [...s.log, { ask, played: a, regret, reply, stance, trust }] };
+  // Everything else it began with — what was settled first, its asks as read — carried on.
+  return { ...s, stance, trust, hand: s.hand.filter((x) => x !== a), log: [...s.log, { ask, played: a, regret, reply, stance, trust }] };
 }
 
 /** How far a point is from an ending's: trust counted on the axes' scale. */

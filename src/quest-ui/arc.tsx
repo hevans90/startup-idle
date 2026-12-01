@@ -12,11 +12,18 @@ import { loadQuestUi } from "./load";
 
 const Layer = lazy(() => loadQuestUi().then((m) => ({ default: m.QuestLayer })));
 const Markers = lazy(() => loadQuestUi().then((m) => ({ default: m.QuestMarkers })));
+const ChapterLazy = lazy(() => loadQuestUi().then((m) => ({ default: m.QuestChapter })));
 const DossierLazy = lazy(() => loadQuestUi().then((m) => ({ default: m.Dossier })));
 
-/** In comms: the tracker and the transmission — each only if comms has room for it. @see CommsDock */
+/** Over everything: a chapter of its book, as a film, till it is answered. @see QuestChapter */
+export function QuestArcChapter() {
+  const live = useQuestStore((s) => s.offer?.kind === "chapter");
+  return live ? <Suspense fallback={null}><ChapterLazy /></Suspense> : null;
+}
+
+/** In comms: the tracker and a request — each only if comms has room for it. @see CommsDock */
 export function QuestArc({ tracker = true, offer = true }: { tracker?: boolean; offer?: boolean }) {
-  const live = useQuestStore((s) => (offer && !!s.offer) || (tracker && !!s.objective));
+  const live = useQuestStore((s) => (offer && s.offer?.kind === "request") || (tracker && !!s.objective));
   return live ? <Suspense fallback={null}><Layer tracker={tracker} offer={offer} /></Suspense> : null;
 }
 
@@ -27,7 +34,7 @@ export function QuestArcMarkers() {
 }
 
 /** In the AI tab: the dossier, while the generation's book has chapters. @see game/quests/books */
-export function QuestDossier() {
+export function QuestDossier({ bare }: { bare?: boolean }) {
   const written = useGenerationStore((s) => book(s.book).chapters.length > 0);
-  return written ? <Suspense fallback={null}><DossierLazy /></Suspense> : null;
+  return written ? <Suspense fallback={null}><DossierLazy bare={bare} /></Suspense> : null;
 }

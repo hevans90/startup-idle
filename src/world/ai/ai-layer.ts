@@ -29,15 +29,39 @@ import type { Stage } from "../../state/ai-singularity.store";
 import type { District } from "./district";
 import { isDrinker } from "../../game/cooling";
 import { RESERVOIR } from "./reservoir";
+import type { Beats } from "./ascension-sequence";
+import { drawAscension } from "./ascension-fx";
+import { NEUTRAL, rgbOf, type Hue } from "../../game/ai-colour";
 
-/** Each stage's colour: green, through amber, to violet. */
+/** Each stage's colour at its middle stance: green, through amber, to violet. The tool's green is also the player's own. */
 export const STAGE_COLOUR: Record<Stage, number> = {
   tool: 0x3fe0a8, assistant: 0x8fe36a, colleague: 0xf2c230, manager: 0xf07a3a, overseer: 0xb44aff, ascension: 0xd8b4ff,
 };
+
+/**
+ * THE AI'S COLOURS ON THE MAP, at its stance (red, free and machine; cyan,
+ * held among people; violet in the middle): each stage its hue, paler and
+ * greyer while it is a tool and full by the Overseer; its holograms the same
+ * hue, light. @see game/ai-colour
+ */
+export type AiPalette = { stage: Record<Stage, number>; holo: number; ghost: number };
+const STAGE_TONE: Record<Stage, [sat: number, light: number]> = {
+  tool: [0.3, 64], assistant: [0.45, 63], colleague: [0.6, 62], manager: [0.8, 61], overseer: [1, 60], ascension: [1, 83],
+};
+const palettes = new Map<string, AiPalette>();
+export function aiPalette(hue: Hue = NEUTRAL): AiPalette {
+  const key = `${hue.h},${hue.s}`;
+  let p = palettes.get(key);
+  if (!p) {
+    const stage = Object.fromEntries(Object.entries(STAGE_TONE).map(([k, [s, l]]) => [k, rgbOf({ h: hue.h, s: hue.s * s }, l)])) as Record<Stage, number>;
+    p = { stage, holo: rgbOf({ h: hue.h, s: Math.min(100, hue.s + 10) }, 74), ghost: rgbOf(hue, 72) };
+    palettes.set(key, p);
+  }
+  return p;
+}
 /** Holograms at most, and how fast they walk, tiles a second. */
 export const HOLOGRAMS = 20;
 const WALK = 0.7;
-const HOLO = 0x7fe8ff;
 
 /** What the layer needs to know each frame. */
 export type AiView = {
@@ -51,6 +75,13 @@ export type AiView = {
   night: number;
   /** 0 until the Ascension sequence starts, rising to 1 at its height. @see ascension-sequence */
   ascension: number;
+  /** The AI's colour where it stands. @see aiPalette, game/ai-colour */
+  hue?: Hue;
+  /** Where the Ascension sequence is, beat by beat, while it plays. @see beatsAt, drawAscension */
+  beats?: Beats;
+  /** The screen's height and width, for the Ascension's sky. @see drawAscension */
+  sky?: number;
+  skyW?: number;
   /** The AI's drones aloft, and whether each is scanning its spot. @see stepAi */
   drones?: readonly { x: number; y: number; scanning: boolean }[];
   /** A masterplan, to show as a ghost of the town to come: the editor's preview. */
@@ -113,14 +144,27 @@ const DIRS = ["N", "E", "S", "W"] as const;
 /** Points round the district's ring. */
 const DISTRICT_SEGMENTS = 72;
 
-export function createAiLayer(overlay: Container): AiLayer {
+/**
+ * `above`, if given, is where the Ascension's light goes: over the night's
+ * grade, so its white is white — kept on the map by the overlay's transform.
+ */
+export function createAiLayer(overlay: Container, above?: Container): AiLayer {
   const gfx = new Graphics();
   // (Drawn afresh every frame: batched, or on WebGPU none of it reaches the screen. cf. the other per-frame layers)
   gfx.context.batchMode = "batch";
   const scratch = new Matrix();
+  /** Where the overlay is on the screen, worked out each frame for the Ascension's light. */
+  const placed = new Matrix();
   gfx.eventMode = "none";
   gfx.zIndex = 996;
   overlay.addChild(gfx);
+  // THE ASCENSION'S LIGHT, added onto what is under it. @see drawAscension
+  const add = new Graphics();
+  add.context.batchMode = "batch";
+  add.eventMode = "none";
+  add.blendMode = "add";
+  add.zIndex = above ? 1e9 + 0.6 : 997;
+  (above ?? overlay).addChild(add);
   let holos: Hologram[] = [];
   let dcTop: { def: string; z: number } | null = null;
 
@@ -142,7 +186,7 @@ export function createAiLayer(overlay: Container): AiLayer {
   };
 
   /** The town to come: what is not built yet of the plan. */
-  const drawPlan = (g: Grid, sc: number, plan: Masterplan, holos?: ReadonlySet<string>) => {
+  const drawPlan = (g: Grid, sc: number, plan: Masterplan, lot: number, holos?: ReadonlySet<string>) => {
     const tile = (x: number, y: number, z: number) =>
       [...P(sc, x - 0.5, y - 0.5, z), ...P(sc, x + 0.5, y - 0.5, z), ...P(sc, x + 0.5, y + 0.5, z), ...P(sc, x - 0.5, y + 0.5, z)];
     for (const s of plan.steps) {
@@ -179,7 +223,7 @@ export function createAiLayer(overlay: Container): AiLayer {
       const d = structureDef(s.def);
       if (!d || structureAt(g, s.at.x, s.at.y) >= 0 || holos?.has(`${s.def}@${s.at.x},${s.at.y}`)) continue;
       // Lots violet, the AI's own colour; offices blue; services gold. Outlined whole.
-      const colour = s.def.startsWith("kit:") ? 0xa78bfa : s.def.startsWith("office") ? 0x4f8cff : 0xf2c230;
+      const colour = s.def.startsWith("kit:") ? lot : s.def.startsWith("office") ? 0x4f8cff : 0xf2c230;
       const { w, h } = d.footprint;
       const z = ground(g, s.at.x, s.at.y);
       gfx.poly([...P(sc, s.at.x - 0.45, s.at.y - 0.45, z), ...P(sc, s.at.x + w - 0.55, s.at.y - 0.45, z), ...P(sc, s.at.x + w - 0.55, s.at.y + h - 0.55, z), ...P(sc, s.at.x - 0.45, s.at.y + h - 0.55, z)]);
@@ -190,7 +234,12 @@ export function createAiLayer(overlay: Container): AiLayer {
 
   return {
     draw: (g, sc, view, dt, now) => {
+      const C = aiPalette(view.hue);
       gfx.clear();
+      add.clear();
+      // (From the parents as they stand, not `worldTransform`: that is the last render's, and wrong on lone frames — it flickered.)
+      const onScreen = above ? overlay.getGlobalTransform(placed, false) : null;
+      if (onScreen) add.setFromMatrix(onScreen);
       const structures = [...g.structures.values()];
       // ITS DISTRICT, a faint ring on the ground in its stage's colour: where it takes over. @see aiDistrict
       if (view.district && Number.isFinite(view.district.r)) {
@@ -200,7 +249,7 @@ export function createAiLayer(overlay: Container): AiLayer {
           const u = d.cx + d.r * Math.cos(a), v = d.cy + d.r * Math.sin(a);
           ring.push(...P(sc, u, v, ground(g, Math.round(u), Math.round(v))));
         }
-        const c = view.districtColour ?? STAGE_COLOUR[view.stage];
+        const c = view.districtColour ?? C.stage[view.stage];
         gfx.poly(ring);
         gfx.fill({ color: c, alpha: 0.035 });
         gfx.poly(ring);
@@ -208,7 +257,7 @@ export function createAiLayer(overlay: Container): AiLayer {
       }
       // WHAT IT HAS TAKEN: each building's ground outlined in its colour, so its own read apart from yours. @see aiTaken
       if (view.taken?.length) {
-        const c = view.districtColour ?? STAGE_COLOUR[view.stage];
+        const c = view.districtColour ?? C.stage[view.stage];
         for (const t of view.taken) {
           const z = ground(g, t.x, t.y);
           gfx.poly([...P(sc, t.x - 0.5, t.y - 0.5, z), ...P(sc, t.x + t.w - 0.5, t.y - 0.5, z), ...P(sc, t.x + t.w - 0.5, t.y + t.h - 0.5, z), ...P(sc, t.x - 0.5, t.y + t.h - 0.5, z)]);
@@ -224,9 +273,9 @@ export function createAiLayer(overlay: Container): AiLayer {
         // Worked out now, not read from `worldTransform`, which is last frame's: a zoom drew it its old width.
         const px = 1 / Math.max(1e-3, Math.abs(gfx.getGlobalTransform(scratch, false).a));
         gfx.poly(box);
-        gfx.fill({ color: STAGE_COLOUR.overseer, alpha: 0.2 });
+        gfx.fill({ color: C.stage.overseer, alpha: 0.2 });
         gfx.poly(box);
-        gfx.stroke({ color: STAGE_COLOUR.overseer, width: 2 * px, alpha: 0.95 });
+        gfx.stroke({ color: C.stage.overseer, width: 2 * px, alpha: 0.95 });
       }
       // ITS RESERVOIRS, a stone rim on the ring round each basin: built, not a puddle. @see digReservoir
       for (const r of view.reservoirs ?? []) {
@@ -242,12 +291,12 @@ export function createAiLayer(overlay: Container): AiLayer {
         band(r.x + inHi, r.y + inLo, r.x + hi, r.y + inHi);
       }
       // THE MASTERPLAN: planned streets outlined, planned buildings a tint on the ground.
-      if (view.plan) drawPlan(g, sc, view.plan, view.planHolos);
+      if (view.plan) drawPlan(g, sc, view.plan, C.ghost, view.planHolos);
       {
       const t = now / 1000;
       // DRONE FARMING (before the Data Centre's, which a map may not have): a pad in each farm's yard, its dish pulsing as it sends; the drones low over the fields —
       // a mist behind them in spring, a scan line under them over a harvest, a crate home after. @see farmDronesAt
-      const VIOLET = STAGE_COLOUR.overseer;
+      const VIOLET = C.stage.overseer;
       for (const p of view.farmPads ?? []) {
         const z = ground(g, Math.round(p.x), Math.round(p.y));
         const [px, py] = P(sc, p.x, p.y, z + 0.1);
@@ -314,7 +363,7 @@ export function createAiLayer(overlay: Container): AiLayer {
       // RUNNING DRY it turns orange-red, and pulses slow, as if labouring; its links dim. @see game/cooling
       const cooled = asc > 0 ? 1 : Math.max(0, Math.min(1, view.cooled ?? 1));
       const heat = (1 - cooled) * (0.75 + 0.25 * Math.sin(t * 1.2));
-      const colour = heat > 0.01 ? mix(STAGE_COLOUR[view.stage], HOT, heat) : STAGE_COLOUR[view.stage];
+      const colour = heat > 0.01 ? mix(C.stage[view.stage], HOT, heat) : C.stage[view.stage];
       const base = ground(g, dc.x, dc.y);
       const cu = dc.x - 0.5 + dc.w / 2, cv = dc.y - 0.5 + dc.h / 2;
 
@@ -374,7 +423,7 @@ export function createAiLayer(overlay: Container): AiLayer {
       // DATA LINKS to every rack: a faint line, and light running out along it.
       const racks = view.airGap ? [] : structures.filter((s) => s.def === "rack" && !s.build);
       const from = P(sc, cu, cv, roof + 0.3);
-      for (const [k, r] of racks.entries()) {
+      for (const [k, r] of (asc > 0 && view.beats ? [] : racks).entries()) {
         const on = rackPowered(g, r);
         const to = P(sc, r.x, r.y, ground(g, r.x, r.y) + 2.2);
         const flick = on ? 1 : 0.4 + 0.6 * (Math.sin(t * 13 + k * 2.1) > 0.3 ? 1 : 0.2);
@@ -397,19 +446,32 @@ export function createAiLayer(overlay: Container): AiLayer {
         for (const [k, s] of drinkers.entries()) {
           const to = P(sc, s.x + (s.w - 1) / 2, s.y + (s.h - 1) / 2, ground(g, s.x, s.y) + 0.2);
           gfx.moveTo(base[0], base[1]).lineTo(to[0], to[1]);
-          gfx.stroke({ color: STAGE_COLOUR.overseer, width: Math.max(1, 1.6 * sc), alpha: 0.35 });
+          gfx.stroke({ color: C.stage.overseer, width: Math.max(1, 1.6 * sc), alpha: 0.35 });
           const f = (t * 0.25 + k * 0.17) % 1;
           gfx.circle(base[0] + (to[0] - base[0]) * f, base[1] + (to[1] - base[1]) * f, Math.max(1.4, 2.6 * sc));
-          gfx.fill({ color: STAGE_COLOUR.ascension, alpha: 0.8 });
+          gfx.fill({ color: C.stage.ascension, alpha: 0.8 });
         }
       }
 
-      // THE ASCENSION'S COLUMN of light off the Data Centre.
-      if (asc > 0) {
+      // THE ASCENSION, beat by beat, while its sequence plays. @see drawAscension
+      if (asc > 0 && view.beats) {
+        const owned = ["rack", "gpu-farm", "ai-node", "compute-spire", "lattice", "monolith"];
+        const spot = (s: Structure, dz: number) => ({ u: s.x - 0.5 + s.w / 2, v: s.y - 0.5 + s.h / 2, z: ground(g, s.x, s.y) + dz });
+        const others = structures.filter((s) => !s.build && s !== dc && !owned.includes(s.def));
+        const every = Math.max(1, Math.ceil(others.length / 140));
+        const zoomed = Math.max(1e-3, onScreen ? Math.hypot(onScreen.c, onScreen.d) : 1);
+        drawAscension({
+          gfx, add, sc, t, beats: view.beats, hue: view.hue, sky: (view.sky ?? 700) / zoomed, wide: (view.skyW ?? 1200) / zoomed, P: (u, v, z) => P(sc, u, v, z),
+          town: others.filter((_, k) => k % every === 0).map((s) => spot(s, 1.5)),
+          dc: { u: cu, v: cv, base, roof, w: dc.w, h: dc.h },
+          racks: racks.map((r) => spot(r, 2.2)).sort((a, b) => Math.hypot(a.u - cu, a.v - cv) - Math.hypot(b.u - cu, b.v - cv)),
+          owned: structures.filter((s) => !s.build && s !== dc && owned.includes(s.def)).map((s) => spot(s, 1)),
+        });
+      } else if (asc > 0) {
         const [x, y] = P(sc, cu, cv, roof);
         const w = (12 + 30 * asc) * sc;
         gfx.poly([x - w / 2, y, x + w / 2, y, x + w / 4, y - 2000 * sc, x - w / 4, y - 2000 * sc]);
-        gfx.fill({ color: STAGE_COLOUR.ascension, alpha: 0.25 + 0.4 * asc });
+        gfx.fill({ color: C.stage.ascension, alpha: 0.25 + 0.4 * asc });
       }
 
       // THE DRONES: a dark body and a violet light, high up; a beam down while they scan.
@@ -420,7 +482,7 @@ export function createAiLayer(overlay: Container): AiLayer {
         if (d.scanning) {
           const [bx, by] = P(sc, d.x, d.y, z);
           gfx.poly([x - 2 * sc, y, x + 2 * sc, y, bx + 14 * sc, by, bx - 14 * sc, by]);
-          gfx.fill({ color: view.droneLight ?? STAGE_COLOUR.overseer, alpha: 0.18 + 0.12 * Math.sin(t * 10) });
+          gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.18 + 0.12 * Math.sin(t * 10) });
         }
         gfx.ellipse(x, y, 6 * sc, 2.4 * sc);
         gfx.fill({ color: 0x1b1530, alpha: 0.95 });
@@ -429,7 +491,7 @@ export function createAiLayer(overlay: Container): AiLayer {
           gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + s) });
         }
         gfx.circle(x, y - 0.5 * sc, 1.4 * sc);
-        gfx.fill({ color: view.droneLight ?? STAGE_COLOUR.overseer, alpha: 0.9 });
+        gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.9 });
       }
 
       // THE HOLO-CONCIERGES, one at each service's door: a violet figure of
@@ -439,11 +501,11 @@ export function createAiLayer(overlay: Container): AiLayer {
         const flick = 0.55 + 0.25 * Math.sin(t * 7 + k * 3.1);
         const [fx, fy] = P(sc, c.x, c.y, z);
         gfx.ellipse(fx, fy, 3 * sc, 1.2 * sc);
-        gfx.fill({ color: STAGE_COLOUR.overseer, alpha: 0.35 });
+        gfx.fill({ color: C.stage.overseer, alpha: 0.35 });
         gfx.rect(fx - 1.3 * sc, fy - 7 * sc, 2.6 * sc, 6.5 * sc);
-        gfx.fill({ color: STAGE_COLOUR.ascension, alpha: flick });
+        gfx.fill({ color: C.stage.ascension, alpha: flick });
         gfx.circle(fx + Math.sin(t * 0.8 + k) * 0.4 * sc, fy - 8.6 * sc, 1.5 * sc);
-        gfx.fill({ color: STAGE_COLOUR.ascension, alpha: flick });
+        gfx.fill({ color: C.stage.ascension, alpha: flick });
       }
 
       // THE CARGO DRONES of Drone Airlift: four rotors, a crate swinging on a
@@ -469,7 +531,7 @@ export function createAiLayer(overlay: Container): AiLayer {
           gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + dx) });
         }
         gfx.circle(x, y, 1.3 * S);
-        gfx.fill({ color: STAGE_COLOUR.overseer, alpha: 0.9 });
+        gfx.fill({ color: C.stage.overseer, alpha: 0.9 });
       }
 
       // THE DRONE PORT, in the garage's yard: a pad, its ring lit. @see build-drones
@@ -531,15 +593,15 @@ export function createAiLayer(overlay: Container): AiLayer {
         const tall = (strange ? 1.25 : 1) * sc;
         const a = 0.45 + 0.15 * Math.sin(t * 5 + k);
         gfx.roundRect(x - 2.5 * sc + glitch, y - 15 * tall, 5 * sc, 11 * tall, 2 * sc);
-        gfx.fill({ color: HOLO, alpha: a });
+        gfx.fill({ color: C.holo, alpha: a });
         gfx.circle(x + glitch, y - 18 * tall, 2.6 * sc);
-        gfx.fill({ color: HOLO, alpha: a + 0.1 });
+        gfx.fill({ color: C.holo, alpha: a + 0.1 });
         gfx.ellipse(x, y, 4 * sc, 1.6 * sc);
-        gfx.fill({ color: HOLO, alpha: 0.18 });
+        gfx.fill({ color: C.holo, alpha: 0.18 });
       }
     },
-    clear: () => { gfx.clear(); holos = []; },
-    destroy: () => { gfx.parent?.removeChild(gfx); gfx.destroy(); },
+    clear: () => { gfx.clear(); add.clear(); holos = []; },
+    destroy: () => { gfx.parent?.removeChild(gfx); gfx.destroy(); add.parent?.removeChild(add); add.destroy(); },
   };
 }
 

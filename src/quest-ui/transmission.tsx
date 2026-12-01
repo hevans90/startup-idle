@@ -12,7 +12,7 @@ import { twMerge } from "tailwind-merge";
 import { clock } from "../game/quests/describe";
 import type { Disposition, Option } from "../game/quests/types";
 import { DecisionCard } from "./decision-card";
-import { Backdrop, Frame, IconButton, Text, takeoverGlitch, useGlitch } from "../ui/console";
+import { Backdrop, Frame, IconButton, SETTLE, TALK_CPS, Text, takeoverGlitch, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 
 export type TransmissionProps = {
@@ -80,6 +80,7 @@ export function Transmission({ kicker, title, lines, options, preferred, at, lef
         </div>
         {lines.slice(0, shown).map((line, i) => (
           <Text mode="sequence" key={`${title}:${i}`} as="p" text={line} className="text-sm leading-snug"
+            cps={TALK_CPS} delay={i === 0 ? SETTLE : 0}
             onDone={() => setShown((n) => Math.max(n, Math.min(lines.length + 1, i + 2)))} />
         ))}
         {shown > lines.length && (

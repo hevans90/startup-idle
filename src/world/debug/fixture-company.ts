@@ -81,6 +81,8 @@ function seedAscension(): void {
     disposition: { autonomy: 0, machine: -1 },
     path: [{ autonomy: -1, machine: 0 }, { autonomy: 0, machine: -1 }, { autonomy: -1, machine: -2 }, { autonomy: 0, machine: -2 }, { autonomy: 1, machine: -1 }, { autonomy: 0, machine: -1 }],
     latticeForm: "garden",
+    // THE FOUNDER MARKED by the path above, to bind at the Ascension. @see game/imprints
+    marks: { hustler: { free: 3, held: 3, wired: 1, human: 3, steady: 0 } },
   });
   useGeneratorStore.setState((s) => ({
     employeeManagement: { ...s.employeeManagement, deck: { ...s.employeeManagement.deck, slots: 2, ranks: { crunch: 1, redteam: 1 }, slotted: ["crunch", "redteam"] } },
@@ -112,6 +114,8 @@ function seedAscension(): void {
     useGenerationStore.setState((g) => ({
       generation: later, book: later as 2 | 3 | 4 | 5, legacy, weights: 17, past,
       fused: { hustler: past.map((p) => p.trait) },
+      // WHAT THE BOOKS BEFORE BOUND to the Hustler. @see game/imprints
+      imprints: { hustler: { free: 0, held: 3 * (later - 1), wired: 0, human: 2 * (later - 1), steady: 0 } },
       log: { ...g.log, ...(["leash", "rival", "property"].includes(legacy) ? { leashed: 1 } : ["confidant", "citizen", "partner", "together"].includes(legacy) ? { confided: 1 } : {}) },
     }));
   }

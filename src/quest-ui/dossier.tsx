@@ -28,17 +28,18 @@ export type DossierProps = {
   remembers: readonly string[];
   /** What the book's choices do now, a row each. */
   inForce?: readonly EffectRow[];
+  /** Without its panel: folded into a row of the AI tab. @see Fold */
+  bare?: boolean;
 };
 
 const TITLE = "text-[10px] font-bold uppercase tracking-widest text-ai";
 
 const TONE = { good: "text-good", bad: "text-bad" };
 
-export function DossierView({ chapters, chosen, current, at, path, remembers, inForce = [] }: DossierProps) {
+export function DossierView({ chapters, chosen, current, at, path, remembers, inForce = [], bare }: DossierProps) {
   const [open, setOpen] = useState<string | null>(null);
-  return (
-    <Panel title="The dossier" tone="ai" help="The book so far: chapters answered, where it stands, and the ending it leans to. Hover for more." className="text-xs">
-      <div className="flex flex-col gap-3">
+  const body = (
+      <div className="flex flex-col gap-3 text-xs">
         {/* THE CHAPTERS on a line. */}
         <div>
           <ol className="flex items-center gap-1" aria-label="The chapters">
@@ -103,6 +104,11 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
           </ul>
         </div>
       </div>
+  );
+  if (bare) return body;
+  return (
+    <Panel title="The dossier" tone="ai" help="The book so far: chapters answered, where it stands, and the ending it leans to. Hover for more." className="text-xs">
+      {body}
     </Panel>
   );
 }
@@ -115,7 +121,7 @@ function inForceRows(q: Pick<ReturnType<typeof useQuestStore.getState>, "effects
 }
 
 /** The dossier, from the arc as it stands. */
-export function Dossier() {
+export function Dossier({ bare }: { bare?: boolean } = {}) {
   const q = useQuestStore();
   const b = bookNow();
   const echoes = Object.assign({}, ...[...b.chapters, ...b.requests].map((c) => c.echoes ?? {})) as Record<string, string>;
@@ -125,6 +131,7 @@ export function Dossier() {
       at={q.disposition} path={q.path}
       remembers={q.flags.map((f) => echoes[f]).filter((r): r is string => !!r)}
       inForce={inForceRows(q)}
+      bare={bare}
     />
   );
 }

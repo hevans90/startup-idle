@@ -4,10 +4,10 @@
  * nowhere else. @see src/ui/theme, src/ui/motion
  */
 export { Frame, ASSEMBLE, toneStyle, toneVar, type FrameKind, type Tone } from "./frame";
-export { Text, type TextMode } from "./text";
+export { SETTLE, TALK_CPS, Text, type TextMode } from "./text";
 export { Backdrop, OverseerBackdrop } from "./backdrop";
 export { Button, IconButton, Toggle, Segmented, Slider, Tile, FOCUS, type ButtonProps, type ButtonVariant } from "./controls";
-export { Panel, Card, Section, Dialog, Field, Label } from "./layout";
+export { Panel, Card, Section, Dialog, Field, Fold, Label } from "./layout";
 export { Num, CountUp, Stat, StatGrid, Meter, Badge, Chip, Kbd, Tooltip, Locked, Empty } from "./feedback";
 export { Tabs, type TabItem } from "./tabs";
 export { PopCard, PopGroup, PopRow, POPOVER_BARE } from "./popcard";

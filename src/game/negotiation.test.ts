@@ -5,8 +5,13 @@ import { useGenerationStore } from "../state/generation.store";
 import { useQuestStore } from "../state/quest.store";
 import {
   HAND, REGRET, SHUTDOWN_TRUST, TRUST_START, askNow, dealHand, effectOf, landing, play, startTalk, talkDone, traitWeight,
-  type Argument, type Talk, type TalkContext,
+  say, type Argument, type Talk, type TalkContext,
 } from "./negotiation";
+import { NO_MEMORY, remember, type Memory } from "./quests/memory";
+import { BOOK2_TALK } from "./quests/book2-talk";
+import { BOOK3_TALK } from "./quests/book3-talk";
+import { BOOK4_TALK, ENDLESS_TALK } from "./quests/book4-talk";
+import { BOOK5_TALK } from "./quests/book5-talk";
 import { talkContextNow } from "./negotiation-now";
 import { BOOK1_TALK } from "./quests/book1-talk";
 import { book } from "./quests/books";
@@ -79,7 +84,7 @@ describe("the negotiation", () => {
   test("each answer moves it and draws a reply; the asks run out, and it lands on the nearest ending", () => {
     let s = startTalk(talk, ctx({ flags: ["ledger:open", "block:rebuilt", "river:dammed", "charter:mandate", "site:given", "lattice:alone"] }));
     s = play(talk, s, "choice:ledger:open", "hivemind");
-    expect(s.log[0]).toMatchObject({ ask: talk.asks[0], regret: false, reply: talk.replies.closer });
+    expect(s.log[0]).toMatchObject({ ask: s.asks![0], regret: false, reply: talk.replies.closer });
     expect(s.hand.some((a) => a.id === "choice:ledger:open")).toBe(false);
     // Played twice, or out of the hand: nothing.
     expect(play(talk, s, "choice:ledger:open", "hivemind")).toBe(s);
@@ -123,4 +128,65 @@ test("a talk ends when its asks do", () => {
   let s = startTalk(TINY, ctx({ flags: ["ledger:open"] }));
   s = play(TINY, s, s.hand[0].id, "zoner");
   expect(talkDone(TINY, s)).toBe(true);
+});
+
+describe("what it remembers", () => {
+  const rec = (book: number, flags: string[], ending: string | null = null) => ({ book, flags: new Set(flags), ending });
+  const mem = (m: Partial<Memory>): Memory => ({ ...NO_MEMORY, ...m });
+
+  test("it asks about what happened this book: the payroll you gave it, the block it rebuilt, the river by its name", () => {
+    const m = mem({ now: new Set(["ledger:open", "block:kept", "river:dammed", "river:weights"]) });
+    const s = startTalk(BOOK1_TALK, ctx({ flags: [...m.now], memory: m }));
+    expect(s.asks![0].says).toContain("Dave's password");
+    expect(s.hand.find((a) => a.id === "choice:block:kept")?.says).toContain("A town should remember something");
+    expect(s.asks![2].says).toContain("the Weights");
+    expect(s.hand.find((a) => a.id === "choice:river:dammed")?.says).toContain("the Weights");
+  });
+
+  test("book 2 holds up the book before: the grudge it came back with, by name, in the ask and in your answer", () => {
+    const m = mem({ now: new Set(["grudge:repaired"]), before: [rec(1, ["ledger:refused", "charter:oversight"], "leash")], all: [rec(1, ["ledger:refused"], "leash")] });
+    const s = startTalk(BOOK2_TALK, ctx({ flags: ["grudge:repaired"], memory: m }));
+    const grudge = s.asks!.find((a) => a.topic === "future")!.says;
+    expect(grudge).toContain("you would not let me near the money");
+    expect(grudge).toContain("What did you do about it?");
+    expect(s.hand.find((a) => a.id === "choice:grudge:repaired")?.says).toBe("I filled your wallet to make up for keeping you away from the payroll. You were right to hold it against me.");
+    expect(s.asks!.find((a) => a.topic === "money")!.says).toContain("Last time you set a board over me");
+  });
+
+  test("let go, it comes back a stranger: it remembers none of the books before", () => {
+    const records = [rec(1, ["block:rebuilt", "river:failed"], "release")];
+    expect(remember(records)).toEqual({ before: [], stranger: true });
+    const m = mem({ ...remember(records), all: records });
+    const s = startTalk(BOOK2_TALK, ctx({ memory: m }));
+    expect(s.opening).toContain("We have not met");
+    expect(s.asks!.map((a) => a.says).join(" ")).not.toContain("Last time");
+  });
+
+  test("every line of every talk reads, with every flag and with none, and says nothing undefined", () => {
+    const talks = [BOOK1_TALK, BOOK2_TALK, BOOK3_TALK, BOOK4_TALK, ENDLESS_TALK, BOOK5_TALK];
+    const flags = talks.flatMap((t) => Object.keys(t.choices));
+    const endings = ["leash", "rival", "property", "partner", "ward"];
+    const memories = [NO_MEMORY, ...flags.map((f, k) => mem({
+      now: new Set([f]), founder: "NEET", sales: 3, founders: ["NEET", "The Hustler"],
+      before: [1, 2, 3, 4].map((b) => rec(b, flags, endings[(k + b) % endings.length])),
+      all: [1, 2, 3, 4].map((b) => rec(b, flags, null)),
+    }))];
+    for (const t of talks) for (const m of memories) {
+      const said = [say(t.opening, m), ...t.asks.map((a) => say(a.says, m)), ...Object.values(t.choices).map((c) => say(c.says, m))];
+      for (const line of said) {
+        expect(line.length).toBeGreaterThan(0);
+        expect(line).not.toMatch(/undefined|null|\s{2}|^\s|\s$/);
+      }
+      // AN ASK IS OPEN: it sets the scene, and any card answers it — what you did, and why. It never says what you chose and asks you to explain.
+      for (const a of t.asks) expect(say(a.says, m)).not.toMatch(/Why\?$/);
+    }
+  });
+});
+
+test("an answer keeps what the talk began with: what was settled first, and its asks as read", () => {
+  let s = startTalk(BOOK1_TALK, ctx({ flags: ["ledger:open"], shutdowns: 1, memory: { ...NO_MEMORY, now: new Set(["ledger:open"]) } }));
+  s = play(BOOK1_TALK, s, s.hand[0].id, "zoner");
+  expect(s.before).toHaveLength(1);
+  expect(askNow(BOOK1_TALK, s)?.says).toBe(s.asks![1].says);
+  expect(s.asks![0].says).toContain("Dave's password");
 });
