@@ -9,6 +9,7 @@
  * rest of the game reads: what the AI does on the map, what it says, how the
  * town looks. @see stageOf
  */
+import { ROGUE_METER, natureLevel } from "../game/natures";
 import { create } from "zustand";
 import { questMeterMult } from "../game/quests/effects";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -34,6 +35,8 @@ export const singularityParts = (): { name: string; mult: number }[] => [
   { name: "The arc", mult: questMeterMult() },
   { name: "Culture", mult: cultureNow().meter },
   { name: "The Lattice", mult: modelLattice() },
+  // A SHUTDOWN FAILED: it comes back the faster. @see game/natures
+  { name: "Rogue", mult: natureLevel("rogue") ? ROGUE_METER : 1 },
 ].filter((p) => Math.abs(p.mult - 1) > 1e-9);
 
 /** Everything that makes the singularity come faster or slower, multiplied. */

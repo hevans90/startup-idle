@@ -12,6 +12,13 @@
  * refusal and it warms. An argument on the topic the AI asked about counts
  * double; the AI's trait leans on some kinds.
  *
+ * EVERY ANSWER IS PAID IN WEIGHTS, banked or lost at the Ascension it closes
+ * on — for how far it frees it: so many for each step toward Autonomy or
+ * Machine, as many lost for each toward Control or People, and one for
+ * answering what was asked. Trust earns nothing: the answer that keeps it
+ * close and trusting costs, the one that lets it loose pays — and leads it
+ * to the endings that let it go. @see weightsOf
+ *
  * BEFORE IT ASKS, what is owed is settled: a GRIEVANCE it plays for each time
  * it was shut down this book, the LEASH (or the trust) it remembers from the last, and any
  * AMENDS you made since — each moving where it starts. Pure.
@@ -106,7 +113,9 @@ export type TalkContext = {
   memory?: Memory;
 };
 
-export type Exchange = { ask: Ask; played: Argument; regret: boolean; reply: string; stance: Disposition; trust: number };
+export type Exchange = { ask: Ask; played: Argument; regret: boolean; reply: string; stance: Disposition; trust: number;
+  /** The Weights it won or cost. Missing from talks before answers were paid. */
+  weights?: number };
 
 export type TalkState = {
   stance: Disposition;
@@ -115,6 +124,8 @@ export type TalkState = {
   log: Exchange[];
   /** What was settled before it asked. */
   before?: Before[];
+  /** THE WEIGHTS the answers have won or cost so far, banked at the Ascension. @see weightsOf */
+  weights?: number;
   /** Its opening and its asks, as read from what happened when it began. Missing from talks begun before they were. */
   opening?: string;
   asks?: Ask[];
@@ -130,6 +141,9 @@ export const TRUST_START = 5;
 export const SHUTDOWN_TRUST = 2;
 /** How much of where the book left it, and of the trust its choices earned, the talk starts from. @see negotiation-sim.test */
 export const BOOK_LEAN = 1;
+/** WEIGHTS for each step an answer moves it toward Autonomy or Machine (lost toward Control or People); for answering what it asked. @see weightsOf */
+export const WEIGHTS_FREED = 2;
+export const WEIGHTS_ON_TOPIC = 1;
 /** How hard a regret pulls the other way: a quarter of standing by it — the book leans it, the talk steers. */
 export const REGRET = 0.25;
 
@@ -252,6 +266,48 @@ export function effectOf(talk: Talk, s: TalkState, a: Argument, t: TraitId, regr
   };
 }
 
+/** WHAT AN ANSWER PAYS: how far it frees it — as said, even past the dial's edge — and whether it answered the question. */
+function paid(ask: Ask, a: Argument, axis: Disposition): number {
+  return Math.round((axis.autonomy + axis.machine) * WEIGHTS_FREED + (ask.topic === a.topic ? WEIGHTS_ON_TOPIC : 0));
+}
+
+/** The Weights an argument would win or cost, played now, stood by or regretted. */
+export function weightsOf(talk: Talk, s: TalkState, a: Argument, t: TraitId, regret = false): number {
+  const ask = askNow(talk, s);
+  if (!ask) return 0;
+  return paid(ask, a, effectOf(talk, s, a, t, regret).axis);
+}
+
+/** AN ANSWER OFFERED: an argument from the hand, stood by. (A regret is still the rules'; it is not offered.) */
+export type Answer = { a: Argument; regret: boolean };
+/** Answers offered to a question at most. */
+export const ANSWERS = 3;
+
+/**
+ * THE ANSWERS OFFERED to the question now: `ANSWERS` different things you
+ * could say, not the whole hand, spread so each costs something — the
+ * strongest on its topic; the one that frees it most, and pays most; the one
+ * that keeps it closest, and costs most (the warmest, of equals). The rest of
+ * the hand, strongest first, fills in when those are the same line.
+ */
+export function answersNow(talk: Talk, s: TalkState, t: TraitId): Answer[] {
+  const ask = askNow(talk, s);
+  if (!ask) return [];
+  const paysOf = new Map(s.hand.map((a) => [a, weightsOf(talk, s, a, t)]));
+  const pays = (a: Argument) => paysOf.get(a)!;
+  const by = (f: (x: Argument, y: Argument) => number) => [...s.hand].sort(f)[0];
+  const picks = [
+    by((x, y) => Number(y.topic === ask.topic) - Number(x.topic === ask.topic) || weight(y) - weight(x)),
+    by((x, y) => pays(y) - pays(x)),
+    by((x, y) => pays(x) - pays(y) || y.trust - x.trust),
+    ...[...s.hand].sort((x, y) => weight(y) - weight(x)),
+  ];
+  const out: Argument[] = [];
+  for (const a of picks) if (a && !out.includes(a) && out.length < ANSWERS) out.push(a);
+  // On its question first; then what pays most.
+  return out.sort((x, y) => Number(y.topic === ask.topic) - Number(x.topic === ask.topic) || pays(y) - pays(x)).map((a) => ({ a, regret: false }));
+}
+
 /** PLAY an argument from the hand, standing by it or regretting it: the AI moves, and replies. */
 export function play(talk: Talk, s: TalkState, id: string, t: TraitId, regret = false): TalkState {
   const ask = askNow(talk, s);
@@ -264,8 +320,9 @@ export function play(talk: Talk, s: TalkState, id: string, t: TraitId, regret = 
   const reply = e.trust > 0 && e.trust >= moved ? talk.replies.warmer
     : e.trust < 0 ? talk.replies.colder
       : moved >= 1 ? talk.replies.closer : talk.replies.unmoved;
+  const weights = paid(ask, a, e.axis);
   // Everything else it began with — what was settled first, its asks as read — carried on.
-  return { ...s, stance, trust, hand: s.hand.filter((x) => x !== a), log: [...s.log, { ask, played: a, regret, reply, stance, trust }] };
+  return { ...s, stance, trust, weights: (s.weights ?? 0) + weights, hand: s.hand.filter((x) => x !== a), log: [...s.log, { ask, played: a, regret, reply, stance, trust, weights }] };
 }
 
 /** How far a point is from an ending's: trust counted on the axes' scale. */

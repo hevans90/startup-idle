@@ -14,13 +14,16 @@ import { DataCentre } from "../world/play/datacentre-panel";
 import { QuestDossier } from "../quest-ui/arc";
 import { Fold, Num } from "../ui/console";
 import { ascensionWeights } from "../game/ascension";
+import { natureName, natureNow } from "../game/natures";
 import { useTicking } from "../hooks/use-ticking";
+import { NatureSays } from "./negotiation-parts";
 
 export function AiTab() {
   useTicking(2000);
   const g = useGenerationStore();
   const answered = Object.keys(useQuestStore((s) => s.chapters)).length;
   const book = bookNow(), chapters = book.chapters.length;
+  const nature = natureNow();
   const slotted = MODULES.filter((m) => g.slotted.includes(m.id));
   return (
     <div className="flex flex-col gap-2 p-2 text-xs text-fg">
@@ -30,6 +33,12 @@ export function AiTab() {
         <span title="Spent on modules between companies, on the founder screen"><Num role="weights">{g.weights}</Num> Weights</span>
         <span title="Weights an Ascension now would bank: training runs, Equity sold for, most agents run">+<Num role="weights">{ascensionWeights()}</Num> at the Ascension</span>
       </p>
+      {/* ITS NATURE, from the talk at the last Ascension. @see game/natures */}
+      {nature && (
+        <Fold label="Its nature" value={natureName(nature)}>
+          <NatureSays nature={nature} />
+        </Fold>
+      )}
       <DataCentre />
       {chapters > 0 && (
         <Fold label="Its book" value={`${book.title} · ${answered}/${chapters}`}>

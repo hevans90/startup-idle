@@ -24,6 +24,8 @@ export type QuestWorld = {
   /** How far the Lattice is charged, 0–1. */
   lattice: number;
   site: boolean;
+  /** Its racks still dark after a shutdown. @see shutDown */
+  dark?: boolean;
 };
 
 /** How far it is, and the seconds held so far. */

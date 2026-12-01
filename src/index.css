@@ -260,6 +260,15 @@ html.ui-calm .talk-line-in, html.ui-calm .talk-beacon { animation: none; }
   to { opacity: 1; transform: none; }
 }
 .card-deal { animation: card-deal 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+/* WHAT AN ANSWER WON OR COST, rising over the talk and fading. @see NegotiationScreen */
+@keyframes weights-burst {
+  0% { opacity: 0; transform: translateY(24px) scale(0.7); }
+  18% { opacity: 1; transform: translateY(0) scale(1.08); }
+  30% { transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-60px); }
+}
+.weights-burst { animation: weights-burst 1.4s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 /* The one picked: up, brighter, away into the deck. */
 @keyframes card-pick {
   0% { transform: none; filter: none; }
@@ -478,8 +487,14 @@ body.asc-film [data-film="screen"] { visibility: visible; }
 }
 @keyframes asc-blink { 50% { opacity: 0; } }
 .asc-blink { animation: asc-blink 1s steps(1, end) infinite; }
+/* A RISK under the pointer: its warning sign blinks. @see Choice kind="risk" */
+.group:hover .asc-blink-hover { animation: asc-blink 0.5s steps(1, end) infinite; }
 /* A choice under the pointer, lit in the Ascension's colour. (Over its inline dark.) @see Choice */
 .asc-choice-button:hover .asc-choice:not([data-filled]),
 .asc-choice-button:focus-visible .asc-choice:not([data-filled]) {
   background: color-mix(in oklab, var(--asc-hot) 24%, #0a0208) !important;
+}
+.asc-choice-button:hover .asc-choice[data-filled],
+.asc-choice-button:focus-visible .asc-choice[data-filled] {
+  background: color-mix(in oklab, var(--asc-hot) 88%, #000) !important;
 }

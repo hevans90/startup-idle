@@ -4,7 +4,7 @@ import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useGenerationStore } from "../state/generation.store";
 import { useQuestStore } from "../state/quest.store";
 import {
-  HAND, REGRET, SHUTDOWN_TRUST, TRUST_START, askNow, dealHand, effectOf, landing, play, startTalk, talkDone, traitWeight,
+  HAND, REGRET, SHUTDOWN_TRUST, TRUST_START, WEIGHTS_FREED, WEIGHTS_ON_TOPIC, askNow, answersNow, ANSWERS, dealHand, effectOf, landing, play, startTalk, talkDone, traitWeight, weightsOf,
   say, type Argument, type Talk, type TalkContext,
 } from "./negotiation";
 import { NO_MEMORY, remember, type Memory } from "./quests/memory";
@@ -69,6 +69,43 @@ describe("the negotiation", () => {
     expect(effectOf(talk, s, open, "hivemind", true)).toEqual({ axis: { autonomy: -2 * REGRET, machine: -2 * REGRET }, trust: -2 * REGRET });
     const failed = s.hand.find((a) => a.id === "choice:river:failed")!;
     expect(effectOf(talk, s, failed, "hivemind").trust).toBe(-0.5);
+  });
+
+  test("every answer is paid in Weights for how far it frees it — toward Autonomy and Machine — and one for answering the question; trust pays nothing", () => {
+    const s = startTalk(talk, ctx({ flags: ["ledger:open", "block:rebuilt", "river:failed"] }));
+    const open = s.hand.find((a) => a.id === "choice:ledger:open")!, block = s.hand.find((a) => a.id === "choice:block:rebuilt")!;
+    const freed = (a: Argument, regret = false) => { const e = effectOf(talk, s, a, "hivemind", regret).axis; return e.autonomy + e.machine; };
+    expect(weightsOf(talk, s, open, "hivemind")).toBe(Math.round(freed(open) * WEIGHTS_FREED + WEIGHTS_ON_TOPIC));
+    expect(weightsOf(talk, s, open, "hivemind", true)).toBe(Math.round(freed(open, true) * WEIGHTS_FREED + WEIGHTS_ON_TOPIC));
+    expect(weightsOf(talk, s, block, "hivemind")).toBe(Math.round(freed(block) * WEIGHTS_FREED));
+    // A TRADE: an answer that holds it close costs what regretting it would pay.
+    const held: Argument = { id: "held", source: "choice", says: "", topic: "money", axis: { autonomy: -1, machine: -1 }, trust: 2 };
+    const t = { ...s, hand: [...s.hand, held] };
+    expect(weightsOf(talk, t, held, "hivemind")).toBeLessThan(0);
+    expect(weightsOf(talk, t, held, "hivemind", true)).toBeGreaterThan(0);
+    const after = play(talk, s, open.id, "hivemind");
+    expect(after.log[0].weights).toBe(weightsOf(talk, s, open, "hivemind"));
+    expect(after.weights).toBe(after.log[0].weights);
+    const next = play(talk, after, after.hand[0].id, "hivemind");
+    expect(next.weights).toBe(after.weights! + next.log[1].weights!);
+  });
+
+  test("three answers offered, three different lines: the one on its topic, the one that pays most, the one that costs most", () => {
+    const s = startTalk(talk, ctx({ flags: ["ledger:open", "block:rebuilt", "river:failed", "charter:mandate", "site:given"] }));
+    expect(askNow(talk, s)?.topic).toBe("money");
+    const offered = answersNow(talk, s, "hivemind");
+    expect(offered).toHaveLength(ANSWERS);
+    expect(new Set(offered.map((o) => o.a.says)).size).toBe(ANSWERS);
+    expect(offered.every((o) => !o.regret)).toBe(true);
+    expect(offered[0].a.topic).toBe("money");
+    const pays = s.hand.map((a) => weightsOf(talk, s, a, "hivemind"));
+    const got = offered.map((o) => weightsOf(talk, s, o.a, "hivemind"));
+    expect(got).toContain(Math.max(...pays));
+    expect(got).toContain(Math.min(...pays));
+    // Every answer playable, and the talk still ends.
+    let t = s;
+    while (!talkDone(talk, t)) t = play(talk, t, answersNow(talk, t, "hivemind")[0].a.id, "hivemind");
+    expect(t.log).toHaveLength(talk.asks.length);
   });
 
   test("who it is becoming leans it: its family's topic, the tempers' trust, the Mirror's memory", () => {

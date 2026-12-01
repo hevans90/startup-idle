@@ -15,6 +15,7 @@
  * agents there are and what the map says about its racks. With no map (a
  * simulation, a test) every agent is at full power and there is room for all.
  */
+import { ENGINE_RACK, natureLevel } from "./natures";
 import { projectReading } from "./projects";
 import { fusionNow } from "./fusion";
 import { moduleLevel } from "./modules";
@@ -49,7 +50,7 @@ export const agentCost = (owned: number): number => AGENT_BASE_COST * Math.pow(A
 
 /** Agents a rack runs: four, and more for a Hivemind fused in, the Rack Density module, an AI trained on itself, and Agent Swarm. @see game/fusion, game/modules, game/training, game/culture */
 export const agentsARack = (): number =>
-  AGENTS_A_RACK + fusionNow().agentsPerRack + moduleLevel("rack-density") + (skillOf("itself") >= 1 ? 1 : 0) + cultureNow().rackAgents;
+  AGENTS_A_RACK + fusionNow().agentsPerRack + moduleLevel("rack-density") + (skillOf("itself") >= 1 ? 1 : 0) + cultureNow().rackAgents + ENGINE_RACK[natureLevel("engine")];
 
 /** Whether agents can be spun up at all: the Data Centre stands, or there is no map to ask. */
 export function agentsOpen(): boolean {

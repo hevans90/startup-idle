@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import type { Chapter, Request } from "../game/quests/types";
 import type { QuestWorld } from "../game/quests/objectives";
-import { questIncomeMult } from "../game/quests/effects";
+import { questIncomeMult, questMorale } from "../game/quests/effects";
+import { MAYOR_ASKS, MAYOR_SNUB, MAYOR_SNUB_S } from "../game/natures";
 import { CHAPTER_WAIT, LONGEST_STEP, REQUEST_EVERY, REQUEST_WAIT, setFamilyLean, useQuestStore } from "./quest.store";
 import { useGenerationStore } from "./generation.store";
 import { useFounderStore } from "./founder.store";
@@ -124,6 +125,20 @@ describe("the arc", () => {
     for (let k = 0; k < REQUEST_WAIT; k++) step({ meter: 45 });
     expect(q().requests.press).toBe(1);
     expect(q().flags).toContain("press:b");
+  });
+
+  test("under the Mayor, requests come oftener, and one left to answer itself costs morale a while", () => {
+    useGenerationStore.setState({ nature: { id: "mayor", level: 2 } });
+    useQuestStore.setState({ chapters: { ledger: 2, thirst: 0 } });
+    setFamilyLean(() => ({ shepherd: 1 }));
+    step({ meter: 45 }, 1, () => 0);
+    expect(q().requestIn).toBeCloseTo(REQUEST_EVERY[0] / MAYOR_ASKS[2] - 1);
+    for (let k = 0; k < REQUEST_EVERY[0]; k++) step({ meter: 45 }, 1, () => 0.6);
+    for (let k = 0; k < REQUEST_WAIT; k++) step({ meter: 45 });
+    expect(questMorale()).toBe(-MAYOR_SNUB[2]);
+    // Below the Colleague, so nothing more is asked meanwhile.
+    for (let k = 0; k < MAYOR_SNUB_S + 1; k++) step({ meter: 30 });
+    expect(questMorale()).toBe(0);
   });
 
   test("belongs to its book; the Ascension closes it into the record, and endless play asks no chapter", () => {

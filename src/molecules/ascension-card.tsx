@@ -7,8 +7,10 @@
  */
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
+import { twMerge } from "tailwind-merge";
+
 import { hushSwells, sfx } from "../audio/sound";
-import { DARK_MS, SHUTDOWN_AT, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
+import { DARK_MS, SHUTDOWN_AT, ascensionEquity, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
 import { useTicking } from "../hooks/use-ticking";
@@ -26,6 +28,10 @@ import { Cinematic } from "./ascension-cinematic";
 import { ascensionLine } from "../game/quests/ascension-lines";
 import { stanceNow } from "../game/negotiation-now";
 import { choiceCamera } from "../world/play/map-focus";
+import { formatCurrency } from "../utils/money-utils";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import { FIRE_SALE, failShutdown } from "../game/acquisition";
+import { ShutdownPuzzle } from "./shutdown-puzzle";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -46,12 +52,19 @@ export function AscensionCard() {
   const kick = useRef<Kick | null>(null);
   kick.current = glitch;
   const going = useRef(false);
+  // SHUT IT DOWN, played: its breakers cut in time, it is shut down; not, it sells the company. @see ShutdownPuzzle, failShutdown
+  const [cutting, setCutting] = useState(false);
   const shut = () => {
     if (going.current) return;
     going.current = true;
-    if (isCalm()) return shutDown();
+    if (isCalm()) return setCutting(true);
     kick.current?.({ strength: 1.8, burst: 0.7 });
-    window.setTimeout(() => shutDown(), 650);
+    window.setTimeout(() => setCutting(true), 650);
+  };
+  const ended = (ok: boolean) => {
+    setCutting(false);
+    if (ok) shutDown();
+    else failShutdown();
   };
   // INTO THE TALK: torn once more, then the screen is its. @see NegotiationScreen
   const talk = () => {
@@ -67,6 +80,7 @@ export function AscensionCard() {
   useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
   // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
   useEffect(() => { if (value < 100) going.current = false; }, [value]);
+  if (cutting) return <ShutdownPuzzle onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
   // A CLICK ANYWHERE skips it. @see skipSequence
@@ -106,6 +120,11 @@ export function AscensionCard() {
             <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
             <span className="font-display text-2xl">{talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" /></span>
           </Chamfer>
+          {/* AND ITS EQUITY, what selling it now would pay. @see ascensionEquity */}
+          <Chamfer>
+            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Equity</span>
+            <span className="font-display text-2xl"><CountUp to={ascensionEquity()} format={(v) => `+${formatCurrency(Math.round(v), { showDollarSign: false })}`} role="good" /></span>
+          </Chamfer>
           <Chamfer>
             <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Likely trait</span>
             <span className="font-display text-2xl"><span className="asc-chroma">{likely.trait.name}</span> <span className="text-base opacity-70">{Math.round(likely.odds * 100)}%</span></span>
@@ -115,8 +134,16 @@ export function AscensionCard() {
           <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
             <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>
           </Tooltip>
-          <Tooltip content={tip(<>Agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%. It will remember.</>)}>
-            <Choice confirm onPick={shut}>Shut it down</Choice>
+          {/* A RISK: its own look, and a warning on hover. @see ShutdownPuzzle, failShutdown */}
+          <Tooltip content={
+            <div className="flex max-w-80 flex-col gap-1.5 border-l-2 pl-2 text-xs" style={{ borderColor: RISK }}>
+              <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size={14} /> Risk</b>
+              <p>Cut three breakers against the clock while it fights you.</p>
+              <p><b>Cut:</b> agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%.</p>
+              <p style={{ color: RISK }}><b>Fail:</b> it sells the company for {Math.round(FIRE_SALE * 100)}% of its Equity, and your next AI goes rogue.</p>
+            </div>
+          }>
+            <Choice kind="risk" confirm onPick={shut}>Shut it down</Choice>
           </Tooltip>
           {/* THE SHUTDOWN BRANCH'S WAY OUT. @see containOpen */}
           {containOpen() && (
@@ -134,6 +161,9 @@ export function AscensionCard() {
   );
   return <Cinematic done founderSpeaks={founderSpeaks}>{choice}</Cinematic>;
 }
+
+/** A risk's colour: the shutdown's, red on the dark card whatever the AI's colour. */
+const RISK = "#ff3d3d";
 
 /** The chamfered outline the choice's pieces share: two corners cut, edged in its colour. */
 const CUT_CORNERS = "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)";
@@ -153,7 +183,7 @@ function Chamfer({ children }: { children: ReactNode }) {
  * as the kit's own buttons do. @see Button confirm
  */
 const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
-  kind?: "primary" | "secondary" | "quiet";
+  kind?: "primary" | "secondary" | "quiet" | "risk";
   confirm?: boolean;
   onPick: () => void;
   children: ReactNode;
@@ -165,9 +195,30 @@ const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButto
     return () => window.clearTimeout(t);
   }, [armed]);
   const filled = kind === "primary" || armed;
+  if (kind === "risk") {
+    return (
+      <button ref={ref} type="button" {...rest}
+        className="group relative min-w-40 cursor-pointer p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4"
+        style={{ background: RISK, clipPath: CUT_CORNERS, outlineColor: RISK }}
+        onClick={() => {
+          if (confirm && !armed) { setArmed(true); sfx("alert"); return; }
+          if (confirm) { setArmed(false); sfx("confirm"); }
+          onPick();
+        }}
+        onBlur={(e) => { setArmed(false); onBlur?.(e); }}>
+        <span className="relative flex items-center justify-center gap-2 overflow-hidden px-6 py-3" style={{ clipPath: CUT_CORNERS, background: armed ? "color-mix(in oklab, " + RISK + " 75%, #000)" : "#140304", color: "#fff" }}>
+          {/* Hazard stripes, brighter under the pointer. */}
+          <span aria-hidden className="absolute inset-0 opacity-25 transition-opacity group-hover:opacity-60"
+            style={{ background: `repeating-linear-gradient(135deg, ${RISK} 0 6px, transparent 6px 14px)` }} />
+          <IconAlertTriangle aria-hidden size={16} className={twMerge("relative", armed ? "asc-blink" : "asc-blink-hover")} style={{ color: armed ? "#fff" : RISK }} />
+          <span className="relative font-bold">{armed ? "Press again" : children}</span>
+        </span>
+      </button>
+    );
+  }
   return (
     <button ref={ref} type="button" {...rest}
-      className={`asc-choice-button relative min-w-40 p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === "quiet" ? "opacity-70 hover:opacity-100" : ""}`}
+      className={`asc-choice-button relative min-w-40 cursor-pointer p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === "quiet" ? "opacity-70 hover:opacity-100" : ""}`}
       style={{ background: kind === "quiet" ? "color-mix(in oklab, var(--asc-hot) 40%, transparent)" : "var(--asc-hot)", clipPath: CUT_CORNERS, outlineColor: "var(--asc-hot)" }}
       onClick={() => {
         if (confirm && !armed) { setArmed(true); return; }
@@ -176,9 +227,9 @@ const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButto
       }}
       onBlur={(e) => { setArmed(false); onBlur?.(e); }}>
       <span data-filled={filled || undefined} className="asc-choice flex items-center justify-center gap-2 px-6 py-3"
-        style={{ clipPath: CUT_CORNERS, background: filled ? "var(--asc-hot)" : "#0a0208", color: filled ? "#0a0208" : "#f4e8ee" }}>
-        <span aria-hidden className="opacity-60">{filled ? "■" : "□"}</span>
-        <span className={armed ? "asc-chroma" : ""}>{armed ? "Press again" : children}</span>
+        style={{ clipPath: CUT_CORNERS, background: filled ? "color-mix(in oklab, var(--asc-hot) 70%, #000)" : "#0a0208", color: "#fff" }}>
+        <span aria-hidden className={twMerge("opacity-70", armed && "asc-blink")}>{filled ? "■" : "□"}</span>
+        <span className="font-bold">{armed ? "Press again" : children}</span>
       </span>
     </button>
   );

@@ -50,6 +50,7 @@ export function questWorld(g: Grid): QuestWorld {
     keep: q.keep !== null,
     lattice: latticeCharge(),
     site: !!q.site,
+    dark: (useAgentsStore.getState().darkUntil ?? 0) > Date.now(),
   };
 }
 

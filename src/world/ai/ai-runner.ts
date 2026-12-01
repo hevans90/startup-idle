@@ -14,13 +14,15 @@
 import { DRONE_SWARM, moduleLevel } from "../../game/modules";
 import { aiTraitNow } from "../../game/ai-trait";
 import { TAKEOVER_VOICES } from "../../game/quests/takeover-voices";
+import { ROGUE_TAKE_S, SWARM_BUILD_S, SWARM_NODES, SWARM_TAKE_S, asGift, natureLevel } from "../../game/natures";
+import { placeStructure } from "../play/build-actions";
 import { questCharter, questWarnSeconds } from "../../game/quests/effects";
 import type { Stage } from "../../state/ai-singularity.store";
 import { structureAt, type Grid, type Structure } from "../grid";
 import { housedBy } from "../../game/housing";
 import { structureDef } from "../structures/def";
 import { HANGAR_SPEED, MAX_HANGARS } from "../../game/agents";
-import { INTERVAL, chooseAction, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
+import { aiBuildingSite, INTERVAL, chooseAction, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
 import { useSessionStore } from "../../state/session.store";
 import { ARRIVALS, VETO_REPLIES, nextMemoIn, pickMemo } from "./memos";
 import { COUNTER_SHARE, COUNTER_SHARE_MOST, useCounterStore } from "../../state/counter.store";
@@ -48,7 +50,9 @@ export type AiMemo = { text: string; at: number };
  * last looked, for the memos. @see Juice.landed, WARN_MS
  */
 export type Pending = { action: Extract<AiAction, { kind: "convert" }>; def: string; until: number };
-export type AiRunner = { clock: number; jobs: DroneJob[]; log: AiMemo[]; lastAt: number | null; memoIn: number | null; landed: Cell[]; pending: Pending[]; said: string[] };
+export type AiRunner = { clock: number; jobs: DroneJob[]; log: AiMemo[]; lastAt: number | null; memoIn: number | null; landed: Cell[]; pending: Pending[]; said: string[];
+  /** THE SWARM'S CLOCKS: seconds since its last gift, and since its last mark. @see stepSwarm */
+  swarm?: { build: number; take: number } };
 export const createAiRunner = (): AiRunner => ({ clock: 0, jobs: [], log: [], lastAt: null, memoIn: null, landed: [], pending: [], said: [] });
 /** How long a takeover is announced before it is done, ms; twice as long under the Oversight Board, and longer for a chapter that says so. @see questCharter, questWarnSeconds */
 export const WARN_MS = 60_000;
@@ -164,8 +168,12 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
     const from = centreOf(dc), to = p.action.at;
     r.jobs.push({ action: p.action, from, to, t: 0, fly: Math.hypot(to.x - from.x, to.y - from.y) / speed });
   }
+  // ITS NATURE's own clocks. @see game/natures
+  stepSwarm(r, g, ai, dt, now, rand);
   const interval = INTERVAL[ai.stage];
   if (!interval) { r.clock = 0; r.lastAt = now; return did; }
+  // THE ENGINE builds nothing of its own. @see game/natures
+  if (natureLevel("engine") > 0) { r.clock = 0; r.lastAt = now; return did; }
   r.clock += aiPace(g, ai, dt);
   r.lastAt = now;
   if (r.clock < interval || r.jobs.length >= MAX_DRONES) return did;
@@ -183,6 +191,32 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   const from = centreOf(dc);
   r.jobs.push({ action: a, from, to, t: 0, fly: Math.hypot(to.x - from.x, to.y - from.y) / speed });
   return did;
+}
+
+/**
+ * THE SWARM, on its own clocks, whatever its stage once it has one: an AI
+ * node raised free near the Data Centre every so often, up to so many; and
+ * one of your buildings marked to take, announced and refusable as ever.
+ * @see game/natures SWARM_BUILD_S, SWARM_TAKE_S
+ */
+function stepSwarm(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number, rand: () => number): void {
+  const l = natureLevel("swarm"), rogue = !!natureLevel("rogue");
+  if ((!l && !rogue) || !INTERVAL[ai.stage]) return;
+  const dc = [...g.structures.values()].find((s) => s.def === "datacentre" && !s.build);
+  if (!dc) return;
+  const sw = (r.swarm ??= { build: 0, take: 0 });
+  sw.build += dt; sw.take += dt;
+  if (l && sw.build >= SWARM_BUILD_S[l]) {
+    sw.build = 0;
+    const nodes = [...g.structures.values()].filter((s) => s.def === "ai-node").length;
+    const at = nodes < SWARM_NODES[l] ? aiBuildingSite(g, "ai-node", dc) : null;
+    if (at && asGift(() => placeStructure("ai-node", at))) { r.landed.push(at); r.said.push("I have raised another node. You need not thank me."); }
+  }
+  if (sw.take >= (rogue ? ROGUE_TAKE_S : SWARM_TAKE_S[l])) {
+    sw.take = 0;
+    const a = takeoverCandidate(g, ai.stage, rand);
+    if (a && !pendingAt(r, a.at)) announce(r, g, a, now);
+  }
 }
 
 /**
@@ -227,7 +261,8 @@ export function vetoAt(r: AiRunner, g: Grid, x: number, y: number, peek = false)
     const by = (c: Cell) => Math.abs(c.x - x) <= 1 && Math.abs(c.y - y) <= 1;
     return by({ x: Math.round(to.x), y: Math.round(to.y) }) || (!!near && by({ x: Math.round(near.x), y: Math.round(near.y) }));
   };
-  const p = r.pending.find((q) => covers(q.action, q.action.at, null));
+  // THE ROGUE's takeovers cannot be refused. @see game/natures
+  const p = natureLevel("rogue") ? undefined : r.pending.find((q) => covers(q.action, q.action.at, null));
   if (p) { if (!peek) r.pending = r.pending.filter((q) => q !== p); return p.action; }
   const job = r.jobs.find((j) => covers(j.action, j.to, droneAt(j)));
   if (job) { if (!peek) r.jobs = r.jobs.filter((j) => j !== job); return job.action; }
@@ -260,7 +295,8 @@ export function announce(r: AiRunner, g: Grid, a: Extract<AiAction, { kind: "con
   r.pending.push({ action: { ...a, why: takenSays(s) }, def: s.def, until: now + warnMs() });
   // WHERE ITS PEOPLE GO, said: lived in, it is taken only with beds to spare. @see sparesFor
   const moving = lived(s) ? " Its people move into spare beds." : "";
-  r.said.push(`${voice.announce(what, Math.round(warnMs() / 1000))}${moving} It is marked in red. Click it to refuse.`);
+  // THE ROGUE is not refused. @see vetoAt
+  r.said.push(`${voice.announce(what, Math.round(warnMs() / 1000))}${moving} It is marked in red.${natureLevel("rogue") ? "" : " Click it to refuse."}`);
 }
 
 /** A building as its family names it in a sentence. */

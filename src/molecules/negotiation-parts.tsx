@@ -2,14 +2,15 @@
  * THE NEGOTIATION'S PIECES: the dial it stands on — the book's endings, the
  * ground each would win at the trust it has now, the path it has come and
  * where an answer would take it; the trust between you, as a bar; and an
- * argument from your hand, as a card, stood by or regretted.
+ * answer offered, as a row, stood by or regretted for Weights.
  * @see NegotiationScreen
  */
+import { NATURES, natureName, type Nature } from "../game/natures";
 import { twMerge } from "tailwind-merge";
 
 import { landing, TRUST_MOST, type Argument, type Talk, type TalkEnding } from "../game/negotiation";
 import { AXIS_MOST, type Disposition } from "../game/quests/types";
-import { Frame, FOCUS } from "../ui/console";
+import { FOCUS } from "../ui/console";
 import type { Role } from "../ui/theme/tokens";
 
 /** Each ending's colour, on the dial and wherever it is named. */
@@ -137,77 +138,87 @@ export function TrustBar({ trust, ghost, wants, moves }: { trust: number; ghost?
   );
 }
 
-/** What an answer does, as signed rows: an arrow for each axis, trust good or bad. */
-export function effectParts(e: Effect): { label: string; tone: "good" | "bad" | "ai" }[] {
+const TONE = { good: "text-good", bad: "text-bad" };
+/** WHAT IT DOES, in play: the rows given — the agents, your staff, the meter, its district — then trust. */
+export function Does({ rows, trust, className }: { rows: readonly { label: string; tone: "good" | "bad" }[]; trust?: number; className?: string }) {
   const n = (v: number) => Math.round(Math.abs(v) * 10) / 10;
-  const parts: { label: string; tone: "good" | "bad" | "ai" }[] = [];
-  if (e.axis.autonomy) parts.push({ label: e.axis.autonomy > 0 ? `→ Autonomy ${n(e.axis.autonomy)}` : `← Control ${n(e.axis.autonomy)}`, tone: "ai" });
-  if (e.axis.machine) parts.push({ label: e.axis.machine > 0 ? `↑ Machine ${n(e.axis.machine)}` : `↓ People ${n(e.axis.machine)}`, tone: "ai" });
-  if (e.trust) parts.push({ label: `Trust ${e.trust > 0 ? "+" : "−"}${n(e.trust)}`, tone: e.trust > 0 ? "good" : "bad" });
-  return parts;
-}
-
-const TONE = { good: "text-good", bad: "text-bad", ai: "text-ai" };
-function Effects({ e, className }: { e: Effect; className?: string }) {
-  const parts = effectParts(e);
+  const all = [...rows, ...(trust ? [{ label: `Trust ${trust > 0 ? "+" : "−"}${n(trust)}`, tone: trust > 0 ? "good" as const : "bad" as const }] : [])];
   return (
     <span className={twMerge("flex flex-wrap gap-x-2 gap-y-0.5", className)}>
-      {parts.length ? parts.map((p) => <span key={p.label} className={TONE[p.tone]}>{p.label}</span>) : <span className="text-fg-muted">Moves nothing</span>}
+      {all.length ? all.map((p) => <span key={p.label} className={TONE[p.tone]}>{p.label}</span>) : <span className="text-fg-muted">Changes nothing</span>}
     </span>
   );
 }
 
-/** Where an argument comes from, as the card says it. */
+/** WHAT IT WILL BE, the next company: its nature, what it gives and what it costs. @see game/natures */
+export function NatureSays({ nature, className }: { nature: Nature | null; className?: string }) {
+  const def = nature && NATURES[nature.id];
+  return (
+    <span className={twMerge("flex flex-col gap-0.5", className)}>
+      <b className="text-ai">{natureName(nature)}</b>
+      {def && <><span className="text-good">{def.gives(nature.level)}</span><span className="text-bad">{def.costs(nature.level)}</span></>}
+    </span>
+  );
+}
+
+/** A change in Weights, signed, large: won in the Weights' colour, lost in red. */
+export function WeightsChange({ n, className }: { n: number; className?: string }) {
+  return (
+    <span className={twMerge("flex items-baseline gap-1 tabular-nums", n > 0 ? "text-weights" : n < 0 ? "text-bad" : "text-fg-muted", className)}>
+      <span className="font-display text-2xl leading-none">{n > 0 ? "+" : n < 0 ? "−" : "±"}{Math.abs(n)}</span>
+      <span className="text-[10px] uppercase tracking-widest">Weights</span>
+    </span>
+  );
+}
+
+/** Where a line comes from, as its row says it. */
 const SOURCE: Record<Argument["source"], string> = { choice: "What you did", culture: "How you run it", town: "The town" };
 
 /**
- * AN ARGUMENT, as a card: where it comes from, its topic — doubled when it is
- * the one asked about — what you would say, and the two ways to say it, each
- * with what it would do. Looking at either ghosts it on the dial.
+ * AN ANSWER, as a row: where the line comes from, its topic — marked when it
+ * is the one asked about — what you would say, and, large, the Weights it wins or costs,
+ * with how it moves the AI beneath, and the ending it would turn it toward. One click answers; looking at it ghosts
+ * it on the dial.
  */
-export function ArgumentCard({ a, onTopic, stand, regret, index, ready, leaving, moves, onPlay, onLook }: {
+export function AnswerRow({ a, regret, onTopic, e, nature, heads, index, ready, leaving, moves, onPlay, onLook }: {
   a: Argument;
+  /** The nature it would leave the next company with, when that is not the one it has now: undefined, no change. @see natureOf */
+  nature?: Nature | null;
+  /** The ending it would turn the talk toward, when that is not the one it heads for now. */
+  heads: { name: string; colour: string } | null;
+  regret: boolean;
   onTopic: boolean;
-  stand: Effect;
-  regret: Effect;
-  /** Its place in the hand: when it is dealt in. */
+  e: Effect & { weights: number };
+  /** Its place in the list: when it is dealt in. */
   index: number;
   /** The AI has finished speaking: it can be answered. */
   ready: boolean;
   /** Played: on its way out. */
   leaving: boolean;
   moves: boolean;
-  onPlay: (regret: boolean) => void;
-  onLook: (regret: boolean | null) => void;
+  onPlay: () => void;
+  onLook: (on: boolean) => void;
 }) {
-  const look = (r: boolean) => ({ onPointerEnter: () => onLook(r), onPointerLeave: () => onLook(null), onFocus: () => onLook(r), onBlur: () => onLook(null) });
-  const way = "flex w-full cursor-pointer flex-col items-start gap-0.5 border px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  const how = <>{SOURCE[a.source]} · {a.topic}{onTopic && <b className="ml-1 border border-ai-line bg-ai-soft px-1 font-normal">Its question</b>}{regret && " · regretted"}</>;
   return (
-    <div className={twMerge("h-full", moves && (leaving ? "card-pick" : "card-deal"))} style={moves && !leaving ? { animationDelay: `${index * 60}ms` } : undefined}>
-      <Frame kind="corners" tone={onTopic ? "ai" : "console"} assemble={false} illuminate lit={onTopic} className="h-full" inner="h-full">
-        <div className={twMerge("flex h-full flex-col gap-2 p-3 text-xs", a.weak && "opacity-75")}>
-          <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-widest">
-            <span className="text-fg-muted">{SOURCE[a.source]}</span>
-            <span className="text-fg-muted">·</span>
-            <span className={onTopic ? "text-ai" : "text-fg-muted"}>{a.topic}</span>
-            {onTopic && <span className="ml-auto border border-ai-line bg-ai-soft px-1 text-ai">On topic ×2</span>}
-            {a.weak && <span className={twMerge("border border-line px-1 text-fg-muted", !onTopic && "ml-auto")}>Weak ×½</span>}
-          </div>
-          <p className="font-display text-sm leading-snug">“{a.says}”</p>
-          <div className="mt-auto grid grid-cols-2 gap-1.5">
-            <button type="button" disabled={!ready} onClick={() => onPlay(false)} {...look(false)}
-              className={twMerge(way, "border-ai-line bg-ai-soft hover:bg-ai/20", FOCUS)}>
-              <span className="font-bold text-ai">Stand by it</span>
-              <Effects e={stand} className="text-[10px]" />
-            </button>
-            <button type="button" disabled={!ready} onClick={() => onPlay(true)} {...look(true)}
-              className={twMerge(way, "border-line bg-surface-2 hover:border-fg-muted", FOCUS)}>
-              <span className="font-bold text-fg-muted">Regret it</span>
-              <Effects e={regret} className="text-[10px]" />
-            </button>
-          </div>
-        </div>
-      </Frame>
-    </div>
+    <li className={twMerge(moves && (leaving ? "card-pick" : "card-deal"))} style={moves && !leaving ? { animationDelay: `${index * 70}ms` } : undefined}>
+      <button type="button" disabled={!ready} onClick={onPlay}
+        onPointerEnter={() => onLook(true)} onPointerLeave={() => onLook(false)} onFocus={() => onLook(true)} onBlur={() => onLook(false)}
+        className={twMerge("group flex w-full cursor-pointer items-center gap-4 border-l-4 px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+          regret ? "border-line bg-surface-2 hover:bg-surface-3" : onTopic ? "border-ai bg-ai-soft hover:bg-ai/25" : "border-line-quiet bg-surface-1 hover:bg-surface-2", FOCUS)}>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={twMerge("flex items-center gap-2 text-[10px] uppercase tracking-widest", regret ? "text-fg-muted" : onTopic ? "text-ai" : "text-fg-muted")}>
+            {how}{a.weak && <span className="border border-line px-1 text-fg-muted">Weak ×½</span>}
+          </span>
+          <span className={twMerge("font-display text-base leading-snug", regret && "italic text-fg-muted")}>“{a.says}”</span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <WeightsChange n={e.weights} className="[&>span:first-child]:text-3xl" />
+          {(e.trust || (nature === undefined && !heads)) && <Does rows={[]} trust={e.trust} className="justify-end text-[11px]" />}
+          {nature !== undefined && <span className="text-[10px] uppercase tracking-widest text-ai">→ {natureName(nature)}</span>}
+          {heads && <span className="text-[10px] uppercase tracking-widest" style={{ color: heads.colour }}>→ {heads.name}</span>}
+        </span>
+      </button>
+    </li>
   );
 }

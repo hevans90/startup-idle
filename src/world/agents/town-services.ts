@@ -7,6 +7,7 @@
  * one in the ground floor of a house among them, a big one on a free lot. Then it waits before the next. A service
  * nobody of its kind lives near any more closes. @see NEEDS, coverageOf
  */
+import { MAYOR_TOWN, natureLevel } from "../../game/natures";
 import { housedBy, isLot, residentsIn } from "../../game/housing";
 import { NEIGHBOUR } from "../../iso/dir";
 import type { Grid, Structure } from "../grid";
@@ -219,10 +220,11 @@ export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage
     const sv = pickService(g, need, here, hands.rand);
     const at = serviceDef(sv)!.shop ? openShop(g, n, lacking, doors, sv) : openBuilding(g, lacking, doors, sv, hands);
     // Tried and failed: not again straight away.
-    t.wait.set(n.id, at === null ? OPEN_GAP / 2 : OPEN_GAP);
+    t.wait.set(n.id, (at === null ? OPEN_GAP / 2 : OPEN_GAP) / MAYOR_TOWN[natureLevel("mayor")]);
     if (at === null) continue;
     events.push({ kind: "open", service: sv, structure: at });
-    t.pace = OPEN_EVERY;
+    // The faster under the Mayor. @see game/natures
+    t.pace = OPEN_EVERY / MAYOR_TOWN[natureLevel("mayor")];
     break;
   }
   return events;

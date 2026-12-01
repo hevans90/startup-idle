@@ -12,6 +12,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import type { Nature } from "../game/natures";
 import type { CardId } from "../game/culture";
 import type { BookId } from "../game/quests/books";
 import type { ModuleId } from "../game/modules";
@@ -47,6 +48,8 @@ export const emptyLog = (): BehaviourLog => ({ datasets: {}, full: 0, throttled:
 /** A generation past, as the Model's shop remembers it. */
 export type PastGeneration = {
   generation: number; trait: TraitId; mutated: boolean; founder: string; weights: number; book?: BookId;
+  /** The Equity it banked, as a sale would have. Missing from saves before it did. @see ascensionEquity */
+  equity?: number;
   /** How its book ended; a Merge's second trait; companies sold; the Lattice's form. Missing from saves before the recap. @see AscensionRecap */
   ending?: AscendingEnding | null; also?: TraitId; sales?: number; form?: LatticeForm | null;
   /** The book's marks it bound, by founder id. @see game/imprints */
@@ -83,6 +86,8 @@ type GenerationState = {
    * @see game/quests/endings
    */
   legacy: AscendingEnding | null;
+  /** ITS NATURE this company: where the last talk left it on the dial. @see game/natures */
+  nature?: Nature | null;
   /** THE LAST LATTICE, owed as a ruin to the next company's map: set at an Ascension, spent at the founding. @see foundRuin */
   ruin?: boolean;
   /** Contained: the next Ascension banks half as many Weights again. */
@@ -150,7 +155,7 @@ export const useGenerationStore = create<GenerationState>()(
       partialize: (s) => ({
         generation: s.generation, book: s.book, sales: s.sales, log: s.log, equity: s.equity, peakAgents: s.peakAgents,
         weights: Math.max(0, s.weights - DEV_WEIGHTS), modules: s.modules, slotted: s.slotted, machine: s.machine, fused: s.fused, imprints: s.imprints, past: s.past, announce: s.announce,
-        legacy: s.legacy, ruin: s.ruin, contained: s.contained, discovered: s.discovered,
+        legacy: s.legacy, nature: s.nature, ruin: s.ruin, contained: s.contained, discovered: s.discovered,
       }),
       merge: (p, current) => ({
         ...current, ...(p as object),

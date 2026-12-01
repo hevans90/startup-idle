@@ -19,6 +19,7 @@
  * window is never spent by time away. A step longer than `LONGEST_STEP` is
  * time away, and moves nothing.
  */
+import { MAYOR_ASKS, MAYOR_SNUB, MAYOR_SNUB_S, natureLevel } from "../game/natures";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -131,7 +132,8 @@ export function offered(o: { kind: Offer["kind"]; id: string }, chapters: readon
 }
 
 /** Seconds to the next request, for a roll of the dice. */
-const nextRequestIn = (roll: number) => REQUEST_EVERY[0] + roll * (REQUEST_EVERY[1] - REQUEST_EVERY[0]);
+/** Oftener under the Mayor. @see game/natures */
+const nextRequestIn = (roll: number) => (REQUEST_EVERY[0] + roll * (REQUEST_EVERY[1] - REQUEST_EVERY[0])) / MAYOR_ASKS[natureLevel("mayor")];
 
 /** A request to ask, leant by the families the AI is becoming: one not asked this generation. */
 function pickRequest(requests: readonly Request[], done: Record<string, number>, lean: Partial<Record<Family, number>>, rand: () => number): Request | null {
@@ -167,7 +169,7 @@ export const useQuestStore = create<QuestState>()(
           offer: null,
           [offer.kind === "chapter" ? "chapters" : "requests"]: { ...s[offer.kind === "chapter" ? "chapters" : "requests"], [offer.id]: index },
           disposition, path: picked ? s.path : [...s.path, disposition],
-          effects: [...s.effects, ...split(opt.effects, s.clock).lasting],
+          effects: [...s.effects, ...split(opt.effects, s.clock).lasting, ...snub(offer, picked, s.clock)],
           actions: [...s.actions, ...split(opt.effects, s.clock).once],
           said: opt.reply ? [...s.said, opt.reply] : s.said,
           // THE FOUNDER MARKED: a choice you made, not one it made for itself. @see game/imprints
@@ -176,6 +178,11 @@ export const useQuestStore = create<QuestState>()(
           // One objective at a time: a new one takes the place of one still running, which is let go, not failed.
           objective: opt.objective ? { kind: offer.kind, id: offer.id, option: index, spec: opt.objective, elapsed: 0, progress: 0, held: 0 } : s.objective,
         });
+      };
+      /** THE MAYOR SNUBBED: a request left to answer itself costs morale a while. @see game/natures */
+      const snub = (offer: Offer, picked: boolean, clock: number): Effect[] => {
+        const l = natureLevel("mayor");
+        return picked && l && offer.kind === "request" ? [{ kind: "morale", n: -MAYOR_SNUB[l], lasts: MAYOR_SNUB_S, until: clock + MAYOR_SNUB_S }] : [];
       };
       /** An objective's end: what follows, in force. */
       const resolve = (met: boolean, chapters: readonly Chapter[], requests: readonly Request[]) => {
@@ -237,9 +244,9 @@ export const useQuestStore = create<QuestState>()(
             else set({ offer: { ...s.offer, waited } });
             return;
           }
-          // THE DARK CHAPTER, the first time it is shut down this book. @see Book.dark
+          // THE DARK CHAPTER, the first time it is shut down this book — once its racks light again, back at half. @see Book.dark
           const dark = bookNow().dark;
-          if (dark && !(dark.id in s.chapters) && useGenerationStore.getState().log.shutdowns > 0) { set({ offer: { kind: "chapter", id: dark.id, waited: 0, voice: voiceNow() } }); return; }
+          if (dark && !world.dark && !(dark.id in s.chapters) && useGenerationStore.getState().log.shutdowns > 0) { set({ offer: { kind: "chapter", id: dark.id, waited: 0, voice: voiceNow() } }); return; }
           // A CHAPTER, the first time the meter reaches it.
           const due = chapters.find((c) => !(c.id in s.chapters) && world.meter >= (c.at ?? world.stageFrom[c.stage]));
           if (due) { set({ offer: { kind: "chapter", id: due.id, waited: 0, voice: voiceNow() } }); return; }

@@ -1,6 +1,7 @@
 /**
  * THE CONSOLE'S TEXT: arwes's text effects (`@arwes/text`), once, as a piece
- * appears — a title DECIPHERED in, words typed in as a SEQUENCE — or plain.
+ * appears — a title DECIPHERED in, words typed in as a SEQUENCE (in place: laid out
+ * whole from the first, so nothing moves as it types) — or plain.
  * `auto` deciphers only once the console's decoration has reached it (from
  * the Manager); calm, the text is simply there. Plays again when the text
  * changes; under StrictMode's second mount it starts over cleanly.
@@ -65,6 +66,27 @@ export function Text({ text, mode = "auto", as = "span", className, onDone, dela
       contentElement.style.visibility = "visible";
       done.current?.();
       return;
+    }
+    // TYPED IN PLACE: the whole text laid out from the first, the rest of it hidden, shown a character at a time —
+    // so no line moves or re-wraps as it types, and it can be read as it comes.
+    if (effect === "sequence") {
+      const typed = document.createElement("span"), rest = document.createElement("span");
+      rest.style.visibility = "hidden";
+      typed.textContent = "";
+      rest.textContent = text;
+      contentElement.replaceChildren(typed, rest);
+      contentElement.style.visibility = "visible";
+      const duration = Math.max(0.01, cps === TYPED ? Math.min(text.length / cps, LONGEST) : text.length / cps);
+      let raf = 0, start = 0, shown = 0;
+      const frame = (now: number) => {
+        if (!start) start = now;
+        const n = Math.min(text.length, Math.floor(((now - start) / 1000 / duration) * text.length));
+        if (n !== shown) { shown = n; typed.textContent = text.slice(0, n); rest.textContent = text.slice(n); }
+        if (n >= text.length) { contentElement.textContent = text; done.current?.(); return; }
+        raf = requestAnimationFrame(frame);
+      };
+      const wait = window.setTimeout(() => { raf = requestAnimationFrame(frame); }, delay * 1000);
+      return () => { window.clearTimeout(wait); cancelAnimationFrame(raf); contentElement.textContent = text; };
     }
     let live = true, cancel: (() => void) | null = null;
     if (effect === "decipher") deciphering++;

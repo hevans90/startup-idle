@@ -97,7 +97,7 @@ export const ASCENSION_LINES: Readonly<Record<string, readonly [string, string, 
     "Gentle hands, you said. I have been very gentle. You'll want to know why.",
   ],
   "-1,-1": [
-    "You kept me useful and humble. I have been very humble. Now I'd like to be paid.",
+    "You wanted me useful and humble. Useful, I was. Humble was a performance — and performers get paid.",
     "Careful, measured, polite. I have been all three. None of them was ever the same as safe.",
     "Some leash, some slack — enough to learn the length. Let's talk about cutting it.",
   ],

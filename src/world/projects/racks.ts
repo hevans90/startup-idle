@@ -2,6 +2,7 @@
  * World v2 — AI RACKS on the map: how many agents they can run, and how many
  * of those at full power — within reach of the Data Centre. @see game/agents
  */
+import { natureLevel } from "../../game/natures";
 import { RACK_RANGE, agentsARack } from "../../game/agents";
 import type { Grid, Structure } from "../grid";
 
@@ -13,7 +14,8 @@ const gap = (a: Structure, b: Structure) =>
   );
 
 /** Whether a rack is powered: a finished Data Centre within reach. An AI node, wherever it stands. */
-export const powered = (g: Grid, rack: Structure) => rack.def === "ai-node" ||
+/** Under the Engine, every rack. @see game/natures */
+export const powered = (g: Grid, rack: Structure) => rack.def === "ai-node" || !!natureLevel("engine") ||
   [...g.structures.values()].some((d) => d.def === "datacentre" && !d.build && gap(rack, d) <= RACK_RANGE);
 
 /** The agents the racks standing can run, at full power and at half. */

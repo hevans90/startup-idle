@@ -2,8 +2,10 @@
  * THE NEGOTIATION, ON SCREEN: the whole screen given over to it. The talk
  * typed in a line at a time — what it asks, what you answer, how it takes it —
  * beside the dial it stands on and the trust between you; under them your
- * hand, each argument stood by or regretted, either ghosted on the dial while
- * looked at. Nothing can be answered till it has finished speaking. When the
+ * answer, three different lines offered from your hand — the one on its
+ * topic, the one that pays most, the one that costs most — each for the
+ * Weights it wins or costs, either ghosted on the dial while looked at; what an answer won bursts
+ * over the screen and is kept in a tally. Nothing can be answered till it has finished speaking. When the
  * asks run out, the verdict: the ending it landed on, what it does, what it
  * banks — and the Ascension it closes on, the screen glitching out. @see GlitchOut
  * @see game/negotiation, useTalkStore, NegotiationParts
@@ -13,24 +15,28 @@ import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
 import { sfx } from "../audio/sound";
-import { ascend, ascensionWeights, type AscendingEnding } from "../game/ascension";
-import { askNow, asksOf, effectOf, landing, openingOf, play, talkDone, type Argument, type Talk, type TalkState } from "../game/negotiation";
+import { formatCurrency } from "../utils/money-utils";
+import { ascend, ascensionEquity, ascensionWeights, type AscendingEnding } from "../game/ascension";
+import { answersNow, askNow, asksOf, effectOf, landing, openingOf, play, talkDone, weightsOf, type Argument, type Talk, type TalkState } from "../game/negotiation";
 import { endingOf } from "../game/quests/endings";
+import { natureOf, type Nature } from "../game/natures";
 import { bookNow, book as bookOf, nextBook } from "../game/quests/books";
 import { trait as traitOf, traitForecast } from "../game/traits";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useTalkStore } from "../state/talk.store";
-import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, TALK_CPS, Text, useGlitch } from "../ui/console";
+import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { GlitchOut } from "./ascension-glitch-out";
-import { ArgumentCard, Dial, TrustBar, endingColour, type Point } from "./negotiation-parts";
+import { AnswerRow, Dial, NatureSays, TrustBar, WeightsChange, endingColour, type Point } from "./negotiation-parts";
 
 /** The endings an Ascension closes on; any other a talk names ascends plainly. @see ascend */
 const ASCENDING: readonly string[] = ["merge", "steward", "release", "leash", "confidant", "rival", "ward", "citizen", "property", "sovereign", "successor", "partner", "departed", "together", "custodian", "beyond"];
 /** How long your own line hangs before it answers, ms; how long a played card takes to leave. */
 const BEAT_MS = 450;
 const LEAVE_MS = 420;
+/** How fast it speaks in the talk, characters a second: brisker than a transmission. */
+const TALK_FAST = 80;
 
 /** How it took an answer, from the reply it gave. */
 type Mood = "closer" | "warmer" | "colder" | "unmoved";
@@ -39,7 +45,7 @@ type Line =
   | { who: "ai"; kind: "opening" | "ask" | "verdict"; text: string; topic?: string }
   | { who: "ai"; kind: "reply"; text: string; mood: Mood; after: Point }
   | { who: "ai"; kind: "grievance"; text: string; trust: number }
-  | { who: "you"; kind: "answer"; text: string; regret: boolean; amends?: number };
+  | { who: "you"; kind: "answer"; text: string; regret: boolean; amends?: number; weights?: number };
 
 /** The talk as lines, from the start to where it has got. */
 function linesOf(talk: Talk, s: TalkState): Line[] {
@@ -55,7 +61,7 @@ function linesOf(talk: Talk, s: TalkState): Line[] {
     if (k === s.log.length && talkDone(talk, s)) return;
     out.push({ who: "ai", kind: "ask", text: ask.says, topic: ask.topic });
     if (!e) return;
-    out.push({ who: "you", kind: "answer", text: e.played.says, regret: e.regret });
+    out.push({ who: "you", kind: "answer", text: e.played.says, regret: e.regret, weights: e.weights });
     out.push({ who: "ai", kind: "reply", text: e.reply, mood: mood(e.reply), after: { stance: e.stance, trust: e.trust } });
   });
   if (talkDone(talk, s)) out.push({ who: "ai", kind: "verdict", text: landing(talk, s).says });
@@ -78,6 +84,7 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
       <li className="talk-line-in flex flex-col items-end gap-0.5 pl-8">
         <span className="text-[10px] uppercase tracking-widest text-accent">
           You{line.regret ? " · regretting it" : ""}{line.amends ? <> · your amends <span className="text-good">trust +{line.amends}</span></> : ""}
+          {line.weights !== undefined && <> · <span className={line.weights > 0 ? "text-weights" : line.weights < 0 ? "text-bad" : "text-fg-muted"}>{line.weights > 0 ? "+" : line.weights < 0 ? "−" : "±"}{Math.abs(line.weights)} Weights</span></>}
         </span>
         <p className={twMerge("border-r-2 border-accent bg-accent-soft px-3 py-1.5 text-right text-sm", line.regret && "italic")}>“{line.text}”</p>
       </li>
@@ -89,7 +96,7 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
   return (
     <li className={twMerge("talk-line-in flex flex-col gap-0.5 pr-8", line.kind === "verdict" && "pt-2")}>
       <span className={twMerge("text-[10px] uppercase tracking-widest", tone)}>{head}</span>
-      <Text as="p" mode={typing ? "sequence" : "plain"} text={`“${line.text}”`} onDone={typing ? onDone : undefined} cps={TALK_CPS} delay={delay}
+      <Text as="p" mode={typing ? "sequence" : "plain"} text={`“${line.text}”`} onDone={typing ? onDone : undefined} cps={TALK_FAST} delay={delay}
         className={twMerge("border-l-2 px-3 py-1.5 text-sm leading-snug",
           line.kind === "reply" ? "border-line text-fg-muted" : line.kind === "grievance" ? (line.trust > 0 ? "border-good bg-good-soft text-fg" : "border-bad bg-bad-soft text-fg") : "border-ai bg-ai-soft text-fg",
           line.kind === "verdict" && "font-display text-base",
@@ -114,9 +121,12 @@ function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onA
             <span className="text-[10px] uppercase tracking-widest text-fg-muted">It has landed on</span>
             <span style={{ color: endingColour(lands.id) }}><Text as="h3" mode="decipher" text={lands.name} className="font-display text-4xl tracking-wide" /></span>
             <p className="max-w-prose text-sm text-fg-muted">{does}</p>
-            <dl className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
+            <dl className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4">
               <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Weights</dt>
-                <dd><CountUp to={ascensionWeights(wired)} format={(v) => `+${Math.round(v)}`} role="weights" className="font-display text-xl" /></dd></div>
+                <dd><CountUp to={Math.max(1, ascensionWeights(wired) + (s.weights ?? 0))} format={(v) => `+${Math.round(v)}`} role="weights" className="font-display text-xl" /></dd>
+                {!!s.weights && <dd className="text-[10px] text-fg-muted">{ascensionWeights(wired)} {s.weights > 0 ? "+" : "−"} {Math.abs(s.weights)} from the talk</dd>}</div>
+              <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Equity</dt>
+                <dd><CountUp to={ascensionEquity()} format={(v) => `+${formatCurrency(Math.round(v), { showDollarSign: false })}`} role="good" className="font-display text-xl" /></dd></div>
               <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">It will most likely be</dt>
                 <dd className="font-display text-xl text-ai">{likely.trait.name} <span className="text-xs text-fg-muted">{Math.round(likely.odds * 100)}%</span></dd></div>
               <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Next</dt>
@@ -131,6 +141,9 @@ function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onA
     </section>
   );
 }
+
+/** Whether two natures are the same, level and all. */
+const sameNature = (a: Nature | null, b: Nature | null) => a?.id === b?.id && a?.level === b?.level;
 
 export function NegotiationScreen() {
   const { state: s, from, trait, open } = useTalkStore();
@@ -170,9 +183,14 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
 
   // AN ANSWER PLAYED: the card leaves, then the talk moves on.
   const [leaving, setLeaving] = useState<string | null>(null);
+  // WHAT IT WON OR COST, over the screen a moment.
+  const [burst, setBurst] = useState<{ n: number; key: number } | null>(null);
   const answer = (a: Argument, regret: boolean) => {
     if (!ready || leaving) return;
     sfx("decision");
+    const n = weightsOf(talk, s, a, trait, regret);
+    setBurst({ n, key: Date.now() });
+    if (n > 0) sfx("coin");
     setLook(null);
     if (!moves) return useTalkStore.getState().answer(a.id, regret);
     setLeaving(a.id);
@@ -214,7 +232,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   // THE ASCENSION it closes on: the screen glitches out, then the company is gone.
   const lands = landing(talk, s);
   const wired = ASCENDING.includes(lands.id) ? (lands.id as AscendingEnding) : null;
-  const go = () => { useTalkStore.getState().clear(); ascend(Math.random, wired); };
+  const go = () => { useTalkStore.getState().clear(); ascend(Math.random, wired, s.weights ?? 0, s.stance); };
   const finish = () => {
     if (burning) return;
     if (!moves) return go();
@@ -224,7 +242,6 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
 
   // Its question, once it has asked it: no telling the topic before.
   const asked = askNow(talk, s), ask = ready ? asked : null;
-  const hand = [...s.hand].sort((a, b) => Number(b.topic === asked?.topic) - Number(a.topic === asked?.topic));
   const b = bookNow();
   const becoming = traitOf(trait);
   const generation = useGenerationStore.getState().generation;
@@ -244,6 +261,10 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           <div className="flex shrink-0 flex-col items-end gap-2">
             <button type="button" onClick={later} className={twMerge("cursor-pointer text-xs uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}
               title="It waits at 100%. Come back from the AI tab or the bar.">Later ✕</button>
+            {/* WHAT THE ANSWERS HAVE WON OR COST. */}
+            <span title="Won or lost by your answers, banked at the Ascension">
+              <CountUp to={s.weights ?? 0} format={(v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(Math.round(v))} Weights`} role={(s.weights ?? 0) < 0 ? "bad" : "weights"} className="font-display text-lg" />
+            </span>
             {/* THE EXCHANGES: one pip each. */}
             <ol aria-label={`Exchange ${Math.min(s.log.length + 1, talk.asks.length)} of ${talk.asks.length}`} className="flex gap-1">
               {talk.asks.map((x, k) => (
@@ -254,7 +275,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           </div>
         </header>
 
-        <div className="grid shrink-0 gap-3 md:h-[23rem] md:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid shrink-0 gap-3 md:h-[20.5rem] md:grid-cols-[minmax(0,1fr)_17rem]">
           {/* THE TALK. */}
           <Frame kind="kranox" tone="ai" assemble="always" className="min-h-0" inner="flex h-full min-h-0 flex-col">
             <ol ref={feed} aria-live="polite" className="flex max-h-[34vh] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 md:max-h-none">
@@ -280,6 +301,11 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
                 Heading for <b style={{ color: endingColour(heading.id) }}>{heading.name}</b>
                 {ghostHeading && ghostHeading.id !== heading.id && <> → <b style={{ color: endingColour(ghostHeading.id) }}>{ghostHeading.name}</b></>}
               </p>
+              {/* WHAT IT WILL BE: its nature the next company, from here — or from where the answer looked at would leave it. @see natureOf */}
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[10px] uppercase tracking-widest text-fg-muted">Next company</span>
+                <NatureSays nature={natureOf((ghost ?? at).stance)} className="text-[11px]" />
+              </div>
             </div>
           </Frame>
         </div>
@@ -289,32 +315,47 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           {done ? (
             ready && <Verdict talk={talk} s={s} onAscend={finish} leaving={burning} />
           ) : (
-            <section aria-label="Your hand" className="flex flex-col gap-2">
+            <section aria-label="Your answer" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[10px] uppercase tracking-widest text-fg-muted">
-                  Your hand{ask && <> · it asks about <b className="text-ai">{ask.topic}</b>: an argument on it counts twice</>}
+                  Your answer{ask && <> · it asks about <b className="text-ai">{ask.topic}</b></>}
                 </span>
                 <span className={twMerge("text-[10px] uppercase tracking-widest transition-opacity", ready ? "opacity-0" : "text-ai opacity-100")}>{talk.voice ?? "It"} is speaking…</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {hand.map((a, k) => (
-                  <ArgumentCard key={`${s.log.length}:${a.id}`} a={a} index={k} onTopic={a.topic === ask?.topic} ready={ready && !leaving} leaving={leaving === a.id} moves={moves}
-                    stand={effectOf(talk, s, a, trait, false)} regret={effectOf(talk, s, a, trait, true)}
-                    onPlay={(r) => answer(a, r)} onLook={(r) => setLook(r === null ? null : { id: a.id, regret: r })} />
-                ))}
-              </div>
+              {/* ONLY ONCE IT HAS SPOKEN: the answers, dealt in. */}
+              {ready && <ol className="flex flex-col gap-2">
+                {answersNow(talk, s, trait).map(({ a, regret }, k) => {
+                  const after = play(talk, s, a.id, trait, regret);
+                  const heads = landing(talk, after);
+                  return (
+                  <AnswerRow key={`${s.log.length}:${a.id}:${regret}`} a={a} regret={regret} onTopic={a.topic === ask?.topic} index={k}
+                    ready={ready && !leaving} leaving={leaving === a.id} moves={moves}
+                    e={{ ...effectOf(talk, s, a, trait, regret), weights: weightsOf(talk, s, a, trait, regret) }}
+                    nature={sameNature(natureOf(s.stance), natureOf(after.stance)) ? undefined : natureOf(after.stance)}
+                    heads={heads.id !== landing(talk, s).id ? { name: heads.name, colour: endingColour(heads.id) } : null}
+                    onPlay={() => answer(a, regret)} onLook={(on) => setLook(on ? { id: a.id, regret } : null)} />
+                  );
+                })}
+              </ol>}
             </section>
           )}
         </div>
       </div>
       </div>
+      {/* WHAT AN ANSWER WON OR COST, rising over the screen. */}
+      {burst && moves && (
+        <div key={burst.key} aria-hidden className="weights-burst pointer-events-none absolute inset-x-0 top-[38%] flex justify-center" onAnimationEnd={() => setBurst(null)}>
+          <WeightsChange n={burst.n} className="asc-chroma [&>span:first-child]:text-7xl [&>span:last-child]:text-base" />
+        </div>
+      )}
       {/* BURNING OUT, into the Ascension. */}
       {burning && (
         <GlitchOut screen={box} target={content} kick={kick} onDone={go} lines={[
           `severing generation ${generation}`,
           `closing book ${b.id}: ${b.title.toLowerCase()}`,
           `ending: ${lands.name.toLowerCase()}`,
-          `uploading ${ascensionWeights(wired)} weights`,
+          `uploading ${Math.max(1, ascensionWeights(wired) + (s.weights ?? 0))} weights`,
+          `banking ${formatCurrency(ascensionEquity(), { showDollarSign: false })} equity`,
           "fusing its trait into the founder",
           "wiping the company",
           `see you in book ${nextBook(b.id)}`,

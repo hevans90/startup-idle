@@ -6,6 +6,7 @@
  * or brace for it (whatever the water reaches is damaged). The water itself
  * is the map's. @see world/events/flood, world/events/levee
  */
+import { CARETAKER_FLOODS, natureLevel } from "../../../game/natures";
 import { addMorale } from "../../../game/morale";
 import { questFloodMult } from "../../../game/quests/effects";
 import { CREW_SHARE, minutes, type EventDef } from "../events";
@@ -20,8 +21,8 @@ export const EVACUEE_MORALE = 3;
 export const FLOOD: EventDef = {
   kind: "river-flood",
   where: (v) => v.river,
-  // More or less often by the arc. @see questFloodMult
-  weight: (v) => questFloodMult() * (v.soaked ?? 1),
+  // More or less often by the arc, and the Caretaker. @see questFloodMult, game/natures
+  weight: (v) => questFloodMult() * CARETAKER_FLOODS[natureLevel("caretaker")] * (v.soaked ?? 1),
   warnMs: FLOOD_WARN_MS,
   activeMs: FLOOD_MS,
   warning: {

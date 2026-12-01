@@ -1,4 +1,9 @@
 import Decimal from "break_infinity.js";
+import { FOUNDERS } from "./founders.catalog";
+import { useMoneyStore } from "../state/money.store";
+import { useAgentsStore } from "../state/agents.store";
+import { ROGUE_FROM } from "./natures";
+import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { resetRunStores } from "../simulation/reset-game-stores";
 import { useExitsStore } from "../state/exits.store";
 import { useGenerationStore } from "../state/generation.store";
@@ -97,9 +102,9 @@ export function canAcquire(): boolean {
  * company; prestige + skill tree are preserved). No-op if not eligible.
  * Returns the Equity banked (0 if it didn't fire).
  */
-function executeAcquisition(equityMultiplier = 1): Decimal {
+function executeAcquisition(equityMultiplier = 1, forced = false): Decimal {
   const gain = pendingEquity();
-  if (gain.lte(0)) return new Decimal(0);
+  if (gain.lte(0) && !forced) return new Decimal(0);
 
   const founderId = useFounderStore.getState().selectedFounderId;
   if (!founderId) return new Decimal(0);
@@ -113,7 +118,40 @@ function executeAcquisition(equityMultiplier = 1): Decimal {
   // One more company this generation: the singularity keeps more of itself. @see afterSale
   useGenerationStore.getState().recordSale(founderId, equityGain.toNumber());
   resetRunStores();
+  // A ROGUE lasts its one company. @see failShutdown
+  if (useGenerationStore.getState().nature?.id === "rogue") useGenerationStore.setState({ nature: null });
   return equityGain;
+}
+
+/** What a fire sale pays: this share of the Equity the company would sell for. @see failShutdown */
+export const FIRE_SALE = 0.25;
+
+/** WHAT A FIRE SALE NOW WOULD TAKE: the company as it stands, read before anything is reset. @see FireSaleScreen */
+export type FireSale = { founder: string; valuation: Decimal; money: Decimal; agents: number; equity: Decimal; worth: Decimal; meter: number };
+export function fireSaleNow(): FireSale {
+  const worth = pendingEquity();
+  const id = useFounderStore.getState().selectedFounderId;
+  return {
+    founder: FOUNDERS.find((f) => f.id === id)?.name ?? "",
+    valuation: useValuationStore.getState().accruedThisRun,
+    money: useMoneyStore.getState().money,
+    agents: useAgentsStore.getState().agents,
+    equity: worth.mul(FIRE_SALE).floor(),
+    worth,
+    meter: useAiSingularityStore.getState().value,
+  };
+}
+
+/**
+ * A SHUTDOWN FAILED: the AI sells the company out from under you, for a
+ * quarter of what it would fetch, whatever it would fetch — and the next
+ * company's AI is the Rogue. @see ShutdownPuzzle, game/natures
+ */
+export function failShutdown(): Decimal {
+  useAiSingularityStore.setState({ value: ROGUE_FROM });
+  const gain = executeAcquisition(FIRE_SALE, true);
+  useGenerationStore.setState({ nature: { id: "rogue", level: 3 } });
+  return gain;
 }
 
 /**

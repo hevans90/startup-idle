@@ -9,6 +9,7 @@
  * in them cost to hire; it grows from there, by the needs met near it.
  * @see world/agents/services
  */
+import { giftNow } from "./natures";
 import { ALONGSIDE, classOf } from "../world/boats/classes";
 import { hardwareMult } from "../world/boats/trade";
 import Decimal from "break_infinity.js";
@@ -264,6 +265,8 @@ export function canAfford(price: Decimal | null): boolean {
 export function spendForBuild(price: Decimal | null): boolean {
   // HARD TAKEOFF: what the AI builds is paid in compute. @see game/machine KEYSTONES
   if (price && aiActing() && keystone("takeoff")) return true;
+  // THE SWARM'S GIFT: what it raises on its own is not yours to pay for. @see stepSwarm
+  if (price && giftNow()) return true;
   if (!canAfford(price) || !price) return false;
   useMoneyStore.getState().spendMoney(price.toNumber());
   return true;

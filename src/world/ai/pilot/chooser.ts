@@ -16,6 +16,7 @@
  * Pure: jobs and a purse in, a decision and every job's state out.
  * @see Job, Pilot, plans/ai-mode-rebuild.md
  */
+import { natureLevel } from "../../../game/natures";
 import type { Job, Need, Queued, Shown } from "./job";
 
 /** What there is to spend, and how fast it comes in. */
@@ -97,7 +98,8 @@ export function choose(jobs: readonly Job[], purse: Purse, memory: Memory, now: 
   queue.sort((a, b) => first(b) - first(a) || b.worth - a.worth || a.job.cost - b.job.cost || (a.job.id < b.job.id ? -1 : 1));
 
   // NOTHING IS SPENT ON WHAT IS WORTH NOTHING: a street nobody is waiting for is not laid for want of anything else to do.
-  const wanted = (q: Queued) => q.worth > 0 || q.job.cost <= 0 || q.job.urgent || q.job.id === pinned;
+  // THE ENGINE does only the job you pin. @see game/natures
+  const wanted = (q: Queued) => natureLevel("engine") ? q.job.id === pinned : q.worth > 0 || q.job.cost <= 0 || q.job.urgent || q.job.id === pinned;
   const open = queue.filter((q) => (q.shown.state === "ready" || q.shown.state === "saving") && wanted(q));
   const best = open[0];
   if (!best) {

@@ -9,6 +9,7 @@
  * never started a ladder for — a test's, the planner's copy — has every
  * service open, so it plans for the town as it will be. @see startLadder
  */
+import { natureLevel } from "../../game/natures";
 import type { GeneratorId } from "../../state/generators.store";
 import { NEED_KIND, NEEDS, SERVICE_IDS, SERVICES_FOR, serviceDef, type NeedId, type ServiceId } from "./needs";
 
@@ -64,7 +65,8 @@ export function startLadder(g: object, saved?: readonly string[]): Ladder {
 }
 
 /** Whether a map's town can open a service yet: always, on a map with no ladder. */
-export const serviceOpen = (g: object, sv: ServiceId): boolean => ladders.get(g)?.open.has(sv) ?? true;
+/** Open under the Mayor, every one from the start. @see game/natures */
+export const serviceOpen = (g: object, sv: ServiceId): boolean => !!natureLevel("mayor") || (ladders.get(g)?.open.has(sv) ?? true);
 
 /** Whether any of a need's services is unlocked. */
 export const needOpen = (g: object, n: NeedId): boolean => SERVICES_FOR[n].some((s) => serviceOpen(g, s));

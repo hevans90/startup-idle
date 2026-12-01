@@ -18,6 +18,7 @@
  * the rest has no undo. The throttle, its focus and its allowance are the
  * levers — fewer agents running, slower it goes; none, and it stops.
  */
+import { COMPUTE_JOBS, natureLevel } from "../../game/natures";
 import { NEIGHBOUR } from "../../iso/dir";
 import { buildCost, pipeCost } from "../../game/build-cost";
 import { aiSite, inRebuiltBlock } from "./arc-rules";
@@ -249,12 +250,14 @@ export const takesFrom = (): number => Math.max(ORDER.indexOf("colleague"), ORDE
 export function kindsAt(stage: Stage): Kind[] | undefined {
   const kinds = BY_STAGE[stage];
   if (!kinds) return undefined;
-  const plain = kinds.filter((k) => !TAKES.has(k));
-  return ORDER.indexOf(stage) >= takesFrom() ? [...plain, "convert", "repurpose"] : plain;
+  // THE CARETAKER does no compute work; THE SWARM takes whatever its stage. @see game/natures
+  const plain = kinds.filter((k) => !TAKES.has(k) && !(natureLevel("caretaker") && COMPUTE_JOBS.has(k)));
+  return ORDER.indexOf(stage) >= takesFrom() && !natureLevel("caretaker") ? [...plain, "convert", "repurpose"] : plain;
 }
 
 /** Whether it may take what is the player's at a stage: its stage takes, and it is not tame. @see kindsAt, inherited */
-export const mayTake = (stage: Stage): boolean => !!kindsAt(stage)?.includes("convert") && !inherited(stage);
+export const mayTake = (stage: Stage): boolean => !natureLevel("caretaker") && !inherited(stage) &&
+  (!!kindsAt(stage)?.includes("convert") || ((!!natureLevel("swarm") || !!natureLevel("rogue")) && !!INTERVAL[stage]));
 
 /** What it does at a desk, or to cool what it has: not held to its district. */
 const ANYWHERE = new Set<Kind>(["hire", "upgrade", "pipe"]);

@@ -1,7 +1,8 @@
 /**
  * THE ASCENSION: when the singularity reaches 100, the company's AI asks to
  * go. Let it, and the company is wiped — Equity, the skill tree, the founders'
- * exits and mandates kept — for WEIGHTS, and a trait drawn from how it
+ * exits and mandates kept — for WEIGHTS, and the EQUITY selling it would have
+ * paid (not counted a sale); and a trait drawn from how it
  * was brought up fuses into the founder you played. Shut it down instead, and
  * the run goes on with its agents deleted, its racks dark for a while and the
  * meter halved; and it remembers.
@@ -10,7 +11,7 @@
 import { resetForAscension } from "../simulation/reset-game-stores";
 import { useQuestStore } from "../state/quest.store";
 import { useAgentsStore } from "../state/agents.store";
-import { inheritedStart, useAiSingularityStore } from "../state/ai-singularity.store";
+import { inheritedStart, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { grantInheritance } from "./machine";
 import { useFounderStore } from "../state/founder.store";
 import { emptyLog, useGenerationStore, type BehaviourLog, type PastGeneration } from "../state/generation.store";
@@ -23,6 +24,10 @@ import { addMarks, NO_MARKS } from "./imprints";
 import { questWeightsMult } from "./quests/effects";
 import { CONTAIN_AFTER, CONTAIN_AT, CONTAIN_WEIGHTS, LEASH_REMEMBERED, RELEASE_WEIGHTS, type AscendingEnding } from "./quests/endings";
 import { useSessionStore } from "../state/session.store";
+import type { Disposition } from "./quests/types";
+import { natureOf } from "./natures";
+import { usePrestigeStore } from "../state/prestige.store";
+import { pendingEquity } from "./acquisition";
 
 /** The chance the trait drawn mutates into a sibling. */
 export const MUTATION = 0.25;
@@ -67,7 +72,10 @@ export function inheritTrait(log: BehaviourLog, rand: () => number): { trait: Tr
   return { trait: pool[Math.floor(rand() * pool.length)].id, mutated: true };
 }
 
-export type AscensionResult = { trait: TraitId; mutated: boolean; founder: string; weights: number; generation: number; also?: TraitId };
+export type AscensionResult = { trait: TraitId; mutated: boolean; founder: string; weights: number; equity: number; generation: number; also?: TraitId };
+
+/** THE EQUITY an Ascension now would bank: what selling the company now would pay. @see pendingEquity */
+export const ascensionEquity = (): number => Math.floor(pendingEquity().toNumber());
 
 /** The endings that ascend; Contain shuts it down instead. @see game/quests/endings */
 export type { AscendingEnding };
@@ -82,9 +90,14 @@ export function ascensionWeights(ending: AscendingEnding | null = null): number 
  * and the tree — by an ending, if the arc opened one: a Merge fuses a second
  * trait and starts the next generation's takeover at the Colleague; a Steward
  * leaves an AI that never turns; a Release banks twice and leaves nothing to
- * inherit; a Leash leaves it remembering. @see game/quests/endings
+ * inherit; a Leash leaves it remembering. `talked`: the Weights the talk's
+ * answers won or cost; `stance`: where it left it on the dial — its nature
+ * the next company, unless it leaves a stranger. @see game/natures @see game/quests/endings
  */
-export function ascend(rand: () => number = Math.random, ending: AscendingEnding | null = null): AscensionResult | null {
+/** The endings it leaves as a stranger: no nature the next company. */
+const STRANGERS: readonly (AscendingEnding | null)[] = ["release", "departed", "beyond"];
+
+export function ascend(rand: () => number = Math.random, ending: AscendingEnding | null = null, talked = 0, stance: Disposition | null = null): AscensionResult | null {
   const founder = useFounderStore.getState().selectedFounderId;
   if (!founder) return null;
   const g = useGenerationStore.getState();
@@ -93,13 +106,17 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
   let also: TraitId | undefined;
   for (let k = 0; ending === "merge" && k < 8 && (!also || also === t); k++) also = inheritTrait(g.log, rand).trait;
   if (also === t) also = undefined;
-  const weights = ascensionWeights(ending);
+  // AND WHAT THE TALK WON OR COST, never below one. @see weightsOf
+  const weights = Math.max(1, ascensionWeights(ending) + talked);
+  // ITS EQUITY, banked before the wipe, as a sale would — but not counted one. @see ascensionEquity
+  const equity = ascensionEquity();
+  usePrestigeStore.getState().grantEquity(equity);
   // THE BOOK'S MARKS, bound to the founders who made the choices, for good. @see game/imprints
   const marks = useQuestStore.getState().marks;
   const imprints = { ...g.imprints };
   for (const [who, m] of Object.entries(marks)) imprints[who] = addMarks(imprints[who] ?? NO_MARKS, m);
   // WHAT THE RECAP SAYS of it, read before the wipe. @see AscensionRecap
-  const gone: PastGeneration = { bound: marks, generation: g.generation, trait: t, mutated, founder, weights, book: g.book, ending, sales: g.sales, form: useQuestStore.getState().latticeForm, ...(also ? { also } : {}) };
+  const gone: PastGeneration = { bound: marks, generation: g.generation, trait: t, mutated, founder, weights, equity, book: g.book, ending, sales: g.sales, form: useQuestStore.getState().latticeForm, ...(also ? { also } : {}) };
 
   resetForAscension();
   // THE ARC closed: kept in the record with its ending, a fresh one for the next generation. @see useQuestStore.closeArc
@@ -125,6 +142,8 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
     announce: gone,
     // WHAT THE ENDING LEAVES the next generation; a Contain's bonus, spent. @see legacy
     legacy: ending,
+    // ITS NATURE, by where the talk left it. @see game/natures
+    nature: stance && !STRANGERS.includes(ending) ? natureOf(stance) : null,
     // Its Lattice, left standing — a ruin on the next company's map. @see foundRuin
     ruin: true,
     contained: false,
@@ -132,7 +151,7 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
   // THE MACHINE: Inheritance, the first Ascension's gift — the AI starts each company at the Assistant. @see game/machine
   grantInheritance();
   useAiSingularityStore.setState({ value: inheritedStart(), carried: inheritedStart() });
-  return { trait: t, mutated, founder, weights, generation: g.generation + 1, ...(also ? { also } : {}) };
+  return { trait: t, mutated, founder, weights, equity, generation: g.generation + 1, ...(also ? { also } : {}) };
 }
 
 /**
@@ -146,6 +165,9 @@ export function shutDown(now = Date.now()): void {
   const c = cultureNow();
   if (c.shutdownPays > 0) useGenerationStore.setState((g) => ({ weights: g.weights + Math.round(ascensionWeights() * c.shutdownPays) }));
   useAgentsStore.setState((a) => ({ agents: c.keepAgents ? a.agents : 0, running: c.keepAgents ? a.running : null, darkUntil: now + DARK_MS * c.dark }));
+  // BACK AT HALF: the stages it passed on its way up not announced again. @see stepMemos
+  const said = useSessionStore.getState().aiSaid ?? [];
+  useSessionStore.setState({ aiSaid: [...new Set([...said, ...stagesNow().filter((st) => st.stage !== "ascension").map((st) => st.stage)])] });
   useAiSingularityStore.setState({ value: SHUTDOWN_AT });
   useSessionStore.getState().setAiWallet({ aiWallet: 0 });
   useGenerationStore.getState().recordShutdown();

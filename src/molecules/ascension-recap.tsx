@@ -15,6 +15,7 @@ import { FOUNDERS } from "../game/founders.catalog";
 import { anyMarks, imprintRows } from "../game/imprints";
 import { Backdrop, Button, CountUp, Frame, Text } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
+import { formatCurrency } from "../utils/money-utils";
 
 const Label = ({ children }: { children: string }) => <dt className="text-[10px] uppercase tracking-widest text-fg-muted">{children}</dt>;
 
@@ -44,9 +45,10 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
         </header>
 
         <Frame kind="octagon" tone="ai" assemble="always" className="card-slot-in text-fg">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 p-5 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 p-5 sm:grid-cols-3 lg:grid-cols-5">
             <div><Label>Companies sold</Label><dd className="font-display text-2xl tabular-nums">{gone.sales ?? "—"}</dd></div>
             <div><Label>Weights banked</Label><dd><CountUp to={gone.weights} format={(v) => `+${Math.round(v)}`} role="weights" className="font-display text-2xl" /></dd></div>
+            <div><Label>Equity banked</Label><dd><CountUp to={gone.equity ?? 0} format={(v) => `+${formatCurrency(Math.round(v), { showDollarSign: false })}`} role="good" className="font-display text-2xl" /></dd></div>
             <div>
               <Label>It became</Label>
               <dd className="font-display text-2xl text-ai">{traitOf(gone.trait).name}{gone.also && <span className="text-base"> + {traitOf(gone.also).name}</span>}</dd>

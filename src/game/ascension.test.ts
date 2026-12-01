@@ -12,10 +12,11 @@ import { usePrestigeStore } from "../state/prestige.store";
 import { useValuationStore } from "../state/valuation.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { useSessionStore } from "../state/session.store";
-import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionWeights, inheritTrait, weightsNow, shutDown, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
+import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionEquity, ascensionWeights, inheritTrait, weightsNow, shutDown, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
 import { FUSIONS, fusedInto, fusionNow, fusionOf } from "./fusion";
 import { IMPRINT, imprintOf, marksOf, NO_MARKS } from "./imprints";
 import { refundRetired } from "./modules";
+import { ACQUISITION_THRESHOLD } from "./acquisition";
 import { INHERITANCE, ringRevealed } from "./machine";
 import { trait } from "./traits";
 import { useQuestStore } from "../state/quest.store";
@@ -76,6 +77,40 @@ describe("the Ascension", () => {
     expect(useAiSingularityStore.getState().value).toBe(20);
     expect(useMoneyStore.getState().money.toNumber()).toBe(0);
     expect(useVapeAchievementsStore.getState().juiceMpsMultBonus).toBe(0.5);
+  });
+
+  test("banks the Equity selling the company would pay — not counted an exit — and the recap keeps it", () => {
+    useFounderStore.getState().chooseFounder("neet");
+    usePrestigeStore.setState({ equity: new Decimal(500), exits: 7 });
+    useValuationStore.setState({ accruedThisRun: new Decimal(ACQUISITION_THRESHOLD * 50) });
+    useAiSingularityStore.setState({ value: 100 });
+    const owed = ascensionEquity();
+    expect(owed).toBeGreaterThan(0);
+    const r = ascend(seq(0, 0.99))!;
+    expect(r.equity).toBe(owed);
+    expect(usePrestigeStore.getState().equity.toNumber()).toBe(500 + owed);
+    expect(usePrestigeStore.getState().exits).toBe(7);
+    expect(useGenerationStore.getState().past.at(-1)?.equity).toBe(owed);
+    expect(ascensionEquity()).toBe(0);
+  });
+
+  test("the talk's Weights, won or lost, are banked with it — never below one", () => {
+    useFounderStore.getState().chooseFounder("neet");
+    useAiSingularityStore.setState({ value: 100 });
+    const base = ascensionWeights();
+    expect(ascend(seq(0, 0.99), null, 5)!.weights).toBe(base + 5);
+    useFounderStore.getState().chooseFounder("neet");
+    expect(ascend(seq(0, 0.99), null, -1000)!.weights).toBe(1);
+  });
+
+  test("leaves the next company the nature of where the talk ended — none for a stranger", () => {
+    useFounderStore.getState().chooseFounder("neet");
+    useAiSingularityStore.setState({ value: 100 });
+    ascend(seq(0, 0.99), "merge", 0, { autonomy: 2.4, machine: -3 });
+    expect(useGenerationStore.getState().nature).toEqual({ id: "mayor", level: 2 });
+    useFounderStore.getState().chooseFounder("neet");
+    ascend(seq(0, 0.99), "release", 0, { autonomy: 3, machine: 3 });
+    expect(useGenerationStore.getState().nature).toBeNull();
   });
 
   test("keeps what the recap and the lineage say: its book, ending, sales, Lattice form and a Merge's second trait", () => {
