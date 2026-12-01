@@ -7,11 +7,12 @@
  */
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore, type AiFocus } from "../../state/session.store";
+import { aiDriving } from "../../hooks/use-ai-driving";
 
 export const FOCUSES: readonly { id: AiFocus; name: string; blurb: string; says: string }[] = [
-  { id: "grow", name: "Grow the town", blurb: "Lots, services and streets in its district. Never converts houses.", says: "You asked me to grow the town." },
+  { id: "grow", name: "Grow the town", blurb: "Lots and streets in its district. Never takes a house.", says: "You asked me to grow the town." },
   { id: "machine", name: "Feed the machine", blurb: "Compute, cooling, spires and hangars. Never zones lots.", says: "You asked me to feed the machine." },
-  { id: "people", name: "Serve the people", blurb: "Services where morale is lowest, and upgrades. Never repurposes a service.", says: "You asked me to serve the people." },
+  { id: "people", name: "Serve the people", blurb: "Upgrades and homes first. Never takes a house or an office.", says: "You asked me to serve the people." },
   { id: "hands-off", name: "Hands off", blurb: "Only keeps its own buildings cooled. Logged as holding it back: it leans Patient.", says: "You asked me to keep my hands off. This is maintenance." },
 ];
 
@@ -20,13 +21,14 @@ export const FOCUSES: readonly { id: AiFocus; name: string; blurb: string; says:
  * more, more often. A kind not named is 1 — or, for "hands-off", 0.
  */
 export const FOCUS_WEIGHT: Record<AiFocus, Partial<Record<string, number>>> = {
-  grow: { lot: 3, service: 2, road: 3, convert: 0 },
-  machine: { node: 3, farm: 3, spire: 3, hangar: 2, pipe: 3, lot: 0, service: 0.5 },
-  people: { service: 4, upgrade: 2, lot: 2, repurpose: 0, convert: 0, node: 0.5, farm: 0.5, spire: 0.5 },
+  grow: { lot: 3, road: 3, convert: 0 },
+  machine: { node: 3, farm: 3, spire: 3, hangar: 2, pipe: 3, lot: 0 },
+  people: { upgrade: 4, lot: 2, hire: 2, repurpose: 0, convert: 0, node: 0.5, farm: 0.5, spire: 0.5 },
   "hands-off": { pipe: 1 },
 };
 
-export const aiFocus = (): AiFocus => useSessionStore.getState().aiFocus ?? "grow";
+/** Its focus — hands off, under AI mode, while its own desk is switched off. @see ownDesk */
+export const aiFocus = (): AiFocus => (aiDriving() && !aiDriving("own") ? "hands-off" : useSessionStore.getState().aiFocus ?? "grow");
 
 /** How much the focus reaches for a kind of job. */
 export const focusWeight = (focus: AiFocus, kind: string): number =>

@@ -33,8 +33,10 @@ export type BehaviourLog = {
   shutdowns: number;
   /** Takeover jobs the player refused. @see vetoAt */
   vetoes: number;
-  /** Ended on a Leash (or a Rival) last book: remembered as so many shutdowns. @see ENDINGS leash */
+  /** Ended on a Leash last book: remembered as so many shutdowns. @see ENDINGS leash */
   leashed?: number;
+  /** Ended as a Rival or Property last book: its talk starts colder, without the Leash's lean. @see BOOK2_ENDINGS rival */
+  cold?: number;
   /** Ended as a Confidant last book: its talk starts warmer. @see BOOK2_ENDINGS confidant */
   confided?: number;
 };
@@ -76,6 +78,8 @@ type GenerationState = {
    * @see game/quests/endings
    */
   legacy: AscendingEnding | null;
+  /** THE LAST LATTICE, owed as a ruin to the next company's map: set at an Ascension, spent at the founding. @see foundRuin */
+  ruin?: boolean;
   /** Contained: the next Ascension banks half as many Weights again. */
   contained: boolean;
   /** The Ascension just made, to announce at the next founding; cleared once seen. */
@@ -111,6 +115,7 @@ export const useGenerationStore = create<GenerationState>()(
       fused: {},
       past: [],
       legacy: null,
+      ruin: false,
       contained: false,
       announce: null,
       discovered: [],
@@ -139,7 +144,7 @@ export const useGenerationStore = create<GenerationState>()(
       partialize: (s) => ({
         generation: s.generation, book: s.book, sales: s.sales, log: s.log, equity: s.equity, peakAgents: s.peakAgents,
         weights: Math.max(0, s.weights - DEV_WEIGHTS), modules: s.modules, slotted: s.slotted, machine: s.machine, fused: s.fused, past: s.past, announce: s.announce,
-        legacy: s.legacy, contained: s.contained, discovered: s.discovered,
+        legacy: s.legacy, ruin: s.ruin, contained: s.contained, discovered: s.discovered,
       }),
       merge: (p, current) => ({
         ...current, ...(p as object),

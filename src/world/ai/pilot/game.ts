@@ -13,6 +13,9 @@ import { useFounderStore } from "../../../state/founder.store";
 import { useSessionStore } from "../../../state/session.store";
 import { shownAs, type DeskId } from "./job";
 import { LOOK_EVERY, PACE, createPilot, type Pilot } from "./pilot";
+import { ownCancel } from "./desks/own";
+import { useQuestStore } from "../../../state/quest.store";
+import { useWorldStore } from "../../../state/world.store";
 
 const pilot: Pilot = createPilot(allDesks());
 let flown = 0;
@@ -34,19 +37,27 @@ export function viewOf(p: Pilot): PilotView {
 
 export const gamePilot = (): Pilot => pilot;
 
-const DESKS: readonly DeskId[] = ["people", "town", "landmarks", "water", "harbour", "culture", "machine", "events"];
+const DESKS: readonly DeskId[] = ["people", "town", "landmarks", "water", "harbour", "culture", "machine", "events", "own"];
 
 /** HOW THE PLAYER HAS STEERED IT, taken from the session as often as it looks. @see steerAi */
 function steer() {
   const s = useSessionStore.getState(), off = s.aiDesksOff ?? [];
   pilot.setGoal(s.aiGoal === "landmark" ? "landmark" : "grow");
+  // THE STORY'S ASK: what an objective waits to see built, leaned toward. @see tiltOf
+  const o = useQuestStore.getState().objective;
+  pilot.setStory(o?.spec.kind === "buildBy" ? o.spec.def : null);
   for (const d of DESKS) if (pilot.desksOff().has(d) !== off.includes(d)) pilot.setDesk(d, !off.includes(d));
 }
 
 /** THE PLAYER'S HAND, from the interface; said back at once. @see PilotAct */
 usePilotView.setState({
   act: (a) => {
-    if ("cancel" in a) pilot.cancel(a.cancel);
+    // ONE OF THE AI'S OWN, cancelled: refused, as a click on the map refuses it — and countered. @see ownCancel
+    if ("cancel" in a) {
+      const said = ownCancel(a.cancel);
+      if (said) useWorldStore.getState().pushAiMemo(said);
+      pilot.cancel(a.cancel);
+    }
     else if ("restore" in a) pilot.restore(a.restore);
     else if ("doNext" in a) pilot.doNext(a.doNext);
     else pilot.pause(a.pause);

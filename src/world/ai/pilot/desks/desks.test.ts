@@ -119,3 +119,37 @@ describe("a road to the water's edge", () => {
     expect(roadTo(g, structureDef("harbour")!, { needsRoad: true, rivers: mapRiver(g, (i) => (g.pool[i] ? 2 : 0)) })).toBeNull();
   });
 });
+
+describe("its own desk", () => {
+  test("its takeovers announced are jobs waiting out their warning; cancelled, refused and countered", async () => {
+    const { ownDesk, ownCancel } = await import("./own");
+    const { getAiRunner } = await import("../../ai-runner");
+    const { useCounterStore } = await import("../../../../state/counter.store");
+    const { useSessionStore } = await import("../../../../state/session.store");
+    const { useFounderStore } = await import("../../../../state/founder.store");
+    const { commit, createHistory } = await import("../../../edit/commands");
+    const { placeCommand } = await import("../../../structures/place");
+    useFounderStore.setState({ selectedFounderId: "hacker" as never });
+    const g = createGrid(30, 16);
+    fillTerrain(g, 1);
+    commit(g, createHistory(), placeCommand(g, { ...structureDef("kit:intern.t0")!, placement: undefined }, 14, 13)!);
+    useWorldStore.getState().loadGrid(g, [null]);
+    const r = getAiRunner();
+    r.pending = [{ action: { kind: "convert", at: { x: 14, y: 13 }, into: "ai-node", why: "" }, def: "kit:intern.t0", until: Date.now() + 30_000 }];
+    const jobs = ownDesk().propose(purse());
+    expect(jobs.map((j) => j.id)).toEqual(["take:14,13"]);
+    expect(jobs[0].needs?.[0].says).toMatch(/^its warning, 0:(29|30)$/);
+    expect(ownCancel("take:14,13")).toBeNull();
+    expect(r.pending.length).toBe(0);
+    expect(useSessionStore.getState().aiRefused).toEqual([{ x: 14, y: 13 }]);
+    expect(useCounterStore.getState().open?.refused).toEqual({ x: 14, y: 13 });
+    useCounterStore.getState().close();
+  });
+
+  test("the story's ask is leaned toward, as a goal is", async () => {
+    const { tiltOf, GOAL_LEAN } = await import("../pilot");
+    const job = { id: "x", desk: "town", says: "", why: "", cost: 1, gain: 1, puts: "park", run: () => ({ ok: true as const }) } as const;
+    expect(tiltOf("grow", "park")(job)).toBe(GOAL_LEAN);
+    expect(tiltOf("grow", null)(job)).toBe(1);
+  });
+});

@@ -12,7 +12,9 @@ import { aiActing, aiDistrict, aiHoldsRoads, inDistrict } from "../world/ai/dist
 import { report } from "./comms.store";
 import { onAiSite, playerShare } from "../world/ai/arc-rules";
 import { spendWallet } from "../world/ai/wallet";
-import { stageOf, useAiSingularityStore } from "./ai-singularity.store";
+import { stageNow } from "./ai-singularity.store";
+import { useSessionStore } from "./session.store";
+import { keystone } from "../game/machine";
 import Decimal from "break_infinity.js";
 import {
   addBoat, createFleet, removeBoatNear, restoreFleet, type Fleet, type SavedBoat,
@@ -1796,7 +1798,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // to lay and lift, and the player's road tools stop at its edge.
       // Not on The Model's own runs, nor for the AI itself. @see aiDistrict
       if (st.playing && !aiActing() && aiHoldsRoads()) {
-        const d = aiDistrict(st.grid, stageOf(useAiSingularityStore.getState().value).stage);
+        const d = aiDistrict(st.grid, stageNow().stage);
         if (cells.some((c) => inDistrict(d, c.x, c.y))) {
           set({ stroke: null, notice: { text: "The AI manages the streets in its district", at: Date.now() } });
           return;
@@ -2006,6 +2008,11 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const why = !demolishing && !upgrade && def ? validatePlacement(st.grid, def, c.x, c.y, rules).reason : undefined;
       refuse(why ? `Can't build here: ${why}` : "Can't build here");
       return;
+    }
+    // WHAT THE AI TOOK is its own: not the player's to pull down, unless it is aligned. @see takenAt
+    if (st.playing && demolishing && !aiActing() && !keystone("alignment")) {
+      const s = st.grid.structures.get(under);
+      if (s && (useSessionStore.getState().aiTaken ?? []).some((c) => c.x === s.x && c.y === s.y)) { refuse("It is the AI's"); return; }
     }
     // A DERELICT costs to clear. @see DERELICT
     if (st.playing && !relaying && demolishing && st.grid.structures.get(under)?.def === "derelict") {

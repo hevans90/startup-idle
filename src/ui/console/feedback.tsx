@@ -71,21 +71,28 @@ export function StatGrid({ children, className }: { children: ReactNode; classNa
 }
 
 /** How far something has come, 0–1: its label and number over a thin bar, filled in its tone. */
-export function Meter({ value, tone = "console", label, detail, className }: {
+export function Meter({ value, tone = "console", label, detail, ticks, under, className }: {
   value: number;
   tone?: Tone;
   /** What it measures, for the eye and the screen reader. */
   label: string;
   /** Beside the label: a number, a stage. */
   detail?: ReactNode;
+  /** Lines across the bar, 0–1: where its stages begin. */
+  ticks?: readonly number[];
+  /** The part of it that was there before, 0–1: drawn fainter. */
+  under?: number;
   className?: string;
 }) {
   const v = Math.max(0, Math.min(1, value));
+  const u = Math.max(0, Math.min(v, under ?? 0));
   return (
     <div className={twMerge("flex flex-col gap-1 text-xs", className)}>
       <div className="flex items-baseline justify-between gap-2 whitespace-nowrap"><span className="min-w-0 truncate text-fg-muted">{label}</span>{detail && <span className="shrink-0 tabular-nums">{detail}</span>}</div>
-      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} className="h-1 w-full bg-surface-3">
+      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} className={twMerge("relative w-full bg-surface-3", ticks ? "h-1.5" : "h-1")}>
         <div className="h-full transition-[width] duration-500" style={{ width: `${v * 100}%`, background: color(tone) }} />
+        {u > 0 && <div className="absolute inset-y-0 left-0 bg-surface-3/55" style={{ width: `${u * 100}%` }} />}
+        {ticks?.map((t) => <div key={t} className="absolute inset-y-0 w-px bg-fg-faint" style={{ left: `${t * 100}%` }} />)}
       </div>
     </div>
   );

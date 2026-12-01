@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SEQUENCE_MS, sequenceDone, sequenceIntensity, sequenceProgress, stepSequence } from "./ascension-sequence";
+import { SEQUENCE_MS, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ascension-sequence";
 
 describe("the Ascension sequence", () => {
   test("starts once when the meter is full, plays out, and is forgotten when it is not", () => {
@@ -15,6 +15,17 @@ describe("the Ascension sequence", () => {
     stepSequence(50, 30_000);
     expect(sequenceDone(40_000)).toBe(false);
     expect(stepSequence(100, 50_000)).toBe(true);
+    stepSequence(0, 0);
+  });
+
+  test("a click skips it to its end; with none playing a skip does nothing", () => {
+    skipSequence(5);
+    expect(sequenceProgress(5)).toBe(0);
+    expect(stepSequence(100, 1000)).toBe(true);
+    expect(sequenceDone(2000)).toBe(false);
+    skipSequence(2000);
+    expect(sequenceDone(2000)).toBe(true);
+    expect(stepSequence(100, 3000)).toBe(false);
     stepSequence(0, 0);
   });
 });

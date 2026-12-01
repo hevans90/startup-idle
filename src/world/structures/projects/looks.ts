@@ -2229,6 +2229,182 @@ export function lattice(f: Footprint): Building {
   }
 }
 
+/**
+ * THE LATTICE, RUINED: the black vault a generation on, weathered to charcoal
+ * and grey. Its four columns snapped at four heights, rebar out of the breaks,
+ * ivy up the one still tall; the core's shell broken open to its floors — the
+ * front walls down to their knees, the back ones standing ragged, a floor slab
+ * hanging off them, dead racks inside; a column fallen across the front in
+ * pieces, panels and glass where they dropped, rubble and weeds over a cracked
+ * plinth going back to grass.
+ */
+export function latticeRuin(f: Footprint): Building {
+  // WEATHERED: the black gone to charcoal, the breaks the grey of the concrete inside, steel gone to rust.
+  const STONE = 0x37322d, STONE_TOP = 0x4a443d, STREAK = 0x5b544b, FRACTURE = 0x8c8476, FRACTURE_DARK = 0x6b6458;
+  const RUST = 0x5e3a24, RUST_LIT = 0x76492b, PANEL = 0x34383c, RACK = 0x26282b, SLAB = 0x5a5650, SLAB_TOP = 0x6e6961;
+  const DUST = 0x6a655d, DUST_TOP = 0x837d73, MOSS = 0x4d6130, GRASS = 0x55663a, GRASS_DARK = 0x46552f, DIRT = 0x6b5d45;
+  const IVY = 0x3c6227, IVY_LIT = 0x5b8a3a, WEED = 0x4a7230, WEED_LIT = 0x6c9a44, GLASS = 0x2f3a40, GLINT = 0x9fb4bc;
+  const C = 0.28, PL = 0.1;
+  const box = (u0: number, v0: number, u1: number, v1: number, z1: number, wall = STONE, deck = STONE_TOP, z0 = 0): Mass => ({
+    u0, v0, u1, v1, z0, z1, wall, storey: Math.max(0.2, z1 - z0), facade: { kind: "plain" }, roof: { kind: "flat", deck },
+  });
+  // THE COLUMNS: one still tall, one at half, one snapped low, one a stump.
+  const tall = box(0.35, 0.35, 0.35 + C, 0.35 + C, 4.4);
+  const half = box(f.w - 0.63, 0.35, f.w - 0.63 + C, 0.35 + C, 2.6);
+  const low = box(0.35, f.h - 0.63, 0.35 + C, f.h - 0.63 + C, 1.05);
+  const stump = box(f.w - 0.63, f.h - 0.63, f.w - 0.63 + C, f.h - 0.63 + C, 0.38);
+  // THE CORE'S SHELL, broken open: the back walls standing ragged, the front ones down to their knees.
+  const u0 = 0.95, v0 = 0.95, u1 = f.w - 0.95, v1 = f.h - 0.95, T = 0.09;
+  const backWall = box(u0, v0, u1, v0 + T, 3.1);
+  const sideWall = box(u0, v0 + T, u0 + T, v1, 2.5);
+  const frontWall = box(u0 + T, v1 - T, u0 + 0.42, v1, 1.15);
+  const frontStub = box(u1 - 0.3, v1 - T, u1, v1, 0.7);
+  const rightWall = box(u1 - T, v0 + T, u1, v0 + 0.55, 1.75);
+  const rightStub = box(u1 - T, v1 - 0.32, u1, v1 - T, 0.5);
+  // A FLOOR SLAB still hanging off the back wall, and dead racks on the ground floor.
+  const slab = box(u0 + T, v0 + T, u0 + 0.62, v0 + 0.36, 2.04, SLAB, SLAB_TOP, 1.94);
+  const racks = [box(u0 + 0.2, v0 + 0.2, u0 + 0.38, v0 + 0.5, 0.85, RACK, 0x34363a), box(u0 + 0.45, v0 + 0.2, u0 + 0.63, v0 + 0.5, 0.85, RACK, 0x34363a), box(u0 + 0.72, v0 + 0.25, u0 + 0.9, v0 + 0.48, 0.55, RACK, 0x34363a)];
+  // A rack toppled forward, lying on its back.
+  const toppled = box(u0 + 0.25, v0 + 0.62, u0 + 0.55, v0 + 0.95, 0.18, RACK, 0x3a3c40);
+  // THE FALLEN COLUMN, across the front in three pieces from its stump.
+  const fallen = [box(1.7, f.h - 0.5, 2.25, f.h - 0.22, C), box(1.05, f.h - 0.48, 1.6, f.h - 0.2, C * 0.95), box(0.75, f.h - 0.42, 0.98, f.h - 0.22, C * 0.7)];
+  // RUBBLE heaped where the walls came down, inside and out.
+  const heaps = ([[u0 + 0.75, v1 - 0.35, 0.22], [u0 + 0.55, v1 - 0.2, 0.15], [u1 + 0.12, v1 - 0.1, 0.18], [u1 + 0.22, v0 + 0.8, 0.12], [u0 - 0.2, v1 + 0.15, 0.14], [2.55, 2.6, 0.16]] as const)
+    .map(([u, v, h]) => box(u - 0.14, v - 0.1, u + 0.14, v + 0.1, h, DUST, DUST_TOP));
+  const masses = [tall, half, backWall, sideWall, slab, ...racks, toppled, rightWall, rightStub, frontWall, frontStub, low, stump, ...fallen, ...heaps];
+
+  /** A broken top: a jagged edge up the two faces the camera sees, the break's stone pale. */
+  const crown = (p: Pen, m: Mass, rise: number[]) => {
+    const across = (a0: number, a1: number) => rise.map((r, k) => [a0 + ((a1 - a0) * k) / (rise.length - 1), m.z1 + r] as [number, number]);
+    p.gable("u", m.u1, across(m.v0, m.v1), m.z1 - 0.01, FRACTURE_DARK);
+    p.gable("v", m.v1, across(m.u0, m.u1), m.z1 - 0.01, FRACTURE);
+    p.flat(m.u0, m.v0, m.u1, m.v1, m.z1 + 0.002, FRACTURE, 0.6);
+  };
+  /** Rebar out of a break, bent. */
+  const rebar = (p: Pen, m: Mass, n: number, seed: number) => {
+    for (let k = 0; k < n; k++) {
+      const u = m.u0 + 0.05 + ((m.u1 - m.u0 - 0.1) * (k + 0.5)) / n, v = m.v0 + 0.06 + (m.v1 - m.v0 - 0.12) * hash(seed + k);
+      const h = 0.12 + 0.22 * hash(seed + k + 9), lean = (hash(seed + k + 17) - 0.5) * 0.25;
+      p.strut([u, v, m.z1], [u + lean * 0.5, v + 0.03, m.z1 + h * 0.6], 0.011, RUST);
+      p.strut([u + lean * 0.5, v + 0.03, m.z1 + h * 0.6], [u + lean, v + 0.07, m.z1 + h], 0.01, RUST_LIT);
+    }
+  };
+  /** Weathering: streaks down the faces the camera sees, from the top. */
+  const streaks = (p: Pen, m: Mass, seed: number) => {
+    for (let a = m.u0 + 0.04; a < m.u1 - 0.04; a += 0.11) {
+      const len = 0.3 + hash(seed + a) * Math.min(1.6, m.z1 * 0.6);
+      p.onV(m.v1 + 0.003, a, a + 0.035, m.z1 - len, m.z1, hash(seed + a * 3) > 0.6 ? RUST : STREAK, 0.45);
+    }
+    for (let b = m.v0 + 0.04; b < m.v1 - 0.04; b += 0.11) {
+      const len = 0.3 + hash(seed + b + 5) * Math.min(1.6, m.z1 * 0.6);
+      p.onU(m.u1 + 0.003, b, b + 0.035, m.z1 - len, m.z1, STREAK, 0.35);
+    }
+  };
+  /** Ivy up a face: leaves in clusters along a wandering stem. */
+  const ivy = (p: Pen, m: Mass, upTo: number, seed: number, side = true) => {
+    for (const start of [0.25, 0.7]) {
+      let a = m.u0 + (m.u1 - m.u0) * start;
+      for (let z = 0.08; z < upTo * (start < 0.5 ? 1 : 0.6); z += 0.05) {
+        a = Math.max(m.u0 + 0.02, Math.min(m.u1 - 0.02, a + (hash(seed + z + start) - 0.5) * 0.06));
+        p.dot(a, m.v1 + 0.012, z, 0.034, IVY);
+        if (hash(seed + z * 7 + start) > 0.45) p.dot(a + 0.025, m.v1 + 0.014, z + 0.02, 0.026, IVY_LIT);
+        if (hash(seed + z * 5 + start) > 0.6) p.dot(a - 0.025, m.v1 + 0.013, z + 0.01, 0.028, IVY);
+        if (side && hash(seed + z * 11 + start) > 0.6) p.dot(m.u1 + 0.012, m.v0 + 0.04 + hash(seed + z * 13) * (m.v1 - m.v0 - 0.08), z, 0.03, IVY);
+      }
+    }
+  };
+  /** A tuft of weeds: a few blades from a point. */
+  const tuft = (p: Pen, u: number, v: number, z: number, s = 1) => {
+    for (const [du, dv, h] of [[0, 0, 0.16], [0.04, 0.02, 0.23], [-0.035, 0.025, 0.13], [0.02, -0.02, 0.19]]) {
+      p.strut([u + du, v + dv, z], [u + du * 2.2, v + dv, z + h * s], 0.022, h > 0.18 ? WEED_LIT : WEED);
+    }
+  };
+
+  return {
+    plinth: { inset: 0.2, h: PL, colour: 0x353432, top: 0x56534e },
+    masses,
+    crane: "none",
+    // THE GROUND going back to grass, worn to dirt where the rubble fell.
+    grounds: (p) => {
+      p.flat(0.02, 0.02, f.w - 0.02, f.h - 0.02, 0.004, GRASS);
+      for (const [u, v, w, h, c] of [[0.1, 0.1, 0.6, 0.3, GRASS_DARK], [2.3, 0.1, 0.6, 0.4, GRASS_DARK], [0.1, 2.5, 0.9, 0.4, DIRT], [2.4, 2.3, 0.55, 0.6, DIRT], [1.4, 2.75, 0.7, 0.2, GRASS_DARK]] as const) p.flat(u, v, u + w, v + h, 0.005, c);
+      // Stones thrown out past the plinth.
+      for (let k = 0; k < 14; k++) {
+        const u = 0.1 + hash(k + 40) * (f.w - 0.2), v = hash(k + 70) > 0.5 ? f.h - 0.14 - hash(k + 90) * 0.1 : 0.06 + hash(k + 90) * 0.12;
+        p.box(u - 0.035, v - 0.03, u + 0.035, v + 0.03, 0, 0.04, DUST, { top: DUST_TOP });
+      }
+    },
+    // ON THE PLINTH, under everything: its cracks, the moss, the dust where the walls fell.
+    court: (p) => {
+      for (const [a, b] of [[[0.25, 1.4], [1.0, 1.55]], [[1.0, 1.55], [1.3, 2.75]], [[2.2, 0.25], [2.05, 0.9]], [[2.05, 0.9], [2.75, 1.2]], [[0.25, 2.3], [0.8, 2.1]]] as const) {
+        p.strut([a[0], a[1], PL + 0.002], [b[0], b[1], PL + 0.002], 0.02, 0x2b2a28);
+      }
+      for (const [u, v, w, h] of [[0.25, 0.25, 0.5, 0.35], [2.3, 2.4, 0.45, 0.35], [0.25, 1.7, 0.3, 0.5], [2.45, 0.9, 0.3, 0.45], [1.2, 0.22, 0.4, 0.2]] as const) p.flat(u, v, u + w, v + h, PL + 0.003, MOSS, 0.9);
+      p.flat(u0 + 0.1, v0 + 0.5, u1 - 0.1, v1 - 0.1, PL + 0.003, DUST, 0.7);
+      // Panels that fell from the core, face up, and the glass from them.
+      for (const [u, v, w, h] of [[2.15, 2.45, 0.3, 0.18], [0.3, 1.0, 0.18, 0.3], [1.8, 0.28, 0.32, 0.16]] as const) {
+        p.flat(u, v, u + w, v + h, PL + 0.004, PANEL);
+        p.flat(u + 0.03, v + 0.03, u + w - 0.03, v + h - 0.03, PL + 0.005, GLASS);
+      }
+      for (let k = 0; k < 10; k++) {
+        const u = 0.4 + hash(k + 200) * 2.2, v = 0.4 + hash(k + 230) * 2.2, s = 0.02 + hash(k + 260) * 0.03;
+        p.flat(u, v, u + s, v + s * 0.6, PL + 0.006, hash(k + 290) > 0.6 ? GLINT : GLASS, 0.9);
+      }
+    },
+    details: (p) => {
+      // THE BREAKS.
+      crown(p, tall, [0.1, 0.55, 0.2, 0.42, 0]);
+      crown(p, half, [0.3, 0, 0.45, 0.12]);
+      crown(p, low, [0.18, 0.4, 0, 0.26]);
+      crown(p, stump, [0.12, 0, 0.18, 0.04]);
+      crown(p, backWall, [0, 0.45, 0.15, 0.7, 0.3, 0.05, 0.5, 0.2]);
+      crown(p, sideWall, [0.4, 0.1, 0.6, 0.2, 0]);
+      crown(p, frontWall, [0.25, 0, 0.35]);
+      crown(p, frontStub, [0, 0.2, 0.05]);
+      crown(p, rightWall, [0.3, 0.05, 0.4, 0]);
+      crown(p, rightStub, [0.1, 0.2, 0]);
+      for (const m of fallen) {
+        p.onU(m.u1 + 0.003, m.v0, m.v1, 0, m.z1, FRACTURE_DARK);
+      }
+      // Rebar out of every break that had any.
+      rebar(p, tall, 3, 1); rebar(p, half, 2, 11); rebar(p, low, 2, 21); rebar(p, backWall, 6, 31); rebar(p, rightWall, 2, 41);
+      // The slab's broken edge, its rebar hanging, and a bent beam down from it.
+      p.onV(slab.v1 + 0.003, slab.u0, slab.u1, slab.z0, slab.z1, FRACTURE);
+      for (let k = 0; k < 6; k++) {
+        const u = slab.u0 + 0.06 + k * ((slab.u1 - slab.u0 - 0.12) / 5);
+        p.strut([u, slab.v1, slab.z0], [u + 0.02, slab.v1 + 0.08, slab.z0 - 0.25 - hash(k + 300) * 0.3], 0.014, RUST);
+      }
+      // THE REST OF THAT FLOOR, come down: a slab leaning from the back wall onto the racks' floor.
+      p.strut([u1 - 0.35, v0 + 0.15, 2.0], [u1 - 0.3, v1 - 0.25, PL + 0.05], 0.38, SLAB);
+      p.strut([u1 - 0.52, v0 + 0.17, 2.0], [u1 - 0.47, v1 - 0.23, PL + 0.06], 0.03, FRACTURE);
+      p.strut([u1 - 0.35, v0 + 0.15, 1.6], [u1 - 0.3, v1 - 0.3, PL + 0.1], 0.012, RUST);
+      // The racks' fronts: dead lights, and doors hanging open.
+      for (const r of racks) {
+        for (let z = 0.15; z < r.z1 - 0.1; z += 0.12) p.onV(r.v1 + 0.003, r.u0 + 0.03, r.u1 - 0.03, z, z + 0.05, 0x3c3f43);
+        p.strut([r.u0 + 0.01, r.v1 + 0.003, r.z1 - 0.05], [r.u0 - 0.06, r.v1 + 0.12, r.z1 - 0.1], 0.03, 0x3a3d41);
+      }
+      // Cables out of the shell, slack down its wall and over the rubble.
+      for (const [a, c] of [[0.2, 0x2b2b2d], [0.4, 0x3a312a]] as const) {
+        p.strut([u1 + 0.01, v0 + a, 1.65], [u1 + 0.06, v0 + a + 0.05, 1.0], 0.02, c);
+        p.strut([u1 + 0.06, v0 + a + 0.05, 1.0], [u1 + 0.14, v0 + a + 0.1, PL + 0.02], 0.02, c);
+      }
+      // Weathering down what still stands, and ivy up the tall column and the back wall.
+      streaks(p, tall, 50); streaks(p, half, 60); streaks(p, backWall, 70); streaks(p, sideWall, 80); streaks(p, rightWall, 90);
+      ivy(p, tall, 3.2, 100); ivy(p, low, 0.9, 110); ivy(p, backWall, 1.4, 120, false);
+      // Chunks gone from the faces, showing the concrete.
+      for (const [m, a, z] of [[tall, 0.1, 2.3], [backWall, 0.4, 1.6], [backWall, 0.75, 2.4], [sideWall, 0.5, 1.2]] as const) {
+        p.onV(m.v1 + 0.004, m.u0 + a, m.u0 + a + 0.12, z, z + 0.16, FRACTURE_DARK);
+        p.onV(m.v1 + 0.005, m.u0 + a + 0.02, m.u0 + a + 0.1, z + 0.03, z + 0.12, FRACTURE);
+      }
+      // A brace from the tall column, broken, its end on the ground.
+      p.strut([tall.u1, tall.v1 - 0.04, 3.6], [tall.u1 + 0.5, tall.v1 + 0.25, 2.0], 0.06, RUST);
+      p.strut([tall.u1 + 0.62, tall.v1 + 0.35, 1.6], [tall.u1 + 1.0, tall.v1 + 0.5, PL + 0.03], 0.06, RUST_LIT);
+      // WEEDS up through the cracks and round the rubble.
+      for (const [u, v, s] of [[0.3, 1.2, 1], [2.75, 2.7, 1.2], [1.6, 2.45, 0.9], [2.6, 0.95, 1], [0.5, 2.2, 1.1], [2.2, 2.0, 0.8], [0.7, 0.45, 1], [1.95, 1.55, 0.8], [1.3, 2.1, 0.7]] as const) tuft(p, u, v, PL, s);
+    },
+  };
+}
+
 /** Each building by the structure it is drawn for. */
 /**
  * THE COMPANY'S OWN BUILDING HAS A YARD: on a plot wider than its three tiles, the building is the one it always
@@ -2254,7 +2430,7 @@ export const LOOKS: Record<string, (f: Footprint) => Building> = {
   club, coworking, cinema, doctor, climbing,
   // The slop processors. @see game/processors
   refinery, dataplant, contentfarm,
-  "ai-node": aiNode, "gpu-farm": gpuFarm, "compute-spire": computeSpire, "drone-hangar": droneHangar, monolith, lattice,
+  "ai-node": aiNode, "gpu-farm": gpuFarm, "compute-spire": computeSpire, "drone-hangar": droneHangar, monolith, lattice, "lattice-ruin": latticeRuin,
 };
 
 /** The building a structure is drawn as. */

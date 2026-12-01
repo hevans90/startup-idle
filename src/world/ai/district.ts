@@ -9,7 +9,7 @@
  * lays cooling pipes to water, and hires and buys upgrades at a desk.
  * @see planner, plans/ai-takeover.md §1.1
  */
-import { stageFrom, stageOf, useAiSingularityStore, type Stage } from "../../state/ai-singularity.store";
+import { liveMeter, stageFrom, stageNow, type Stage } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { questCharter, questDistrictCentre, questDistrictMult, questDistrictTiles } from "../../game/quests/effects";
 import { useFounderStore } from "../../state/founder.store";
@@ -28,8 +28,8 @@ export type District = { cx: number; cy: number; r: number };
  * @see game/machine KEYSTONES
  */
 export function aiDistrict(g: Grid, stage: Stage): District | null {
-  const r = DISTRICT_RADIUS[stage];
-  if (r === undefined || keystone("airgap")) return null;
+  const r = districtRadius(stage);
+  if (r === null) return null;
   let dc = null;
   for (const s of g.structures.values()) if (s.def === "datacentre" && !s.build) { dc = s; break; }
   if (!dc) return null;
@@ -37,14 +37,13 @@ export function aiDistrict(g: Grid, stage: Stage): District | null {
   const at = questDistrictCentre();
   return {
     cx: at ? at.x : dc.x + (dc.w - 1) / 2, cy: at ? at.y : dc.y + (dc.h - 1) / 2,
-    // A SOVEREIGN's, wider: its own. @see SOVEREIGN_DISTRICT
-    r: keystone("takeoff") ? Infinity : Math.max(2, (r + questDistrictTiles()) * questDistrictMult() * (useGenerationStore.getState().legacy === "sovereign" ? SOVEREIGN_DISTRICT : 1)),
+    r,
   };
 }
 
 /** Whether a tile is in the district as it stands now, the meter's stage read live. */
 export const inAiDistrictNow = (g: Grid, x: number, y: number): boolean =>
-  inDistrict(aiDistrict(g, stageOf(useAiSingularityStore.getState().value).stage), x, y);
+  inDistrict(aiDistrict(g, stageNow().stage), x, y);
 
 /** Whether a tile is in the district. */
 export const inDistrict = (d: District | null, x: number, y: number): boolean =>
@@ -54,14 +53,25 @@ export const inDistrict = (d: District | null, x: number, y: number): boolean =>
  * Whether the AI holds its district's streets now: from the Overseer on — not
  * on The Model's own runs, which are AI mode's, and never aligned or air-gapped.
  */
-export const aiHoldsRoads = (): boolean =>
+export const aiHoldsRoads = (): boolean => roadsHeld() && liveMeter() >= stageFrom(roadsFrom());
+
+/** Where it starts holding its district's streets: the Overseer, or a Sovereign's Colleague. */
+export const roadsFrom = (): Stage => (useGenerationStore.getState().legacy === "sovereign" ? "colleague" : "overseer");
+
+/** Whether it holds its streets at all, this company, at whatever stage. @see aiHoldsRoads */
+export const roadsHeld = (): boolean =>
   useFounderStore.getState().selectedFounderId !== "model" && !keystone("alignment") && !keystone("airgap")
   // A Steward's AI keeps out of your streets for the generation after. @see game/quests/endings
   && !["steward", "ward", "custodian"].includes(useGenerationStore.getState().legacy ?? "")
   // The Oversight Board's streets stay yours; the Partnership's are shared. @see questCharter
-  && questCharter() !== "oversight" && questCharter() !== "partnership"
-  // A Sovereign's are its own from the Colleague. @see SOVEREIGN_DISTRICT
-  && useAiSingularityStore.getState().value >= stageFrom(useGenerationStore.getState().legacy === "sovereign" ? "colleague" : "overseer");
+  && questCharter() !== "oversight" && questCharter() !== "partnership";
+
+/** The district's radius at a stage, map aside: what `aiDistrict` draws round its centre — the arc widening it, a Sovereign's wider, Hard Takeoff's the map. */
+export function districtRadius(stage: Stage): number | null {
+  const r = DISTRICT_RADIUS[stage];
+  if (r === undefined || keystone("airgap")) return null;
+  return keystone("takeoff") ? Infinity : Math.max(2, (r + questDistrictTiles()) * questDistrictMult() * (useGenerationStore.getState().legacy === "sovereign" ? SOVEREIGN_DISTRICT : 1));
+}
 
 /**
  * WHETHER THE AI IS THE ONE ACTING: set while its actions go through the

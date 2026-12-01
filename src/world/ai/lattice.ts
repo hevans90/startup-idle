@@ -7,6 +7,7 @@
  * agents, water to it) or stall (the throttle, refusing its drone, "Hands
  * off"). It drinks a gravity run's worth itself. @see plans/ai-takeover.md §4.1
  */
+import { questLatticeTime } from "../../game/quests/effects";
 import { useSessionStore } from "../../state/session.store";
 import { tankFor } from "../projects/cooling";
 import type { Grid, Structure } from "../grid";
@@ -32,6 +33,17 @@ export function latticeNeeds(g: Grid, running: number): { built: boolean; dc: bo
   return { built: !!lat, dc: cooled(dc), agents: running >= LATTICE_AGENTS, water: cooled(lat) };
 }
 
+/** WHAT IT WAITS ON, standing and not charged: the first need unmet, in words; null if none, or not yet up. */
+export function latticeWaits(g: Grid, running: number): string | null {
+  if (latticeDone()) return null;
+  const n = latticeNeeds(g, running);
+  if (!n.built) return null;
+  if (!n.agents) return `${LATTICE_AGENTS} agents running`;
+  if (!n.dc) return "the Data Centre cooled";
+  if (!n.water) return "water piped to it";
+  return null;
+}
+
 /** How far it is charged, 0–1; and whether it is done. */
 export const latticeCharge = (): number => useSessionStore.getState().aiLattice ?? 0;
 export const latticeDone = (): boolean => latticeCharge() >= 1;
@@ -46,7 +58,7 @@ export function stepLattice(g: Grid, running: number, dt: number): boolean {
   if (was >= 1) return false;
   const n = latticeNeeds(g, running);
   if (!n.built || !n.dc || !n.agents || !n.water) return false;
-  owed += dt / LATTICE_SECONDS;
+  owed += dt / (LATTICE_SECONDS * questLatticeTime());
   const next = Math.min(1, was + owed);
   if (next < 1 && Math.floor(next * 100) === Math.floor(was * 100)) return false;
   owed = 0;

@@ -20,6 +20,9 @@ import { Tracker } from "./tracker";
 import { runningAgents } from "../state/agents.store";
 import { LATTICE_AGENTS, latticeNeeds } from "../world/ai/lattice";
 import { Transmission } from "./transmission";
+import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../state/counter.store";
+import { answerCounter, counterSays, getAiRunner, type CounterAnswer } from "../world/ai/ai-runner";
+import type { Disposition, Option } from "../game/quests/types";
 
 /** Where an objective is on the map, if it has a place. */
 function targetOf(o: Running, g: Grid): { x: number; y: number } | null {
@@ -87,6 +90,29 @@ export function QuestMarkers() {
   return target ? <QuestMarker at={target} /> : null;
 }
 
+/** THE COUNTER'S OPTIONS: take the other, a bigger allowance, or neither. @see answerCounter */
+const COUNTER_OPTIONS: { answer: CounterAnswer; option: Option }[] = [
+  { answer: "take", option: { label: "Take that one", says: "It takes the building lit on the map, now.", effects: [], axis: {} } },
+  { answer: "allowance", option: { label: "More allowance", says: `Its share of income +${Math.round(COUNTER_SHARE * 100)}% for this company.`, effects: [], axis: {} } },
+  { answer: "neither", option: { label: "Neither", says: "It remembers the refusal.", effects: [], axis: {} } },
+];
+
+/** THE AI'S COUNTER to a takeover refused, as a transmission. @see useCounterStore */
+function CounterTransmission({ at }: { at: Disposition }) {
+  const open = useCounterStore((s) => s.open);
+  if (!open) return null;
+  const options = COUNTER_OPTIONS.filter((o) => o.answer !== "take" || open.alt);
+  return (
+    <Transmission className="quest-slide-in" kicker="A refusal" title="Then this instead?"
+      lines={open.alt ? [counterSays(), "The one lit in red."] : ["There is nothing else I would take."]}
+      options={options.map((o) => o.option)} preferred={options.length - 1} at={at} left={COUNTER_WAIT - open.waited}
+      onChoose={(i) => {
+        sfx("decision");
+        useWorldStore.getState().pushAiMemo(answerCounter(getAiRunner(), options[i].answer, Date.now()));
+      }} />
+  );
+}
+
 /** The tracker and the transmission, in comms — each if comms has room for it. */
 export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracker?: boolean; offer?: boolean }) {
   const offer = useQuestStore((s) => s.offer);
@@ -143,6 +169,8 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
           <Tracker says={objective.spec.says} progress={objective.progress} left={objective.spec.window - objective.elapsed} action={action}
             needs={objective.spec.kind === "latticeCharged" ? latticeLine() : undefined} />
         )}
+        {/* ITS COUNTER, when nothing else is asked. @see CounterTransmission */}
+        {showOffer && !offer && <CounterTransmission at={at} />}
         {showOffer && offer && q && (chapter || request) && (
           <Transmission
             className="quest-slide-in"

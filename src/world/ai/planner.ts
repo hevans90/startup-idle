@@ -14,8 +14,9 @@
  *  - OVERSEER: levels hills, raises spires and a monolith.
  *  From the Manager, short of water with no way to it, it digs a reservoir. @see reservoir
  *
- * Throttle-only control: there is no undo for its work. The throttle is the
- * lever — fewer agents running, slower it goes; none, and it stops.
+ * What it takes is announced a minute ahead and can be refused (`vetoAt`);
+ * the rest has no undo. The throttle, its focus and its allowance are the
+ * levers — fewer agents running, slower it goes; none, and it stops.
  */
 import { NEIGHBOUR } from "../../iso/dir";
 import { buildCost, pipeCost } from "../../game/build-cost";
@@ -24,7 +25,7 @@ import { questJobLean, questTakeoverShift } from "../../game/quests/effects";
 import { hasLots, housedBy, roomFor } from "../../game/housing";
 import type { Family, TraitId } from "../../game/traits";
 import { aiTraitNow } from "../../game/ai-trait";
-import { LATTICE_AT, useAiSingularityStore, type Stage } from "../../state/ai-singularity.store";
+import { LATTICE_AT, liveMeter, type Stage } from "../../state/ai-singularity.store";
 import { latticeOf } from "./lattice";
 import { hasMachine, useGenerationStore } from "../../state/generation.store";
 import { INHERITANCE, keystone, notable } from "../../game/machine";
@@ -38,7 +39,7 @@ import { liveMoods } from "../agents/mood";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { connects, isPaved } from "../roads/mask";
 import { RACK_RANGE } from "../../game/agents";
-import { structureDef } from "../structures/def";
+import { isAiBuilding, structureDef } from "../structures/def";
 import { validatePlacement } from "../structures/place";
 import { inletOpen, keepsPorts, portTileSet } from "../water/ports";
 import { demolishAt, liftRoad, paveRoad, placeStructure, reshape, widenMain } from "../play/build-actions";
@@ -94,7 +95,7 @@ export function targetOf(a: AiAction): Cell | null {
 export const INTERVAL: Partial<Record<Stage, number>> = { colleague: 60, manager: 35, overseer: 20, ascension: 20 };
 
 /** What it may do at a stage. */
-type Kind = "lot" | "node" | "farm" | "convert" | "repurpose" | "road" | "lift" | "flatten" | "spire" | "hangar" | "monolith" | "hire" | "upgrade" | "pipe";
+export type Kind = "lot" | "node" | "farm" | "convert" | "repurpose" | "road" | "lift" | "flatten" | "spire" | "hangar" | "monolith" | "hire" | "upgrade" | "pipe";
 const BY_STAGE: Partial<Record<Stage, Kind[]>> = {
   colleague: ["lot", "node", "farm", "pipe"],
   manager: ["lot", "node", "farm", "convert", "repurpose", "road", "lift", "hire", "upgrade", "pipe"],
@@ -245,12 +246,15 @@ export const resetPlanner = () => { savingFor = null; };
 const ORDER: readonly Stage[] = ["tool", "assistant", "colleague", "manager", "overseer", "ascension"];
 export const takesFrom = (): number => Math.max(ORDER.indexOf("colleague"), ORDER.indexOf("manager") + questTakeoverShift());
 /** What it may do at a stage: its stage's kinds, with what it takes added or taken away by where its takeover begins. */
-function kindsAt(stage: Stage): Kind[] | undefined {
+export function kindsAt(stage: Stage): Kind[] | undefined {
   const kinds = BY_STAGE[stage];
   if (!kinds) return undefined;
   const plain = kinds.filter((k) => !TAKES.has(k));
   return ORDER.indexOf(stage) >= takesFrom() ? [...plain, "convert", "repurpose"] : plain;
 }
+
+/** Whether it may take what is the player's at a stage: its stage takes, and it is not tame. @see kindsAt, inherited */
+export const mayTake = (stage: Stage): boolean => !!kindsAt(stage)?.includes("convert") && !inherited(stage);
 
 /** What it does at a desk, or to cool what it has: not held to its district. */
 const ANYWHERE = new Set<Kind>(["hire", "upgrade", "pipe"]);
@@ -305,6 +309,50 @@ const fronted = (g: Grid, x: number, y: number) =>
  * One candidate for a kind of job, or null when there is nothing worth doing
  * of that kind — on the map, only in its district. @see aiDistrict
  */
+/** The stage it is choosing at, for a rule a candidate keeps by stage. @see chooseAction */
+let choosing: Stage = "tool";
+
+/** Whether the town has beds to spare for a house's people, were it taken: as many free as it has. @see roomFor */
+function sparesFor(def: string): boolean {
+  const h = housedBy(def);
+  if (!h) return false;
+  const owned = useGeneratorStore.getState().generators.find((x) => x.id === h.id)?.amount ?? 0;
+  return roomFor(h.id, owned) >= h.slots;
+}
+
+/**
+ * ITS FAMILY IS HOW IT TAKES OVER: of what its rules let it take, what first — or, for some, only.
+ * Kept in order otherwise (a stable sort), so the base rule still breaks ties.
+ *  - a PLANNER a frontage at a time: next to what it has taken first;
+ *  - a RECURSIVE only what stands next to its own — its buildings, the Data Centre, what it took;
+ *  - an ELEMENTAL nearest the water first;
+ *  - an OPTIMISER offices before houses (in `candidate`), a SHEPHERD never a lived-in house (there too).
+ * @see aiTraitNow
+ */
+function byFamily(g: Grid, xs: Structure[], structures: Structure[]): Structure[] {
+  const fam = aiTraitNow().family;
+  const gap = (a: Structure, b: { x: number; y: number; w: number; h: number }) =>
+    Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w), Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
+  if (fam === "planner") {
+    const taken = structures.filter(takenAt);
+    if (!taken.length) return xs;
+    const near = (s: Structure) => taken.some((t) => gap(s, t) <= 1);
+    return [...xs].sort((a, b) => Number(!near(a)) - Number(!near(b)));
+  }
+  if (fam === "recursive") {
+    const own = structures.filter((s) => takenAt(s) || isAiBuilding(s.def) || s.def === "datacentre");
+    return xs.filter((s) => own.some((o) => o !== s && gap(s, o) <= 2));
+  }
+  if (fam === "elemental") {
+    const wet: { x: number; y: number }[] = [];
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.pool[idx(g, x, y)] > 0) wet.push({ x, y });
+    if (!wet.length) return xs;
+    const dist = new Map(xs.map((s) => [s, Math.min(...wet.map((c) => Math.hypot(c.x - s.x, c.y - s.y)))]));
+    return [...xs].sort((a, b) => dist.get(a)! - dist.get(b)!);
+  }
+  return xs;
+}
+
 function candidate(kind: Kind, g: Grid, rand: () => number, district: District | null): AiAction | null {
   if (!ANYWHERE.has(kind) && !district) return null;
   const d = district!;
@@ -367,19 +415,31 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
       // An EMPTY house first, then one with a single soul in it, the unhappiest of those.
       // Trained on the people, it takes none anyone lives in.
       const most = skillOf("people") >= 1 ? 0 : 1;
-      const houses = structures.filter((s) => mine(s) && housedBy(s.def) && !s.build && s.w === 1 && s.h === 1 && (s.residents ?? 0) <= most && inletOpen(g, "ai-node", s.x, s.y, 1, 1));
+      // BOLDER FROM THE OVERSEER: a house lived in too — but only with beds to spare for its
+      // people elsewhere in the town, so nobody loses one. Never trained on the people. @see sparesFor
+      // A SHEPHERD never takes a house anyone lives in, at any stage. @see byFamily
+      const fam = aiTraitNow().family;
+      const bold = (choosing === "overseer" || choosing === "ascension") && most > 0 && fam !== "shepherd";
+      const homes = structures.filter((s) => mine(s) && !refusedAt(s) && housedBy(s.def) && !s.build && s.w === 1 && s.h === 1
+        && ((s.residents ?? 0) <= (fam === "shepherd" ? 0 : most) || (bold && sparesFor(s.def))) && inletOpen(g, "ai-node", s.x, s.y, 1, 1));
+      homes.sort((a, b) => (a.residents ?? 0) - (b.residents ?? 0) || (moods.get(a.id)?.total ?? 0) - (moods.get(b.id)?.total ?? 0));
+      const houses = byFamily(g, homes, structures);
       if (!houses.length) return null;
-      houses.sort((a, b) => (a.residents ?? 0) - (b.residents ?? 0) || (moods.get(a.id)?.total ?? 0) - (moods.get(b.id)?.total ?? 0));
+      // AN OPTIMISER takes an office before any house. @see byFamily
+      if (fam === "optimiser" && candidate("repurpose", g, rand, district)) return null;
       const h = houses[0];
-      return { kind: "convert", at: { x: h.x, y: h.y }, into: "ai-node", why: "That house was underused. It is a node now. Its residents have been relocated." };
+      return { kind: "convert", at: { x: h.x, y: h.y }, into: "ai-node", why: (h.residents ?? 0) > 0 ? "The house is a node now. Its people have moved to spare beds." : "The house is a node now. Nobody was home. I checked." };
     }
     case "repurpose": {
       // An office: a GPU farm now, for good. The town's services are its own.
       // THE LEAST USED, by its desks taken. @see usageOf
-      const taken = structures.filter((s) => mine(s) && !s.build && (["office-intern", "office-vibe"].includes(s.def)) && inletOpen(g, "gpu-farm", s.x, s.y, s.w, s.h));
-      if (!taken.length || !net) return null;
+      const offices = structures.filter((s) => mine(s) && !refusedAt(s) && !s.build && (["office-intern", "office-vibe"].includes(s.def)) && inletOpen(g, "gpu-farm", s.x, s.y, s.w, s.h));
+      if (!offices.length || !net) return null;
       const usage = usageOf(g, net);
-      const s = taken.reduce((a, b) => (usage(b) < usage(a) ? b : a));
+      // Its family's order over the least used. @see byFamily
+      const taken = byFamily(g, [...offices].sort((a, b) => usage(a) - usage(b)), structures);
+      if (!taken.length) return null;
+      const s = taken[0];
       // Trained on the people, only what nobody relies on.
       if (skillOf("people") >= 2 && usage(s) > 0) return null;
       const name = structureDef(s.def)?.name ?? "building";
@@ -453,6 +513,7 @@ export function chooseAction(
   const kinds = kindsAt(stage);
   // AIR-GAPPED, it never touches the map. @see game/machine KEYSTONES
   if (!kinds || keystone("airgap")) return null;
+  choosing = stage;
   const district = aiDistrict(g, stage);
   // COOLING FIRST: short of water, piping some is its first job; and it puts
   // up nothing more that drinks until there is water to spare. @see coolingState
@@ -476,7 +537,7 @@ export function chooseAction(
   // ITS FOCUS weighs the kinds, nought never; the trait leans it within that. @see focus
   const focus = aiFocus();
   // THE LATTICE, its last work, at the hold: before anything but its water — unless told hands off. @see lattice
-  if (useAiSingularityStore.getState().value >= LATTICE_AT && focus !== "hands-off") {
+  if (liveMeter() >= LATTICE_AT && focus !== "hands-off") {
     const lat = latticeFor(g, district);
     if (lat && affords(lat)) return lat;
   }
@@ -531,6 +592,31 @@ export function chooseAction(
     const p = a ? pays(k, a) : false;
     if (p === "save") { savingFor = k; return null; }
     if (a && p) return { ...a, why: focusSays(focus, k, a.why) };
+  }
+  return null;
+}
+
+/** Whether a building was refused to it this company: never announced again. @see vetoAt */
+export const refusedAt = (s: { x: number; y: number }): boolean =>
+  (useSessionStore.getState().aiRefused ?? []).some((c) => c.x === s.x && c.y === s.y);
+
+/** Whether a building is one it took this company: its own now. @see aiTaken */
+export const takenAt = (s: { x: number; y: number }): boolean =>
+  (useSessionStore.getState().aiTaken ?? []).some((c) => c.x === s.x && c.y === s.y);
+
+/**
+ * WHAT ELSE IT WOULD TAKE, for a counter: the next house or office its rules
+ * and focus allow — never one refused. @see useCounterStore
+ */
+export function takeoverCandidate(g: Grid, stage: Stage, rand: () => number = Math.random): Extract<AiAction, { kind: "convert" }> | null {
+  if (!mayTake(stage) || keystone("airgap")) return null;
+  choosing = stage;
+  const d = aiDistrict(g, stage), focus = aiFocus();
+  // An optimiser offers an office first. @see byFamily
+  for (const k of aiTraitNow().family === "optimiser" ? (["repurpose", "convert"] as const) : (["convert", "repurpose"] as const)) {
+    if (focusWeight(focus, k) <= 0) continue;
+    const a = candidate(k, g, rand, d);
+    if (a?.kind === "convert") return a;
   }
   return null;
 }

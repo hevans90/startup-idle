@@ -349,10 +349,16 @@ export const AI_BUILDINGS: readonly StructureDef[] = [
   { id: "monolith", name: "The Monolith", footprint: { w: 1, h: 1 }, render: { kind: "custom", rendererId: "project" } },
   { id: "lattice", name: "The Lattice", footprint: { w: 3, h: 3 }, render: { kind: "custom", rendererId: "project" }, ports: INLETS(1) },
 ];
+/** THE LAST LATTICE, RUINED: what stands of the last generation's at the next founding. Nothing runs in it. */
+export const LATTICE_RUIN: StructureDef = {
+  id: "lattice-ruin", name: "Ruined Lattice", footprint: { w: 3, h: 3 }, render: { kind: "custom", rendererId: "project" },
+  // It stands in a field: no road to it. On dry ground.
+  placement: { noFrontage: true, dry: true },
+};
 export const isAiBuilding = (defId: string) => AI_BUILDINGS.some((d) => d.id === defId);
 
 const DEFS = new Map<string, StructureDef>(
-  [...kitDefs(), ...SEAPORTS, ...PROJECT_BUILDINGS, ...OFFICES, ...SERVICES, ...PROCESSOR_DEFS, LEVEE, FARM_DEF, LAB, DERELICT, RACK, PUMP, ...AI_BUILDINGS].map((d) => [d.id, d]),
+  [...kitDefs(), ...SEAPORTS, ...PROJECT_BUILDINGS, ...OFFICES, ...SERVICES, ...PROCESSOR_DEFS, LEVEE, FARM_DEF, LAB, DERELICT, RACK, PUMP, ...AI_BUILDINGS, LATTICE_RUIN].map((d) => [d.id, d]),
 );
 
 export const structureDef = (id: string): StructureDef | null => DEFS.get(id) ?? null;

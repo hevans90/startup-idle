@@ -11,8 +11,11 @@ import { DataCentre } from "../world/play/datacentre-panel";
 import { QuestDossier } from "../quest-ui/arc";
 import { stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
 import { Stat, StatGrid } from "../ui/console";
+import { ascensionWeights } from "../game/ascension";
+import { useTicking } from "../hooks/use-ticking";
 
 export function AiTab() {
+  useTicking(2000);
   const g = useGenerationStore();
   const slotted = MODULES.filter((m) => g.slotted.includes(m.id));
   const value = useAiSingularityStore((s) => s.value);
@@ -23,6 +26,8 @@ export function AiTab() {
         <Stat label="Generation" value={g.generation} />
         <Stat label="Weights" value={g.weights} role="weights" title="Spent on modules between companies, on the founder screen" />
         <Stat label="Stage" value={stage.name} role="ai" sub={`${value.toFixed(1)}%`} />
+        {/* WHAT AN ASCENSION NOW WOULD BANK. @see ascensionWeights */}
+        <Stat label="Would bank" value={ascensionWeights()} role="weights" title="Weights an Ascension now would bank: training runs, Equity sold for, most agents run" />
       </StatGrid>
       {slotted.length > 0 && (
         <p className="text-fg-muted">

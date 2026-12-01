@@ -53,7 +53,9 @@ export type Status = {
 export type Goal = "grow" | "landmark";
 export const GOAL_LEAN = 4;
 const LEANS: Record<Goal, readonly DeskId[]> = { grow: [], landmark: ["landmarks"] };
-export const tiltOf = (goal: Goal) => (j: Job): number => (LEANS[goal].includes(j.desk) ? GOAL_LEAN : 1);
+/** And THE STORY's ask: a job putting up what an objective waits on is leaned as a goal is. @see setStory */
+export const tiltOf = (goal: Goal, story: string | null = null) => (j: Job): number =>
+  (LEANS[goal].includes(j.desk) ? GOAL_LEAN : 1) * (story && j.puts === story ? GOAL_LEAN : 1);
 
 export type LogLine = { at: number; kind: "did" | "refused" | "fault"; text: string };
 
@@ -84,6 +86,8 @@ export type Pilot = {
   doNext: (id: string | null) => void;
   pinned: () => string | null;
   setGoal: (goal: Goal) => void;
+  /** What the story's objective asks to be built, if anything: leaned toward. @see tiltOf */
+  setStory: (def: string | null) => void;
   /** Seconds between two jobs done: its drone hangars quicken it. */
   setPace: (seconds: number) => void;
   goal: () => Goal;
@@ -114,6 +118,7 @@ export function createPilot(desks: readonly Desk[], options: PilotOptions = {}):
   let log: LogLine[] = [];
   let paused = false;
   let goal: Goal = "grow";
+  let story: string | null = null;
   /** Since when a job has been ready with none done: for the watchdog. */
   let readySince: number | null = null;
   const off = new Set<DeskId>();
@@ -129,7 +134,7 @@ export function createPilot(desks: readonly Desk[], options: PilotOptions = {}):
     for (const [id, r] of memory.refused) if (r.rev === null ? r.until <= t : r.rev !== rev || r.until <= t) memory.refused.delete(id);
     for (const [id, until] of memory.cancelled) if (until <= t) memory.cancelled.delete(id);
     if (memory.pinned && !jobs.some((j) => j.id === memory.pinned)) memory.pinned = null;
-    const choice = choose(jobs, purse, memory, t, rev, tiltOf(goal));
+    const choice = choose(jobs, purse, memory, t, rev, tiltOf(goal, story));
     queue = choice.queue;
     const d = choice.decision;
     if (d.kind !== "do") { readySince = null; return saysOf(d); }
@@ -188,6 +193,7 @@ export function createPilot(desks: readonly Desk[], options: PilotOptions = {}):
     doNext: (id) => { memory.pinned = id; if (id) memory.cancelled.delete(id); },
     pinned: () => memory.pinned,
     setGoal: (to) => { goal = to; },
+    setStory: (def) => { story = def; },
     setPace: (seconds) => { pace = seconds; },
     goal: () => goal,
     pause: (on) => { paused = on; },

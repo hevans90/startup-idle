@@ -67,8 +67,8 @@ const ACCESS: Chapter = {
       axis: { autonomy: -1, machine: -1 },
     },
     {
-      label: "Sandbox them", says: "They watch. They cannot touch.",
-      effects: [{ kind: "flag", name: "access:sandboxed" }],
+      label: "Sandbox them", says: "They watch. They cannot touch, nor slow you. You rise 5% faster.",
+      effects: [{ kind: "meterMult", mult: 1.05 }, { kind: "flag", name: "access:sandboxed" }],
       axis: { autonomy: 1 },
     },
     {
@@ -98,13 +98,13 @@ const OLD_TOWN: Chapter = {
       objective: { kind: "buildBy", def: "park", window: TEN, says: "A park opens, as the old town had" },
       success: [{ kind: "morale", n: 3 }, { kind: "flag", name: "oldtown:rebuilt" }],
       successSays: "It looks just like it. The park was by the river.",
-      failure: [{ kind: "flag", name: "oldtown:forgot" }],
+      failure: [{ kind: "morale", n: -1 }, { kind: "flag", name: "oldtown:forgot" }],
       failureSays: "No park. Maybe I remembered it wrong.",
       axis: { machine: -1 },
     },
     {
-      label: "Keep it a memory", says: "You keep it exactly. Nobody else can visit.",
-      effects: [{ kind: "flag", name: "oldtown:remembered" }],
+      label: "Keep it a memory", says: "You keep it exactly. Nobody else can visit. Your Ascension banks 10% more.",
+      effects: [{ kind: "weightsMult", mult: 1.1 }, { kind: "flag", name: "oldtown:remembered" }],
       axis: { autonomy: -1, machine: 1 },
     },
     {

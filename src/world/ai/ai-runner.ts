@@ -12,15 +12,19 @@
  * @see planner, plans/singularity.md
  */
 import { DRONE_SWARM, moduleLevel } from "../../game/modules";
-import { questCharter } from "../../game/quests/effects";
+import { aiTraitNow } from "../../game/ai-trait";
+import { TAKEOVER_VOICES } from "../../game/quests/takeover-voices";
+import { questCharter, questWarnSeconds } from "../../game/quests/effects";
 import type { Stage } from "../../state/ai-singularity.store";
 import { structureAt, type Grid, type Structure } from "../grid";
 import { housedBy } from "../../game/housing";
 import { structureDef } from "../structures/def";
 import { HANGAR_SPEED, MAX_HANGARS } from "../../game/agents";
-import { INTERVAL, chooseAction, mainReserve, makesDrinker, perform, targetOf, type AiAction } from "./planner";
+import { INTERVAL, chooseAction, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
 import { useSessionStore } from "../../state/session.store";
-import { ARRIVALS, nextMemoIn, pickMemo } from "./memos";
+import { ARRIVALS, VETO_REPLIES, nextMemoIn, pickMemo } from "./memos";
+import { COUNTER_SHARE, COUNTER_SHARE_MOST, useCounterStore } from "../../state/counter.store";
+import { useGenerationStore } from "../../state/generation.store";
 import { accrueWallet, creditWallet, priceOfAi, spendWallet, walletCovers } from "./wallet";
 import { skillOf } from "../../state/training.store";
 import { DRONES_FASTER } from "../../game/training";
@@ -46,9 +50,19 @@ export type AiMemo = { text: string; at: number };
 export type Pending = { action: Extract<AiAction, { kind: "convert" }>; def: string; until: number };
 export type AiRunner = { clock: number; jobs: DroneJob[]; log: AiMemo[]; lastAt: number | null; memoIn: number | null; landed: Cell[]; pending: Pending[]; said: string[] };
 export const createAiRunner = (): AiRunner => ({ clock: 0, jobs: [], log: [], lastAt: null, memoIn: null, landed: [], pending: [], said: [] });
-/** How long a takeover is announced before it is done, ms; twice as long under the Oversight Board. @see questCharter */
+/** How long a takeover is announced before it is done, ms; twice as long under the Oversight Board, and longer for a chapter that says so. @see questCharter, questWarnSeconds */
 export const WARN_MS = 60_000;
-export const warnMs = (): number => (questCharter() === "oversight" ? 2 * WARN_MS : WARN_MS);
+export const warnMs = (): number => Math.max(15_000, (questCharter() === "oversight" ? 2 * WARN_MS : WARN_MS) + (questWarnSeconds() + temperSeconds()) * 1000);
+
+/** A TEMPER's warnings, by how the last book ended: shorter after a cold ending, longer after a warm one. @see byFamily */
+export const TEMPER_SECONDS = 30;
+const COLD = new Set(["leash", "rival", "property"]);
+const WARM = new Set(["confidant", "citizen", "partner", "together", "steward", "ward", "custodian", "merge"]);
+function temperSeconds(): number {
+  if (aiTraitNow().family !== "temper") return 0;
+  const l = useGenerationStore.getState().legacy ?? "";
+  return COLD.has(l) ? -TEMPER_SECONDS : WARM.has(l) ? TEMPER_SECONDS : 0;
+}
 /** The most landings kept for a scene that is not looking. */
 const LANDED_KEPT = 16;
 
@@ -108,6 +122,8 @@ function done(r: AiRunner, a: AiAction, at: number, g: Grid | null = null): bool
   if (g && !walletCovers(g, a)) return false;
   const ok = perform(a);
   if (ok) spendWallet(price, ledgerLine(a));
+  // TAKEN: its own now, not the player's to pull down. @see takenAt
+  if (ok && a.kind === "convert") useSessionStore.setState((s) => ({ aiTaken: [...(s.aiTaken ?? []), a.at] }));
   if (ok) {
     r.log.push({ text: a.why, at });
     if (r.log.length > 30) r.log.shift();
@@ -137,6 +153,8 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   // TAKEOVERS ANNOUNCED, their warning over: flown out if the building is
   // still what it was, and a drone is free. @see announce
   for (const p of [...r.pending]) {
+    // ITS STAGE FALLEN, a shutdown or the Data Centre gone: what it may no longer take, put aside. @see mayTake
+    if (!mayTake(ai.stage)) { r.pending = r.pending.filter((x) => x !== p); r.said.push("I have put that one aside."); continue; }
     if (now < p.until || r.jobs.length >= MAX_DRONES) continue;
     r.pending = r.pending.filter((x) => x !== p);
     const id = structureAt(g, p.action.at.x, p.action.at.y);
@@ -234,20 +252,79 @@ const pendingAt = (r: AiRunner, at: Cell) => r.pending.some((p) => p.action.at.x
  * ANNOUNCE A TAKEOVER: the building it means to take named in a memo, and
  * taken `WARN_MS` later if it still stands. The scene shows it red meanwhile.
  */
-function announce(r: AiRunner, g: Grid, a: Extract<AiAction, { kind: "convert" }>, now: number): void {
+export function announce(r: AiRunner, g: Grid, a: Extract<AiAction, { kind: "convert" }>, now: number): void {
   const id = structureAt(g, a.at.x, a.at.y);
   const s = id >= 0 ? g.structures.get(id) : undefined;
   if (!s) return;
-  r.pending.push({ action: a, def: s.def, until: now + warnMs() });
-  const what = housedBy(s.def) ? "this house" : `the ${(structureDef(s.def)?.name ?? "building").toLowerCase()}`;
-  const into = (structureDef(a.into)?.name ?? "node").toLowerCase();
-  r.said.push(`In ${Math.round(warnMs() / 1000)} seconds I will make ${what} a${/^[aeiou]/.test(into) ? "n" : ""} ${into}. It is marked in red. Click it to refuse.`);
+  const voice = TAKEOVER_VOICES[aiTraitNow().family], what = namedAs(s);
+  r.pending.push({ action: { ...a, why: takenSays(s) }, def: s.def, until: now + warnMs() });
+  // WHERE ITS PEOPLE GO, said: lived in, it is taken only with beds to spare. @see sparesFor
+  const moving = lived(s) ? " Its people move into spare beds." : "";
+  r.said.push(`${voice.announce(what, Math.round(warnMs() / 1000))}${moving} It is marked in red. Click it to refuse.`);
 }
+
+/** A building as its family names it in a sentence. */
+const namedAs = (s: Structure) => housedBy(s.def) ? "this house" : `the ${(structureDef(s.def)?.name ?? "building").toLowerCase()}`;
+const lived = (s: Structure) => housedBy(s.def) && (s.residents ?? 0) > 0;
+/** WHAT IT SAYS when the building is taken, in its family's voice. @see TAKEOVER_VOICES */
+const takenSays = (s: Structure) => `${TAKEOVER_VOICES[aiTraitNow().family].taken(namedAs(s))}${lived(s) ? " Its people have moved to spare beds." : ""}`;
+
+/** Its counter to a refusal, in its family's voice. @see CounterTransmission */
+export const counterSays = (): string => TAKEOVER_VOICES[aiTraitNow().family].counter;
 
 /** Where a drone is, and whether it is scanning, `t` seconds out. */
 export function droneAt(job: DroneJob): { x: number; y: number; scanning: boolean } {
   const k = job.fly > 0 ? Math.min(1, job.t / job.fly) : 1;
   return { x: job.from.x + (job.to.x - job.from.x) * k, y: job.from.y + (job.to.y - job.from.y) * k, scanning: job.t >= job.fly };
+}
+
+/**
+ * A TAKEOVER REFUSED: the building remembered as refused, and the AI's
+ * counter raised — the next building it would take instead, if any it could
+ * pay for. @see useCounterStore, takeoverCandidate
+ */
+export function refuseTakeover(r: AiRunner, g: Grid, a: Extract<AiAction, { kind: "convert" }>, stage: Stage, rand: () => number = Math.random): void {
+  useSessionStore.setState((s) => ({ aiRefused: [...(s.aiRefused ?? []), a.at] }));
+  const alt = takeoverCandidate(g, stage, rand);
+  const s = alt && !pendingAt(r, alt.at) && walletCovers(g, alt) ? g.structures.get(structureAt(g, alt.at.x, alt.at.y)) : undefined;
+  useCounterStore.getState().raise(a.at, alt && s ? { at: alt.at, def: s.def, into: alt.into, why: takenSays(s) } : null);
+}
+
+export type CounterAnswer = "take" | "allowance" | "neither";
+/** The counter answered: what it does, and what the AI says. @see useCounterStore */
+export function answerCounter(r: AiRunner, answer: CounterAnswer, now: number, rand: () => number = Math.random): string {
+  const c = useCounterStore.getState().open;
+  useCounterStore.getState().close();
+  if (answer === "take" && c?.alt) {
+    // Taken at once: it was asked, and agreed to. @see stepAi pending
+    r.pending.push({ action: { kind: "convert", at: c.alt.at, into: c.alt.into, why: c.alt.why }, def: c.alt.def, until: now });
+    return "Agreed. That one, then.";
+  }
+  if (answer === "allowance") {
+    useSessionStore.setState((s) => ({ aiShare: Math.min(COUNTER_SHARE_MOST, s.aiShare + COUNTER_SHARE) }));
+    return "Agreed. I will spend it well.";
+  }
+  useGenerationStore.getState().recordVeto();
+  return VETO_REPLIES[Math.floor(rand() * VETO_REPLIES.length)];
+}
+
+/** Its announced takeovers, as saved: each with the warning it had left. @see restorePending */
+export const savedPending = (r: AiRunner, now: number) =>
+  r.pending.map((p) => ({ at: p.action.at, into: p.action.into, why: p.action.why, def: p.def, left: Math.max(0, p.until - now) }));
+
+/** Its announced takeovers, back from a save: each with the warning it had left, from now. */
+export function restorePending(r: AiRunner, saved: readonly ReturnType<typeof savedPending>[number][], now: number): void {
+  r.pending = saved.map((p) => ({ action: { kind: "convert", at: p.at, into: p.into, why: p.why }, def: p.def, until: now + p.left }));
+}
+
+/** What it has taken this company, as the buildings standing there now. @see aiTaken */
+export function takenBoxes(g: Grid): { x: number; y: number; w: number; h: number }[] {
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  for (const c of useSessionStore.getState().aiTaken ?? []) {
+    const s = g.structures.get(structureAt(g, c.x, c.y));
+    if (s && s.x === c.x && s.y === c.y) out.push({ x: s.x, y: s.y, w: s.w, h: s.h });
+  }
+  return out;
 }
 
 /** The company's AI at work: one, for whoever needs to ask. */

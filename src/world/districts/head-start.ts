@@ -7,6 +7,7 @@
 import { foundingRemoteBeds } from "../../game/housing";
 import { headStart, HEAD_STARTS, type HeadStartId } from "../../game/machine";
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "../../state/generators.store";
+import { useGenerationStore } from "../../state/generation.store";
 import { useSessionStore } from "../../state/session.store";
 import { useWorldStore } from "../../state/world.store";
 import { deskBalance, districtRoadAt, districtSize, layoutDistrict, type DistrictSpec } from "./layout";
@@ -57,4 +58,19 @@ export function foundHeadStarts(): void {
     }
     useGeneratorStore.setState((s) => ({ generators: s.generators.map((g) => (g.id === id ? { ...g, amount: g.amount + n } : g)) }));
   }
+}
+
+/** Where the ruin stands, as a share of the map across and down: off the middle, which is the new town's. */
+export const RUIN_AT = 0.28;
+
+/**
+ * THE LAST LATTICE, RUINED: the first company after an Ascension finds it on
+ * its map, as near a corner of the middle as it fits — nothing runs in it. Once;
+ * whether it was laid. @see latticeRuin
+ */
+export function foundRuin(): boolean {
+  if (!useGenerationStore.getState().ruin) return false;
+  useGenerationStore.setState({ ruin: false });
+  const g = useWorldStore.getState().grid;
+  return useWorldStore.getState().giftAt("lattice-ruin", { x: Math.round(g.w * RUIN_AT), y: Math.round(g.h * RUIN_AT) });
 }

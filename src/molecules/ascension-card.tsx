@@ -5,9 +5,9 @@
  * book ends in a negotiation; or shut it down. Shut down twice this book, and
  * Contain beside them. Or not yet: it waits. @see game/ascension, game/quests/endings
  */
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-import { DARK_MS, SHUTDOWN_AT, ascend, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
+import { DARK_MS, SHUTDOWN_AT, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
 import { useTicking } from "../hooks/use-ticking";
@@ -18,7 +18,7 @@ import { bookNow } from "../game/quests/books";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useWorldStore } from "../state/world.store";
-import { sequenceDone } from "../world/ai/ascension-sequence";
+import { sequenceDone, sequenceProgress, skipSequence } from "../world/ai/ascension-sequence";
 import { Button, CountUp, Dialog, Tooltip, type Kick } from "../ui/console";
 import { isCalm } from "../ui/motion";
 
@@ -54,9 +54,13 @@ export function AscensionCard() {
     kick.current?.({ strength: 1.5, burst: 0.5 });
     window.setTimeout(open, 450);
   };
+  // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
+  useEffect(() => { if (value < 100) going.current = false; }, [value]);
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first. @see stepSequence
-  if (useWorldStore.getState().playing && !sequenceDone(Date.now())) return null;
+  // A CLICK ANYWHERE skips it. @see skipSequence
+  if (useWorldStore.getState().playing && !sequenceDone(Date.now()))
+    return sequenceProgress(Date.now()) <= 0 ? null : <button type="button" aria-label="Skip the sequence" className="fixed inset-0 z-40 cursor-pointer bg-transparent" onClick={() => skipSequence(Date.now())} />;
   const likely = traitForecast(log, 1)[0];
   const shutBefore = log.shutdowns > 0;
   const tip = (text: ReactNode) => <p className="max-w-72 text-xs">{text}</p>;
@@ -77,15 +81,10 @@ export function AscensionCard() {
             <Button variant="secondary" className="border-ai-line text-ai" confirm onClick={contain}>{CONTAIN.name}</Button>
           </Tooltip>
         )}
-        {talks ? (
-          <Tooltip content={tip(<>What you did this book, argued. Where it lands decides how it goes.</>)}>
-            <Button variant="primary" tone="ai" onClick={talk}>Talk it through</Button>
-          </Tooltip>
-        ) : (
-          <Tooltip content={tip(<>+{ascensionWeights()} Weights; {likely.trait.name} most likely, fused into this founder for good. Wipes the company. Keeps Equity and the skill tree, founders' exits and mandates, Weights, the Machine, fused founders and achievements.</>)}>
-            <Button variant="primary" tone="ai" confirm onClick={() => ascend()}>Ascend</Button>
-          </Tooltip>
-        )}
+        {/* EVERY BOOK ENDS IN A TALK, endless play included. @see books */}
+        <Tooltip content={tip(<>What you did this book, argued. Where it lands decides how it goes.</>)}>
+          <Button variant="primary" tone="ai" onClick={talk}>Talk it through</Button>
+        </Tooltip>
       </>}>
       <p className="italic text-fg-muted">
         {founderSpeaks

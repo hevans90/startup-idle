@@ -6,7 +6,7 @@
  */
 import { create } from "zustand";
 
-export type PilotDesk = "people" | "town" | "landmarks" | "water" | "harbour" | "culture" | "machine" | "events";
+export type PilotDesk = "people" | "town" | "landmarks" | "water" | "harbour" | "culture" | "machine" | "events" | "own";
 export type PilotState = "ready" | "saving" | "waiting" | "blocked" | "cancelled";
 
 export type JobView = {

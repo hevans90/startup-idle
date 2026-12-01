@@ -5,7 +5,9 @@
  * @see quest-ui DecisionCard
  */
 import type { EffectRow } from "../skill-tree";
-import type { Charter, Effect, Objective } from "./types";
+import { useFounderStore } from "../../state/founder.store";
+import { AUTONOMY_TILES, autonomyShift, autonomyWallet } from "./effects";
+import type { Charter, Disposition, Effect, Objective } from "./types";
 
 const pct = (mult: number) => `${mult >= 1 ? "+" : "−"}${Math.round(Math.abs(mult - 1) * 100)}%`;
 const CHARTER: Record<Charter, string> = { oversight: "The Oversight Board", partnership: "The Partnership", mandate: "The Mandate" };
@@ -16,6 +18,9 @@ export function effectRow(e: Effect): EffectRow | null {
     case "incomeMult": return { label: `${pct(e.mult)} income`, tone: e.mult >= 1 ? "good" : "bad" };
     case "walletMax": return { label: `Its wallet holds ${pct(e.mult)}`, tone: e.mult >= 1 ? "bad" : "good" };
     case "walletDraws": return { label: `It may draw up to ${Math.round(e.share * 100)}% of your money`, tone: "bad" };
+    case "noDraws": return { label: "It never draws on your money", tone: "good" };
+    case "warnLonger": return { label: `Takeovers announced ${e.seconds} s further ahead`, tone: "good" };
+    case "latticeTime": return { label: `The Lattice charges ${pct(e.mult)} as long`, tone: e.mult > 1 ? "good" : "bad" };
     case "districtRadius": {
       const tiles = e.tiles ?? 0, mult = e.mult ?? 1, wider = tiles > 0 || mult > 1;
       return { label: `Its district ${mult !== 1 ? `${pct(mult)} wider` : `${tiles >= 0 ? "+" : "−"}${Math.abs(tiles)} tiles`}`, tone: wider ? "bad" : "good" };
@@ -56,3 +61,27 @@ export const clock = (seconds: number) => {
 
 /** An objective's window, said: "within 10 min". */
 export const within = (o: Objective) => `within ${o.window >= 60 ? `${Math.round(o.window / 60)} min` : `${o.window} s`}`;
+
+/**
+ * WHAT A MOVE OF THE DISPOSITION DOES, as rows: its district, its wallet, when
+ * it takes what is yours, and what its jobs lean to — the same numbers the
+ * game reads. @see effects questDistrictTiles, questWalletMult, questTakeoverShift, questJobLean
+ */
+export function axisRows(at: Disposition, to: Disposition, builds = true): EffectRow[] {
+  const rows: EffectRow[] = [];
+  // ON A MODEL RUN no AI builds on the map: no district, wallet or takeover to move.
+  if (!builds) return rows;
+  const da = to.autonomy - at.autonomy;
+  if (da) {
+    rows.push({ label: `Its district ${da > 0 ? "+" : "−"}${Math.abs(da) * AUTONOMY_TILES} tiles`, tone: da > 0 ? "bad" : "good" });
+    rows.push({ label: `Its wallet holds ${pct(autonomyWallet(to.autonomy) / autonomyWallet(at.autonomy))}`, tone: da > 0 ? "bad" : "good" });
+  }
+  const ds = autonomyShift(to.autonomy) - autonomyShift(at.autonomy);
+  if (ds) rows.push({ label: `It takes what is yours a stage ${ds < 0 ? "sooner" : "later"}`, tone: ds < 0 ? "bad" : "good" });
+  const dm = to.machine - at.machine;
+  if (dm) rows.push({ label: `Its jobs lean to ${dm > 0 ? "compute" : "homes"}`, tone: "good" });
+  return rows;
+}
+
+/** Whether an AI builds on this run's map — not when you play the Model. @see axisRows */
+export const aiBuildsHere = (): boolean => useFounderStore.getState().selectedFounderId !== "model";

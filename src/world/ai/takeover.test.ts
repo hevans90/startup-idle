@@ -14,8 +14,11 @@ import { createGrid, fillTerrain, idx, setHeight, structureAt } from "../grid";
 import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
-import { WARN_MS, createAiRunner, stepAi, vetoAt } from "./ai-runner";
-import { FULL_ENOUGH, chooseAction, coolingState, type AiAction } from "./planner";
+import { TEMPER_SECONDS, WARN_MS, announce, answerCounter, counterSays, createAiRunner, refuseTakeover, stepAi, vetoAt, warnMs } from "./ai-runner";
+import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../../state/counter.store";
+import { useGenerationStore } from "../../state/generation.store";
+import { useTrainingStore } from "../../state/training.store";
+import { FULL_ENOUGH, chooseAction, coolingState, takeoverCandidate, type AiAction } from "./planner";
 
 /** Water down column 1, a road along row 12, a Data Centre north of it; `more` placed too. */
 function town(more: [string, number, number][] = []) {
@@ -97,7 +100,7 @@ describe("what it takes over", () => {
     const r = createAiRunner();
     const take = (x: number) => ({ action: { kind: "convert" as const, at: { x, y: 13 }, into: "ai-node", why: "" }, def: "kit:intern.t0", until: WARN_MS });
     r.pending.push(take(14), { ...take(16), def: "cafe" });
-    const now = { stage: "tool" as const, running: 0, agents: 0 };
+    const now = { stage: "manager" as const, running: 0, agents: 0 };
     stepAi(r, g, now, 0, WARN_MS - 1);
     expect(r.jobs.length).toBe(0);
     stepAi(r, g, now, 0, WARN_MS);
@@ -131,3 +134,164 @@ describe("a refusal", () => {
     expect(refused.patient).toBeGreaterThan(calm.patient);
   });
 });
+
+describe("what it announced, its stage fallen", () => {
+  test("a takeover announced at the Manager is put aside once it is back below where it takes", () => {
+    const g = town([["kit:intern.t0", 16, 13]]);
+    const r = createAiRunner();
+    const office = at(g, 16, 13);
+    r.pending.push({ action: { kind: "convert", at: { x: office.x, y: office.y }, into: "gpu-farm", why: "" }, def: office.def, until: 0 });
+    stepAi(r, g, { stage: "assistant", running: 4, agents: 4 }, 0.1, 10_000, rand);
+    expect(r.pending.length).toBe(0);
+    expect(r.jobs.length).toBe(0);
+    expect(r.said).toContain("I have put that one aside.");
+    expect(at(g, 16, 13).def).toBe(office.def);
+  });
+});
+
+describe("a refusal sticks, and it counters", () => {
+  test("a house refused is never announced again; the next one is", () => {
+    const g = town([["kit:intern.t0", 14, 13], ["kit:intern.t0", 16, 13]]);
+    const first = chooseAction(g, "manager", rand, (x) => x.kind === "convert");
+    expect(first?.kind).toBe("convert");
+    useSessionStore.setState({ aiRefused: [(first as Extract<AiAction, { kind: "convert" }>).at] });
+    for (let k = 0; k < 200; k++) {
+      const a = chooseAction(g, "manager", rand, (x) => x.kind === "convert");
+      if (a?.kind === "convert") expect(a.at).not.toEqual((first as Extract<AiAction, { kind: "convert" }>).at);
+    }
+  });
+
+  test("the counter offers the other, and each answer does its thing; unanswered is neither", () => {
+    const g = town([["kit:intern.t0", 14, 13], ["kit:intern.t0", 16, 13]]);
+    const r = createAiRunner();
+    const a = chooseAction(g, "manager", rand, (x) => x.kind === "convert") as Extract<AiAction, { kind: "convert" }>;
+    refuseTakeover(r, g, a, "manager", rand);
+    const open = useCounterStore.getState().open!;
+    expect(open.refused).toEqual(a.at);
+    expect(open.alt?.at).not.toEqual(a.at);
+    expect(answerCounter(r, "take", 5)).toBe("Agreed. That one, then.");
+    expect(r.pending.map((p) => p.action.at)).toEqual([open.alt!.at]);
+    expect(useCounterStore.getState().open).toBeNull();
+
+    const share = useSessionStore.getState().aiShare;
+    useCounterStore.getState().raise(a.at, null);
+    answerCounter(r, "allowance", 5);
+    expect(useSessionStore.getState().aiShare).toBeCloseTo(share + COUNTER_SHARE);
+
+    const vetoes = useGenerationStore.getState().log.vetoes;
+    useCounterStore.getState().raise(a.at, null);
+    expect(useCounterStore.getState().step(COUNTER_WAIT - 1)).toBe(false);
+    expect(useCounterStore.getState().step(1)).toBe(true);
+    answerCounter(r, "neither", 5);
+    expect(useGenerationStore.getState().log.vetoes).toBe(vetoes + 1);
+  });
+
+  test("what it took is not the player's to pull down", () => {
+    const g = town([["kit:intern.t0", 14, 13]]);
+    useSessionStore.setState({ aiTaken: [{ x: 14, y: 13 }] });
+    const before = at(g, 14, 13).id;
+    useWorldStore.getState().setTool("demolish");
+    useWorldStore.getState().commitStructure({ x: 14, y: 13 });
+    expect(structureAt(useWorldStore.getState().grid, 14, 13)).toBe(before);
+    expect(useWorldStore.getState().notice?.text).toBe("It is the AI's");
+  });
+});
+
+describe("bolder from the Overseer, and it rehouses", () => {
+  test("a lived-in house is taken only from the Overseer, and only with beds to spare for its people", () => {
+    const g = town([["kit:intern.t0", 14, 13]]);
+    at(g, 14, 13).residents = 3;
+    const take = (stage: "manager" | "overseer") => chooseAction(g, stage, rand, (x) => x.kind === "convert" && x.into === "ai-node");
+    // No beds to spare: nothing, at either stage.
+    expect(take("overseer")).toBeNull();
+    unhouse();
+    unhouse = setHousingReader(() => ({ intern: 100, vibe_coder: 0, "10x_dev": 0 }));
+    expect(take("manager")).toBeNull();
+    const a = take("overseer");
+    expect(a?.kind).toBe("convert");
+    expect(a?.why).toBe("The house is a node now. Its people have moved to spare beds.");
+    // Trained on the people, never one anyone lives in.
+    useTrainingStore.setState({ skills: { people: 1 } });
+    expect(take("overseer")).toBeNull();
+  });
+});
+
+describe("its family is how it takes over", () => {
+  /** The AI this book: the last generation's trait, carried. @see aiTraitNow */
+  const raised = (trait: string, legacy: string | null = null) =>
+    useGenerationStore.setState({ past: [{ generation: 1, trait, founder: "neet", weights: 0 } as never], legacy: legacy as never });
+  /** What it would take next, on a focus that takes. @see takeoverCandidate */
+  const take = (g: ReturnType<typeof town>, stage: "manager" | "overseer" = "manager") => {
+    useSessionStore.getState().setAiFocus("machine");
+    return takeoverCandidate(g, stage, rand);
+  };
+
+  test("an elemental takes the house nearest the water first", () => {
+    raised("hydrophile");
+    const g = town([["kit:intern.t0", 20, 13], ["kit:intern.t0", 5, 13]]);
+    // The far one emptier: what any other AI would take first.
+    at(g, 5, 13).residents = 1;
+    raised("aesthete");
+    const plain = take(g);
+    expect(plain && plain.kind === "convert" ? plain.at : null).toEqual({ x: 20, y: 13 });
+    raised("hydrophile");
+    const a = take(g);
+    expect(a && a.kind === "convert" ? a.at : null).toEqual({ x: 5, y: 13 });
+  });
+
+  test("a recursive takes only what stands next to its own", () => {
+    raised("hivemind");
+    const far = town([["kit:intern.t0", 22, 13]]);
+    expect(take(far)).toBeNull();
+    resetAllGameStores(); unhouse(); raised("hivemind");
+    const near = town([["kit:intern.t0", 22, 13], ["kit:intern.t0", 13, 13]]);
+    at(near, 13, 13).residents = 1;
+    const a = take(near);
+    expect(a && a.kind === "convert" ? a.at : null).toEqual({ x: 13, y: 13 });
+  });
+
+  test("a planner takes a frontage at a time: next to what it took first", () => {
+    raised("aesthete");
+    const g = town([["kit:intern.t0", 10, 13], ["kit:intern.t0", 14, 13], ["ai-node", 15, 13]]);
+    at(g, 10, 13).residents = 0;
+    at(g, 14, 13).residents = 1;
+    // Nothing taken yet: the emptier house, as ever.
+    const first = take(g);
+    expect(first && first.kind === "convert" ? first.at : null).toEqual({ x: 10, y: 13 });
+    // The node beside the other one is one it took: that frontage first.
+    useSessionStore.setState({ aiTaken: [{ x: 15, y: 13 }] });
+    const a = take(g);
+    expect(a && a.kind === "convert" ? a.at : null).toEqual({ x: 14, y: 13 });
+  });
+
+  test("a shepherd never takes a lived-in house, even from the Overseer with beds to spare", () => {
+    raised("nanny");
+    const g = town([["kit:intern.t0", 14, 13]]);
+    at(g, 14, 13).residents = 3;
+    unhouse();
+    unhouse = setHousingReader(() => ({ intern: 100, vibe_coder: 0, "10x_dev": 0 }));
+    expect(take(g, "overseer")).toBeNull();
+  });
+
+  test("it announces, counters and finishes in its family's voice", () => {
+    raised("hydrophile");
+    const g = town([["kit:intern.t0", 14, 13], ["kit:intern.t0", 16, 13]]);
+    const r = createAiRunner();
+    announce(r, g, take(g) as Extract<AiAction, { kind: "convert" }>, 0);
+    expect(r.said.at(-1)).toBe(`This house is close to the water. In ${Math.round(warnMs() / 1000)} seconds so am I. It is marked in red. Click it to refuse.`);
+    expect(r.pending[0].action.why).toBe("This house is a node now. It hums with the river.");
+    refuseTakeover(r, g, r.pending[0].action, "manager", rand);
+    expect(useCounterStore.getState().open?.alt?.why).toBe("This house is a node now. It hums with the river.");
+    expect(counterSays()).toBe("Then this one. The river runs past it too.");
+  });
+
+  test("a temper's warnings: shorter after a cold ending, longer after a warm one; others as ever", () => {
+    raised("patient", "leash");
+    expect(warnMs()).toBe(WARN_MS - TEMPER_SECONDS * 1000);
+    raised("patient", "confidant");
+    expect(warnMs()).toBe(WARN_MS + TEMPER_SECONDS * 1000);
+    raised("hydrophile", "leash");
+    expect(warnMs()).toBe(WARN_MS);
+  });
+});
+

@@ -36,7 +36,9 @@ export function ReportCard({ e }: { e: CommsEntry }) {
     <Card tone={e.from === "ai" ? "ai" : "console"} onClose={() => dismiss(e.id)} className="w-[min(24rem,calc(100vw-1rem))]"
       title={e.title ? <span className="text-[10px] uppercase tracking-widest" style={{ color: e.from === "ai" ? "var(--ui-ai)" : undefined }}>{e.title}</span> : undefined}>
       {e.text && <p className={e.from === "ai" ? "italic" : undefined}>{e.from === "ai" ? `“${e.text}”` : e.text}</p>}
-      {e.lines && <ul className="flex flex-col gap-0.5">{e.lines.map((l, k) => <li key={k} className="italic">“{l}”</li>)}</ul>}
+      {e.lines && <ul className="flex flex-col gap-0.5">{e.lines.map((l, k) =>
+        // WHAT A STAGE BRINGS (+) AND TAKES (−): its rules, not its words. @see stageChanges
+        /^[+−] /.test(l) ? <li key={k} className={l.startsWith("−") ? "text-warn" : "text-fg"}>{l}</li> : <li key={k} className="italic">“{l}”</li>)}</ul>}
     </Card>
     </div>
   );

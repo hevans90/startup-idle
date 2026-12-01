@@ -14,7 +14,7 @@ import { createGrid, fillTerrain, idx } from "../grid";
 import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
-import { LATTICE_AGENTS, LATTICE_SECONDS, latticeDone, latticeOf, stepLattice } from "./lattice";
+import { LATTICE_AGENTS, LATTICE_SECONDS, latticeDone, latticeOf, latticeWaits, stepLattice } from "./lattice";
 import { chooseAction, perform } from "./planner";
 
 /** A road along row 12, a Data Centre north of it, loaded into the game. */
@@ -88,7 +88,10 @@ describe("the Lattice", () => {
     Object.assign(tankFor(dc.id)!, { share: 1 });
     expect(stepLattice(g, LATTICE_AGENTS, 10)).toBe(false);
     expect(useSessionStore.getState().aiLattice).toBe(0);
+    expect(latticeWaits(g, LATTICE_AGENTS)).toBe("water piped to it");
     Object.assign(tankFor(lat.id)!, { share: 1 });
+    expect(latticeWaits(g, LATTICE_AGENTS - 1)).toBe(`${LATTICE_AGENTS} agents running`);
+    expect(latticeWaits(g, LATTICE_AGENTS)).toBeNull();
     // Too few agents.
     stepLattice(g, LATTICE_AGENTS - 1, 10);
     expect(useSessionStore.getState().aiLattice).toBe(0);
@@ -96,5 +99,6 @@ describe("the Lattice", () => {
     for (let t = 0; t < LATTICE_SECONDS + 1 && !finished; t++) finished = stepLattice(g, LATTICE_AGENTS, 1);
     expect(finished).toBe(true);
     expect(latticeDone()).toBe(true);
+    expect(latticeWaits(g, 0)).toBeNull();
   });
 });

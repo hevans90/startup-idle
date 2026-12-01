@@ -76,6 +76,8 @@ export type AiView = {
   droneLight?: number;
   /** Where the AI takes over: a faint ring on the ground round it. @see aiDistrict */
   district?: District | null;
+  /** What it has taken this company, each building's ground: outlined in its colour. @see aiTaken */
+  taken?: readonly { x: number; y: number; w: number; h: number }[];
   /** The district's colour, if not its stage's: the player's teal, aligned. @see game/machine KEYSTONES */
   districtColour?: number;
   /** AIR-GAPPED: the Data Centre's links dark, no holograms — it hums alone. @see game/machine KEYSTONES */
@@ -203,6 +205,16 @@ export function createAiLayer(overlay: Container): AiLayer {
         gfx.fill({ color: c, alpha: 0.035 });
         gfx.poly(ring);
         gfx.stroke({ color: c, width: Math.max(1, 1.5 * sc), alpha: 0.4 });
+      }
+      // WHAT IT HAS TAKEN: each building's ground outlined in its colour, so its own read apart from yours. @see aiTaken
+      if (view.taken?.length) {
+        const c = view.districtColour ?? STAGE_COLOUR[view.stage];
+        for (const t of view.taken) {
+          const z = ground(g, t.x, t.y);
+          gfx.poly([...P(sc, t.x - 0.5, t.y - 0.5, z), ...P(sc, t.x + t.w - 0.5, t.y - 0.5, z), ...P(sc, t.x + t.w - 0.5, t.y + t.h - 0.5, z), ...P(sc, t.x - 0.5, t.y + t.h - 0.5, z)]);
+          gfx.fill({ color: c, alpha: 0.12 });
+          gfx.stroke({ color: c, width: Math.max(1, 1.5 * sc), alpha: 0.7 });
+        }
       }
       // WHAT THE ARC IS PICKING: its box on the ground, violet, filled faintly.
       if (view.pick) {

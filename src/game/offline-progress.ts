@@ -1,5 +1,5 @@
 import Decimal from "break_infinity.js";
-import { holdWhileAway, nextQuestStep, stageFrom, useAiSingularityStore } from "../state/ai-singularity.store";
+import { awayHoldFrom, holdWhileAway, liveMeter, stageFrom, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useQuestStore } from "../state/quest.store";
 import { bookNow, chapterOf } from "./quests/books";
 import { useFounderStore } from "../state/founder.store";
@@ -107,7 +107,8 @@ export function computeOfflineProgress(
   const chunkMs = creditedMs / numChunks;
   // THE AI, AWAY, gets as far as the next quest step and waits there for you:
   // the agents' push and a training run finished meanwhile alike. @see holdWhileAway
-  holdWhileAway(nextQuestStep(aiSingularity0));
+  // And never past the Lattice's hold unless it is charged: the map that says so is not up yet. @see awayHoldFrom
+  holdWhileAway(awayHoldFrom(aiSingularity0));
   try {
     for (let i = 0; i < numChunks; i++) {
       const t = Date.now();
@@ -164,6 +165,6 @@ export function computeOfflineProgress(
     valuation,
     aiSingularity,
     hires,
-    chapter: chapterWaiting(useAiSingularityStore.getState().value),
+    chapter: chapterWaiting(liveMeter()),
   };
 }

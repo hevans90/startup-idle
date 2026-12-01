@@ -15,7 +15,7 @@ import { projectReading } from "../game/projects";
 
 /** The GPU farms standing, each a run the quicker. @see FARM_TRAINING */
 export const farmSpeed = () => 1 + FARM_TRAINING * Math.min(MAX_FARMS, projectReading()?.farms ?? 0);
-import { meterCap, useAiSingularityStore } from "./ai-singularity.store";
+import { aiAwake, meterCap, useAiSingularityStore } from "./ai-singularity.store";
 import { PRE_TRAINED, moduleLevel } from "../game/modules";
 import { fusionNow } from "../game/fusion";
 import { cultureNow } from "../game/culture-now";
@@ -59,7 +59,8 @@ export const useTrainingStore = create<TrainingState>()(
         if (!c || now < c.endsAt) return;
         set((s) => ({ current: null, skills: { ...s.skills, [c.dataset]: Math.min(MAX_SKILL, (s.skills[c.dataset] ?? 0) + 1) } }));
         const d = dataset(c.dataset);
-        if (d) useAiSingularityStore.setState((s) => ({ value: Math.min(meterCap(s.value), s.value + d.jump * fusionNow().trainingJumpMult * dataPlantJump() * (1 + TRUTH_JUMP * (c.truth ?? 0))) }));
+        // Its jump, the AI awake: a run finished with the Data Centre gone moves nothing. @see aiAwake
+        if (d && aiAwake()) useAiSingularityStore.setState((s) => ({ value: Math.min(meterCap(s.value), s.value + d.jump * fusionNow().trainingJumpMult * dataPlantJump() * (1 + TRUTH_JUMP * (c.truth ?? 0))) }));
         useGenerationStore.getState().recordTraining(c.dataset);
         // SELF-IMPROVING'S RULE: every card a rank up, a while. @see SURGE_SECONDS
         if (cultureNow().surge) useGeneratorStore.getState().surgeDeck(now);

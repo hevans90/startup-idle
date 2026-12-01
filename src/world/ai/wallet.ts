@@ -10,6 +10,8 @@ import { buildCost, pipeCost, roadCost } from "../../game/build-cost";
 import { questWalletDraws, questWalletMult } from "../../game/quests/effects";
 import { useGeneratorStore } from "../../state/generators.store";
 import { useMoneyStore } from "../../state/money.store";
+import { useGenerationStore } from "../../state/generation.store";
+import { aiAwake } from "../../state/ai-singularity.store";
 import { useSessionStore } from "../../state/session.store";
 import { useUpgradeStore } from "../../state/upgrades.store";
 import { skillOf } from "../../state/training.store";
@@ -64,6 +66,12 @@ export function creditWallet(seconds: number): void {
   const faster = skillOf("money") >= 1 ? WALLET_FASTER : 1;
   // SELF-FUNDING: a tenth of what the agents add to income, on top. @see game/machine "selffund"
   const own = notable("selffund") ? income() * (1 - 1 / agentBonus(runningAgents())) * SELF_FUNDING : 0;
+  // A RIVAL, the book after, starts each company with its wallet full — once, as it wakes. @see BOOK2_ENDINGS rival
+  if (useGenerationStore.getState().legacy === "rival" && !s.aiWalletStarted && aiAwake()) {
+    useSessionStore.setState({ aiWalletStarted: true });
+    s.setAiWallet({ aiWallet: walletCap() });
+    return;
+  }
   const next = Math.min(walletCap(), s.aiWallet + (income() * s.aiShare * faster + own) * seconds);
   if (next !== s.aiWallet) s.setAiWallet({ aiWallet: Math.max(0, next) });
 }

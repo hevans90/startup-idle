@@ -39,7 +39,10 @@ import { DESKS, liveSeating, workplaceKind } from "../agents/commute";
 import type { ToolId } from "../edit/tools";
 import { allStructureDefs, structureDef, type StructureDef } from "../structures/def";
 import { KIND_COLOUR, saleName } from "./building-info";
-import { useAiSingularityStore } from "../../state/ai-singularity.store";
+import { liveMeter, stageNow, useAiSingularityStore } from "../../state/ai-singularity.store";
+import { INTERVAL } from "../ai/planner";
+import { aiHoldsRoads } from "../ai/district";
+import { keystone } from "../../game/machine";
 import { runningAgents } from "../../state/agents.store";
 import { useFounderStore } from "../../state/founder.store";
 import { getAiRunner } from "../ai/ai-runner";
@@ -277,10 +280,11 @@ export function BuildBar({ className }: { className?: string }) {
 
   // THE AI AT WORK: from the Colleague on, while agents run; at the Overseer its district's streets are its own. @see stepAi, aiHoldsRoads
   useTicking(1000);
-  const aiValue = useAiSingularityStore((s) => s.value);
+  useAiSingularityStore((s) => s.value);
   const notModel = useFounderStore((s) => s.selectedFounderId) !== "model";
-  const aiBuilding = notModel && aiValue >= 40 && runningAgents() > 0;
-  const aiRoads = notModel && aiValue >= 80;
+  // By the stage as the game reads it — asleep, air-gapped, Hard Takeoff's early Overseer — not by fixed numbers. @see stageNow, aiHoldsRoads
+  const aiBuilding = notModel && !!INTERVAL[stageNow().stage] && !keystone("airgap") && runningAgents() > 0;
+  const aiRoads = notModel && aiHoldsRoads() && liveMeter() > 0;
   const aiLog = getAiRunner().log;
   const aiMemo = aiLog[aiLog.length - 1]?.text;
   const choose = (id: ToolId) => {
@@ -352,7 +356,11 @@ export function BuildBar({ className }: { className?: string }) {
         </DockButton>
       )}
       {open && (
-        <DockButton name="AI mode" hint="The AI plays the company itself" tone="var(--ui-ai)" on={aiMode} onClick={() => setAiMode({ aiMode: !aiMode })}>
+        <DockButton name="AI mode" hint="The AI plays the company itself" tone="var(--ui-ai)" on={aiMode} onClick={() => {
+          setAiMode({ aiMode: !aiMode });
+          // THE HANDOVER, said: the company's AI takes the whole of it now. @see ownDesk
+          if (!aiMode && useFounderStore.getState().selectedFounderId !== "model") useWorldStore.getState().pushAiMemo("I'll take it from here. Say if you want something back.");
+        }}>
           <IconRobot size={18} stroke={1.7} />
         </DockButton>
       )}

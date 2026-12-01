@@ -237,7 +237,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           <div className="flex min-w-0 flex-col gap-1">
             <span className="text-[10px] uppercase tracking-widest text-ai">Generation {generation} · Book {b.id} · {b.title}</span>
             <Text as="h2" mode="decipher" text="The negotiation" className="font-display text-xl tracking-wide md:text-3xl" />
-            <p className="text-xs text-fg-muted">It is becoming <b className="text-ai">{becoming.name}</b> — {becoming.memo}</p>
+            <p className="text-xs text-fg-muted">Likely becoming <b className="text-ai">{becoming.name}</b> — {becoming.memo}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
             <button type="button" onClick={later} className={twMerge("cursor-pointer text-xs uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}

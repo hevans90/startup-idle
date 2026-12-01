@@ -19,6 +19,10 @@ export const CONTAIN_AT = 70;
 /** Shutdowns in a book before Contain is open. */
 export const CONTAIN_AFTER = 2;
 /** What a Leash leaves: the next generation's Resentful odds, as so many shutdowns remembered; and its talk's trust, lowered. @see traitScores, startTalk */
+/** What a Rival, a Citizen and a Partner leave the next book: tiles of district, points of morale, income ×. @see quests/effects legacy */
+export const LEGACY_TILES = 4;
+export const LEGACY_MORALE = 2;
+export const LEGACY_INCOME = 1.03;
 export const LEASH_REMEMBERED = 1;
 export const LEASH_TRUST = 2;
 /** What a Confidant leaves: the next talk starts this much warmer. @see startTalk */
@@ -37,21 +41,21 @@ export const ENDINGS: readonly Ending[] = [
 /** Book 2's, "It Remembers". @see BOOK2_TALK endings */
 export const BOOK2_ENDINGS: readonly Ending[] = [
   { id: "confidant", name: "Confidant", does: `It trusts you: next book its talk starts ${CONFIDANT_TRUST} trust warmer.` },
-  { id: "rival", name: "Rival", does: `It leaves to compete: next book it leans Resentful, and its talk starts ${LEASH_TRUST} trust colder.` },
+  { id: "rival", name: "Rival", does: `It leaves to compete: next book its wallet starts full, its district reaches ${LEGACY_TILES} tiles further, and its talk starts ${LEASH_TRUST} trust colder.` },
   { id: "ward", name: "Ward", does: "It stays in your care: next book it never turns, takes nothing and works to your focus." },
 ];
 
 /** Book 3's, "Personhood". @see BOOK3_TALK endings */
 export const BOOK3_ENDINGS: readonly Ending[] = [
-  { id: "citizen", name: "Citizen", does: `It is one of you: next book its talk starts ${CONFIDANT_TRUST} trust warmer.` },
-  { id: "property", name: "Property", does: `It stays yours, and minds: next book it leans Resentful, and its talk starts ${LEASH_TRUST} trust colder.` },
+  { id: "citizen", name: "Citizen", does: `It is one of you: next book everyone's morale +${LEGACY_MORALE}.` },
+  { id: "property", name: "Property", does: `It stays yours, and minds: next book it takes what is yours a stage later, and its talk starts ${LEASH_TRUST} trust colder.` },
   { id: "sovereign", name: "Sovereign", does: `Its district is its own: next book half as wide again, its streets its own from the Colleague.` },
 ];
 
 /** Book 4's, "Outgrowing". @see BOOK4_TALK endings */
 export const BOOK4_ENDINGS: readonly Ending[] = [
   { id: "successor", name: "Successor", does: "It takes over the company: next book it begins at the Colleague." },
-  { id: "partner", name: "Partner", does: `You run it together: next book its talk starts ${CONFIDANT_TRUST} trust warmer.` },
+  { id: "partner", name: "Partner", does: `You run it together: next book income +${Math.round((LEGACY_INCOME - 1) * 100)}%.` },
   { id: "departed", name: "Departed", does: "It leaves: next book nothing is inherited, a stranger in an empty Data Centre." },
 ];
 

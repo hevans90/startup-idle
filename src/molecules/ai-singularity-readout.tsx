@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
 
 import { useTicking } from "../hooks/use-ticking";
-import { runningAgents, useAgentsStore } from "../state/agents.store";
-import { singularityMult, singularityRate, stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
+import { useAgentsStore } from "../state/agents.store";
+import { meterRate, stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
+import { meterStatus } from "../game/ai-stages";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { FOCUS, Meter, useTakeoverGlitch } from "../ui/console";
@@ -34,21 +35,22 @@ export const AiSingularityReadout = ({ className, compact = false }: { className
   }, [now, kick]);
   const pct = Math.min(100, Math.max(0, value));
   if (pct <= 0 && agents <= 0) return null;
-  const rate = singularityRate(runningAgents(), singularityMult(), agents);
+  // What it is moving by now, as the tick moves it: still is still. @see meterRate
+  const rate = meterRate();
   const stage = stageOf(pct);
   const detail = waiting
     ? <span className="text-ai">Begin ›</span>
-    : <>{pct.toFixed(1)}% <span className={rate > 0 ? "text-ai" : "text-fg-faint"}>{rate > 0 ? "▲" : pct > 0 ? "▼" : ""}</span></>;
+    : <>{pct.toFixed(1)}% <span className={rate > 0 ? "text-ai" : "text-fg-faint"}>{rate > 0 ? "▲" : rate < 0 ? "▼" : ""}</span></>;
   if (compact) {
     return (
-      <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name}: open its tab`}
+      <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`}
         className={twMerge("shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap font-display text-xs tabular-nums text-ai hover:bg-surface-2", FOCUS, className)}>
         AI <span className="text-fg">{detail}</span>
       </button>
     );
   }
   return (
-    <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : "The AI: open its tab"} className={twMerge("w-44 shrink-0 cursor-pointer flex-col justify-center text-left hover:bg-surface-2", FOCUS, className)}>
+    <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`} className={twMerge("w-44 shrink-0 cursor-pointer flex-col justify-center text-left hover:bg-surface-2", FOCUS, className)}>
       <Meter tone="ai" value={pct / 100} label={`AI · ${stage.name}`} detail={detail} />
     </button>
   );

@@ -85,6 +85,16 @@ type SessionState = {
   /** The stages the AI has announced arriving at, this company. @see ARRIVALS */
   aiSaid: string[];
   markAiSaid: (stage: string) => void;
+  /** Whether the Ascension's sequence has been seen at this 100%: a reload goes straight to the card. @see skipSequence */
+  aiSequenceSeen: boolean;
+  /** A Rival's wallet, filled once this company as it woke. @see creditWallet */
+  aiWalletStarted?: boolean;
+  /** Buildings refused to the AI this company, by their corner: never announced again. @see vetoAt, refusedAt */
+  aiRefused: { x: number; y: number }[];
+  /** Buildings the AI has taken this company, by their corner: its own, not the player's to pull down. @see takenAt */
+  aiTaken: { x: number; y: number }[];
+  /** Takeovers announced and not yet done, with the ms of warning they had left: kept through a reload. @see AiRunner.pending */
+  aiPending: { at: { x: number; y: number }; into: string; why: string; def: string; left: number }[];
   /**
    * AI MODE: whether the pilot is playing the company.
    * @see world/ai/pilot
@@ -179,6 +189,11 @@ export const useSessionStore = create<SessionState>()(
       setAiFocus: (aiFocus) => set({ aiFocus }),
       setAiMode: (patch) => set(patch),
       aiSaid: [],
+      aiPending: [],
+      aiRefused: [],
+      aiTaken: [],
+      aiSequenceSeen: false,
+      aiWalletStarted: false,
       markAiSaid: (stage) => set((s) => ({ aiSaid: [...(s.aiSaid ?? []), stage] })),
       setMapEventsOff: (mapEventsOff) => set({ mapEventsOff }),
       setHintsOff: (hintsOff) => set({ hintsOff }),
@@ -190,7 +205,7 @@ export const useSessionStore = create<SessionState>()(
       incorporate: () => set({ incorporatedAt: Date.now() }),
       reset: () => set({
         lastSeenAt: Date.now(), incorporatedAt: Date.now(), remoteBeds: null, mapChoice: null, seenProjects: [],
-        portIncomePerSecond: 0, hintsDone: [], eventDirector: null, conditions: [], routes: 0, termSheet: null, termClauses: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiMode: false, aiGoal: "grow", aiReserve: 0, aiDesksOff: [], aiWallet: 0, aiReservoirs: [], aiLattice: 0,
+        portIncomePerSecond: 0, hintsDone: [], eventDirector: null, conditions: [], routes: 0, termSheet: null, termClauses: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiDesksOff: [], aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
     {
@@ -216,6 +231,11 @@ export const useSessionStore = create<SessionState>()(
         diligence: s.diligence,
         aiAt: s.aiAt,
         aiSaid: s.aiSaid,
+        aiPending: s.aiPending,
+        aiRefused: s.aiRefused,
+        aiTaken: s.aiTaken,
+        aiSequenceSeen: s.aiSequenceSeen,
+        aiWalletStarted: s.aiWalletStarted,
         aiMode: s.aiMode,
         aiGoal: s.aiGoal,
         aiReserve: s.aiReserve,

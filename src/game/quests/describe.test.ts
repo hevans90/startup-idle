@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { clock, effectRows, within } from "./describe";
+import { axisRows, clock, effectRows, within } from "./describe";
 import { BOOK1_TALK } from "./book1-talk";
 import { CONTAIN, ENDINGS } from "./endings";
 
@@ -11,6 +11,18 @@ describe("the arc, said", () => {
     ])).toEqual([
       { label: "+5% income", tone: "good" }, { label: "Floods +50% as often", tone: "bad" }, { label: "It takes what is yours a stage later", tone: "good" },
     ]);
+  });
+
+  test("a move of the disposition, said as what the game does with it", () => {
+    expect(axisRows({ autonomy: 0, machine: 0 }, { autonomy: -1, machine: -1 })).toEqual([
+      { label: "Its district −2 tiles", tone: "good" }, { label: "Its wallet holds −13%", tone: "good" }, { label: "Its jobs lean to homes", tone: "good" },
+    ]);
+    expect(axisRows({ autonomy: 1, machine: 0 }, { autonomy: 2, machine: 0 }).map((r) => r.label)).toEqual([
+      "Its district +2 tiles", "Its wallet holds +20%", "It takes what is yours a stage sooner",
+    ]);
+    expect(axisRows({ autonomy: 1, machine: 1 }, { autonomy: 1, machine: 1 })).toEqual([]);
+    // Played as the Model, no AI builds: nothing to say.
+    expect(axisRows({ autonomy: 0, machine: 0 }, { autonomy: 2, machine: 2 }, false)).toEqual([]);
   });
 
   test("clocks and windows", () => {

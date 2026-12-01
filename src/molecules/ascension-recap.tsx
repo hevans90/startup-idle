@@ -17,7 +17,7 @@ import { endingColour } from "./negotiation-parts";
 
 const Label = ({ children }: { children: string }) => <dt className="text-[10px] uppercase tracking-widest text-fg-muted">{children}</dt>;
 
-export function AscensionRecap({ gone, onLineage, onDone }: { gone: PastGeneration; onLineage: () => void; onDone: () => void }) {
+export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: PastGeneration; onLineage: () => void; onMachine?: () => void; onDone: () => void }) {
   const record = useQuestStore((q) => q.record.find((r) => r.generation === gone.generation));
   const past = useGenerationStore((g) => g.past.length);
   const b = bookOf(gone.book ?? 1);
@@ -76,6 +76,8 @@ export function AscensionRecap({ gone, onLineage, onDone }: { gone: PastGenerati
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {past > 0 && <Button variant="secondary" onClick={onLineage}>The lineage</Button>}
+          {/* ITS WEIGHTS, to spend: the Machine, from here. @see ModelShop */}
+          {onMachine && <Button variant="secondary" tone="ai" onClick={onMachine}>The Machine</Button>}
           <Button variant="primary" tone="ai" onClick={onDone}>Generation {gone.generation + 1} →</Button>
         </div>
       </div>

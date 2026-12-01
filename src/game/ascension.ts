@@ -1,7 +1,7 @@
 /**
  * THE ASCENSION: when the singularity reaches 100, the company's AI asks to
- * go. Let it, and the company is wiped, with the founders' exits and mandates
- * — but not Equity nor the skill tree, which go on growing — for WEIGHTS, and a trait drawn from how it
+ * go. Let it, and the company is wiped — Equity, the skill tree, the founders'
+ * exits and mandates kept — for WEIGHTS, and a trait drawn from how it
  * was brought up fuses into the founder you played. Shut it down instead, and
  * the run goes on with its agents deleted, its racks dark for a while and the
  * meter halved; and it remembers. @see plans/singularity.md
@@ -106,9 +106,11 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
     // THE NEXT BOOK. @see game/quests/books
     book: nextBook(g.book),
     sales: 0,
-    // LEASHED, or a Rival, it remembers it: Resentful likelier, its next talk colder; a Confidant's, warmer. @see traitScores, startTalk
-    log: ending === "leash" || ending === "rival" || ending === "property" ? { ...emptyLog(), leashed: LEASH_REMEMBERED }
-      : ending === "confidant" || ending === "citizen" || ending === "partner" || ending === "together" ? { ...emptyLog(), confided: 1 } : emptyLog(),
+    // LEASHED, it remembers it: Resentful likelier, its next talk colder. A Rival's or Property's talk starts colder
+    // without the lean; a Confidant's, or Together's, warmer. The rest leave theirs elsewhere. @see traitScores, startTalk, legacy in quests/effects
+    log: ending === "leash" ? { ...emptyLog(), leashed: LEASH_REMEMBERED }
+      : ending === "rival" || ending === "property" ? { ...emptyLog(), cold: 1 }
+        : ending === "confidant" || ending === "together" ? { ...emptyLog(), confided: 1 } : emptyLog(),
     equity: 0,
     peakAgents: 0,
     weights: g.weights + weights,
@@ -117,11 +119,13 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
     announce: gone,
     // WHAT THE ENDING LEAVES the next generation; a Contain's bonus, spent. @see legacy
     legacy: ending,
+    // Its Lattice, left standing — a ruin on the next company's map. @see foundRuin
+    ruin: true,
     contained: false,
   });
   // THE MACHINE: Inheritance, the first Ascension's gift — the AI starts each company at the Assistant. @see game/machine
   grantInheritance();
-  useAiSingularityStore.setState({ value: inheritedStart() });
+  useAiSingularityStore.setState({ value: inheritedStart(), carried: inheritedStart() });
   return { trait: t, mutated, founder, weights, generation: g.generation + 1, ...(also ? { also } : {}) };
 }
 

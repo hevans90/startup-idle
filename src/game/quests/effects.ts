@@ -11,7 +11,9 @@
  * traits toward the recursive and optimiser families; People toward services
  * and lots, and the shepherd and planner families.
  */
+import { useGenerationStore } from "../../state/generation.store";
 import { useQuestStore } from "../../state/quest.store";
+import { LEGACY_INCOME, LEGACY_MORALE, LEGACY_TILES } from "./endings";
 import { TRAITS, type Family, type TraitId } from "../traits";
 import type { Charter, Effect } from "./types";
 
@@ -21,27 +23,37 @@ const product = (ms: number[]) => ms.reduce((a, b) => a * b, 1);
 const last = <T,>(xs: T[]): T | undefined => xs[xs.length - 1];
 const autonomy = () => state().disposition.autonomy;
 const machine = () => state().disposition.machine;
+/** HOW THE LAST BOOK ENDED: a Rival, Property, Citizen or Partner leaves its mark on this one through the readers below. @see ENDINGS */
+const legacy = () => useGenerationStore.getState().legacy;
 
 /** Income ×. @see generators.store getEmployeeOutputMults */
-export const questIncomeMult = (): number => product(of("incomeMult").map((e) => e.mult));
+export const questIncomeMult = (): number => product(of("incomeMult").map((e) => e.mult)) * (legacy() === "partner" ? LEGACY_INCOME : 1);
 
 /** The Weights its Ascension banks ×. @see ascensionWeights */
 export const questWeightsMult = (): number => product(of("weightsMult").map((e) => e.mult));
 
 /** Everyone's morale, moved by so many points. @see moralePartsNow */
-export const questMorale = (): number => of("morale").reduce((n, e) => n + e.n, 0);
+export const questMorale = (): number => of("morale").reduce((n, e) => n + e.n, 0) + (legacy() === "citizen" ? LEGACY_MORALE : 0);
+
+/** What Autonomy alone does: its wallet ×, its district + tiles, and stages sooner (−) or later (+) it takes what is yours. */
+export const AUTONOMY_TILES = 2;
+export const autonomyWallet = (a: number): number => (a >= 0 ? 1 + 0.25 * a : 1 + 0.125 * a);
+export const autonomyShift = (a: number): number => (a >= 2 ? -1 : a <= -2 ? 1 : 0);
 
 /** The AI's wallet holds ×. @see walletCap */
-export const questWalletMult = (): number => {
-  const a = autonomy();
-  return product(of("walletMax").map((e) => e.mult)) * (a >= 0 ? 1 + 0.25 * a : 1 + 0.125 * a);
-};
+export const questWalletMult = (): number => product(of("walletMax").map((e) => e.mult)) * autonomyWallet(autonomy());
 
 /** The share of the company's money it may draw on with its wallet empty. @see walletCovers */
-export const questWalletDraws = (): number => Math.max(0, ...of("walletDraws").map((e) => e.share));
+export const questWalletDraws = (): number => (of("noDraws").length ? 0 : Math.max(0, ...of("walletDraws").map((e) => e.share)));
+
+/** Seconds more of warning before a takeover. @see warnMs */
+export const questWarnSeconds = (): number => of("warnLonger").reduce((n, e) => n + e.seconds, 0);
+
+/** The Lattice charges × this long. @see stepLattice */
+export const questLatticeTime = (): number => product(of("latticeTime").map((e) => e.mult));
 
 /** Tiles its district reaches further: its effects, and 2 a step of Autonomy. @see aiDistrict */
-export const questDistrictTiles = (): number => of("districtRadius").reduce((n, e) => n + (e.tiles ?? 0), 0) + 2 * autonomy();
+export const questDistrictTiles = (): number => of("districtRadius").reduce((n, e) => n + (e.tiles ?? 0), 0) + AUTONOMY_TILES * autonomy() + (legacy() === "rival" ? LEGACY_TILES : 0);
 /** And × this. @see aiDistrict */
 export const questDistrictMult = (): number => product(of("districtRadius").map((e) => e.mult ?? 1));
 
@@ -57,7 +69,7 @@ export const questStandingWater = (): boolean => of("standingWater").length > 0;
 /** Stages sooner (−) or later (+) it takes what is yours. @see chooseAction */
 export const questTakeoverShift = (): number => {
   const a = autonomy();
-  return of("takeoverStage").reduce((n, e) => n + e.shift, 0) + (a >= 2 ? -1 : a <= -2 ? 1 : 0);
+  return of("takeoverStage").reduce((n, e) => n + e.shift, 0) + autonomyShift(a) + (legacy() === "property" ? 1 : 0);
 };
 
 /** The meter rises ×. @see singularityMult */

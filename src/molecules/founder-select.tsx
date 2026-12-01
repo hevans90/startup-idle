@@ -152,7 +152,7 @@ export const FounderSelect = () => {
 
       {/* THE ASCENSION JUST MADE, recapped once; the lineage, any time. @see ascend */}
       {announce && announce.book === 5 && !credited && <Credits gone={announce} onDone={() => setCredited(true)} />}
-      {announce && (announce.book !== 5 || credited) && <AscensionRecap gone={announce} onLineage={() => setLineageOpen(true)} onDone={() => useGenerationStore.setState({ announce: null })} />}
+      {announce && (announce.book !== 5 || credited) && <AscensionRecap gone={announce} onLineage={() => setLineageOpen(true)} onMachine={() => { useGenerationStore.setState({ announce: null }); setShopOpen(true); }} onDone={() => useGenerationStore.setState({ announce: null })} />}
       {lineageOpen && <Lineage onClose={() => setLineageOpen(false)} />}
 
       {/* THE ROSTER; the one chosen at the centre; their profile beside. */}

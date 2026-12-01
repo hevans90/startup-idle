@@ -7,7 +7,7 @@
  * build again taller. @see game/quests/chapters, plans/ai-takeover.md §5
  */
 import { questCharter, questFlag } from "../../game/quests/effects";
-import { stageOf, useAiSingularityStore } from "../../state/ai-singularity.store";
+import { stageNow } from "../../state/ai-singularity.store";
 import { useQuestStore } from "../../state/quest.store";
 import { housedBy } from "../../game/housing";
 import { tierOf } from "../agents/services";
@@ -39,7 +39,7 @@ export function onAiSite(boxes: readonly Box[]): boolean {
 /** The share of a build the player pays: half in the AI's district under the Partnership, the AI the rest. */
 export function playerShare(g: Grid, boxes: readonly Box[]): number {
   if (aiActing() || questCharter() !== "partnership" || !boxes.length) return 1;
-  const d = aiDistrict(g, stageOf(useAiSingularityStore.getState().value).stage);
+  const d = aiDistrict(g, stageNow().stage);
   return boxes.every((b) => inDistrict(d, b.x, b.y)) ? 0.5 : 1;
 }
 

@@ -16,6 +16,7 @@ import { showMe } from "../world/play/map-focus";
 const DESKS: readonly (readonly [PilotDesk, string])[] = [
   ["events", "Events"], ["people", "People"], ["town", "Town"], ["landmarks", "Landmarks"],
   ["water", "Water and slop"], ["harbour", "Harbour"], ["culture", "Culture"], ["machine", "The machine"],
+  ["own", "Its own"],
 ];
 
 export const STATE_TONE: Record<PilotState, string> = {
@@ -39,6 +40,14 @@ export function JobHand({ job, className }: { job: JobView; className?: string }
   const act = usePilotView((s) => s.act);
   const pinned = usePilotView((s) => s.pinned) === job.id;
   const off = job.state === "cancelled";
+  // ITS OWN WORK: not the pilot's to put off or bring on — only refused, for good. @see ownCancel
+  if (job.desk === "own") {
+    return (
+      <span className={twMerge("flex shrink-0 gap-1", className)}>
+        <Button size="sm" variant="quiet" title="Refuse it: never asked for again" onClick={() => act({ cancel: job.id })}>Refuse</Button>
+      </span>
+    );
+  }
   return (
     <span className={twMerge("flex shrink-0 gap-1", className)}>
       {!off && (

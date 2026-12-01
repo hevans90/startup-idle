@@ -23,6 +23,11 @@ export function stepSequence(value: number, now: number): boolean {
   return true;
 }
 
+/** Played to its end at once: a click skipped it, or it was seen already at this 100%. */
+export function skipSequence(now: number): void {
+  if (started !== null) started = now - SEQUENCE_MS;
+}
+
 /** How far into it, 0 to 1; 0 with none playing. */
 export const sequenceProgress = (now: number) => (started === null ? 0 : Math.min(1, (now - started) / SEQUENCE_MS));
 

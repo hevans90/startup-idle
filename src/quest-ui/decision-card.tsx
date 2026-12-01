@@ -6,7 +6,7 @@
  */
 import { twMerge } from "tailwind-merge";
 
-import { effectRows, within } from "../game/quests/describe";
+import { aiBuildsHere, axisRows, effectRows, within } from "../game/quests/describe";
 import { AXIS_MOST, type Disposition, type Option } from "../game/quests/types";
 import { DispositionChart } from "./disposition-chart";
 import { Frame } from "../ui/console";
@@ -26,7 +26,7 @@ export function DecisionCard({ option, at, armed, chosen, preferred, onPick }: {
   onPick: () => void;
 }) {
   const to = { autonomy: clamp(at.autonomy + (option.axis.autonomy ?? 0)), machine: clamp(at.machine + (option.axis.machine ?? 0)) };
-  const rows = effectRows(option.effects);
+  const rows = [...effectRows(option.effects), ...axisRows(at, to, aiBuildsHere())];
   return (
     <button type="button" onClick={onPick} aria-pressed={armed}
       className={twMerge("block w-full cursor-pointer text-left transition-transform duration-200", chosen && "scale-95 opacity-80")}>

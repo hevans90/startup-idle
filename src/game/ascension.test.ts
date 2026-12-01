@@ -18,6 +18,9 @@ import { refundRetired } from "./modules";
 import { INHERITANCE, ringRevealed } from "./machine";
 import { trait } from "./traits";
 import { useQuestStore } from "../state/quest.store";
+import { questDistrictTiles, questIncomeMult, questMorale, questTakeoverShift } from "./quests/effects";
+import { LEGACY_INCOME, LEGACY_MORALE, LEGACY_TILES } from "./quests/endings";
+import { creditWallet, walletCap } from "../world/ai/wallet";
 import { setProjectReader } from "./projects";
 import { MONOLITH_WEIGHTS } from "./agents";
 import { farmSpeed } from "../state/training.store";
@@ -89,23 +92,38 @@ describe("the Ascension", () => {
     expect(ringRevealed(6)).toBeNull();
   });
 
-  test("a salary in Weights banks less; book 3's endings leave the next talk warmer or colder", () => {
+  test("a salary in Weights banks less; book 3's endings: a Citizen leaves morale, Property a colder talk and a later takeover", () => {
     useFounderStore.getState().chooseFounder("neet");
     useGenerationStore.setState({ log: { ...emptyLog(), datasets: { money: 10 } }, equity: 100 });
     const full = ascensionWeights();
     useQuestStore.setState({ effects: [{ kind: "weightsMult", mult: 0.8 }] });
     expect(ascensionWeights()).toBe(Math.round(full * 0.8));
     ascend(seq(0, 0.99), "citizen");
-    expect(useGenerationStore.getState().log.confided).toBe(1);
+    expect(useGenerationStore.getState().log.confided).toBeUndefined();
+    expect(questMorale()).toBe(LEGACY_MORALE);
     useFounderStore.getState().chooseFounder("neet");
     ascend(seq(0, 0.99), "property");
-    expect(useGenerationStore.getState().log.leashed).toBe(1);
+    expect(useGenerationStore.getState().log).toMatchObject({ cold: 1 });
+    expect(useGenerationStore.getState().log.leashed).toBeUndefined();
+    expect(questTakeoverShift()).toBe(1);
   });
 
-  test("book 4's endings: a Partner leaves the next talk warmer; a Successor starts it at the Colleague, a Departed from nothing", () => {
+  test("a Rival leaves a colder talk, a wider district and a wallet full once as it wakes — no Resentful lean", () => {
+    useFounderStore.getState().chooseFounder("neet");
+    ascend(seq(0, 0.99), "rival");
+    expect(useGenerationStore.getState().log).toMatchObject({ cold: 1 });
+    expect(useGenerationStore.getState().log.leashed).toBeUndefined();
+    expect(questDistrictTiles()).toBe(LEGACY_TILES);
+    useSessionStore.setState({ aiWallet: 0, aiShare: 0.1 });
+    creditWallet(1);
+    expect(useSessionStore.getState().aiWallet).toBe(walletCap());
+    expect(useSessionStore.getState().aiWalletStarted).toBe(true);
+  });
+
+  test("book 4's endings: a Partner leaves income; a Successor starts it at the Colleague, a Departed from nothing", () => {
     useFounderStore.getState().chooseFounder("neet");
     ascend(seq(0, 0.99), "partner");
-    expect(useGenerationStore.getState().log.confided).toBe(1);
+    expect(questIncomeMult()).toBeCloseTo(LEGACY_INCOME);
     useFounderStore.getState().chooseFounder("neet");
     ascend(seq(0, 0.99), "successor");
     const colleague = useAiSingularityStore.getState().value;

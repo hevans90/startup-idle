@@ -18,7 +18,7 @@ import { FLOOD } from "../../world/events/defs/flood";
 import { INHERITANCE, fogged, machineCost } from "../machine";
 import { traitScores } from "../traits";
 import type { Disposition, Effect } from "./types";
-import { questJobLean, questWalletMult } from "./effects";
+import { questJobLean, questLatticeTime, questWalletDraws, questWalletMult } from "./effects";
 
 afterEach(() => { useWorldStore.setState({ playing: false }); resetAllGameStores(); });
 
@@ -114,5 +114,16 @@ describe("the arc's effects, each where the game reads it", () => {
     expect(warnMs()).toBe(2 * WARN_MS);
     arc([{ kind: "charter", charter: "mandate" }]);
     expect(aiHoldsRoads()).toBe(true);
+  });
+
+  test("book 1's refusals: no draws whatever else allows them, warnings longer, the Lattice slower", () => {
+    arc([{ kind: "walletDraws", share: 0.15 }]);
+    expect(questWalletDraws()).toBe(0.15);
+    arc([{ kind: "walletDraws", share: 0.15 }, { kind: "noDraws" }]);
+    expect(questWalletDraws()).toBe(0);
+    arc([{ kind: "warnLonger", seconds: 30 }]);
+    expect(warnMs()).toBe(WARN_MS + 30_000);
+    arc([{ kind: "latticeTime", mult: 2 }]);
+    expect(questLatticeTime()).toBe(2);
   });
 });

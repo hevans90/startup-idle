@@ -10,7 +10,8 @@ import { twMerge } from "tailwind-merge";
 import { LATTICE_AT } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore } from "../../state/session.store";
-import { Button, Empty, Label, Meter, Panel, Slider, Tile, useTakeoverGlitch } from "../../ui/console";
+import { Button, Empty, Label, Meter, Panel, Slider, Tile, Tooltip, useTakeoverGlitch } from "../../ui/console";
+import { meterMovers, meterStatus, nextStage, stageChanges } from "../../game/ai-stages";
 import { useAscensionUiStore } from "../../state/ascension-ui.store";
 import { formatCurrency } from "../../utils/money-utils";
 import { aiPace, getAiRunner } from "../ai/ai-runner";
@@ -29,8 +30,8 @@ import { traitForecast } from "../../game/traits";
 import { useTicking } from "../../hooks/use-ticking";
 import { runningAgents, useAgentsStore } from "../../state/agents.store";
 import {
-  singularityMult,
-  singularityRate,
+  meterRate,
+  stagesNow,
   stageOf,
   useAiSingularityStore,
 } from "../../state/ai-singularity.store";
@@ -39,6 +40,7 @@ import { useGeneratorStore } from "../../state/generators.store";
 import { training, useTrainingStore } from "../../state/training.store";
 import { useWorldStore } from "../../state/world.store";
 import { walletLedger } from "../ai/wallet";
+import { isAiBuilding, structureDef } from "../structures/def";
 import { MAIN_END } from "../grid";
 import { allTanks, hotAgents } from "../projects/cooling";
 import { powered as rackPowered } from "../projects/racks";
@@ -60,14 +62,11 @@ export function DataCentre({ className }: { className?: string }) {
   const waiting = useAscensionUiStore((s) => s.waiting);
   const built = agentsOpen();
   const running = runningAgents();
-  const mult = singularityMult();
   // Nothing to sink from at nought; full, it waits and does not move.
-  const rate =
-    value >= 100
-      ? 0
-      : value <= 0
-      ? Math.max(0, singularityRate(running, mult, agents))
-      : singularityRate(running, mult, agents);
+  // What it is moving by now: nought full, asleep or held at the Lattice. @see meterRate
+  const rate = meterRate();
+  const status = meterStatus();
+  const carried = useAiSingularityStore((s) => s.carried);
   const boost = Math.round((agentBonus(running) - 1) * 100);
   // THE METER, torn as the takeover goes on. @see useTakeoverGlitch
   const meter = useRef<HTMLDivElement>(null);
@@ -76,17 +75,22 @@ export function DataCentre({ className }: { className?: string }) {
     <div className={twMerge("text-xs text-fg", className)}>
       {/* THE SINGULARITY: how far, and which way. */}
       <div ref={meter}>
-        <Meter
-          tone="ai"
-          value={value / 100}
-          label="The singularity"
-          detail={
-            <>
-              {value.toFixed(1)}% · {perMinute(rate)}
-            </>
-          }
-        />
+        <Tooltip content={<ul className="max-w-72 text-xs tabular-nums">{meterMovers().map((m) => <li key={m}>{m}</li>)}</ul>}>
+          <div>
+            <Meter
+              tone="ai"
+              value={value / 100}
+              ticks={[...stagesNow().map((s) => s.from).filter((f) => f > 0 && f < 100), LATTICE_AT].map((f) => f / 100)}
+              under={carried / 100}
+              label="The singularity"
+              detail={`${value.toFixed(1)}%`}
+            />
+            <p className={twMerge("mt-1 tabular-nums", status.kind === "rising" ? "text-ai" : "text-fg-muted")}>{status.text}</p>
+          </div>
+        </Tooltip>
       </div>
+      {/* WHAT COMES NEXT, and what it brings and takes. @see stageChanges */}
+      <NextStage />
       {/* FULL, AND WAITING: begun when you are ready. @see useAscensionUiStore */}
       {value >= 100 && waiting && (
         <Button variant="primary" tone="ai" className="mt-2 w-full" onClick={() => useAscensionUiStore.getState().begin()}>
@@ -152,6 +156,23 @@ export function DataCentre({ className }: { className?: string }) {
   );
 }
 
+/** THE NEXT STAGE: its name, where, how long at this rate; and what it brings and takes. @see nextStage, stageChanges */
+function NextStage() {
+  const next = nextStage();
+  if (!next) return null;
+  const { brings, takes } = stageChanges(next.stage);
+  const when = next.minutes === null ? "" : next.minutes < 1 ? " · <1 min" : next.minutes < 600 ? ` · ~${Math.round(next.minutes)} min` : "";
+  return (
+    <div className="mt-1 text-fg-muted">
+      <p className="tabular-nums">Next: <b className="text-ai">{next.name}</b> · {next.from}%{when}</p>
+      <ul>
+        {brings.map((b) => <li key={b} className="text-fg">+ {b}</li>)}
+        {takes.map((t) => <li key={t} className="text-warn">− {t}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 /** Each of the control room's parts: a panel in the AI's violet. */
 const SECTION = "mt-3";
 
@@ -164,7 +185,8 @@ function Lattice() {
   const founder = useFounderStore((s) => s.selectedFounderId);
   const charge = useSessionStore((s) => s.aiLattice);
   const grid = useWorldStore((s) => s.grid);
-  if (founder === "model" || value < LATTICE_AT || charge >= 1) return null;
+  // Air-gapped, nothing holds it: no Lattice to wait on. @see latticeHolds
+  if (founder === "model" || value < LATTICE_AT || charge >= 1 || keystone("airgap")) return null;
   const running = runningAgents();
   const n = latticeNeeds(grid, running);
   const need = (met: boolean, text: string) => (
@@ -227,6 +249,13 @@ function Focus() {
       : `Next job ${Math.max(1, Math.ceil((interval - getAiRunner().clock) / pace))} s`;
   const shares = [...allTanks().values()].map((t) => t.share);
   const cooled = shares.length ? Math.round(Math.min(...shares) * 100) : null;
+  // WHAT IT OWNS: its own buildings, and what it has taken. @see AI_BUILDINGS, aiTaken
+  const taken = useSessionStore.getState().aiTaken ?? [];
+  let owns = 0;
+  for (const s of grid.structures.values()) if (!s.build && s.def !== "datacentre" && (isAiBuilding(s.def) || taken.some((c) => c.x === s.x && c.y === s.y))) owns++;
+  // ITS NEXT TAKEOVER, announced: what, and when. @see announce
+  const now = Date.now(), soon = [...getAiRunner().pending].sort((a, b) => a.until - b.until)[0];
+  const takes = soon ? `${structureDef(soon.def)?.name ?? "A building"} in ${Math.max(0, Math.ceil((soon.until - now) / 1000))} s` : null;
   return (
     <Panel tone="ai" title="Its focus" help="What it builds in its district. Hover a focus for what it does." className={SECTION}>
       <div
@@ -249,7 +278,8 @@ function Focus() {
         ))}
       </div>
       <p className="mt-1 tabular-nums text-fg-muted">
-        {next}
+        {next} · Owns {owns}
+        {takes && <> · <span className="text-warn">Takes: {takes}</span></>}
         {cooled !== null && (
           <>
             {" · cooled "}
@@ -288,7 +318,8 @@ function Allowance() {
         label="Share of income it may spend"
         tone="ai"
         min={0}
-        max={SHARE_MAX}
+        // Past the usual most, if a counter took it there. @see answerCounter
+        max={Math.max(SHARE_MAX, share)}
         step={SHARE_STEP}
         value={share}
         onChange={(v) => set({ aiShare: v })}

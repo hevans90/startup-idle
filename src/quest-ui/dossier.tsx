@@ -9,7 +9,9 @@ import { twMerge } from "tailwind-merge";
 
 import { landing, TRUST_START } from "../game/negotiation";
 import { bookNow } from "../game/quests/books";
-import type { Chapter, Disposition } from "../game/quests/types";
+import { aiBuildsHere, axisRows, effectRows } from "../game/quests/describe";
+import { ONCE, type Chapter, type Disposition } from "../game/quests/types";
+import type { EffectRow } from "../game/skill-tree";
 import { useQuestStore } from "../state/quest.store";
 import { DispositionChart } from "./disposition-chart";
 import { Empty, Panel } from "../ui/console";
@@ -24,11 +26,15 @@ export type DossierProps = {
   path: readonly Disposition[];
   /** What it remembers, in its words. */
   remembers: readonly string[];
+  /** What the book's choices do now, a row each. */
+  inForce?: readonly EffectRow[];
 };
 
 const TITLE = "text-[10px] font-bold uppercase tracking-widest text-ai";
 
-export function DossierView({ chapters, chosen, current, at, path, remembers }: DossierProps) {
+const TONE = { good: "text-good", bad: "text-bad" };
+
+export function DossierView({ chapters, chosen, current, at, path, remembers, inForce = [] }: DossierProps) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <Panel title="The dossier" tone="ai" help="The book so far: chapters answered, where it stands, and the ending it leans to. Hover for more." className="text-xs">
@@ -67,6 +73,13 @@ export function DossierView({ chapters, chosen, current, at, path, remembers }: 
             {at.machine > 0 ? `Machine ${at.machine}` : at.machine < 0 ? `People ${-at.machine}` : "Machine 0"}
           </p>
         </div>
+        {/* IN FORCE: what the choices so far do now. @see inForceRows */}
+        {inForce.length > 0 && (
+          <div>
+            <p className={TITLE}>In force</p>
+            {inForce.map((r, i) => <p key={i} className={TONE[r.tone]}>{r.label}</p>)}
+          </div>
+        )}
         {/* WHAT IT REMEMBERS: the latest; the rest on hover. */}
         {remembers.length > 0 && (
           <div title={remembers.map((r) => `“${r}”`).join("\n")}>
@@ -94,6 +107,13 @@ export function DossierView({ chapters, chosen, current, at, path, remembers }: 
   );
 }
 
+/** What is in force from the book's choices: each lasting effect not yet run out, then what the disposition does — a row each, none twice. */
+function inForceRows(q: Pick<ReturnType<typeof useQuestStore.getState>, "effects" | "clock" | "disposition">): EffectRow[] {
+  const live = q.effects.filter((e) => !ONCE.has(e.kind) && (e.until === undefined || e.until > q.clock));
+  const rows = [...effectRows(live), ...axisRows({ autonomy: 0, machine: 0 }, q.disposition, aiBuildsHere())];
+  return rows.filter((r, i) => rows.findIndex((x) => x.label === r.label) === i);
+}
+
 /** The dossier, from the arc as it stands. */
 export function Dossier() {
   const q = useQuestStore();
@@ -104,6 +124,7 @@ export function Dossier() {
       chapters={b.chapters} chosen={q.chapters} current={q.offer?.kind === "chapter" ? q.offer.id : null}
       at={q.disposition} path={q.path}
       remembers={q.flags.map((f) => echoes[f]).filter((r): r is string => !!r)}
+      inForce={inForceRows(q)}
     />
   );
 }

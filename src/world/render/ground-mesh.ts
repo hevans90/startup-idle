@@ -1971,7 +1971,11 @@ fn topColour(p: vec2<f32>, fp: f32) -> vec3<f32> {
 // stands out hides what is under it; lit by the way the rock leans there; in the shadow of what stands between it
 // and the sun; dark where it is shut in. (Reckoned from noise a pixel at a time it cost more and was a smooth
 // surface with lines on it.) Stains run down it; grain close up.
-fn rockAt(p: vec2<f32>, z: f32, fp: f32) -> vec3<f32> {
+fn rockAt(p: vec2<f32>, z: f32, groundFp: f32) -> vec3<f32> {
+  // ITS PIXEL IS THE SCREEN'S: the rock is laid across the screen, so how much of it a pixel covers is how much of
+  // the screen it does — not of the ground, which on a steep face hardly moves from one pixel to the next while the
+  // face runs on up the screen (read off the ground, the picture was drawn several sizes too sharp and shimmered).
+  let fp = max(groundFp, gScreenFp);
   var q: vec2<f32> = vec2<f32>(p.x - p.y, (p.x + p.y) * 0.5 - z * 0.25);
   var c: vec3<f32> = mix(vec3<f32>(0.43, 0.41, 0.38), vec3<f32>(0.64, 0.6, 0.53), fbm(q * 0.55 + 13.0));
   // WHERE IN THE PATCH: across it and down it — and down it a little further or less from one stretch of a long
@@ -2886,7 +2890,9 @@ vec3 topColour(vec2 p, float fp) {
   return grassAt(p, fp, dens, under);
 }
 
-vec3 rockAt(vec2 p, float z, float fp) {
+vec3 rockAt(vec2 p, float z, float groundFp) {
+  // (Its pixel is the screen's: @see the WGSL rockAt.)
+  float fp = max(groundFp, gScreenFp);
   vec2 q = vec2(p.x - p.y, (p.x + p.y) * 0.5 - z * 0.25);
   vec3 c = mix(vec3(0.43, 0.41, 0.38), vec3(0.64, 0.6, 0.53), fbm(q * 0.55 + 13.0));
   // WHERE IN THE PATCH: across it and down it — and down it a little further or less from one stretch of a long

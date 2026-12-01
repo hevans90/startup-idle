@@ -12,10 +12,12 @@ import { useAscensionUiStore } from "../../state/ascension-ui.store";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { useQuestStore } from "../../state/quest.store";
 import { Button, Card } from "../../ui/console";
+import { getAiRunner } from "../ai/ai-runner";
+import { showMe } from "./map-focus";
 
 /** What waits on the player now, in the order it is listed. */
-export function needsYou(has: { sale: boolean; ascension: boolean; choice: boolean }): ("sale" | "ascension" | "choice")[] {
-  return [...(has.sale ? ["sale" as const] : []), ...(has.ascension ? ["ascension" as const] : []), ...(has.choice ? ["choice" as const] : [])];
+export function needsYou(has: { sale: boolean; ascension: boolean; choice: boolean; takeover?: boolean }): ("sale" | "ascension" | "choice" | "takeover")[] {
+  return [...(has.sale ? ["sale" as const] : []), ...(has.ascension ? ["ascension" as const] : []), ...(has.choice ? ["choice" as const] : []), ...(has.takeover ? ["takeover" as const] : [])];
 }
 
 const openSale = () => {
@@ -30,14 +32,17 @@ export function NeedsYouCard() {
   const full = useAiSingularityStore((s) => s.value) >= 100;
   const waiting = useAscensionUiStore((s) => s.waiting);
   if (!driving) return null;
-  const asks = needsYou({ sale: canAcquire(), ascension: full && waiting, choice });
+  // A TAKEOVER ANNOUNCED: the AI's own, refused or let be — the soonest shown. @see ownDesk
+  const soon = [...getAiRunner().pending].sort((a, b) => a.until - b.until)[0];
+  const asks = needsYou({ sale: canAcquire(), ascension: full && waiting, choice, takeover: !!soon });
   if (!asks.length) return null;
   return (
     <Card tone="ai" className="w-[min(24rem,calc(100vw-1rem))]" title={<span className="text-[10px] uppercase tracking-widest">The AI needs you</span>}>
       <div role="alert" className="flex flex-col gap-1">
         {asks.map((a) => (
           <p key={a} className="flex items-center justify-between gap-2">
-            <span>{a === "sale" ? "The acquisition offer" : a === "ascension" ? "The Ascension" : "A story choice"}</span>
+            <span>{a === "sale" ? "The acquisition offer" : a === "ascension" ? "The Ascension" : a === "takeover" ? "A takeover announced" : "A story choice"}</span>
+            {a === "takeover" && soon && <Button size="sm" variant="quiet" tone="ai" onClick={() => showMe(soon.action.at)}>Show</Button>}
             {a === "sale" && <Button size="sm" variant="primary" tone="ai" onClick={openSale}>Open</Button>}
             {a === "ascension" && <Button size="sm" variant="primary" tone="ai" onClick={() => useAscensionUiStore.getState().begin()}>Begin</Button>}
           </p>

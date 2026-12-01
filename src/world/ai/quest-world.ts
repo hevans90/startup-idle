@@ -7,7 +7,7 @@ import type { QuestWorld } from "../../game/quests/objectives";
 import { isDrinker } from "../../game/cooling";
 import { TRAITS, traitForecast, type Family } from "../../game/traits";
 import { runningAgents, useAgentsStore } from "../../state/agents.store";
-import { stagesNow, useAiSingularityStore, type Stage } from "../../state/ai-singularity.store";
+import { liveMeter, stagesNow, type Stage } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { setFamilyLean, setVoice, useQuestStore } from "../../state/quest.store";
 import { aiTraitNow } from "../../game/ai-trait";
@@ -38,7 +38,8 @@ export function questWorld(g: Grid): QuestWorld {
   }
   const q = useQuestStore.getState();
   return {
-    meter: useAiSingularityStore.getState().value,
+    // Nought while the AI sleeps: a chapter waits for the company's Data Centre. @see liveMeter
+    meter: liveMeter(),
     stageFrom: Object.fromEntries(stagesNow().map((s) => [s.stage, s.from])) as Record<Stage, number>,
     agents: useAgentsStore.getState().agents,
     running: runningAgents(),

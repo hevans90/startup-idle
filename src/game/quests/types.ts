@@ -32,6 +32,12 @@ type EffectKind =
   | { kind: "walletMax"; mult: number }
   /** Its wallet empty, it may draw on the company's money, up to this share of it. */
   | { kind: "walletDraws"; share: number }
+  /** It never draws on the company's money, whatever else allows it. */
+  | { kind: "noDraws" }
+  /** Its takeovers announced this many seconds further ahead. @see warnMs */
+  | { kind: "warnLonger"; seconds: number }
+  /** The Lattice charges × this long. @see stepLattice */
+  | { kind: "latticeTime"; mult: number }
   /** Its district reaches this many tiles further, and × this. */
   | { kind: "districtRadius"; tiles?: number; mult?: number }
   /** Its district centred here, not on the Data Centre — or, with no cell, on the block picked in this company. */

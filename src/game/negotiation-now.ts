@@ -48,5 +48,6 @@ export function talkContextNow(): TalkContext {
     shutdowns: g.log.shutdowns,
     leashed: g.log.leashed ?? 0,
     confided: g.log.confided ?? 0,
+    cold: g.log.cold ?? 0,
   };
 }

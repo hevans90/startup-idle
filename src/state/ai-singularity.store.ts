@@ -20,14 +20,24 @@ import { useFounderStore } from "./founder.store";
 import { QUIET_MODEL, moduleLevel } from "../game/modules";
 import { cultureNow } from "../game/culture-now";
 import { fusionNow } from "../game/fusion";
+import { projectReading } from "../game/projects";
 
 /** How fast the meter rises with the Machine's Alignment keystone: half. @see game/machine KEYSTONES */
 export const ALIGNMENT_METER = 0.5;
 
+/** Each thing that makes the singularity come faster or slower, by name: those not at ×1 only. @see singularityMult */
+export const singularityParts = (): { name: string; mult: number }[] => [
+  { name: "Skill tree", mult: usePrestigeStore.getState().modifiers.singularityMult },
+  { name: "Quiet Model", mult: QUIET_MODEL[moduleLevel("quiet-model")] },
+  { name: "Fused traits", mult: fusionNow().meterMult },
+  { name: "Alignment", mult: hasMachine("machine_k_alignment") ? ALIGNMENT_METER : 1 },
+  { name: "The arc", mult: questMeterMult() },
+  { name: "Culture", mult: cultureNow().meter },
+  { name: "The Lattice", mult: modelLattice() },
+].filter((p) => Math.abs(p.mult - 1) > 1e-9);
+
 /** Everything that makes the singularity come faster or slower, multiplied. */
-export const singularityMult = () =>
-  usePrestigeStore.getState().modifiers.singularityMult * QUIET_MODEL[moduleLevel("quiet-model")] * fusionNow().meterMult
-  * (hasMachine("machine_k_alignment") ? ALIGNMENT_METER : 1) * questMeterMult() * cultureNow().meter * modelLattice();
+export const singularityMult = () => singularityParts().reduce((m, p) => m * p.mult, 1);
 
 /** On The Model's own runs, nothing holds it at 95%: its Lattice, charged, speeds the meter by this instead. @see stepLattice */
 export const LATTICE_MODEL = 1.25;
@@ -70,6 +80,36 @@ export const holdWhileAway = (at: number | null): void => { awayHold = at; };
 /** The most the meter may reach now: all the way, or, the Lattice unfinished, its hold; or the away hold — never below where it is. */
 export const meterCap = (cur: number): number =>
   Math.max(cur, Math.min(!latticeReader || latticeReader() ? 100 : LATTICE_AT, awayHold ?? 100));
+/**
+ * AWAKE: the AI is at work only once the company's Data Centre stands. Till
+ * then what the last sales carried in is kept, shown as carried, but nothing
+ * moves it and nothing reads a stage off it: the builder, its memos, the
+ * chapters, the sky all see the Tool. With no map — a simulation, a test —
+ * it is awake. @see agentsOpen, liveMeter
+ */
+export const aiAwake = (): boolean => {
+  const r = projectReading();
+  return !r || r.built.has("datacentre");
+};
+
+/** The meter as the game reads it: its value awake, nought asleep. Displays read `value`. */
+export const liveMeter = (): number => (aiAwake() ? Math.min(100, Math.max(0, useAiSingularityStore.getState().value)) : 0);
+
+/** The stage the game is in now: the Tool while asleep. */
+export const stageNow = () => stageOf(liveMeter());
+
+/**
+ * Whether the Lattice holds the meter at 95 for this company, read off the
+ * stores alone — for time away, replayed before the map can say: not on The
+ * Model's runs, not air-gapped, not once charged. @see setLatticeReader
+ */
+export const latticeHolds = (): boolean =>
+  useFounderStore.getState().selectedFounderId !== "model" && !hasMachine("machine_k_airgap") && (useSessionStore.getState().aiLattice ?? 0) < 1;
+
+/** Where the meter may get to while away from `value`: the next quest step, or no further than the Lattice's hold. */
+export const awayHoldFrom = (value: number): number =>
+  latticeHolds() && value >= LATTICE_AT ? Math.max(value, LATTICE_AT) : nextQuestStep(value);
+
 /** Where each stage begins. */
 export const STAGES: readonly { stage: Stage; from: number; name: string }[] = [
   { stage: "tool", from: 0, name: "Tool" },
@@ -135,8 +175,31 @@ export function singularityRate(running: number, mult = 1, owned = running): num
   return running > 0 ? running * RATE_PER_AGENT * mult : owned > 0 ? -DECAY : 0;
 }
 
+/**
+ * Points a second the meter is MOVING by now, as the tick moves it: nought
+ * asleep, full, held at its cap, or with nothing under it to sink from. What
+ * every readout shows. @see tick
+ */
+export function meterRate(): number {
+  if (!aiAwake()) return 0;
+  const cur = Math.min(100, Math.max(0, useAiSingularityStore.getState().value));
+  if (cur >= 100) return 0;
+  const rate = singularityRate(runningAgents(), singularityMult(), useAgentsStore.getState().agents);
+  if (rate > 0 && meterCap(cur) <= cur) return 0;
+  if (rate < 0 && cur <= 0) return 0;
+  return rate;
+}
+
+/** Whether the meter is held at the Lattice's hold now: it would rise, and may not. @see LATTICE_AT */
+export function heldAtLattice(): boolean {
+  const cur = useAiSingularityStore.getState().value;
+  return aiAwake() && cur >= LATTICE_AT && cur < 100 && meterCap(cur) <= cur;
+}
+
 type AiSingularityState = {
   value: number;
+  /** Where this company's meter began: what the sales before it carried in. Drawn fainter. @see afterSale */
+  carried: number;
   everCompleted: boolean;
   tick: (seconds: number) => void;
   /** The meter moved by `points`, between nothing and what it may reach: an agent incident. @see AGENT_INCIDENT */
@@ -150,12 +213,15 @@ export const useAiSingularityStore = create<AiSingularityState>()(
   persist(
     (set, get) => ({
       value: 0,
+      carried: 0,
       everCompleted: false,
 
       tick: (seconds) => {
         // HOW HARD THE AGENTS ARE RUN, for the behaviour log. @see BehaviourLog
+        // ASLEEP, with no Data Centre: nothing moves it. @see aiAwake
+        if (!aiAwake()) return;
         const { agents } = useAgentsStore.getState(), running = runningAgents();
-        // Told to keep its hands off, it is held back as surely as throttled. @see handsOff
+        // Told to keep its hands off, it is logged as held back — the meter's pace is the agents'. @see handsOff
         const held = useSessionStore.getState().aiFocus === "hands-off" && useFounderStore.getState().selectedFounderId !== "model";
         if (agents > 0) useGenerationStore.getState().recordRunning(seconds, running < agents || held, running);
         // The skill tree's AI Hype passives and AGI-Pilled bring it on faster.
@@ -171,6 +237,7 @@ export const useAiSingularityStore = create<AiSingularityState>()(
       },
 
       nudge: (points) => {
+        if (!aiAwake()) return;
         const cur = Math.min(100, Math.max(0, get().value));
         if (cur >= 100) return;
         set({ value: Math.min(meterCap(cur), Math.max(0, cur + points)) });
@@ -178,22 +245,24 @@ export const useAiSingularityStore = create<AiSingularityState>()(
 
       // A SALE: part of it kept, over a floor this generation's sales have built.
       // A new company: what the sale kept — and, with Inheritance, never under the Assistant. @see game/machine
-      reset: () => set({
-        value: Math.max(inheritedStart(), afterSale(get().value, useGenerationStore.getState().sales, hasMachine("machine_k_alignment") ? ALIGNMENT_METER : 1)),
-      }),
+      reset: () => {
+        const value = Math.max(inheritedStart(), afterSale(get().value, useGenerationStore.getState().sales, hasMachine("machine_k_alignment") ? ALIGNMENT_METER : 1));
+        set({ value, carried: value });
+      },
     }),
     {
       name: KEY,
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ value: s.value, everCompleted: s.everCompleted }),
+      partialize: (s) => ({ value: s.value, carried: s.carried, everCompleted: s.everCompleted }),
       merge: (persisted, current) => {
-        const p = persisted as { value?: number; everCompleted?: boolean } | null | undefined;
+        const p = persisted as { value?: number; carried?: number; everCompleted?: boolean } | null | undefined;
         const raw = p?.value;
         const value =
           typeof raw === "number" && Number.isFinite(raw)
             ? Math.min(100, Math.max(0, raw))
             : current.value;
-        return { ...current, value, everCompleted: p?.everCompleted ?? false };
+        const carried = typeof p?.carried === "number" && Number.isFinite(p.carried) ? Math.min(value, Math.max(0, p.carried)) : 0;
+        return { ...current, value, carried, everCompleted: p?.everCompleted ?? false };
       },
     }
   )

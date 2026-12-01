@@ -82,7 +82,14 @@ export function resetAllGameStores(): void {
   // Prestige FIRST, so the run reset below sees neutral modifiers (no free
   // Acqui-hire levels granted on a total wipe).
   usePrestigeStore.getState().reset();
+  // The generations FIRST too: a true new game begins at the first, and the run reset below
+  // must not read the old one's sales, Machine or legacy. @see useGenerationStore, afterSale
+  useGenerationStore.setState({
+    generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, past: [], announce: null, legacy: null, ruin: false, contained: false,
+  });
   resetRunStores();
+  // The meter at nought: no sale carried it, nothing was ever completed. @see afterSale
+  useAiSingularityStore.setState({ value: 0, carried: 0, everCompleted: false });
   // Board mandates and founders' exits outlast runs and Ascensions: cleared only here.
   useValuationStore.getState().clearMandates();
   useExitsStore.getState().clearAll();
@@ -91,10 +98,6 @@ export function resetAllGameStores(): void {
   useQuestStore.getState().reset();
   // And LinkedOut, connections and all.
   useLinkedOutStore.getState().reset();
-  // And the generations: a true new game begins at the first. @see useGenerationStore
-  useGenerationStore.setState({
-    generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, past: [], announce: null, legacy: null, contained: false,
-  });
 }
 
 /**

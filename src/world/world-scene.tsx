@@ -41,8 +41,8 @@ import { wallRunInfo } from "./events/flood-reach";
 import { createStreetHeat, type StreetHeat } from "./render/street-heat";
 import { STAGE_COLOUR, createAiLayer, type AiLayer } from "./ai/ai-layer";
 import { inherited } from "./ai/planner";
-import { aiFixturePreview, sequenceIntensity, stepSequence } from "./ai/ascension-sequence";
-import { catchUpAi, droneAt, getAiRunner, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
+import { aiFixturePreview, sequenceDone, sequenceIntensity, skipSequence, stepSequence } from "./ai/ascension-sequence";
+import { answerCounter, catchUpAi, droneAt, getAiRunner, refuseTakeover, takenBoxes, restorePending, savedPending, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
 import { buildDronesOn, dronePort } from "./drones/build-drones";
 import { VETO_REPLIES } from "./ai/memos";
 import { useGenerationStore } from "../state/generation.store";
@@ -52,8 +52,11 @@ import { aiDriving } from "../hooks/use-ai-driving";
 import { useFounderStore } from "../state/founder.store";
 import { showMe } from "./play/map-focus";
 import { runningAgents, setThrottled, useAgentsStore } from "../state/agents.store";
-import { setLatticeReader, stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
-import { latticeDone, stepLattice } from "./ai/lattice";
+import { liveMeter, setLatticeReader, stageNow, stageOf, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
+import { stageChanges } from "../game/ai-stages";
+import { report } from "../state/comms.store";
+import { useCounterStore } from "../state/counter.store";
+import { latticeDone, latticeWaits, stepLattice } from "./ai/lattice";
 import { liveStreetEarnings, liveStreets, streetName } from "./play/street-earnings";
 import { liveDesireMaps } from "./agents/desirability";
 import { canAcquire, offerPremium, pendingEquity } from "../game/acquisition";
@@ -653,6 +656,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const floodBase = useRef<FloodBase | null>(null);
   /** Whether the AI has been caught up on time away, and when it last said where it was. @see catchUpAi */
   const aiPrimed = useRef(false);
+  /** What the Lattice last said it waited on: said again only when that changes. @see latticeWaits */
+  const latticeStalled = useRef<string | null>(null);
   const aiSaved = useRef(0);
   /** The kinds a flood's evacuation has put out of their homes. @see EVACUEE_MORALE */
   const evacuees = useRef(new Set<GeneratorId>());
@@ -2300,7 +2305,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (lookFrom?.veto) {
         // REFUSED: called off, remembered, and answered. @see recordVeto
         const moved = Math.hypot(e.global.x - lookFrom.x, e.global.y - lookFrom.y);
-        if (moved <= LOOK_CLICK_SLOP && vetoAt(getAiRunner(), st.grid, lookFrom.cell!.x, lookFrom.cell!.y)) {
+        const refused = moved <= LOOK_CLICK_SLOP ? vetoAt(getAiRunner(), st.grid, lookFrom.cell!.x, lookFrom.cell!.y) : null;
+        // A TAKEOVER REFUSED sticks, and it counters; anything else refused is noted and answered. @see refuseTakeover
+        if (refused?.kind === "convert") refuseTakeover(getAiRunner(), st.grid, refused, stageNow().stage);
+        else if (refused) {
           useGenerationStore.getState().recordVeto();
           st.pushAiMemo(VETO_REPLIES[Math.floor(Math.random() * VETO_REPLIES.length)]);
         }
@@ -2428,6 +2436,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const { into, at } = p.action;
       flying.add(`take:${into}@${at.x},${at.y}`);
       holos.push({ key: `take:${into}@${at.x},${at.y}`, def: into, x: at.x, y: at.y, ok: false });
+    }
+    // WHAT IT WOULD TAKE INSTEAD, while its counter is open: red too. @see useCounterStore
+    const alt = useCounterStore.getState().open?.alt;
+    if (alt) {
+      flying.add(`take:${alt.into}@${alt.at.x},${alt.at.y}`);
+      holos.push({ key: `take:${alt.into}@${alt.at.x},${alt.at.y}`, def: alt.into, x: alt.at.x, y: alt.at.y, ok: false });
     }
     const st = useWorldStore.getState();
     // WHAT THE PILOT HAS IN MIND, each building where it would stand, tinted by its state. @see usePilotView
@@ -3930,25 +3944,57 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // The Model's own runs. @see stepAi, seedAscension
         if (st.playing && (!startedOnFixture() || startFixture() === "ascension") && useFounderStore.getState().selectedFounderId !== "model") {
           const runner = getAiRunner(), at = Date.now();
-          const aiNow = { stage: stageOf(useAiSingularityStore.getState().value).stage, running: runningAgents(), agents: useAgentsStore.getState().agents };
+          const aiNow = { stage: stageNow().stage, running: runningAgents(), agents: useAgentsStore.getState().agents };
           // WHILE YOU WERE AWAY, once, on the first look. @see catchUpAi
           if (!aiPrimed.current) {
             aiPrimed.current = true;
             const since = useSessionStore.getState().aiAt;
+            // ITS TAKEOVERS ANNOUNCED, as they stood: the warning goes on where it left off. @see restorePending
+            restorePending(runner, useSessionStore.getState().aiPending ?? [], at);
             const memos = since ? catchUpAi(runner, st.grid, aiNow, since, at) : [];
             if (memos.length) st.setAiReport(memos.map((m) => m.text));
           }
           for (const a of stepAi(runner, st.grid, aiNow, dt, at)) {
             // A TAKEOVER is announced, and the Lattice begun. @see planner "repurpose", latticeFor
-            if ((a.kind === "convert" && a.into === "gpu-farm") || (a.kind === "place" && a.def === "lattice")) st.pushAiMemo(a.why);
+            // Every takeover said when it is done, a house as well as an office. @see planner "convert"
+            if (a.kind === "convert" || (a.kind === "place" && a.def === "lattice")) st.pushAiMemo(a.why);
+            // THE LATTICE BEGUN, heard. @see lattice
+            if (a.kind === "place" && a.def === "lattice") sfx("transmission");
             // What it put up, for an objective waiting on it. @see noteAiBuilt
             if (a.kind === "place") useQuestStore.getState().noteAiBuilt(a.def);
             // THE LATTICE BEGUN: its form, where the AI stands now, kept. @see latticeForm
             if (a.kind === "place" && a.def === "lattice") useQuestStore.getState().fixLatticeForm(latticeForm());
           }
+          // THE LATTICE charging, once it stands. @see stepLattice
+          if (stepLattice(st.grid, aiNow.running, dt)) { sfx("alert"); st.pushAiMemo("The Lattice is complete. Thank you for your help. It was not necessary."); }
+          // STOPPED, it says what it needs — once each time it stops. @see latticeWaits
+          const waits = latticeWaits(st.grid, aiNow.running);
+          if (waits && waits !== latticeStalled.current) st.pushAiMemo(`The Lattice has stopped. It needs ${waits}.`);
+          latticeStalled.current = waits;
+          // And what it means to take, a minute before it does. @see announce
+          for (const text of runner.said.splice(0)) st.pushAiMemo(text);
+          // AND WHAT IT HAS TO SAY. @see stepMemos
+          const memo = stepMemos(runner, aiNow.stage, dt, useSessionStore.getState().aiSaid ?? []);
+          if (memo) {
+            if (memo.arrived) {
+              // A STAGE ARRIVED: its card, kept till dismissed — what it brings, and what it takes. @see stageChanges
+              useSessionStore.getState().markAiSaid(memo.arrived);
+              const { brings, takes } = stageChanges(memo.arrived);
+              const at = stagesNow().find((s) => s.stage === memo.arrived);
+              report(memo.text, { from: "ai", title: `${at?.name ?? memo.arrived} · ${at?.from ?? ""}%`, lines: [...brings.map((b) => `+ ${b}`), ...takes.map((t) => `− ${t}`)], sticky: true });
+            } else st.pushAiMemo(memo.text);
+          }
+          aiSaved.current += dt;
+          if (aiSaved.current >= 5) { aiSaved.current = 0; useSessionStore.getState().setAiAt(at); useSessionStore.setState({ aiPending: savedPending(runner, at) }); }
+        }
+        // THE ARC, for any founder — The Model's book 5 too, whose builder is the pilot: not in a fixture
+        // but the `ascension` one. @see quest.store
+        if (st.playing && (!startedOnFixture() || startFixture() === "ascension")) {
           // THE ARC, a second at a time: its triggers, its objectives, and what it says of how they went. @see quest.store
           questClock.current += dt;
           if (questClock.current >= 1) {
+            // THE COUNTER, unanswered: neither. @see useCounterStore
+            if (useCounterStore.getState().step(questClock.current)) st.pushAiMemo(answerCounter(getAiRunner(), "neither", Date.now()));
             useQuestStore.getState().step(questWorld(st.grid), questClock.current);
             questClock.current = 0;
             const q = useQuestStore.getState();
@@ -3968,18 +4014,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               }
             }
           }
-          // THE LATTICE charging, once it stands. @see stepLattice
-          if (stepLattice(st.grid, aiNow.running, dt)) st.pushAiMemo("The Lattice is complete. Thank you for your help. It was not necessary.");
-          // And what it means to take, a minute before it does. @see announce
-          for (const text of runner.said.splice(0)) st.pushAiMemo(text);
-          // AND WHAT IT HAS TO SAY. @see stepMemos
-          const memo = stepMemos(runner, aiNow.stage, dt, useSessionStore.getState().aiSaid ?? []);
-          if (memo) {
-            if (memo.arrived) useSessionStore.getState().markAiSaid(memo.arrived);
-            st.pushAiMemo(memo.text);
-          }
-          aiSaved.current += dt;
-          if (aiSaved.current >= 5) { aiSaved.current = 0; useSessionStore.getState().setAiAt(at); }
         }
         sAi();
         const sMood = section("tick: mood, evolution");
@@ -4170,11 +4204,25 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const g = night.current;
       const now = Date.now();
       const playing = useWorldStore.getState().playing;
-      const meter = playing ? useAiSingularityStore.getState().value : 0;
+      // The meter as the game reads it: nought while the AI sleeps, no Data Centre standing. @see liveMeter
+      const meter = playing ? liveMeter() : 0;
       // THE ASCENSION SEQUENCE: begun when the meter is full; the camera to the Data Centre. @see stepSequence
       if (playing && stepSequence(meter, now)) {
-        const dc = [...useWorldStore.getState().grid.structures.values()].find((x) => x.def === "datacentre" && !x.build);
-        if (dc) showMe({ x: dc.x + dc.w / 2, y: dc.y + dc.h / 2 });
+        // SEEN ALREADY at this 100% — a reload — it goes straight to the card. @see aiSequenceSeen
+        if (useSessionStore.getState().aiSequenceSeen) skipSequence(now);
+        else {
+          // THE CAMERA to what it built: the Data Centre, and the Lattice and the Monolith with it, between them. @see showMe
+          const marks = [...useWorldStore.getState().grid.structures.values()].filter((x) => !x.build && ["datacentre", "lattice", "monolith"].includes(x.def));
+          if (marks.length) showMe({ x: marks.reduce((n, x) => n + x.x + x.w / 2, 0) / marks.length, y: marks.reduce((n, x) => n + x.y + x.h / 2, 0) / marks.length });
+          sfx("alert");
+        }
+      }
+      // Seen to its end, remembered; the meter off 100, forgotten. @see aiSequenceSeen
+      if (playing) {
+        const seen = useSessionStore.getState().aiSequenceSeen;
+        if (!seen && sequenceDone(now)) useSessionStore.setState({ aiSequenceSeen: true });
+        // (Off 100 as saved, not as read while the map is still coming up.)
+        else if (seen && useAiSingularityStore.getState().value < 100) useSessionStore.setState({ aiSequenceSeen: false });
       }
       const ascension = playing ? sequenceIntensity(now) : 0;
       // THE HOUR'S LIGHT, in one place: the night, the grade, the sky the water mirrors and the sun's glint on it. @see lightAt
@@ -4602,6 +4650,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           planHolos: planHoloKeys.current,
           // WHERE IT TAKES OVER: the company's AI's district, in the game. @see aiDistrict
           district: playing && !modelRun && !preview ? aiDistrict(useWorldStore.getState().grid, stageOf(v).stage) : null,
+          // WHAT IT HAS TAKEN, outlined. @see aiTaken
+          taken: playing && !modelRun && !preview ? takenBoxes(useWorldStore.getState().grid) : undefined,
           // ALIGNED, its district drawn in the player's teal; AIR-GAPPED, its links dark. @see game/machine KEYSTONES
           districtColour: !modelRun && keystone("alignment") ? STAGE_COLOUR.tool : undefined,
           airGap: !modelRun && !preview && keystone("airgap"),

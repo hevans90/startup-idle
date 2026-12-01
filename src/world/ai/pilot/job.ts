@@ -11,7 +11,7 @@
  * @see choose, Pilot, plans/ai-mode-rebuild.md
  */
 
-export type DeskId = "people" | "town" | "landmarks" | "water" | "harbour" | "culture" | "machine" | "events";
+export type DeskId = "people" | "town" | "landmarks" | "water" | "harbour" | "culture" | "machine" | "events" | "own";
 
 /** What a job waits on: another job's id, and what that is in words — said even when no desk proposes it yet. */
 export type Need = { id: string; says: string };

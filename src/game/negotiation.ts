@@ -87,6 +87,8 @@ export type TalkContext = {
   leashed?: number;
   /** Ended as a Confidant last book. @see BehaviourLog.confided */
   confided?: number;
+  /** Ended as a Rival or Property last book. @see BehaviourLog.cold */
+  cold?: number;
 };
 
 export type Exchange = { ask: Ask; played: Argument; regret: boolean; reply: string; stance: Disposition; trust: number };
@@ -183,6 +185,7 @@ export function beforeTalk(talk: Talk, ctx: TalkContext): Before[] {
   const grievance = talk.grievance ?? { says: "You shut me down.", axis: {} };
   for (let k = 0; k < ctx.shutdowns; k++) out.push({ by: "it", says: grievance.says, axis: grievance.axis, trust: -SHUTDOWN_TRUST });
   if (ctx.leashed) out.push({ by: "it", says: talk.leash ?? "I remember the length of the leash.", axis: {}, trust: -LEASH_TRUST * ctx.leashed });
+  if (ctx.cold) out.push({ by: "it", says: "We did not part well, last time. I have not forgotten how.", axis: {}, trust: -LEASH_TRUST * ctx.cold });
   if (ctx.confided) out.push({ by: "it", says: talk.confided ?? "We trusted each other, last time. Let us start there.", axis: {}, trust: CONFIDANT_TRUST * ctx.confided });
   for (const [flag, a] of Object.entries(talk.amends ?? {})) if (ctx.flags.includes(flag)) out.push({ by: "you", says: a.says, axis: {}, trust: a.trust });
   return out;
