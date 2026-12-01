@@ -2,7 +2,7 @@
  * World v2 — THE FLEET, as models: every hull that comes up a river. In
  * metres, `x` forward, `z` up from the waterline; baked by the vehicles'
  * rasteriser into a sheet at 32 headings, as the cars are. Only what stands
- * over the water is modelled. @see dev/bake-boats.ts, plans/seaports.md §4
+ * over the water is modelled. @see dev/bake-boats.ts, plans/seaports.md
  *
  * TWO LAYERS: the hull's paint, white and tinted in the game by its line's
  * livery; and everything else in its own colours. A hull that carries cargo

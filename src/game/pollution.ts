@@ -4,7 +4,7 @@
  * barely tints a river. The water's own solver carries it: down a river and
  * off the map with it, over a fall, round a lake as the lake moves; it
  * settles out slowly where the water is mostly clean. Pure numbers.
- * @see world/water/pollution, fluid/columns FOUL_SETTLE, plans/pipe-network.md §4
+ * @see world/water/pollution, fluid/columns FOUL_SETTLE, plans/pipe-network.md
  */
 
 /** Seconds between looks at the water for each tile's level: it moves slowly, a few times a second is plenty. */

@@ -24,7 +24,7 @@ export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
   // VALUATION, whenever its tab is shown. @see useValuationVisible
   const valuationUnlocked = useValuationVisible();
 
-  // THE HUD (plans/ui-overhaul.md §3.1): one strip, its parts between
+  // THE HUD: one strip, its parts between
   // hairlines — settings and the company on the left, the resources in the
   // middle, the AI on the right — and a hairline under it all. SIZED TO
   // ITSELF, not the window: it is two thirds of one beside the sidebar, so it

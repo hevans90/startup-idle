@@ -3,7 +3,7 @@
  * gone, a spread of culture and town, every trait — played at random, and
  * played to steer for each ending. Every ending must be reachable, none must
  * be where most talks land anyway, and steering must matter. `BALANCE=1`
- * prints the shares. @see game/negotiation, plans/ascension-overhaul.md §3
+ * prints the shares. @see game/negotiation, plans/ascension-overhaul.md
  */
 import { describe, expect, test } from "bun:test";
 

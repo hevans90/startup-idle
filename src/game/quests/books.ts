@@ -34,7 +34,7 @@ export type Book = {
   endings: readonly Ending[];
   /** How it ends: the negotiation at its Ascension. @see game/negotiation */
   talk?: Talk;
-  /** The chapter a shutdown at 100% opens. @see plans/ascension-overhaul.md §4 */
+  /** The chapter a shutdown at 100% opens. @see plans/ascension-overhaul.md */
   dark?: Chapter;
 };
 

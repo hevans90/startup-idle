@@ -8,7 +8,7 @@
  * so a port wants a road behind it that goes somewhere, and two ports can be
  * worth more than one big one. NOTHING IS LOST when it jams, and a trading
  * quay, a ferry and a pontoon land nothing and are never slowed.
- * @see plans/seaports.md §3
+ * @see plans/seaports.md
  *
  * With no road out the yard still empties, by means unseen, at a quarter of
  * a lorry's rate. Live state, like the traffic: not saved.

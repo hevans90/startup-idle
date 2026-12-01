@@ -191,7 +191,7 @@ export type Card = {
   rule: Rules;
 };
 
-/** The deck: five cards a tag. @see plans/culture-deck.md §4 */
+/** The deck: five cards a tag. @see plans/culture-deck.md */
 export const CARDS: readonly Card[] = [
   // HUSTLE: more out of the same buildings; tired people.
   { id: "hotdesk", name: "Hot Desking", tag: "hustle", ranks: [{ desks: 2, houseMood: -5 }, { desks: 3, houseMood: -5 }], keystone: "Any kind sits at any workplace", rule: { anyDesk: true } },
@@ -259,7 +259,7 @@ export const SURGE_SECONDS = 300;
 /**
  * TAG SETS: two, three or four cards of a tag in force bring its set, each
  * step on top of the last — for every kind, whatever the cards are for. Not a
- * trade: what playing to a tag earns. @see plans/culture-deck.md §3
+ * trade: what playing to a tag earns. @see plans/culture-deck.md
  */
 export const SET_AT = [2, 3, 4] as const;
 /** An AI family's, of three cards: at two and three. */
@@ -668,7 +668,7 @@ export function place(d: Deck, id: CardId, at: number): Deck {
 /**
  * A SAVED DECK, trusted for nothing — or, from a save of the old work
  * policies, those policies as rank-1 cards, the first in the free slot. The
- * tiers that earned them are points now, unspent. @see plans/culture-deck.md §7
+ * tiers that earned them are points now, unspent. @see plans/culture-deck.md
  */
 export function readDeck(raw: unknown, oldPolicies?: Partial<Record<string, readonly unknown[]>>): Deck {
   const d = emptyDeck();

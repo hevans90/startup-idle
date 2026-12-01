@@ -13,7 +13,7 @@
  *
  * BOTH HAVE DESKS FOR NEARLY EVERYONE. Short of desks, "no desk" weighs on
  * every home alike and swamps where it is: the gap measured that way is ~5%.
- * @see plans/gameplay-fun.md "Measuring fun"
+ * @see plans/gameplay-fun.md
  */
 import { describe, expect, test } from "bun:test";
 

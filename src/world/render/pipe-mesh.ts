@@ -5,7 +5,7 @@
  * the town's own sun — the top lit, the flank turned to the light paler, the
  * underside dark, a line of shine, an edge where it turns away. A bend, a
  * tee and a loose end get a ball where the lengths meet, until the real
- * fittings come. @see plans/pipe-rendering.md
+ * fittings come.
  *
  * In the map's own space: `u` along x (N–S), `v` along y (E–W), `h` up, all
  * in tiles. A half step of height is `ZT` of a tile, so the projection here

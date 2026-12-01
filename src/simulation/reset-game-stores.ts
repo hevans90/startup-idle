@@ -103,7 +103,7 @@ export function resetAllGameStores(): void {
 /**
  * AN ASCENSION'S WIPE: the run, as a sale resets it — keeping Equity and the
  * skill tree, the founders' exits and board mandates, the generation's own
- * store and the achievements. @see game/ascension, plans/ascension-overhaul.md §6
+ * store and the achievements. @see game/ascension, plans/ascension-overhaul.md
  */
 export function resetForAscension(): void {
   resetRunStores();

@@ -58,7 +58,7 @@ type TeamLeaderState = {
 /**
  * A LEADER FROM AN OLD SAVE, the stat-and-skills kind: the same person and
  * personality (the traits were these), at their rank with its XP, perks to
- * pick for every rank they hold, not yet placed. @see plans/innovation-overhaul.md §8
+ * pick for every rank they hold, not yet placed.
  */
 function fromSaved(raw: Record<string, unknown>): Leader | null {
   if (typeof raw.id !== "string" || typeof raw.role !== "string" || typeof raw.name !== "string") return null;

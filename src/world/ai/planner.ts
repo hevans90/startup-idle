@@ -5,7 +5,7 @@
  * it picks something to do from what its stage allows, leant by the family of
  * trait it is becoming, and does it through the player's own build actions,
  * paying as the player pays. On the map a drone carries each job out.
- * @see build-actions, drones, plans/singularity.md
+ * @see build-actions, drones
  *
  *  - COLLEAGUE: lots where they are most desirable, its own nodes and GPU
  *    farms by the Data Centre;
@@ -525,7 +525,7 @@ export function chooseAction(
     const dig = !pipe && stage !== "colleague" ? reservoirFor(g, district) : null;
     if (dig && affords(dig)) return dig;
     // ONE IT CANNOT PAY FOR YET, it saves for: nothing else is bought meanwhile,
-    // or the wallet it needs goes on lots while its racks run dry. @see plans/ai-takeover.md §8
+    // or the wallet it needs goes on lots while its racks run dry. @see plans/ai-takeover.md
     if (pipe || dig) return null;
   }
   // TRAINED ON THE RIVER, a reservoir run low is topped up first. @see lowReservoir
@@ -649,5 +649,5 @@ export function perform(a: AiAction): boolean {
   }
 }
 
-/** Whether the AI builds at all in this company: not on The Model's own runs. @see plans/singularity.md §4b */
+/** Whether the AI builds at all in this company: not on The Model's own runs. */
 export const aiBuilds = () => useWorldStore.getState().playing;

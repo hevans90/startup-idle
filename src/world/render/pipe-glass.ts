@@ -21,7 +21,7 @@
  * how much of it is slop, and how high it last stood (the film it left).
  * And its speed. Nothing is built, nothing destroyed, no draw list touched:
  * the mesh the host used to build again every frame is gone.
- * @see plans/pipe-network.md §6 "The glass sections"
+ * @see plans/pipe-network.md
  */
 import { Buffer, BufferUsage, Geometry, GlProgram, GpuProgram, Mesh, Shader } from "pixi.js";
 

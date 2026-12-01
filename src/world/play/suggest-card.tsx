@@ -3,7 +3,7 @@
  * inlet or a free slop port, and the routes on offer from there — a line
  * each: what it is best at, what it brings, its price as the button that
  * lays it. Ignore them and the run goes on being drawn by hand.
- * @see pipes/suggest, plans/pipe-network.md §8
+ * @see pipes/suggest, plans/pipe-network.md
  */
 import { Button } from "../../ui/console";
 import { mainWet, useWorldStore } from "../../state/world.store";

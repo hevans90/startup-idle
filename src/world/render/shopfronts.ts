@@ -4,7 +4,7 @@
  * and something on the pavement — on the face of the house toward its
  * street, or the lit face where its street is behind it. And what moves:
  * steam off a café's cup, a club's lights, a cinema's marquee chasing.
- * @see SHOP_LOOK, plans/services-overhaul.md §3
+ * @see SHOP_LOOK
  *
  * DRAWN AS THE CULTURE PROPS ARE: a Graphics a band among the movers of the
  * band, over the house's own sprites, redrawn only when the map changes. The

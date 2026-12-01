@@ -5,7 +5,7 @@
  * trunk's chevrons move with what it carries and its fill shows on the tube
  * — with nothing rebuilt, no vertex written, and no draw list touched: the
  * layer writes a few bytes and the one texture goes up again.
- * @see plans/pipe-network.md phase 10, pipe-gpu, live in pipe-mesh
+ * @see plans/pipe-network.md, pipe-gpu, live in pipe-mesh
  *
  * ONE TEXTURE FOR EVERY PIPE, made once and never put away: every band's
  * mesh shares the one shader, and a source destroyed under a cached draw

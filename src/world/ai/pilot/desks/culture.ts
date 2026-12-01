@@ -10,7 +10,7 @@
  *    multiplier on everything, and is not spent down for a manager.
  *  - A MANDATE BOUGHT, the one that pays most for its price, with valuation
  *    that buys nothing else.
- * @see peopleMove, plans/ai-mode-rebuild.md phase 5
+ * @see peopleMove, plans/ai-mode-rebuild.md
  */
 import { featureGateOpen } from "../../../../game/projects";
 import { ManagerKeyValues, nextManagerCost, useInnovationStore, type ManagerKeys } from "../../../../state/innovation.store";

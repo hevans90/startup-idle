@@ -65,7 +65,7 @@ const OpensLine = ({ upg }: { upg: Upgrade }) => {
   );
 };
 
-/** An upgrade's effect lines, first in every popover that shows it. @see plans/polish.md (UI 7) */
+/** An upgrade's effect lines, first in every popover that shows it. */
 export const UpgradeSummary = ({ upg }: { upg: Upgrade }) => {
   // Each change in the game's words, stat first, coloured by whether it helps. @see game/wording
   const renderEffect = (effect: GeneratorEffect) => {

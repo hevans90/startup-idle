@@ -1,7 +1,7 @@
 /**
  * World v2 — THE LATE LAND, as each of its landmarks opens: the Agritech Lab
  * takes the open ground round it for fields, like a farm; the Climate Lab
- * walls the worst of the bank. @see plans/farms-and-flood-walls.md §1
+ * walls the worst of the bank.
  */
 import type { ProjectId } from "../../game/projects";
 import type { Grid } from "../grid";

@@ -2,7 +2,7 @@
  * THE METER, EXPLAINED: what it is doing now, in one line; what moves it;
  * the next stage and when; and what each stage brings and takes — read off
  * the same constants the game runs on, so it cannot drift from them.
- * @see ai-singularity.store, planner, district, plans/ai-meter-takeover-ascension.md phase 1
+ * @see ai-singularity.store, planner, district, plans/ai-meter-takeover-ascension.md
  */
 import { runningAgents } from "../state/agents.store";
 import {

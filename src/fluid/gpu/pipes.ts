@@ -5,7 +5,7 @@
  * pass a frame so that what a main draws and what the water has are decided
  * from the same numbers: an intake reads the depth the device holds NOW, not
  * a readback three frames old, and takes its water out of the very column it
- * read. @see plans/pipe-network.md §3
+ * read. @see plans/pipe-network.md
  *
  * ONE THREAD, and that is a choice. Every network on a map is a few hundred
  * links; the falls pass, dispatched over every edge of the map, was measured

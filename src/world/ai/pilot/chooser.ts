@@ -14,7 +14,7 @@
  *  - URGENT jobs go first; a PINNED one is the best whatever it is worth.
  *
  * Pure: jobs and a purse in, a decision and every job's state out.
- * @see Job, Pilot, plans/ai-mode-rebuild.md §3
+ * @see Job, Pilot, plans/ai-mode-rebuild.md
  */
 import type { Job, Need, Queued, Shown } from "./job";
 

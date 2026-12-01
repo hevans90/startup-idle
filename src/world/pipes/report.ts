@@ -4,7 +4,7 @@
  * thing — a state, what it could carry and what it did, how long and how
  * wide it is, and what it joins — so the cards, the overlays and the lists
  * read one type. A trunk adds what only it has: what came down its manholes,
- * what came up in the street, its lift stations. @see plans/pipe-network.md §5
+ * what came up in the street, its lift stations. @see plans/pipe-network.md
  */
 
 /**

@@ -4,7 +4,7 @@
  * hands are off: every control that changes the company is gone or still, and
  * the pilot acts through the same actions. Asked of one DESK, it is also
  * whether that desk is on: a desk switched off gives its controls back.
- * @see Manual, pilot, plans/ai-mode-rebuild.md "Steering"
+ * @see Manual, pilot, plans/ai-mode-rebuild.md
  */
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";

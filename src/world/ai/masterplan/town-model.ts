@@ -2,7 +2,7 @@
  * World v2 — THE TOWN MODEL: what a town would earn once it has settled, from
  * the game's own rules, without running it. @see settledTown — the planner's
  * measure of a layout.
- * @see planTown, plans/singularity.md §4b
+ * @see planTown
  *
  * IT CHANGES THE GRID IT IS GIVEN (houses grown, people moved in): hand it a
  * copy. @see cloneGrid

@@ -96,7 +96,7 @@ export type PlaceRules = {
   /**
    * A building that makes slop needs a live sewer manhole — on a network
    * with an exit — within a lateral's reach of its slop port. A rule of play,
-   * once slop is made; an upgrade keeps its place. @see plans/underground-sewers.md §5
+   * once slop is made; an upgrade keeps its place.
    */
   needsSewer?: boolean;
   /** A building growing where it stands: its yard's gate is where it was, road or none. @see planUpgrade */
@@ -129,7 +129,7 @@ function cellVerdict(
   if (structureAt(grid, x, y) >= 0) return { ok: false, reason: "occupied" };
   // A road ordered and not built yet has its ground. @see roads/jobs
   if (grid.roadJobs.length && onRoadJob(grid, x, y)) return { ok: false, reason: "road works" };
-  // A sewer's land is kept: nothing is built over a trunk. @see plans/underground-sewers.md §1
+  // A sewer's land is kept: nothing is built over a trunk.
   if (hasSewer(grid, i)) return { ok: false, reason: "over a sewer" };
   if (!placementOf(def).allowOnPaved && grid.paved[i] !== VOID) {
     return { ok: false, reason: "on a road" };

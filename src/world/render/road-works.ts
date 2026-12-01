@@ -7,7 +7,7 @@
  * only when a trade passes a cell; the three moving edges, each frame.
  * Round it, where a gang is at work: cones, a barrier where the open road
  * stops; and a bridge's own pieces, stood as the work comes
- * to each. @see roads/jobs, render/road-plant (the gang), plans/road-building.md
+ * to each. @see roads/jobs, render/road-plant (the gang)
  */
 import { Container, Graphics, MeshSimple, Sprite } from "pixi.js";
 

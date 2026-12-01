@@ -3,7 +3,7 @@
  * each stage of the first generation — the Assistant, the Colleague, the
  * Manager, the Overseer (with its test of trust after) — and the Lattice's,
  * Last Light, in `finale.ts`. The requests are in `requests.ts`. Every effect stated on a card is the
- * effect. @see state/quest.store, plans/ai-takeover.md §5
+ * effect. @see state/quest.store, plans/ai-takeover.md
  */
 import type { Chapter } from "./types";
 import { LAST_LIGHT } from "./finale";

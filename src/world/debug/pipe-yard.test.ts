@@ -1,7 +1,7 @@
 /**
  * THE PIPE YARD has one of every piece a pipe is drawn with: what the look's
  * phases are judged on, so a piece that drops out of it is a piece nobody
- * looks at again. @see buildPipeYard, plans/pipe-network.md phase 9
+ * looks at again. @see buildPipeYard, plans/pipe-network.md
  */
 import { describe, expect, test } from "bun:test";
 

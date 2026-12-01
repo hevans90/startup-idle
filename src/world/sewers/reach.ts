@@ -7,7 +7,7 @@
  * manhole across a street is not in reach however near it is, and one set in
  * a road can take no connection at all. Counted in tiles from the manhole
  * outward, to `LATERAL_REACH`; kept till the map changes.
- * @see planLateral, plans/pipe-network.md §7
+ * @see planLateral, plans/pipe-network.md
  */
 import { NEIGHBOUR } from "../../iso/dir";
 import { VOID, idx, inBounds, type Grid } from "../grid";

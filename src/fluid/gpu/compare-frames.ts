@@ -157,7 +157,7 @@ export const SPRAY_BOUNDS: Bounds = { worst: 0.12, air: 5e-3 };
  * deep water move at all, which is the one place f32 and f64 part company: a
  * head across an edge is a difference of two surfaces ten half steps up that
  * differ by a hundredth, and f32 keeps three digits of it. That was traced
- * and closed under WATER-PLAN's P2, with the instruction not to chase it by
+ * and closed, with the instruction not to chase it by
  * making the host more like the device; it is drift, and it reaches the falls
  * now. Measured on the scene with every pass agreeing to rounding on its own,
  * deterministic run to run, relative to the deepest column and the air:

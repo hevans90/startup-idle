@@ -1,7 +1,7 @@
 /**
  * World v2 — DRIVING ON THE LANES: where a car's trip starts and ends on the
  * lane graph, the lanes between, and the rules at a junction that let one
- * car through at a time where their ways cross. @see graph, plans/traffic-overhaul.md
+ * car through at a time where their ways cross. @see graph
  *
  * A ROUTE is lanes end to end, from a point on the first to a point on the
  * last, cheapest by length, a turn costing a little and a U-turn a lot. The

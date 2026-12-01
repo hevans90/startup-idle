@@ -7,7 +7,7 @@
  * will grow, towers). Every lineage starts
  * leaning tall, since a tower is fifteen starter lots on one tile and happy
  * people earn more; each trait pulls it — Hivemind hard the other way.
- * @see tallness, plans/ai-planning.md
+ * @see tallness
  *
  * Then the old pulls, on top: shepherds keep more desks spare; PARANOID keeps
  * `DRY_MARGIN` tiles off the water; HYDROPHILE puts its lots by it, `WET_PULL`

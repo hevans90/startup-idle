@@ -3,7 +3,6 @@
  * hue in a component — in both themes, built as scales with `@arwes/theme`.
  * Applied as CSS variables (`--ui-*`) on `:root` and `.dark` by `installTheme`,
  * read by Tailwind (`bg-surface-1`, `text-money`, …) and by arwes's frames.
- * @see plans/ui-overhaul.md §1.1
  *
  * A role has three faces: its colour itself (`--ui-money`: safe for text and
  * lines on the theme's surfaces), `-soft` (a tint to fill behind it) and
@@ -78,7 +77,6 @@ export function tokens(theme: Theme): Record<string, string> {
 /**
  * THE TAKEOVER MIX: how far the console has gone from the founder's teal to
  * the AI's violet, by the meter's stage — and how much it decorates itself.
- * @see plans/ui-overhaul.md §1.1, §1.4
  */
 export const CONSOLE_AI: Record<string, number> = { tool: 0, assistant: 0.1, colleague: 0.25, manager: 0.45, overseer: 0.8, ascension: 1 };
 

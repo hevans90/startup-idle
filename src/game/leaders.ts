@@ -3,7 +3,7 @@
  * Their TEAM is that building's people — the full effect — and the rest of
  * their kind feel half of it. They rank up from their team's work, and at
  * each rank a pick of three perks from their personality's pool. Placed
- * nowhere, they do nothing. @see plans/innovation-overhaul.md §4, team-leaders.store
+ * nowhere, they do nothing. @see team-leaders.store
  */
 import type { GeneratorId } from "../state/generators.store";
 import { cultureNow } from "./culture-now";

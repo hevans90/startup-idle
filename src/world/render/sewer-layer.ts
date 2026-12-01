@@ -17,7 +17,7 @@
  * chevrons under the ground, and the reach tint. @see pipe-mesh
  *
  * Drawn again only when the sewers, the ground or the scale change; the view
- * only shows or hides the tier. @see world/sewers/solve, plans/underground-sewers.md §6
+ * only shows or hides the tier. @see world/sewers/solve
  */
 import { Graphics, type Container, type Geometry, type Mesh, type Shader } from "pixi.js";
 
@@ -91,7 +91,7 @@ function at(x: number, y: number, z: number, scale: number, u = 0, v = 0): [numb
  * one set of tones, whatever it is made of. Each is a few solids in the
  * map's own axes — `u`, `v` in tiles, heights in the mesh's units (`ZT` a
  * height unit) — added nearest last, since a mesh paints in the order it is
- * built. @see pipe-mesh, plans/pipe-network.md §6 "One technique"
+ * built. @see pipe-mesh, plans/pipe-network.md
  */
 /** A hair of height, so one flat thing lies over another without fighting it. */
 const SKIN = 0.004;

@@ -5,7 +5,7 @@
  * building, lowered `DEPTH` half steps through the player's own height tool,
  * its ring left as a rim at the ground's height, and one pour filling it to
  * just under the rim. It holds water but makes none: its next job pipes from it, and
- * once it is drunk dry, a proper source. @see plans/ai-takeover.md §3
+ * once it is drunk dry, a proper source. @see plans/ai-takeover.md
  */
 import { POUR_AMOUNT, depthAt } from "../water/field";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";

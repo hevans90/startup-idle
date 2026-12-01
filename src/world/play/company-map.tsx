@@ -104,7 +104,7 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
         </div>
       ) : (
         <>
-          {/* THE WORK, top left: the landmarks, then the streets that earn most. @see plans/ui-overhaul.md §3.2 */}
+          {/* THE WORK, top left: the landmarks, then the streets that earn most. */}
           <div className="absolute left-2 top-9 z-10 flex max-h-[calc(100%-9rem)] flex-col items-start gap-2 overflow-y-auto">
             <LandmarksPanel />
             <TopStreets />

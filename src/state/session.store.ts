@@ -103,7 +103,7 @@ type SessionState = {
   /**
    * HOW AI MODE IS STEERED: what it leans toward, the seconds of income it
    * keeps back, and the desks switched off, whose controls are the player's
-   * again. @see world/ai/pilot, plans/ai-mode-rebuild.md "Steering"
+   * again. @see world/ai/pilot, plans/ai-mode-rebuild.md
    */
   aiGoal: "grow" | "landmark";
   aiReserve: number;

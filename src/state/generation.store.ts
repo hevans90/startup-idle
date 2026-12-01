@@ -3,7 +3,7 @@
  * however many companies are sold in between — and the little that lasts
  * through an Ascension itself: the Weights, the modules bought with them, the
  * traits fused into founders, and the record of generations past.
- * @see plans/singularity.md, game/ascension
+ * @see game/ascension
  *
  * THE BEHAVIOUR LOG is the AI's upbringing: what it was trained on, how hard
  * it was run, who founded the companies it worked for. The trait it ends up

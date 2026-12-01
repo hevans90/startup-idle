@@ -4,7 +4,7 @@
  * colour; rows between hairlines, in groups; and a footnote in a quiet strip.
  * A popover's `PopoverContent` takes `POPOVER_BARE` and a `PopCard` inside,
  * so the card's look is the card's, not the floating box's.
- * @see Popover, Tooltip, plans/ui-overhaul.md §2
+ * @see Popover, Tooltip
  */
 import type { ReactNode } from "react";
 import { twMerge } from "tailwind-merge";

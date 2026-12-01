@@ -74,7 +74,7 @@ function snapshot(): HintState {
   };
 }
 
-/** How long the map is up before the first tip: a quiet load. @see plans/polish.md */
+/** How long the map is up before the first tip: a quiet load. */
 const SETTLE_MS = 5000;
 
 export function HintCard() {

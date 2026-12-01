@@ -5,7 +5,7 @@
  * building's floor; for a sewer, its piers where it spans and its lift
  * stations. The stretch at fault is drawn over in red. No words on it: what
  * is wrong is the card's to say, and the strip's tooltip repeats it.
- * @see PipeProfile, plans/pipe-network.md §8
+ * @see PipeProfile, plans/pipe-network.md
  */
 import { twMerge } from "tailwind-merge";
 

@@ -3,7 +3,7 @@
  * networks' reports. And: trouble sorts to the top; a tank that will run dry
  * inside a minute and a sewer nearly at what it carries show amber before
  * they fail; what has gone wrong is a fault for the town's problems, and a
- * pipe not finished is not. @see overview, plans/pipe-network.md phase 16
+ * pipe not finished is not. @see overview, plans/pipe-network.md
  */
 import { afterEach, describe, expect, test } from "bun:test";
 

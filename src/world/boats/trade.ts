@@ -5,7 +5,7 @@
  * ferries run, yachts in. Each is nought to one, pushed up by every call at
  * a berth of its kind and running down by itself in a few minutes, so an
  * effect is earned by trade and kept only while the trade goes on.
- * @see FITTINGS, plans/seaports.md §3
+ * @see FITTINGS, plans/seaports.md
  *
  * Live state, like the traffic: not saved. Away from the game the fees are
  * credited at the rate last seen; the meters start again from nought.

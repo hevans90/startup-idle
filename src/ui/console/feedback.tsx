@@ -2,7 +2,7 @@
  * THE CONSOLE'S READOUTS: a number in its resource's colour, a meter filling
  * an underline frame, a badge, a chip, a key, a tooltip — and a LOCKED
  * feature, shown behind a frame with what unlocks it and the way to it,
- * never an empty box. @see plans/ui-overhaul.md §2
+ * never an empty box.
  */
 import { cloneElement, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import type Decimal from "break_infinity.js";

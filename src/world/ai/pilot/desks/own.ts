@@ -5,7 +5,7 @@
  * only puts them where the player steers it: a takeover cancelled here is a
  * takeover refused, and it counters. Switched off, the AI keeps its hands off.
  * Not on The Model's runs, which have no builder but the pilot.
- * @see refuseTakeover, ownCancel, plans/ai-meter-takeover-ascension.md phase 5
+ * @see refuseTakeover, ownCancel, plans/ai-meter-takeover-ascension.md
  */
 import { useFounderStore } from "../../../../state/founder.store";
 import { stageNow } from "../../../../state/ai-singularity.store";

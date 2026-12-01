@@ -3,7 +3,6 @@
  * arrow keys between them; a tab that has just opened draws itself on. They
  * NEVER SCROLL: with `fill` they share the rail's width, close up when it is
  * narrow, and only then wrap onto a second row.
- * @see plans/ui-overhaul.md §3.4
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";

@@ -4,7 +4,7 @@
  * PINNED on the way — the router filling in between pins, each stretch kept
  * off the ones before so the run never crosses itself. One function for the
  * ghost, the card and the stroke that lays it, so the three cannot disagree.
- * @see Stroke.pins, plans/pipe-network.md §8
+ * @see Stroke.pins, plans/pipe-network.md
  */
 import type { Stroke } from "../edit/tools";
 import { idx, type Grid } from "../grid";

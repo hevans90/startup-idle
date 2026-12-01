@@ -3,7 +3,7 @@
  * brought up. At the Ascension one trait is drawn, the odds leant by the
  * behaviour log — what it was trained on, how hard it was run, who founded
  * the companies it worked for — then given a chance to mutate, and it fuses
- * into the founder who was played. @see BehaviourLog, plans/singularity.md
+ * into the founder who was played. @see BehaviourLog
  */
 import type { BehaviourLog } from "../state/generation.store";
 import { questTraitLean } from "./quests/effects";

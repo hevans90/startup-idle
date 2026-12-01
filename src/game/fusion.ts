@@ -2,7 +2,7 @@
  * FUSION: what an AI trait does to the founder it fused into. At each
  * Ascension the trait drawn fuses into the founder who was played, for good;
  * a founder can carry several, generation on generation, and every company
- * they found plays by all of them. @see game/traits, plans/singularity.md
+ * they found plays by all of them. @see game/traits
  *
  * Folded into one set of numbers the rest of the game reads, so a trait is a
  * line here and not a branch everywhere. @see fusionNow
@@ -46,7 +46,7 @@ export const NO_FUSION: FusionEffects = {
   serviceReach: 0, lotCostMult: 1, officeCostMult: 1, exitsBonus: 0,
 };
 
-/** Each trait, fused: what it changes, and how the founder card says it. Half what it was: the story is the reward now. @see plans/ascension-overhaul.md §5 */
+/** Each trait, fused: what it changes, and how the founder card says it. Half what it was: the story is the reward now. @see plans/ascension-overhaul.md */
 export const FUSIONS: Record<TraitId, { text: string; apply: (e: FusionEffects) => void }> = {
   aesthete: { text: "Services reach +2 tiles; lots +10%", apply: (e) => { e.serviceReach += 2; e.lotCostMult *= 1.1; } },
   zoner: { text: "Every house +2 desirability; offices +50%", apply: (e) => { e.houseDesire += 2; e.officeCostMult *= 1.5; } },

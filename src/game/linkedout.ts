@@ -5,7 +5,7 @@
  * that may or may not be there, found by a background check or after they
  * start. The company's REPUTATION, from its people's morale and how many it
  * has let go, decides how many apply, how good they are and how many hide
- * something. @see plans/innovation-overhaul.md §5, linkedout.store
+ * something. @see linkedout.store
  */
 import type { GeneratorId } from "../state/generators.store";
 import { PERSONALITIES, XP_AT, type Leader, type PersonalityId } from "./leaders";

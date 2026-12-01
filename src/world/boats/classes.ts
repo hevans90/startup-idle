@@ -4,7 +4,7 @@
  * Three, each needing more of the river than the last: deeper water all the
  * way from where the river comes in to its berth and on to the way out, more
  * room to turn at the quay, and a bigger port to call at. What a port is
- * paid follows what it can take. @see plans/seaports.md §2
+ * paid follows what it can take. @see plans/seaports.md
  *
  * A CALL IS WORTH THE BERTH-TIME IT TAKES, and a little over: a coaster lies
  * twice as long as a boat and pays 2.2 times; a ship lies three times as long

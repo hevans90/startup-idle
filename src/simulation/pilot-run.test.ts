@@ -189,7 +189,7 @@ describe("a company played on a real map with no screen", () => {
     if (process.env.BALANCE) console.log("roads: at first " + JSON.stringify(roadsAtFirst) + ", at the end " + JSON.stringify(roads) + " · paved " + g.paved.reduce((n, v) => n + (v ? 1 : 0), 0));
     expect(roads.unbridged).toBeLessThanOrEqual(roadsAtFirst.unbridged);
     expect(roads.offRoad).toBeLessThanOrEqual(roadsAtFirst.offRoad);
-    // NO TANK SPILLING FOR TWO MINUTES: the Water desk's. @see plans/ai-mode-rebuild.md phase 4
+    // NO TANK SPILLING FOR TWO MINUTES: the Water desk's. @see plans/ai-mode-rebuild.md
     expect(r.spill.longest).toBeLessThan(120);
     return { r, g, pilot };
   };

@@ -2,7 +2,7 @@
  * World v2 — THE PILOT, DRIVING THE GAME: the one pilot a company has, stepped
  * by the scene's tick while AI mode is on, and read by the pilot bar. A drone
  * is flown to each thing it does that has a place, for the look of it: the
- * thing is done already. @see createPilot, PilotBar, plans/ai-mode-rebuild.md phase 6
+ * thing is done already. @see createPilot, PilotBar, plans/ai-mode-rebuild.md
  */
 import { dronePort } from "../../drones/build-drones";
 import type { Grid } from "../../grid";
@@ -95,7 +95,7 @@ export function stepGamePilot(g: Grid, dt: number) {
   // (What it built has a build drone of its own, from the port. @see build-drones)
   if (st.kind === "did" && dronePort(g) && (st.job?.puts || st.job?.id === "street")) return;
   const to = st.kind === "did" ? st.job?.at : undefined, from = droneHome(g), r = getAiRunner();
-  // THE MODEL'S OWN flies one drone more. @see plans/ai-mode-rebuild.md open question 1
+  // THE MODEL'S OWN flies one drone more. @see plans/ai-mode-rebuild.md
   const most = MAX_DRONES + (useFounderStore.getState().selectedFounderId === "model" ? 1 : 0);
   if (!to || !from || r.jobs.length >= most) return;
   r.jobs.push({ action: { kind: "deferred", at: to, why: "", run: () => true }, from, to, t: 0, fly: Math.hypot(to.x - from.x, to.y - from.y) / DRONE_SPEED });

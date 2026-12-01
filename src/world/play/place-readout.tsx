@@ -3,7 +3,7 @@
  * hand: its price, and if it cannot go there, why — one line, in the
  * glossary's words. Over a building with a next tier, the upgrade's. With
  * the road tool, only why a hill refuses the road being dragged.
- * @see validatePlacement, planUpgrade, plans/polish.md (UI 9)
+ * @see validatePlacement, planUpgrade
  */
 import { useRef } from "react";
 import { twMerge } from "tailwind-merge";

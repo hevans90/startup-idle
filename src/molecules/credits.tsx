@@ -1,7 +1,7 @@
 /**
  * THE CREDITS, after book 5's Ascension: the true ending, each book and how
  * it closed, then on into endless play. Shown once, before the recap.
- * @see ascend, AscensionRecap, plans/ascension-overhaul.md §8
+ * @see ascend, AscensionRecap, plans/ascension-overhaul.md
  */
 import { useGenerationStore, type PastGeneration } from "../state/generation.store";
 import { book as bookOf } from "../game/quests/books";

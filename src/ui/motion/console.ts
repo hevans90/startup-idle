@@ -5,7 +5,6 @@
  * takeover's mix is held at nothing. Otherwise the decoration grows with the
  * mix: frames draw on from the Colleague, headers decipher from the Manager,
  * the backgrounds' lines run behind dialogs from the Overseer.
- * @see plans/ui-overhaul.md §1.4
  */
 import { createContext, useContext } from "react";
 

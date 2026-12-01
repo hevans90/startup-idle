@@ -55,7 +55,7 @@ const NEW_DRAW = 0.5;
  * pond or lake must hold `SUSTAIN_SECONDS` of what the mains already on it
  * draw and the new one would, beyond what its springs give it — so it does
  * not lay main after main into a pond until the pond is gone. Its own
- * reservoirs it keeps topped up: they bear their mains. @see plans/ai-takeover.md §8 "Water"
+ * reservoirs it keeps topped up: they bear their mains. @see plans/ai-takeover.md
  */
 export function waterThatLasts(g: Grid, wet: (x: number, y: number) => boolean, depth: (x: number, y: number) => number): (x: number, y: number) => boolean {
   const body = new Int32Array(g.w * g.h).fill(-1);

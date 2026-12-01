@@ -3,7 +3,7 @@
  * fixture's town for so many seconds at one stage, one focus, leant toward one
  * family of trait — its real planner, drones, wallet, cooling, mains and
  * water, a second at a time — and what it did measured against the plan's
- * guards. @see takeover.test.ts, plans/ai-takeover.md §8
+ * guards. @see takeover.test.ts, plans/ai-takeover.md
  */
 import Decimal from "break_infinity.js";
 

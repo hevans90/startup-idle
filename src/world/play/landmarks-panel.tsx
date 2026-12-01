@@ -96,7 +96,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
   useEffect(() => {
     if (isOpen && freshKey) markSeen(freshKey.split(","));
   }, [isOpen, freshKey, markSeen]);
-  // FOLDED once the town has its first: open again only for something new. @see plans/polish.md (UI 3)
+  // FOLDED once the town has its first: open again only for something new.
   const anyBuilt = built.size > 0;
   useEffect(() => {
     if (anyBuilt && !freshKey) setOpen(false);

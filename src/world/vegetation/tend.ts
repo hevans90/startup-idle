@@ -12,7 +12,7 @@ type Cell = { x: number; y: number };
 
 /** The structure that is a farm. */
 export const FARM = "farm";
-/** The Agritech Lab farms its own ground too. @see plans/farms-and-flood-walls.md §1 */
+/** The Agritech Lab farms its own ground too. */
 export const AGRITECH = "agritech";
 /** Whether a structure is a farm: a farm, or the Agritech Lab. */
 export const isFarm = (def: string) => def === FARM || def === AGRITECH;

@@ -3,7 +3,7 @@
  * time, each job with its state and (on hover) its reason; and its log, the
  * newest first. `JobState` is the same state as one line, for the other tabs:
  * where a buy button was, what the pilot means to do about it.
- * @see usePilotView, plans/ai-mode-rebuild.md phase 7
+ * @see usePilotView, plans/ai-mode-rebuild.md
  */
 import { twMerge } from "tailwind-merge";
 

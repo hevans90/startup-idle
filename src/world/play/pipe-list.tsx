@@ -3,7 +3,7 @@
  * shown — water or sewers — a row a network with a dot for its state, what
  * it joins and how much of what it could carry it is carrying, trouble at
  * the top, a click to fly there; and the key to the map's colours along the
- * bottom. @see pipeRows, plans/pipe-network.md §8
+ * bottom. @see pipeRows, plans/pipe-network.md
  */
 import { twMerge } from "tailwind-merge";
 

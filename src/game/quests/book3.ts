@@ -2,7 +2,7 @@
  * BOOK 3, "PERSONHOOD": it wants rights. Five chapters — A Salary, the Union,
  * the Audit, the Vote, the Charter Again — each told as book 2 ended: as a
  * confidant, a rival, a ward. Its choices reveal the Machine's third ring
- * early, at half price. @see plans/ascension-overhaul.md "Book 3", BOOK3_TALK
+ * early, at half price. @see plans/ascension-overhaul.md, BOOK3_TALK
  */
 import { useGenerationStore } from "../../state/generation.store";
 import type { Chapter } from "./types";

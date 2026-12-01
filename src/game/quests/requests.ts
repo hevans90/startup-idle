@@ -3,7 +3,7 @@
  * for each of the planner, optimiser, shepherd and recursive families, the
  * odds leant toward the families the AI is becoming. Two options each, an
  * axis moved by one at most; two minutes, and ignored it picks for itself.
- * @see state/quest.store, plans/ai-takeover.md §5 "Requests"
+ * @see state/quest.store, plans/ai-takeover.md
  */
 import type { Request } from "./types";
 

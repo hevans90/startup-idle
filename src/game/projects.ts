@@ -366,7 +366,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     grants: "contentfarm",
     ...needs({ after: "boardroom" }),
   },
-  // THE LATE LAND: farms and flood walls, each opened by a landmark of its own. @see plans/farms-and-flood-walls.md §1
+  // THE LATE LAND: farms and flood walls, each opened by a landmark of its own.
   {
     id: "agritech",
     name: "Agritech Lab",
@@ -396,7 +396,7 @@ export const PROJECTS: readonly ProjectDef[] = [
   },
 ];
 
-/** A LANDMARK: one building that rises tier by tier, each tier a project. @see plans/services-overhaul.md §5 */
+/** A LANDMARK: one building that rises tier by tier, each tier a project. */
 export type LandmarkId = "hq" | "studio" | "campus" | "harbour" | "datacentre" | "conference" | "hackerspace" | "agritech" | "climatelab";
 export type Landmark = {
   id: LandmarkId;

@@ -2,7 +2,7 @@
  * COMMS: everything the game tells you, in one place, replacing six —
  * toasts, the world's notices, the AI's memos and its report, hints, event
  * cards and the arc's transmissions each had their own look, place and
- * lifetime, and none kept a history. @see plans/ui-overhaul.md §4
+ * lifetime, and none kept a history.
  *
  * KINDS, each with its look, sound and lifetime:
  *  - `alert` — needs you now (an event's choice, a takeover announced): on the

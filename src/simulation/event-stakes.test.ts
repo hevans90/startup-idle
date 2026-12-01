@@ -2,7 +2,7 @@
  * THE STAKES of each map event's choices, across many companies: far enough
  * apart to matter, no choice simply always right, and the default seldom the
  * worst. The costs are the model's. `BALANCE=1` prints every event's split.
- * @see event-model, plans/events-overhaul.md "Stakes you feel"
+ * @see event-model
  */
 import { describe, expect, test } from "bun:test";
 
@@ -70,7 +70,7 @@ describe("dominant choices", () => {
   });
 });
 
-/** The rare, big ones, whose stakes are higher. @see plans/events-overhaul.md "Stakes you feel" */
+/** The rare, big ones, whose stakes are higher. "Stakes you feel" */
 const RARE = new Set(["river-flood", "heatwave", "earthquake"]);
 /** Each event's stakes, as a share of the income till the next: ordinary, and rare. */
 const ORDINARY_BAR: readonly [number, number] = [0.05, 0.15];

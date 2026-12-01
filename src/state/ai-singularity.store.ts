@@ -3,7 +3,7 @@
  * 100. It rises with every AI agent RUNNING — throttle them at the Data Centre
  * and it rises slower — and sinks slowly when nothing is pushing it. A sale
  * keeps part of it, more the more companies this generation has sold, so it
- * builds over several companies toward the Ascension. @see plans/singularity.md
+ * builds over several companies toward the Ascension.
  *
  * Its STAGES — Tool, Assistant, Colleague, Manager, Overseer — are what the
  * rest of the game reads: what the AI does on the map, what it says, how the
@@ -51,7 +51,7 @@ export const DECAY = 0.002;
  * The share of it a sale keeps, and the floor under that: so much a sale this
  * generation, up to a cap. Tuned so a strong player ascends in about 4 sales, a
  * typical one in 5, and one who runs half the agents later still: the floor
- * does most of it — an Ascension a book. @see singularity-cadence.test.ts, plans/ascension-overhaul.md §2
+ * does most of it — an Ascension a book. @see singularity-cadence.test.ts, plans/ascension-overhaul.md
  */
 export const CARRY = 0.5;
 export const FLOOR_PER_SALE = 20;

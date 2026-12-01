@@ -5,7 +5,7 @@
  * Centre and the Lattice are both cooled and `LATTICE_AGENTS` are running.
  * So the last stretch is something the player watches, and can help (more
  * agents, water to it) or stall (the throttle, refusing its drone, "Hands
- * off"). It drinks a gravity run's worth itself. @see plans/ai-takeover.md §4.1
+ * off"). It drinks a gravity run's worth itself. @see plans/ai-takeover.md
  */
 import { questLatticeTime } from "../../game/quests/effects";
 import { useSessionStore } from "../../state/session.store";

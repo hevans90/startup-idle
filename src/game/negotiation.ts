@@ -15,7 +15,7 @@
  * BEFORE IT ASKS, what is owed is settled: a GRIEVANCE it plays for each time
  * it was shut down this book, the LEASH (or the trust) it remembers from the last, and any
  * AMENDS you made since — each moving where it starts. Pure.
- * @see plans/ascension-overhaul.md §3–4
+ * @see plans/ascension-overhaul.md
  */
 import type { Tag } from "./culture";
 import { CONFIDANT_TRUST, LEASH_TRUST } from "./quests/endings";

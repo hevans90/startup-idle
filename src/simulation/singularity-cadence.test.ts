@@ -8,8 +8,7 @@
  * the rate an agent, the decay, what a sale keeps, the jumps, the Weights.
  *
  * The plan's bar: an Ascension a book — a strong player in about 4 sales, a
- * typical one in 5; running half the agents holds it off. @see plans/ascension-overhaul.md §2 `BALANCE=1` prints each profile.
- * @see plans/singularity.md §1, §7
+ * typical one in 5; running half the agents holds it off. `BALANCE=1` prints each profile.
  */
 import { describe, expect, test } from "bun:test";
 

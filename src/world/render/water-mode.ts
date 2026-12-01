@@ -5,7 +5,7 @@
  * (@see water-gpu.ts fieldCorner), so no two columns that share a corner can
  * put it in two places. Off, the water is as it was: a floor a tile, flat, and
  * a mesh joined column to column by rule. One switch, read by the solver's
- * floor and by the drawing, so the two cannot disagree. @see plans/terrain-quality.md
+ * floor and by the drawing, so the two cannot disagree.
  */
 import { groundMode } from "./ground-mode";
 

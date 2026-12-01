@@ -3,7 +3,7 @@
  * dragged, saying what the trunk will cost, what the ground makes of it —
  * spans, lift stations and what they cost to run — and what it carries to
  * its exit, or why it can't go. A line each; the detail on hover.
- * @see planSewer, plans/underground-sewers.md §3
+ * @see planSewer
  */
 import { idx } from "../grid";
 import { sewerProfile, topOf } from "../pipes/profile";

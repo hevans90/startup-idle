@@ -2,7 +2,7 @@
  * World v2 — THE AI NEEDS YOU: the three things AI mode never does itself.
  * The acquisition offer, the Ascension, and a story choice are the player's;
  * the pilot carries on with everything else meanwhile. One card, at the head
- * of comms. @see useAiDriving, plans/ai-mode-rebuild.md "When it needs you"
+ * of comms. @see useAiDriving, plans/ai-mode-rebuild.md
  */
 import { canAcquire } from "../../game/acquisition";
 import { useAiDriving } from "../../hooks/use-ai-driving";

@@ -14,7 +14,7 @@
  *
  * The routes are the kept planners': `neededSewer`, `trunkInto`,
  * `wantsRefinery`, `neededPipe`. Laid through the player's own tools.
- * @see sewer-ai, cooling-ai, plans/ai-mode-rebuild.md phase 4
+ * @see sewer-ai, cooling-ai, plans/ai-mode-rebuild.md
  */
 import { pipeCost } from "../../../../game/build-cost";
 import { REFINERY_INNOVATION } from "../../../../game/processors";

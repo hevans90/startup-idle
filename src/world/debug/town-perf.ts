@@ -1,7 +1,7 @@
 /**
  * `window.__townPerf()` in development: what a TOWN costs a frame, measured
  * on real frames in the play view — the scene the engine's phases are judged
- * against (`/?fixture=bigtown&crowd=2000`). @see plans/engine-polish.md
+ * against (`/?fixture=bigtown&crowd=2000`).
  *
  * For each zoom it centres the map, lets the frame settle, then averages the
  * meter's rolling numbers over a few seconds: the frame, the javascript and

@@ -66,7 +66,7 @@ export function Backdrop({ kind = "dots", still = false }: { kind?: "dots" | "gr
  * THE OVERSEER'S CONSOLE: behind the console's standing surfaces — the HUD, the
  * sidebar — the AI's grid, once the stage's mix has reached the Overseer's;
  * still, as what stands costs nothing at rest (the moving lines are for
- * dialogs); nothing before it, and nothing when calm. @see plans/ui-overhaul.md §1.4, §6
+ * dialogs); nothing before it, and nothing when calm.
  */
 export function OverseerBackdrop() {
   const { moves } = useConsoleMotion();

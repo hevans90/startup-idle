@@ -9,8 +9,7 @@
  *
  * Allocation rules are pure functions here; the renderer is a thin view. Node
  * EFFECTS are resolved by `resolvePrestigeModifiers` and applied at the economy
- * chokepoints (a few structural keystone side-effects remain — see the design
- * doc). See docs/acquisition-skill-tree-design.md.
+ * chokepoints (a few structural keystone side-effects remain).
  */
 
 import { combineEffects, effectLines, type CardEffects } from "./culture";

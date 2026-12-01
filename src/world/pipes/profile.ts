@@ -12,7 +12,7 @@
  *    manhole with no ground under it, is the fault.
  *
  * Heights in half steps, a point a tile. Pure data: the strip draws it.
- * @see PipeProfileStrip, plans/pipe-network.md §8
+ * @see PipeProfileStrip, plans/pipe-network.md
  */
 import { SEWER_FIT, type Grid } from "../grid";
 import { SEWER_KIND, type SewerSolve } from "../sewers/solve";

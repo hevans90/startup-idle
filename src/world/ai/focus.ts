@@ -3,7 +3,7 @@
  * at. Each focus weighs the kinds of job; a kind weighed nought it never
  * does. The trait it is becoming still leans it within the focus. "Hands
  * off" keeps it to cooling what it has, and is logged as holding it back.
- * @see planner chooseAction, plans/ai-takeover.md §1.2
+ * @see planner chooseAction, plans/ai-takeover.md
  */
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore, type AiFocus } from "../../state/session.store";

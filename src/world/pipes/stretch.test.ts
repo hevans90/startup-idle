@@ -1,7 +1,7 @@
 /**
  * A STRETCH OF A MAIN: the run between two joints, found off the graph;
  * widened by itself, lifted by itself leaving caps, and picked by a first
- * click where a second picks the whole network. @see stretch, plans/pipe-network.md phase 17
+ * click where a second picks the whole network. @see stretch, plans/pipe-network.md
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";

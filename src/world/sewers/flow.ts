@@ -15,7 +15,7 @@
  * Lift stations run, and are paid for, while there is slop in the network;
  * unpaid, they stop, and what reaches them backs up behind. A backed-up
  * manhole (the event) passes nothing on. Live state; not saved.
- * @see solveSewers, pipeGraph, stepSlop, plans/pipe-network.md §2
+ * @see solveSewers, pipeGraph, stepSlop, plans/pipe-network.md
  */
 import { iceAfter } from "../../fluid/ice";
 import { sewerFlow } from "../../game/mains";

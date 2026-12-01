@@ -10,7 +10,7 @@
  * WHAT THE SIM CANNOT SEE: its player is one greedy policy for everybody, and
  * it has no map events or term sheets; a founder whose rule is about those
  * (the Hustler's events) plays here as a number.
- * @see plans/gameplay-fun.md "Measuring fun"
+ * @see plans/gameplay-fun.md
  */
 import { describe, expect, jest, test } from "bun:test";
 

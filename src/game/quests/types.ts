@@ -4,7 +4,7 @@
  * disposition, and may carry effects that last the generation and an
  * objective on the map, with what follows if it is met and if it is not.
  * Everything an option does is in these two vocabularies, so the stated
- * effect is the effect. @see effects, objectives, plans/ai-takeover.md §5
+ * effect is the effect. @see effects, objectives, plans/ai-takeover.md
  */
 import type { Stage } from "../../state/ai-singularity.store";
 import type { Family, TraitId } from "../traits";
@@ -147,7 +147,7 @@ export type Chapter = {
   at?: number;
   /** The AI's words; a line may change with an echo. */
   transmission: (flags: ReadonlySet<string>) => string[];
-  /** A line before them, in the voice of the family it is. @see Offer.voice, plans/ascension-overhaul.md §5 */
+  /** A line before them, in the voice of the family it is. @see Offer.voice, plans/ascension-overhaul.md */
   voices?: Record<Family, string>;
   options: Option[];
   /** The option it picks itself, ignored for `CHAPTER_WAIT` seconds. */

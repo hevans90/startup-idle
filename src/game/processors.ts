@@ -3,7 +3,7 @@
  * slop a second and turning it into something the company wants. Each kind
  * is opened by a project of its own and then built as often as wanted; what
  * each does is in proportion to how busy it is — a processor with nothing
- * coming in does nothing. @see world/slop/tanks, plans/pipes-and-slop.md §6
+ * coming in does nothing. @see world/slop/tanks
  *  - the SLOP REFINERY: innovation ("Refactored into Best Practices");
  *  - the TRAINING DATA PLANT: training runs faster, and land a little harder;
  *  - the CONTENT FARM: valuation, and LinkedOut reputation while it runs.

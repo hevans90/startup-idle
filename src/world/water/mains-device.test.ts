@@ -4,7 +4,7 @@
  * Run here against the shader's own text (`shaderTwin`), on the same rig the
  * host's solver is measured on: the two carry the same, no tank is given
  * more than it holds however late the answers come, and no water is made or
- * lost between the lake, the pipe and the tank. @see fluid/gpu/pipes, plans/pipe-network.md §3
+ * lost between the lake, the pipe and the tank. @see fluid/gpu/pipes, plans/pipe-network.md
  */
 import { afterEach, describe, expect, test } from "bun:test";
 

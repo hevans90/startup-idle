@@ -3,7 +3,7 @@
  * roads on its river's banks to its own gate, as if a short road ran across
  * the water. So a street on the far bank, with no bridge to it, is a few
  * tiles from the port and not cut off: its people get to their desks, and
- * the houses there are worth living in. @see walkFrom, plans/seaports.md §3
+ * the houses there are worth living in. @see walkFrom, plans/seaports.md
  *
  * Pure on the map, and kept until it is next edited.
  */

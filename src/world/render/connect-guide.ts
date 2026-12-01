@@ -4,7 +4,7 @@
  * that shows its tank — so the ones that need a pipe stand out — a dot on a
  * manhole or a pipe's open end, and a brighter ring on the one the stroke's
  * end has gone to. Redrawn only when what it shows changes; out of the draw
- * list while empty. @see connectPoints, plans/pipe-network.md §8
+ * list while empty. @see connectPoints, plans/pipe-network.md
  */
 import { Container, Graphics } from "pixi.js";
 

@@ -3,7 +3,7 @@
  * stays so for everything that is built, flows or is saved. What is DRAWN is
  * a surface fitted to it: every corner of the grid has a height taken from
  * the cells that meet there, so ground that steps a little is a bank, not a
- * wall. @see plans/terrain-quality.md
+ * wall.
  *
  * A cell is PINNED — flat at its own height, a ramp at its own plane — where
  * something stands on it that was made for flat ground: paving, a building,

@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
  * console's display face and its resource's colour, its rate beside it — a
  * cell between hairlines, at a steady width so a changing digit count does not
  * shift the bar. Optionally a button (to its tab) and a hover popover (its
- * breakdown). @see Toolbar, plans/ui-overhaul.md §3.1
+ * breakdown). @see Toolbar
  */
 export const ResourceCounter = ({
   label,

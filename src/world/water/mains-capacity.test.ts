@@ -7,7 +7,7 @@
  * sixteen agents or more; one pump's about twelve; a widened bore twice what
  * it did. And the singularity fixture's mains, turned from its old pipes, each
  * cooling what it was laid to. `BALANCE=1` prints the flows, `SWEEP=1` the
- * gravity runs over length and height. @see game/mains, plans/pipes-overhaul.md §6
+ * gravity runs over length and height. @see game/mains
  */
 import { afterEach, describe, expect, test } from "bun:test";
 

@@ -1,7 +1,7 @@
 /**
  * THE CONSOLE'S FRAME: an arwes SVG frame (`@arwes/frames`) behind content,
  * one shape for each kind of thing, so the shape says what something is
- * before it is read (plans/ui-overhaul.md §1.3):
+ * before it is read:
  *  - `octagon` a dialog, something the game asks of you;
  *  - `corners` a choice you can make;
  *  - `kranox` a panel, a standing part of the console;

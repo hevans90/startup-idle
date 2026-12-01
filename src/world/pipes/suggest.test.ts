@@ -2,7 +2,7 @@
  * CONNECT IT FOR ME. The plan's guards: each suggestion passes the planner a
  * hand-drawn one does, at the same price, and is laid for that price; none is
  * offered before its kind is opened by one laid by hand and seen to work.
- * @see suggest, plans/pipe-network.md phase 15
+ * @see suggest, plans/pipe-network.md
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";

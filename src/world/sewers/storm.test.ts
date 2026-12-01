@@ -5,7 +5,7 @@
  * it lets out less, and the sewer backs up behind it. The plan's guards: a
  * flooded street with a drain clears faster than one without, no water is
  * made or lost, and a drowned outfall slows its sewer.
- * @see SEWER_GRATE, plans/pipe-network.md §3, phase 5b
+ * @see SEWER_GRATE, plans/pipe-network.md
  */
 import { describe, expect, test } from "bun:test";
 

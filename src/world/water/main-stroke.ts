@@ -8,7 +8,7 @@
  * A PUMP IS PART OF THE STROKE. Where the water stands too low to reach the
  * building and a pump would lift it, the main is laid with one, priced in,
  * unless the player says not (`Stroke.noPump`). Nothing is offered afterwards.
- * @see previewMain, plans/pipe-network.md §8
+ * @see previewMain, plans/pipe-network.md
  */
 import { buildCost, pipeCost } from "../../game/build-cost";
 import { allowanceOf, isDrinker } from "../../game/cooling";

@@ -1,7 +1,6 @@
 /**
  * World v2 — THE LANE GRAPH: the roads as traffic and walkers use them, built
  * from the road cells once per change of the roads.
- * @see plans/traffic-overhaul.md, phase 1
  *
  * STREETS (`roads/streets.ts`) are the runs of road between junctions. A
  * CLEAN street is straight: slices of the same width across, each joined to
@@ -895,7 +894,7 @@ function straighten(raw: readonly Pt[]): Pt[] {
 /**
  * WHAT A JUNCTION IS. Two arms, a bend; one, the end of a road. Four, all of
  * roads two cells wide or more, a roundabout; four with any such, lights.
- * The rest give way to the main road. @see plans/traffic-overhaul.md
+ * The rest give way to the main road.
  */
 function kindOf(J: Junction, w: number): JunctionKind {
   const arms = J.arms.length;

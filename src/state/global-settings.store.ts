@@ -48,7 +48,7 @@ export const useGlobalSettingsStore = create<GlobalSettingsStore>()(
       setDayNight: (dayNight) => set({ dayNight }),
       volume: 0.6,
       muted: false,
-      // The interface at half the effects, and no ticks till asked for. @see plans/ui-overhaul.md open question 3
+      // The interface at half the effects, and no ticks till asked for.
       effects: 1,
       interface: 0.5,
       ambience: 1,

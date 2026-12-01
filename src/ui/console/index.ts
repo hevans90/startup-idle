@@ -1,7 +1,7 @@
 /**
  * THE CONSOLE'S KIT: every piece of the UI built from its tokens and frames,
  * StrictMode-safe, both themes, keyboard-complete. arwes is used here and
- * nowhere else. @see plans/ui-overhaul.md §2, src/ui/theme, src/ui/motion
+ * nowhere else. @see src/ui/theme, src/ui/motion
  */
 export { Frame, ASSEMBLE, toneStyle, toneVar, type FrameKind, type Tone } from "./frame";
 export { Text, type TextMode } from "./text";

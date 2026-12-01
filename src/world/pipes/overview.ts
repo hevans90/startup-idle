@@ -4,7 +4,7 @@
  * much of what it could carry it is carrying, and whether it is about to go
  * wrong. Trouble first. And the rows that ARE trouble, for the town's
  * problems. Pure on the reports: a row is its network's report and nothing
- * the report does not say. @see pipeReports, plans/pipe-network.md §8
+ * the report does not say. @see pipeReports, plans/pipe-network.md
  */
 import type { Grid } from "../grid";
 import { SEWER_FIT } from "../grid";

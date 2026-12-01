@@ -3,7 +3,7 @@
  * tool in hand. Dragging, what the road will cost in all, in how many loads
  * and about how long — or why it can't go. Not dragging, the jobs under way,
  * and one that has stopped for want of its next load. A line each.
- * @see roads/jobs, plans/road-building.md
+ * @see roads/jobs
  */
 import { twMerge } from "tailwind-merge";
 

@@ -2,7 +2,7 @@
  * WHO THE AI IS, this book: the trait the last generation drew, carried in —
  * it voices the book, builds its way and opens its own options. The first
  * generation's, or a Released one's, is a stranger: what it is becoming.
- * @see plans/ascension-overhaul.md §5, Chapter.voices, Option.family
+ * @see plans/ascension-overhaul.md, Chapter.voices, Option.family
  */
 import { useGenerationStore } from "../state/generation.store";
 import { trait, traitForecast, type Family, type Trait } from "./traits";

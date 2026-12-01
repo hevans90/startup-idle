@@ -3,7 +3,7 @@
  * them, and the right sort of somebody — a builder in a tipper, a paramedic
  * in an ambulance, the people of a car in the car, who are the people that
  * walk away from it. Nobody in the Machine's lorries: that is the point of
- * them. @see plans/vehicle-drivers.md, occupants (who draws them)
+ * them. @see occupants (who draws them)
  */
 import type { Mover } from "../town";
 import { aboard } from "../parking";

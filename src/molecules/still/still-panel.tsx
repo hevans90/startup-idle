@@ -2,7 +2,7 @@
  * THE STILL: the vape shop. A flask of juice, and a tree of vessels under it, one an upgrade: hold a valve and juice
  * runs down into its vessel; full, its bonus is on. A vessel's juice may be drained back.
  *
- * The store's whole juice is what there is; the liquid only follows it. @see still-gpu, plans/vape-juice.md
+ * The store's whole juice is what there is; the liquid only follows it. @see still-gpu
  */
 import { IconArrowBackUp, IconDropletFilled, IconLock } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";

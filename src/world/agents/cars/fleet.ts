@@ -1,7 +1,7 @@
 /**
  * World v2 — WHICH VEHICLE EACH MOVER IS, and how long: pure, so the traffic
  * can space its cars by their models while the renderer draws them from the
- * sheet. @see car-sheet.ts, plans/baked-cars.md
+ * sheet. @see car-sheet.ts
  *
  * A mover's model is a hash of its id, weighted by kind — as common as on real
  * roads — so it is the same vehicle for as long as it drives.

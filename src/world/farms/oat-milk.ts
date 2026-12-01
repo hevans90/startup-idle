@@ -7,7 +7,7 @@
  * - A café holds three units and uses one a season (15 minutes of play). While it has any it serves oat flat
  *   whites: the desks it reaches work harder, and it reaches further. @see deskPerks
  *
- * Live state of the session, not saved: a reload starts every silo and café empty. @see plans/farms-and-flood-walls.md §3
+ * Live state of the session, not saved: a reload starts every silo and café empty.
  */
 import { OAT_VAN_COLOUR } from "../agents/cars/fleet";
 import type { Network } from "../roads/network";

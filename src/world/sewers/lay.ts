@@ -2,7 +2,7 @@
  * World v2 — LAYING A SEWER, worked out before it is laid: the route a drag
  * makes, what each end is, where the game puts its manholes, what the ground
  * makes of it, and what it costs. Pure: the Sewer tool's card and ghost read
- * it while you drag, and the stroke lays what it says. @see solve, plans/underground-sewers.md §3–4
+ * it while you drag, and the stroke lays what it says. @see solve
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { SEWER_GRATE, MAIN_END, SEWER_AI, SEWER_FIT, VOID, idx, inBounds, structureAt, type Grid } from "../grid";

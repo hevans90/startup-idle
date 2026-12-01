@@ -5,7 +5,7 @@
  * two tiles of yard behind it; the side the quay is on is stored with it, and
  * its berths, its drawing and its gate all read that side. Every tile of the
  * quay has river beside it, so a port always has the berths its tier says.
- * @see plans/seaports.md §1
+ * @see plans/seaports.md
  *
  * THE BANK IS THE STANDING WATER'S, not this second's: where a port may go is
  * read off the grid's own pool, which a flood, a drought or a slosh does not

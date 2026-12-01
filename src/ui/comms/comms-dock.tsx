@@ -3,7 +3,7 @@
  * you most — the objective under way and what the AI asks, then events, then
  * reports, then what the whole town shares, then a hint — at most `DOCK_MOST` cards (one on a phone); the rest fold into a
  * "+n" that opens the log. A polite live region; an alert speaks up.
- * @see comms.store, plans/ui-overhaul.md §3.2, §4
+ * @see comms.store
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 

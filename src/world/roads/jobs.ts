@@ -2,7 +2,7 @@
  * World v2 — A ROAD IS BUILT, NOT BOUGHT. Dragging a road in the game orders
  * it: a JOB along the line, worked from one end to the other by four trades
  * that follow one another — earthworks, sub-base, surfacing, lining — and
- * opened to traffic a length at a time. @see plans/road-building.md
+ * opened to traffic a length at a time.
  *
  * A CELL UNDER CONSTRUCTION IS NOT ROAD. Nothing that reads the grid — the
  * network, the lanes, the markings, a bridge's art — sees any of a job until

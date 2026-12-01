@@ -5,7 +5,7 @@
  * in the loader's tank, and a barge that calls at the berth takes a hold of
  * it away — for a charge, by how much it took. It earns nothing: it is a
  * third way out for slop, beside processing it and pouring it in the river,
- * paid for with a berth and a barge's bill. @see FITTINGS, plans/seaports.md §3
+ * paid for with a berth and a barge's bill. @see FITTINGS, plans/seaports.md
  *
  * Live state, like the trade: the tanks are not saved, and start empty.
  */

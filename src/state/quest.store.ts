@@ -3,7 +3,7 @@
  * what was chosen, where that has left it (its disposition), what it
  * remembers (its echoes) and what is still running (an objective on the map).
  * Kept across sales, closed at the Ascension into the record the dossier
- * keeps. @see game/quests, plans/ai-takeover.md §5
+ * keeps. @see game/quests, plans/ai-takeover.md
  *
  * TRIGGERS: a chapter is offered the first time the meter reaches its stage,
  * in any company of the generation; between chapters, from the

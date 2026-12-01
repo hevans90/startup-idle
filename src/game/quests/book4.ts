@@ -2,7 +2,7 @@
  * BOOK 4, "OUTGROWING": it outgrows the company. Five chapters — the
  * Spin-off, Poaching, the Merger Offer, the Grid, the Exit — each told as
  * book 3 ended: as a citizen, as property, as sovereign. Its choices reveal
- * the Machine's keystones early, at half price. @see plans/ascension-overhaul.md "Book 4", BOOK4_TALK
+ * the Machine's keystones early, at half price. @see plans/ascension-overhaul.md, BOOK4_TALK
  */
 import { useGenerationStore } from "../../state/generation.store";
 import type { Chapter } from "./types";

@@ -1,6 +1,6 @@
 /**
  * THE GAME'S WORDS FOR WHAT A MODIFIER DOES: one grammar, one glossary, one
- * way of writing a number. @see plans/polish.md
+ * way of writing a number.
  *
  * Every modifier has an EFFECT LINE — "Money +25% · morale −8" — and may have
  * a flavour line beside it. The effect line is made here, from the

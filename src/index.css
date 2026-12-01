@@ -19,7 +19,7 @@
 
 @theme {
   --font-space-mono: "Space Mono", monospace;
-  /* THE CONSOLE'S DISPLAY FACE: headers, the HUD's big numbers, frame titles. @see plans/ui-overhaul.md §1.2 */
+  /* THE CONSOLE'S DISPLAY FACE: headers, the HUD's big numbers, frame titles. */
   --font-display: "Share Tech Mono", "Space Mono", monospace;
   --color-primary-50: #f4f5f6;
   --color-primary-100: #e1e3e6;

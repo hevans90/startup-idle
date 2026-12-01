@@ -5,7 +5,7 @@
  * TANK at their workplace that holds a couple of minutes of what it makes. A
  * sewer drains the tanks; a full one SPILLS at its port, as sludge on the
  * street, or into the water if it stands in it. What the economy works out
- * each tick the map reads each frame. @see world/slop/tanks, plans/pipes-and-slop.md §4
+ * each tick the map reads each frame. @see world/slop/tanks
  */
 import { cultureNow } from "./culture-now";
 import { vibeSlopMultiplier } from "./satisfaction";

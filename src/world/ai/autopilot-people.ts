@@ -5,7 +5,7 @@
  * them up, wide takes Wellness and Growth and buys slots), a job posted where a kind has no leader, the best applicant
  * checked and hired unless they hide something bad, the leader put in their
  * kind's busiest workplace, a perk picked at each rank. Spends innovation,
- * not money. @see stepAutopilot, plans/innovation-overhaul.md §6
+ * not money. @see stepAutopilot
  */
 import { LEADER_PERKS, perkOffer, type LeaderPerkId, type PersonalityId } from "../../game/leaders";
 import { CHECK_COST, RED_FLAGS, hireCost, postCost, type Applicant } from "../../game/linkedout";

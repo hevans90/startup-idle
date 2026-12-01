@@ -6,7 +6,7 @@
  *  - under the pointer, what THIS placement would be: each berth on the water
  *    beside its quay, the gate behind it, and the way a boat comes to it from
  *    where the river comes in.
- * @see validatePort, quayBanks, plans/seaports.md §1
+ * @see validatePort, quayBanks, plans/seaports.md
  */
 import { Graphics, type Container } from "pixi.js";
 

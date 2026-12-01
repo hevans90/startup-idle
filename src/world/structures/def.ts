@@ -232,7 +232,7 @@ export const PROJECT_BUILDINGS: readonly StructureDef[] = [
   { id: "conference", name: "Conference Centre", footprint: { w: 4, h: 3 }, render: { kind: "custom", rendererId: "project" } },
   { id: "hackerspace", name: "Hackerspace", footprint: { w: 4, h: 3 }, render: { kind: "custom", rendererId: "project" } },
   { id: "ipo", name: "IPO Tower", footprint: { w: 5, h: 3 }, render: { kind: "custom", rendererId: "project" } },
-  // THE LATE LAND: the Agritech Lab farms its own ground; the Climate Lab stands by the river it watches. @see plans/farms-and-flood-walls.md §1
+  // THE LATE LAND: the Agritech Lab farms its own ground; the Climate Lab stands by the river it watches.
   { id: "agritech", name: "Agritech Lab", footprint: { w: 3, h: 3 }, render: { kind: "custom", rendererId: "project" } },
   { id: "climatelab", name: "Climate Lab", footprint: { w: 2, h: 2 }, render: { kind: "custom", rendererId: "project" }, placement: { nearRiver: 4 } },
 ];
@@ -333,7 +333,7 @@ export const PUMP: StructureDef = {
 
 /**
  * THE AI'S OWN BUILDINGS: never for sale, put up by the company's AI for
- * itself as it takes the town over. @see world/ai/planner, plans/singularity.md
+ * itself as it takes the town over. @see world/ai/planner
  *  - a NODE, a house it took: agents and no people;
  *  - a GPU FARM: twice a rack's agents;
  *  - a COMPUTE SPIRE: every agent's boost the more;

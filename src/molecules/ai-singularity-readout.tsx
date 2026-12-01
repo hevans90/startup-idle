@@ -14,7 +14,7 @@ import { FOCUS, Meter, useTakeoverGlitch } from "../ui/console";
  * going, in the AI's violet; a click opens the AI tab. Shown once there is
  * anything to show — an agent spun up, or the meter carried over from the
  * last company. COMPACT on a narrow bar: the percentage and the arrow alone.
- * @see useAiSingularityStore, plans/ui-overhaul.md §3.1
+ * @see useAiSingularityStore
  */
 export const AiSingularityReadout = ({ className, compact = false }: { className?: ClassNameValue; compact?: boolean }) => {
   useTicking(1000);

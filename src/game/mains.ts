@@ -4,7 +4,7 @@
  * flow; a longer run carries less — and pure, so the tool's preview and the
  * map's delivery are the same sum. Calibrated to what the old pipes were
  * measured to carry: a 20-tile gravity run with the water 2½ slabs up, 0.95
- * a second; a pump's run, about twelve agents. @see world/water/mains, plans/pipes-overhaul.md
+ * a second; a pump's run, about twelve agents. @see world/water/mains
  */
 import { PUMP_HEAD, WATER_PER_AGENT } from "./cooling";
 
@@ -42,7 +42,6 @@ export const agentsCooled = (flow: number) => Math.floor(flow / WATER_PER_AGENT 
 /**
  * SEWERS: what one carries a second, a bore. Pumped from the workplaces'
  * tanks, so its limit is its bore, not its head or its length.
- * @see plans/pipes-and-slop.md §3
  */
 export const SEWER_RATE = 1;
 export const sewerFlow = (bore = 1) => SEWER_RATE * bore;

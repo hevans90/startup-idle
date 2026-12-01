@@ -2,7 +2,7 @@
  * THE YEAR, on the game's own clock: a year an hour of play, a season every quarter of it, and what each part of
  * it does to what grows — the grass's green, the flowers, the snow, and each tree's leaves. Pure: the time is a
  * count of years since the calendar began (`t`, a float that only grows), and everything here is read from it.
- * @see state/calendar.store, plans/vegetation.md
+ * @see state/calendar.store
  */
 
 /** Seconds of play to a year. */

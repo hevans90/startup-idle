@@ -1,7 +1,7 @@
 /**
  * THE FERRY AS A WAY TO WORK: a port with a ferry ramp joins the roads on
  * its river's banks to its gate, so a street with no bridge to it is a few
- * tiles off and not cut off. @see ferry-links, plans/seaports.md "Left to do"
+ * tiles off and not cut off. @see ferry-links, plans/seaports.md
  */
 import { describe, expect, test } from "bun:test";
 

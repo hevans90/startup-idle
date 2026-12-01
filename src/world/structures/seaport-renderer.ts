@@ -2,7 +2,7 @@
  * World v2 — a seaport, drawn.
  *
  * There is no seaport in the art set, so one is drawn the way the old boat
- * was: boxes worked out in the tile plane and projected. @see plans/seaports.md §4
+ * was: boxes worked out in the tile plane and projected. @see plans/seaports.md
  *
  * A PORT IS A ROW OF COLUMNS, one a tile of quay wide: a SHED, or a YARD
  * behind a berth. A yard carries what its berth is FITTED with — a derrick,

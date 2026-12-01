@@ -6,7 +6,6 @@
  * ×0.5 at −40 to ×2 at +40, and does one thing more for each kind: interns'
  * moves innovation, vibe coders' the slop they make, 10x devs' their cost curve.
  * (Still "satisfaction" in the code until the names change.)
- * @see plans/innovation-overhaul.md §2
  */
 import type { GeneratorId } from "../state/generators.store";
 

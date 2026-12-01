@@ -22,7 +22,7 @@
  * The networks the game has always read — a main's cells and fittings
  * (`MainNet`), a trunk's cells, exits and manholes (`SewerNet`) — are found
  * here, once, in the order they always were, and handed out by `findMains`
- * and `solveSewers`. @see plans/pipe-network.md §1
+ * and `solveSewers`. @see plans/pipe-network.md
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import {

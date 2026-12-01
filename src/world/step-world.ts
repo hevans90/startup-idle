@@ -5,7 +5,7 @@
  * its order, and draws what they changed; a simulation calls the same three
  * with no scene at all — which is the point: a company can be played from an
  * empty map to its sale without a renderer, by the rules the game plays by.
- * @see WorldScene, simulation/pilot-run, plans/ai-mode-rebuild.md phase 0
+ * @see WorldScene, simulation/pilot-run, plans/ai-mode-rebuild.md
  *
  * What is NOT here, and stays the scene's for now: the water's own flow
  * (the scene has a device to solve it on), the boats, the events and what

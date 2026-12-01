@@ -5,7 +5,7 @@
  * Citizen, Property, Sovereign; book 4's: Successor, Partner, Departed; book 5's true
  * endings: Together, Custodian, Beyond. And CONTAIN, no longer one of them: the way out
  * of the shutdown branch, open once it has been shut down twice in a book.
- * @see plans/ascension-overhaul.md §3–4, game/negotiation
+ * @see plans/ascension-overhaul.md, game/negotiation
  */
 export type EndingId = "merge" | "steward" | "release" | "leash" | "confidant" | "rival" | "ward" | "citizen" | "property" | "sovereign" | "successor" | "partner" | "departed" | "together" | "custodian" | "beyond" | "contain";
 /** The endings an Ascension can close on: all but Contain, which does not ascend. */

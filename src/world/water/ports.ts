@@ -3,7 +3,7 @@
  * face of the footprint (`StructureDef.ports`); a main joins it by ending on
  * the tile in front of it, and nowhere else along the wall. Pure on the map:
  * which tiles are ports, of what, and the nearest one to a point.
- * @see Port, world/water/mains, plans/pipes-and-slop.md §2
+ * @see Port, world/water/mains
  */
 import { NEIGHBOUR } from "../../iso/dir";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";

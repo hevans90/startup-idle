@@ -1,54 +1,40 @@
-# Persistence and versioning
+# Saves and versioning
 
-## localStorage keys
+Everything is saved in the browser's `localStorage`. There is no server.
 
-All gameplay saves go through **Zustand `persist`** (`createJSONStorage` + `partialize`). Keys below are the persist `name` for each store (zustand wraps values as `{ state, version }` unless noted).
+## What is saved where
 
-| Key | Store | Contents (persisted slice) |
-|-----|--------|----------------------------|
-| `money` | `money.store.ts` | `{ money }` as serialized `Decimal` |
-| `generators` | `generators.store.ts` | `{ generators, employeeManagement }` |
-| `innovation` | `innovation.store.ts` | Innovation + managers + unlocks (see store `partialize`) |
-| `valuation` | `valuation.store.ts` | Valuation balance + mandate levels |
-| `unlockedUpgrades` | `upgrades.store.ts` | `{ unlockedUpgradeIds }` |
-| `global-settings` | `global-settings.store.ts` | `{ sidebarTab }` |
-| `theme` | `theme.store.ts` | `{ theme }` |
-| `game_version` | `version.store.ts` | Last seen app version string |
+- **The economy and the story** live in Zustand stores in `src/state/`. Each one that is saved uses Zustand's `persist` middleware, and its `name` is its `localStorage` key. The list is in [stores-reference.md](./stores-reference.md).
+- **The map** is not a `persist` store, because it changes on every brush stroke. `src/world/io/world-save.ts` writes it explicitly, about a second after the last change (`saveSoon`) and at once on page-hide. It has two slots:
+  - `world-run`: the current company's map.
+  - `world-map`: the editor's map (`/?world=1`).
+  The format is `serializeWorld` in `src/world/io/serialize.ts`. A file whose `version` is not `WORLD_FILE_VERSION` is refused; fields added later are optional on read instead of bumping the version. A map that will not load is left in storage and a new one is generated.
+- **The map generator's settings** are kept under `world-gen` (`src/world/io/gen-settings.ts`), clamped to their sliders' ranges when read.
 
-`availableUpgrades` is **derived** and not stored; it is recomputed via `syncAvailableUpgrades`.
+Big numbers (`Decimal`, from break_infinity.js) are written with `decimalReplacer` and read back with `decimalReviver` (`src/state/_break_infinity.decimals.ts`). Stores that hold Decimals also coerce them in their `merge`, so an old save cannot crash the first render.
 
-### Legacy migration (no separate keys in new saves)
+## Version wipe
 
-- **Money:** Older saves used a plain decimal string under `money`. A custom `StateStorage` adapter rewrites that into the zustand persist shape on first read.
-- **Generators:** Older saves used a raw JSON **array** under `generators` and optionally `employeeManagement` as a second key. `generatorStateStorage` merges both into one persist blob on read. The orphan `employeeManagement` key is removed on full **Reset**.
-- **Upgrades:** Older saves used a raw JSON **array of ids** under `unlockedUpgrades`. `upgradesLegacyStorage` wraps that into the persist shape on read.
+`CURRENT_VERSION` is in `src/state/version.store.ts` and the last version seen is saved under `game_version`. On load, `useCompareVersion` (`src/hooks/use-compare-version.ts`) compares the two. If the major or minor number differs, it clears `localStorage` except `game_version`, `theme` and `global-settings`, then calls `resetAllGameStores()`. A patch bump keeps saves. The editor's map is wiped too.
 
-## Decimal serialization
+For smaller changes, a store handles old saves itself: `global-settings` uses `persist`'s `version`/`migrate`, and most other stores fill in missing fields in their `merge`. The skill tree refunds every bought node when `TREE_VERSION` (`src/game/skill-tree.ts`) changes.
 
-`innovation.store.ts`, `valuation.store.ts`, and `money.store.ts` use `createJSONStorage` with `decimalReplacer` / `decimalReviver` from `_break_infinity.decimals.ts` where `Decimal` fields are persisted.
+## Resets
 
-## Version migration
+All in `src/simulation/reset-game-stores.ts`:
 
-`CURRENT_VERSION` lives in `version.store.ts`. `useCompareVersion` (`hooks/use-compare-version.ts`) runs once on mount:
+- **`resetRunStores()`**: a sale (`src/game/acquisition.ts`). Resets the company's stores, deletes the `world-run` map, and gives the starting bonuses from the Seed Round module and the skill tree.
+- **`resetForAscension()`**: the Ascension (`src/game/ascension.ts`). The same run reset; `ascend()` then moves the generation store on and closes the AI's story.
+- **`resetAllGameStores()`**: "Reset game" in the settings popover, and the version wipe. Everything, including the skill tree, the generation, board mandates, founders' exits, achievements, the story and LinkedOut. It does not touch the calendar, the theme, settings, the map generator's settings or the editor's map.
 
-1. If stored major/minor differs from `CURRENT_VERSION`, `clearAllStorageExceptVersion` clears **all** `localStorage` then restores `game_version`.
-2. Sets stored version to `CURRENT_VERSION`.
+What each store keeps through a sale and an Ascension is in [stores-reference.md](./stores-reference.md).
 
-So **patch-only** version bumps may preserve saves (same major.minor); **minor or major** bumps wipe progress except the version key.
+## Time away
 
-`clearAllStorageExceptVersion` in `version.store.ts` intentionally uses `localStorage.clear()`; that is not a per-store write path.
+`session.lastSeenAt` is written every 5 seconds and on page-hide (`App.tsx`). On the next load, `src/game/offline-progress.ts` replays the gap, capped at `OFFLINE_CAP_MS` (2 days).
 
-**Implication for agents:** bumping `CURRENT_VERSION` minor/major is a breaking save reset for players. Document in changelog or bump only patch if you need compatibility.
+## Sessions that must not save
 
-## Reset game
-
-`ResetButton` calls `reset` on: `useGeneratorStore`, `useMoneyStore`, `useUpgradeStore`, `useInnovationStore`, `useValuationStore`. It does **not** reset theme, global settings, or version.
-
-## Automated progression checks
-
-`bun test` runs [`src/simulation/progression-sim.test.ts`](../src/simulation/progression-sim.test.ts): store-backed time simulation (Jest-compatible fake timers from `bun:test`) plus pure catalog pacing checks. Preload [`src/test/preload.ts`](../src/test/preload.ts) installs an in-memory `localStorage` before stores load.
-
-## Related docs
-
-- [domain-model.md](./domain-model.md) — what each store represents
-- [agent-guide.md](./agent-guide.md) — checklist when adding persisted fields
+- `?fixture=<name>`: `src/fixture-sandbox.ts` swaps `localStorage` for an in-memory copy before any store loads, so nothing the fixture does reaches the real save.
+- `?nosave`: the map is loaded but never written. The other stores still save.
+- The dev server (`src/state/dev-bank.ts`) adds `DEV_EQUITY` and `DEV_WEIGHTS` as the prestige and generation stores load and takes them off again as they save, so a save never holds them.

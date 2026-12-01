@@ -877,7 +877,7 @@ export const GALLERY = {
  *  - below them a run CLIMBING a slope, half full and going;
  *  - and two that never rest: one FILLING and EMPTYING, the level's front
  *    running through it, and one the other way about.
- * @see render/glass-state, plans/pipe-network.md phase 11
+ * @see render/glass-state, plans/pipe-network.md
  */
 export function buildGlassGallery(g: Grid, material: number) {
   clear(g, material);
@@ -924,7 +924,7 @@ export function buildGlassGallery(g: Grid, material: number) {
  * rides high over the valley, over a road on a frame that spans it, a
  * stretch of it widened (a reducer at either end), a stub teed off it and
  * capped, a bend or two, and the outlet's valve at the wall.
- * @see plans/pipe-network.md phase 9
+ * @see plans/pipe-network.md
  */
 export function buildPipeYard(g: Grid, material: number) {
   buildSewers(g, material);
@@ -1175,7 +1175,7 @@ export function buildIslands(g: Grid, material: number) {
  * EVERY SHAPE OF LAND THE GROUND HAS TO DRAW WELL, on one map: a lake whose north bank runs 1:1, 1:2 and 1:3 and
  * whose south is a beach; an island; a round hill, wooded on one side; cliffs of two, four and eight steps, the
  * tallest with a slanting front and a fall off it into the lake; and rolling ground with a level road through it
- * — in a cutting, then on an embankment — and a house on the hillside. @see plans/terrain-quality.md
+ * — in a cutting, then on an embankment — and a house on the hillside.
  */
 export function buildTerrain(g: Grid, material: number) {
   clear(g, material);
@@ -1230,7 +1230,7 @@ export function buildTerrain(g: Grid, material: number) {
 /**
  * GROUND AS A HAND LEAVES IT: tiles raised and lowered one at a time and in clumps, by a little and by a lot, with
  * no thought for their neighbours — lone spikes, pits, a ridge a tile wide, plateaus with ragged edges — a pond in
- * the middle of it and a road across. What a way of drawing the ground has to survive. @see plans/terrain-quality.md
+ * the middle of it and a road across. What a way of drawing the ground has to survive.
  */
 export function buildRough(g: Grid, material: number) {
   clear(g, material);
@@ -1337,7 +1337,7 @@ export function buildHarvest(g: Grid, material: number) {
  * A FLOOD WAITING TO HAPPEN: the inlet's river (@see buildInlet), a row of homes on its floodplain that its flood
  * line takes in, and the Climate Lab up on the valley side — so, played, flood walls are for sale, the line is drawn
  * with one in hand, and what a row of them keeps dry can be seen. (`window.__eventNow = "river-flood"` brings one.)
- * @see floodReach, plans/farms-and-flood-walls.md §4
+ * @see floodReach
  */
 export function buildFlood(g: Grid, material: number) {
   buildInlet(g, material);
@@ -1730,7 +1730,7 @@ export function buildWaterfront(g: Grid, material: number) {
  * Centre by gravity; a canal along the south, spring-fed and running off the
  * map's edge, with a pump house lifting it up to the GPU farm, and a second
  * pump's run to the compute spire left a tile short, for the Pipe tool to
- * finish. @see game/cooling, plans/datacentre-water.md §7
+ * finish. @see game/cooling
  */
 export function buildSingularity(g: Grid, material: number, cx: number, cy: number) {
   clear(g, material);
@@ -1809,7 +1809,7 @@ export function buildSingularity(g: Grid, material: number, cx: number, cy: numb
  * between them built on, houses of every kind and tier with offices, parks,
  * gyms and cafés among them, and a canal along the south. Opened in the game
  * (`/?fixture=bigtown`, and `&crowd=N` for that many cars and people) it is
- * the scene the engine's phases are measured against. @see plans/engine-polish.md
+ * the scene the engine's phases are measured against.
  */
 export function buildBigTown(g: Grid, material: number) {
   clear(g, material);

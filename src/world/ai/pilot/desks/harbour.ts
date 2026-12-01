@@ -10,7 +10,7 @@
  *  - EACH PORT GROWN to its next tier where the bank has room.
  *
  * Every berth is left a trading quay, which pays the whole fee.
- * @see portCallFee, stepHarbour, plans/ai-mode-rebuild.md phase 5
+ * @see portCallFee, stepHarbour, plans/ai-mode-rebuild.md
  */
 import { buildCost, callsAMinute, portCallFee, roadCost, upgradeCost } from "../../../../game/build-cost";
 import { featureGateOpen } from "../../../../game/projects";

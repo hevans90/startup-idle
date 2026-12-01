@@ -3,7 +3,7 @@
  * the Reunion, the Old Grudge, Second Opinion, Its Own Hire, the Mirror —
  * each told as book 1 ended: as partners, as steward, as a stranger, or
  * resentful. Its choices reveal the Machine's second ring early, at half
- * price. @see plans/ascension-overhaul.md "Book 2", BOOK2_TALK
+ * price. @see plans/ascension-overhaul.md, BOOK2_TALK
  */
 import { FOUNDERS } from "../founders.catalog";
 import { useExitsStore } from "../../state/exits.store";

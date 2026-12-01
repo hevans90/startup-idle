@@ -12,7 +12,7 @@
  *  - ALIGNMENT: nothing taken from the player, ever, less the Ascensions
  *    put off by its slower meter — what Weights are worth to this player.
  * The plan's bar: none best for more than 60%. `BALANCE=1` prints the split.
- * @see game/machine KEYSTONES, plans/ai-takeover.md §8
+ * @see game/machine KEYSTONES, plans/ai-takeover.md
  */
 import { describe, expect, test } from "bun:test";
 

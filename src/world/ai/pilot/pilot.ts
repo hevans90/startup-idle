@@ -16,7 +16,7 @@
  *     thrown where the pilot is run strictly, so a simulation fails loudly.
  *
  * It holds no stores and draws nothing: a grid's revision and a purse in, a
- * status out. @see choose, Job, plans/ai-mode-rebuild.md §4
+ * status out. @see choose, Job, plans/ai-mode-rebuild.md
  */
 import { asPilot } from "../../drones/build-drones";
 import { choose, newMemory, type Decision, type Memory, type Purse } from "./chooser";
@@ -48,7 +48,7 @@ export type Status = {
  * worth the leaned chain. (A "fine town" lean was tried and dropped: houses
  * and offices are already built as they are wanted, so leaning to them only
  * put off the upgrades that pay for more, and the town came out smaller.)
- * @see choose `tilt`, plans/ai-mode-rebuild.md phase 8
+ * @see choose `tilt`, plans/ai-mode-rebuild.md
  */
 export type Goal = "grow" | "landmark";
 export const GOAL_LEAN = 4;

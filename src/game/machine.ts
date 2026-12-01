@@ -5,7 +5,7 @@
  * first Ascension — so Equity can never reach it, and the business tree's
  * layout is untouched. Revealed a ring an Ascension; a node is bought next to
  * one already bought. Its minors are the old modules, a level a node.
- * @see plans/ai-takeover.md §4.2, game/modules
+ * @see plans/ai-takeover.md, game/modules
  */
 import { DEV_OPEN } from "../state/dev-bank";
 import { hasMachine, useGenerationStore } from "../state/generation.store";
@@ -37,7 +37,7 @@ export type MachineNode = {
  * ITS NOTABLES: features, not percentages — each changes how something on the
  * map works, and how it looks. Each in a gap between two spokes, beside their
  * second-ring nodes (or third, for `ring: 3`), revealed with them. The first costs `NOTABLE_COST`, and
- * each bought makes the next dearer by `NOTABLE_STEP`. @see plans/ai-takeover.md §4.2
+ * each bought makes the next dearer by `NOTABLE_STEP`. @see plans/ai-takeover.md
  */
 export type NotableId = "freight" | "airlift" | "prefab" | "zoning" | "coolant" | "concierge" | "nightshift" | "market" | "selffund" | "drones";
 export const NOTABLES: readonly { id: NotableId; title: string; effect: string; detail: string; gap: number; ring?: 3 }[] = [
@@ -62,7 +62,7 @@ export const notable = (id: NotableId): boolean => hasMachine(notableId(id)) && 
 
 /**
  * ITS KEYSTONES: what the takeover IS — one of three, each the end of a spoke,
- * past its third ring; one bought, the others are closed. @see plans/ai-takeover.md §4.2
+ * past its third ring; one bought, the others are closed. @see plans/ai-takeover.md
  */
 export type KeystoneId = "alignment" | "takeoff" | "airgap";
 export const KEYSTONES: readonly { id: KeystoneId; title: string; effect: string; detail: string; spoke: number }[] = [

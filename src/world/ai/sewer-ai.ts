@@ -12,7 +12,7 @@
  *    standing can take.
  *
  * Laid and bought through the player's own actions. AI mode.
- * @see game/slop, game/processors, plans/underground-sewers.md §9
+ * @see game/slop, game/processors
  */
 import { boreCost, buildCost, pipeCost } from "../../game/build-cost";
 import { PROCESS_RATE, processorKind } from "../../game/processors";

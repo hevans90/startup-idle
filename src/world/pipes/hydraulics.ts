@@ -1,6 +1,6 @@
 /**
  * World v2 — WATER THROUGH THE MAINS, SOLVED AS FLOW: the host's reference
- * solver over the pipe graph. @see plans/pipe-network.md §2
+ * solver over the pipe graph. @see plans/pipe-network.md
  *
  * A NODE holds water and so a head; a LINK holds a discharge. Each step a
  * link's discharge is pushed by the head across it and held back by friction

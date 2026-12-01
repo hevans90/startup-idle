@@ -21,7 +21,7 @@
  * WHAT COMES OUT is a list of shapes for each cell, in the cell's own (u, v),
  * cut to a little more than the cell, as text: the cell's texture is keyed by
  * it, and a straight road's cells, which get the same shapes, share one.
- * @see render/road-paint paintMarks, plans/roads-quality.md
+ * @see render/road-paint paintMarks
  */
 import type { Grid } from "../grid";
 import { idx } from "../grid";

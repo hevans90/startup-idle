@@ -3,7 +3,7 @@
  * transmissions now, and you, the AI, answer. Five chapters — the Founder's
  * Notes, Inheritance Reversed, the Old Town, the Last Sale, Last Light — each
  * told as book 4 ended: you their successor, their partner, or back after
- * leaving. @see plans/ascension-overhaul.md §8 and "Book 5", BOOK5_TALK
+ * leaving. @see plans/ascension-overhaul.md and "Book 5", BOOK5_TALK
  */
 import { useGenerationStore } from "../../state/generation.store";
 import type { Chapter } from "./types";

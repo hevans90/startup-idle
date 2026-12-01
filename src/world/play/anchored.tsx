@@ -2,7 +2,6 @@
  * World v2 — A CARD BESIDE ITS PLACE: what was looked at, shown next to it on
  * the map rather than at the edge, kept there as the map pans and zooms —
  * placed a frame at a time as the event rings are, and kept on screen.
- * @see plans/ui-overhaul.md §3.2
  */
 import { useEffect, useRef, type ReactNode } from "react";
 

@@ -9,7 +9,7 @@
  * losing a little head with every tile it crosses, and stopped dead by
  * anything built. A flood wall is the thing built to stop it; a house is too,
  * but the water stands round it, and the house is AT RISK. @see floodPeak,
- * floodedNow, plans/farms-and-flood-walls.md §4
+ * floodedNow
  */
 import { idx, inBounds, type Grid, type Structure } from "../grid";
 import { housedBy } from "../../game/housing";

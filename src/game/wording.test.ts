@@ -79,7 +79,7 @@ group("an effect line, by hand", () => {
 /**
  * THE CATALOGUES PUT RIGHT, held to the rules from here on. One joins this as
  * phase 2 rewrites it; the rest wait as todos — `bun run wording` lists what
- * is wrong with each. @see plans/polish.md
+ * is wrong with each.
  */
 const CLEARED = new Set<CatalogueId>(Object.keys(CATALOGUES) as CatalogueId[]);
 

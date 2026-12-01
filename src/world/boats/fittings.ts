@@ -6,7 +6,7 @@
  * and the ships sent to the port come for the berths it has: a ferry for a
  * ferry ramp, a yacht for a pontoon. A fitted berth pays less of the plain
  * fee than a trading quay, and does something for the town instead — so what
- * each is worth depends on what the town is short of. @see plans/seaports.md §3
+ * each is worth depends on what the town is short of. @see plans/seaports.md
  *
  * THE TRADING QUAY IS TODAY'S PORT: the full fee, any ship, nothing else. A
  * port never fitted out is all trading quays, and earns what it always did.

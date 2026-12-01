@@ -4,7 +4,7 @@
  * their desk — and what a company is given when its map is first shown.
  * The canvas registers these while a map is mounted; a simulation registers
  * the same ones with no canvas at all. @see WorldCanvas, wirePlayedMap,
- * plans/ai-mode-rebuild.md phase 0
+ * plans/ai-mode-rebuild.md
  */
 import { landOpened } from "./landmarks/late-land";
 import { processorKind, type ProcessorKind } from "../game/processors";

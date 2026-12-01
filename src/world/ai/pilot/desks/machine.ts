@@ -10,7 +10,7 @@
  *
  * Nothing that drinks is put up while what stands is short of water: the
  * Water desk's main comes first. @see coolingState
- * @see plans/ai-mode-rebuild.md phase 5
+ * @see plans/ai-mode-rebuild.md
  */
 import { MAX_HANGARS, MAX_NODES, MAX_SPIRES, agentBonus, agentCost } from "../../../../game/agents";
 import { buildCost } from "../../../../game/build-cost";

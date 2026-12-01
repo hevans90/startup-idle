@@ -9,7 +9,7 @@
  *
  * WHILE YOU WERE AWAY it kept working: on the first look after time away it
  * does what it would have, up to `CATCH_UP` jobs, at once, and says what.
- * @see planner, plans/singularity.md
+ * @see planner
  */
 import { DRONE_SWARM, moduleLevel } from "../../game/modules";
 import { aiTraitNow } from "../../game/ai-trait";

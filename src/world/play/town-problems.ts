@@ -3,7 +3,7 @@
  * unhappy for the same reason, comms says it — "Interns unhappy at home: 214
  * houses, no services" — and their badges go, but for the houses worse off
  * than their street. A big town no longer wears one problem on every roof.
- * @see problemOf, CommsDock, plans/polish.md (UI 5)
+ * @see problemOf, CommsDock
  */
 import { housedBy, residentsIn } from "../../game/housing";
 import type { GeneratorId } from "../../state/generators.store";

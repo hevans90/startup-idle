@@ -4,7 +4,7 @@
  * down their connections and trunks, spilled where they cannot be. The slop
  * comes after the mains because the mains' frame is what says which sewer
  * connections there are. One call, so the scene and the headless sims cannot
- * run them in different orders or leave one out. @see plans/pipe-network.md §5
+ * run them in different orders or leave one out. @see plans/pipe-network.md
  */
 import type { Grid } from "../grid";
 import { stepSlop } from "../slop/tanks";

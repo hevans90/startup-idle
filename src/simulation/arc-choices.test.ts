@@ -19,7 +19,7 @@
  *    cadence model holds the meter. @see singularity-cadence.test.ts
  *
  * The plan's bar: no option best for more than 60% of companies. `BALANCE=1`
- * prints every split. @see plans/ai-takeover.md §5 "Balance"
+ * prints every split. @see plans/ai-takeover.md
  */
 import { describe, expect, test } from "bun:test";
 // THE BOOKS FIRST, as the game loads them: chapters → finale → quest.store →

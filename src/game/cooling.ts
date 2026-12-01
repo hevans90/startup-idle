@@ -5,7 +5,7 @@
  * its agents that run at full power — the rest run at half, as a rack out of
  * reach does. The Data Centre runs `DRY_AGENTS` with no water at all.
  * The rules, pure: what a drinker wants, what its tank holds, how its share
- * moves. @see world/projects/cooling, plans/datacentre-water.md
+ * moves. @see world/projects/cooling
  */
 
 /** Units of water a second an agent at work drinks. */

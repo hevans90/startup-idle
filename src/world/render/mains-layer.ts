@@ -20,7 +20,7 @@
  * THE WATER OVERLAY, with the Pipe tool in hand or turned on: the town dimmed,
  * every main coloured by what it is doing, each building that drinks with its
  * tank as a ring and a mark at each free inlet, and the numbers — the
- * water's depth at each intake, each main's head. @see world/water/mains, plans/pipes-overhaul.md §3
+ * water's depth at each intake, each main's head. @see world/water/mains
  */
 import { Container, Graphics, Matrix, Text, type Geometry, type Mesh, type Shader } from "pixi.js";
 
@@ -56,7 +56,7 @@ const LIFT = 1.1;
  * THE SOLID TUBE: its radius, tiles — 0.18 of a tile's width across, where
  * the strokes were 0.11; its faces round, and its colour for
  * each kind of main — the steel a warm grey, which the night's blue grade
- * turns to grey rather than to violet. @see pipe-mesh, plans/pipe-rendering.md
+ * turns to grey rather than to violet. @see pipe-mesh
  */
 const TUBE_R = 0.09 / Math.SQRT2;
 /** Steel a shade darker than the concrete it stands on, so a main holds against grass; how much thicker a tube is drawn far off. */

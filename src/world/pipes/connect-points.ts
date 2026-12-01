@@ -10,7 +10,7 @@
  *
  * ONCE A STROKE HAS BEGUN, only the ends that would finish it: from water, the
  * inlets and mains; from an inlet, the water and mains; from a slop port, the
- * manholes — and the other way about. Pure. @see plans/pipe-network.md §8
+ * manholes — and the other way about. Pure. @see plans/pipe-network.md
  */
 import { isDrinker } from "../../game/cooling";
 import { NEIGHBOUR } from "../../iso/dir";

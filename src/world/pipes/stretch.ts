@@ -9,7 +9,7 @@
  * reducer is drawn where it changes), or lifted by itself, leaving what it
  * was joined to standing with a cap where that leaves a loose end.
  * For water mains and sewer connections: the pipes above the ground.
- * @see pipeGraph, plans/pipe-network.md §8 "Edit a stretch, not the lot"
+ * @see pipeGraph, plans/pipe-network.md
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { MAIN_BORE, MAIN_END, type Grid } from "../grid";

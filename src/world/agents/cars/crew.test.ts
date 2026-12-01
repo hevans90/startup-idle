@@ -1,7 +1,7 @@
 /**
  * WHO IS IN EACH VEHICLE: somebody drives every one of them but the Machine's,
  * the right sort of somebody, and a car's people are the people who walk away
- * from it. @see crew, plans/vehicle-drivers.md
+ * from it. @see crew
  */
 import { describe, expect, test } from "bun:test";
 

@@ -9,7 +9,7 @@
  * one-tile lateral from the port down into it. The ground decides the rest
  * — where an old run went uphill, which nothing stopped, the solve puts a
  * lift station, and conversion costs nothing. A lateral (a sewer main
- * that reaches a manhole) is new already, and left. @see plans/underground-sewers.md §8
+ * that reaches a manhole) is new already, and left.
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, MAIN_STUB, SEWER_AI, SEWER_BORE, SEWER_FIT, edited, idx, inBounds, type Grid } from "../grid";

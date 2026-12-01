@@ -2,7 +2,7 @@
  * GROUND-TRUTH DATA: what Drone Farming's drones bank from the fields they cut, a unit a field. While there is
  * some, a training run is faster and lands harder — the more banked, the more, up to a busy data plant's — and
  * each run spends a run's worth. Capped at three runs', so it rewards steady harvests, not hoarding. Live state of
- * the session, not saved. @see notable "drones", plans/farms-and-flood-walls.md §3
+ * the session, not saved. @see notable "drones"
  */
 /** What one training run spends, and the most banked. */
 export const TRUTH_RUN = 40;

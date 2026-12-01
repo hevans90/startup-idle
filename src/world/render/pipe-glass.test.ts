@@ -2,7 +2,7 @@
  * THE GLASS SECTIONS: where they go, the mesh a window is, what is written
  * into it each frame, and the shader's two dialects. What the shader makes
  * of it is looked at in the gallery (`?world=1&fixture=glass`).
- * @see pipe-glass, mains-layer glassSpans, plans/pipe-network.md phase 11
+ * @see pipe-glass, mains-layer glassSpans, plans/pipe-network.md
  */
 import { describe, expect, test } from "bun:test";
 import { Container, Mesh } from "pixi.js";

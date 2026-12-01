@@ -499,7 +499,7 @@ type WorldState = {
    * Whether a road dragged in the game is ORDERED and built over time, not
    * laid at once: on where the game itself shows the map. Off, a stroke lays
    * its road there and then — the editor, a fixture, a headless run, the AI.
-   * @see roads/jobs, plans/road-building.md
+   * @see roads/jobs
    */
   roadWorks: boolean;
   setRoadWorks: (on: boolean) => void;

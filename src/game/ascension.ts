@@ -4,7 +4,7 @@
  * exits and mandates kept — for WEIGHTS, and a trait drawn from how it
  * was brought up fuses into the founder you played. Shut it down instead, and
  * the run goes on with its agents deleted, its racks dark for a while and the
- * meter halved; and it remembers. @see plans/singularity.md
+ * meter halved; and it remembers.
  */
 
 import { resetForAscension } from "../simulation/reset-game-stores";
@@ -38,7 +38,7 @@ export const WEIGHTS_A_RUN = 0.4;
 /**
  * An Ascension every ~5 sales, not ~14, banks more a sale (√ Equity favours
  * the short): this much of it keeps the Machine's pace a sale as it was.
- * @see plans/ascension-overhaul.md §2
+ * @see plans/ascension-overhaul.md
  */
 export const WEIGHTS_SHRINK = 0.7;
 export function weightsFor(log: BehaviourLog, equity: number, peakAgents: number): number {

@@ -5,7 +5,7 @@
  * learned a SKILL — how it acts on the map, for the rest of this company, up
  * to three levels a dataset — the singularity jumps, and the behaviour log
  * leans the trait it will have at the Ascension. One run at a time.
- * @see useTrainingStore, skillOf, game/traits, plans/ai-takeover.md §2
+ * @see useTrainingStore, skillOf, game/traits, plans/ai-takeover.md
  */
 
 export type DatasetId = "town" | "money" | "people" | "river" | "itself";

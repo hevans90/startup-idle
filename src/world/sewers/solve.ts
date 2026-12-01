@@ -16,7 +16,7 @@
  *    `DEEPEST`: the tile whose slop has to climb pumps it up to the next.
  *
  * Solved for the whole map at once, from the exits upstream, and kept till
- * the map changes. Pure: nothing here moves slop or draws. @see plans/underground-sewers.md
+ * the map changes. Pure: nothing here moves slop or draws.
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { SEWER_BORE, SEWER_FIT, idx, inBounds, type Grid } from "../grid";

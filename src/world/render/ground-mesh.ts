@@ -1,6 +1,6 @@
 /**
  * World v2 — THE GROUND, SHADED: grass, dirt and sand drawn by a shader on a
- * mesh per band, in place of the sheet's tiles. @see plans/procedural-ground.md
+ * mesh per band, in place of the sheet's tiles.
  *
  * ONE MESH A BAND, in the band's own static tier, so the painter's order is
  * the sprites' was: a hill in front still hides what is behind it. Each cell

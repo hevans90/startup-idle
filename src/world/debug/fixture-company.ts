@@ -147,7 +147,7 @@ export function seedFixtureCompany(): void {
   if (startFixture() === "ascension") { seedAscension(); return; }
   if (startFixture() !== "singularity") return;
   // WITH `&seed=N` (and `&size=`), A COMPANY FROM NOTHING instead: the Model's second generation on a generated map, AI
-  // mode on — a whole run, start to sale, watched in the browser. @see plans/ai-mode-rebuild.md phase 9
+  // mode on — a whole run, start to sale, watched in the browser. @see plans/ai-mode-rebuild.md
   const from = new URLSearchParams(location.search);
   if (from.has("seed")) {
     resetAllGameStores();

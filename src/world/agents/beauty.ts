@@ -3,7 +3,7 @@
  * every need of their kind met, three levels (`BEAUTY_AT`). A street rising a
  * level gets trees, then lamps and benches, then café tables, and bunting between some lamps
  * (@see street-props), and its houses get a little more to like.
- * @see BEAUTY_MOOD, plans/services-overhaul.md §4
+ * @see BEAUTY_MOOD
  */
 import { lanesSettling } from "./lanes/graph";
 import { housedBy, residentsIn } from "../../game/housing";

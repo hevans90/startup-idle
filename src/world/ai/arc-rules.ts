@@ -4,7 +4,7 @@
  * there, and the Lattice goes there. Under the Partnership the AI pays half of
  * what the player builds in its district. And a block picked to be rebuilt
  * has its starter houses cleared, but for the building kept, for the AI to
- * build again taller. @see game/quests/chapters, plans/ai-takeover.md §5
+ * build again taller. @see game/quests/chapters, plans/ai-takeover.md
  */
 import { questCharter, questFlag } from "../../game/quests/effects";
 import { stageNow } from "../../state/ai-singularity.store";

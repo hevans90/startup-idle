@@ -5,7 +5,7 @@
  * The answer is the event's own for AI mode where it has one and that can be
  * taken and paid for, else its default — judged on the town as the events
  * last saw it. With no scene to have seen it, the default. @see answerFor
- * @see plans/ai-mode-rebuild.md phase 5
+ * @see plans/ai-mode-rebuild.md
  */
 import { useMoneyStore } from "../../../../state/money.store";
 import { useWorldStore } from "../../../../state/world.store";

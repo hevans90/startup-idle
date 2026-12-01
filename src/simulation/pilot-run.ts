@@ -5,7 +5,7 @@
  * shops, projects going up — and whoever is driving given each frame to act
  * in. What the balance sim (`simulate-map-run`) models as an abstract town,
  * this plays on the grid: it is how AI mode is held to "plays a whole run".
- * @see stepPeople, stepGrowth, stepSites, plans/ai-mode-rebuild.md phase 0
+ * @see stepPeople, stepGrowth, stepSites, plans/ai-mode-rebuild.md
  *
  * BUILT AS IN THE GAME: roads, pipes and buildings ordered and put up by crews over time (`instant` for the editor's way).
  *

@@ -17,7 +17,7 @@
  *
  * OPENED BY DOING IT ONCE BY HAND, a kind at a time: water suggestions after
  * the player's first main is flowing, sewer ones after their first
- * connection is draining. Kept with the map. @see plans/pipe-network.md §8
+ * connection is draining. Kept with the map. @see plans/pipe-network.md
  */
 import { pipeCost } from "../../game/build-cost";
 import type { Stroke } from "../edit/tools";

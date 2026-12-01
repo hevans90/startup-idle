@@ -237,7 +237,7 @@ export const FOUNDERS: FounderDef[] = [
   // ── The Model (the first Ascension) ─────────────────────────────────────────
   // The company's AI itself, founding a company of its own: it carries every
   // trait the generations before it ended with, and builds the town for you.
-  // Unlocked by the first Ascension, not by exits. @see plans/singularity.md §4b
+  // Unlocked by the first Ascension, not by exits.
   {
     id: "model",
     name: "The Model",

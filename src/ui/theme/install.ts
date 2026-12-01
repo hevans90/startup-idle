@@ -7,7 +7,7 @@
  * sound pitched by it. `--ui-console` is the console's own colour: the founder's
  * teal mixed toward the AI's violet by it; an element that sets its own
  * `--console-ai` takes the class `console-scope` to have it mixed there.
- * @see tokens, plans/ui-overhaul.md §1.1
+ * @see tokens
  */
 import { setConsoleMix } from "../../audio/sound";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";

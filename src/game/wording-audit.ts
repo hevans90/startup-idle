@@ -1,7 +1,7 @@
 /**
  * EVERY MODIFIER'S EFFECT LINE, catalogue by catalogue, and what is wrong with
  * each by the game's rules. The test holds the catalogues already put right
- * to them; `bun run wording` lists what is left. @see game/wording, plans/polish.md
+ * to them; `bun run wording` lists what is left. @see game/wording
  */
 import { JUICE_SHOP_UPGRADES } from "./achievements.juice-shop";
 import { FOUNDERS } from "./founders.catalog";

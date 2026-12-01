@@ -558,7 +558,7 @@ export function mainFillAt(g: Grid, cell: number): number | null {
  * it is — what the run carries a second, and which way that is going, a
  * step to the next tile (nought, nought where it stands still). Null where
  * no water main has been solved. FOR THE TUBES: what a window shows is what
- * is in the pipe behind it. @see plans/pipe-network.md §5
+ * is in the pipe behind it. @see plans/pipe-network.md
  */
 export type MainLive = { fill: number; flow: number; dir: readonly [number, number]; /** The ice in the run here, a share of its bore. */ ice: number };
 export function mainLiveAt(g: Grid, cell: number): MainLive | null {
@@ -1146,7 +1146,7 @@ export function mainProfile(g: Grid, field: WaterField | null, at: number, pumps
  * and each old opening fitted as it behaved: into a building that drinks an
  * outlet, at a pump house a pump intake, at water an intake, else a cap.
  * The old pipes are nowhere but in such a file: this is the only place they
- * are read. Whether anything changed. @see deserializeWorld, plans/pipes-overhaul.md §5
+ * are read. Whether anything changed. @see deserializeWorld
  */
 export function pipesToMains(g: Grid, old: Uint8Array, wet: (x: number, y: number) => boolean = (x, y) => g.pool[idx(g, x, y)] > 0): boolean {
   let changed = false;
@@ -1205,7 +1205,7 @@ export function pipesToMains(g: Grid, old: Uint8Array, wet: (x: number, y: numbe
  * wall to the nearest free inlet — the same bore, the AI's still the AI's —
  * and the old end becomes a length of run. One with no way round is left as
  * it was, feeding nothing, for the Water overlay to show. Whether anything
- * changed. @see plans/pipes-and-slop.md §2
+ * changed.
  */
 export function mainsToPorts(g: Grid, wet: (x: number, y: number) => boolean): boolean {
   let changed = false;
@@ -1235,7 +1235,7 @@ export function mainsToPorts(g: Grid, wet: (x: number, y: number) => boolean): b
  * STUBS: a workplace whose slop port is free and has a sewer beside it is
  * joined to it, a tile of sewer from the port to the trunk, laid by itself;
  * and a stub whose trunk or workplace has gone is taken up. Whether anything
- * changed. @see plans/pipes-and-slop.md §3
+ * changed.
  */
 export function sewerStubs(g: Grid): boolean {
   let changed = false;

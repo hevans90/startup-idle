@@ -4,7 +4,7 @@
  * cliff between them. This works out the heights a stroke's cells need: the
  * hill cut and the foot of it filled, by equal measure, until the run is a
  * flight of ramps. Pure; the store writes the heights in the same command as
- * the paving, so undo takes both back. @see derivedRamp, plans/roads-quality.md
+ * the paving, so undo takes both back. @see derivedRamp
  *
  * HELD WHERE THEY ARE: cells already paved; cells under water, bridged, built
  * on, or with a main or a sewer under them; and each end of the stroke — at

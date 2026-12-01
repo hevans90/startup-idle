@@ -3,7 +3,7 @@
  * strength, moved by the same flows that move the water. What is checked is
  * what a player would see — a river takes it away, a lake holds it, a fall
  * takes it down, a flood thins a spill — and that none of it is made or lost
- * on the way. @see fluid/columns ColumnField.foul, plans/pipe-network.md §4
+ * on the way. @see fluid/columns ColumnField.foul, plans/pipe-network.md
  */
 import { describe, expect, test } from "bun:test";
 

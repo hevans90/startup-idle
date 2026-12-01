@@ -2,7 +2,7 @@
  * THE CONSOLE'S CONTROLS: buttons, a switch, a choice of a few, a slider —
  * each in the tokens' colours, keyboard-complete, a focus ring in the
  * console's colour. A primary button is a choice, so it wears the corners
- * frame. @see plans/ui-overhaul.md §2
+ * frame.
  */
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type ForwardedRef, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";

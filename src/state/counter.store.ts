@@ -3,7 +3,7 @@
  * a bigger allowance, or neither, and it remembers. One open at a time; left
  * unanswered `COUNTER_WAIT` seconds of play, it is neither: a player away is
  * never taken from by default. Not saved: a reload is neither.
- * @see vetoAt, plans/ai-meter-takeover-ascension.md phase 3
+ * @see vetoAt, plans/ai-meter-takeover-ascension.md
  */
 import { create } from "zustand";
 

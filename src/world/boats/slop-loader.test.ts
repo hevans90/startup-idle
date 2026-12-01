@@ -1,7 +1,7 @@
 /**
  * THE SLOP LOADER: a berth fitting that gives a port a slop inlet on each
  * end, a tank the sewer fills, and a barge that empties it.
- * @see slop-loader, plans/seaports.md "Left to do, after the pipes"
+ * @see slop-loader, plans/seaports.md
  */
 import { describe, expect, test } from "bun:test";
 

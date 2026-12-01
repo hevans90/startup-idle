@@ -10,7 +10,7 @@
  * WHY BAKE, rather than draw at runtime as the box cars were: a car in the
  * game is then a sprite and nothing else. No look is drawn mid-frame the first
  * time it shows, the models can be as detailed as they like, and the sheets
- * are PNGs like the rest of the art. @see plans/baked-cars.md
+ * are PNGs like the rest of the art.
  *
  * EACH FRAME IS TWO LAYERS side by side in the page: the paint, white with
  * its light, which the game tints; and the trim, in its own colours, drawn

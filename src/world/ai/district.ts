@@ -7,7 +7,7 @@
  * Inside it the AI builds, converts, repurposes, lays and lifts its streets,
  * and from the Overseer on the streets are its alone; outside it, it only
  * lays cooling pipes to water, and hires and buys upgrades at a desk.
- * @see planner, plans/ai-takeover.md §1.1
+ * @see planner, plans/ai-takeover.md
  */
 import { liveMeter, stageFrom, stageNow, type Stage } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";

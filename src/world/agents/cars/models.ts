@@ -1,7 +1,7 @@
 /**
  * World v2 — THE TOWN'S VEHICLES AS MODELS: small low-poly shapes in code,
  * rendered offline into a sheet by `dev/bake-cars.ts`. A car in the game is a
- * sprite from that sheet; nothing here runs while it plays. @see plans/baked-cars.md
+ * sprite from that sheet; nothing here runs while it plays.
  *
  * IN METRES, as a car is measured: `l` forward from the middle, `w` across
  * (left positive), `z` up from the road. The bake turns them into tiles and

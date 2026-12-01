@@ -2,7 +2,7 @@
  * WHAT THE TUBES ARE TOLD, and the one way the pipes are run: the water in a
  * main at a tile as the solver holds it (`mainLiveAt`), every network's
  * report in one list (`pipeReports`), and one frame of all of them
- * (`stepPipes`). @see plans/pipe-network.md §5
+ * (`stepPipes`). @see plans/pipe-network.md
  */
 import { afterEach, describe, expect, test } from "bun:test";
 

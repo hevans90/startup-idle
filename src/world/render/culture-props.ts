@@ -2,7 +2,7 @@
  * World v2 — THE CULTURE DECK, SEEN IN THE TOWN: each card in force puts
  * something by the buildings it touches — a flag, a sign, a food truck, a
  * palm — so how the company is run can be read off the map. A kind's own card
- * by that kind's workplaces only. @see game/culture, plans/culture-deck.md §4
+ * by that kind's workplaces only. @see game/culture, plans/culture-deck.md
  *
  * WHERE: a GROUND prop on a free tile beside its building, front sides first,
  * one prop a tile — or, the town built up round it, on the pavement of a

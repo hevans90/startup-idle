@@ -5,7 +5,7 @@
  * and what it brings against what the building needs, or why it won't,
  * before it is laid. The pump is chosen here, not offered afterwards; a main
  * already down that cannot lift its water is still offered one from its own
- * card. @see mainStroke, acceptPump, plans/pipe-network.md §8
+ * card. @see mainStroke, acceptPump, plans/pipe-network.md
  */
 import { coolingKept } from "../../game/pollution";
 import { twMerge } from "tailwind-merge";
