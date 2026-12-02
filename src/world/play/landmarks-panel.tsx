@@ -1,6 +1,6 @@
 /**
- * World v2 — THE LANDMARKS, on the map: two at a time — what is going up or
- * can be built now first, then what comes next in the game. Each the same
+ * World v2 — THE LANDMARKS, on the map: every one on offer — what is going up
+ * or can be built now first, then what comes next in the game. Each the same
  * shape whatever its state: its building's picture; its tier, name and what
  * it does; and under them, its price and a button, how far it has got, or
  * what it waits on. @see LANDMARKS
@@ -36,9 +36,6 @@ import { SlopCard } from "./slop-card";
 import { siteTrucks } from "../../game/site-trucks";
 import { Manual } from "../../ui/manual";
 import { useAiDriving } from "../../hooks/use-ai-driving";
-
-/** AT MOST TWO AT A TIME: what is going up or ready first, then what comes next in the game. */
-const SHOWN = 2;
 
 /** "45 seconds", "2 minutes". */
 const formatDuration = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
@@ -88,7 +85,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
     ...going.map((p) => ({ p, state: "going" as const })),
     ...ready.map((p) => ({ p, state: "ready" as const })),
     ...waiting.map((p) => ({ p, state: "waiting" as const })),
-  ].slice(0, SHOWN);
+  ];
   const fresh = ready.filter((p) => !seen.includes(p.id));
   const slop = (owned.vibe_coder ?? 0) >= SLOP_FROM;
 
@@ -127,7 +124,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
             <span aria-hidden className="w-3 text-center text-fg-muted">{isOpen ? "▾" : "▸"}</span>
           </button>
           {isOpen && (
-            <ul className="border-t border-line-quiet">
+            <ul className="max-h-[60vh] overflow-y-auto overscroll-contain border-t border-line-quiet">
               {shown.map(({ p, state }) => (
                 <li key={p.id} data-hint={`landmark-${p.id}`} className="border-t border-line-quiet first:border-t-0">
                   <Landmark p={p} state={state} />
