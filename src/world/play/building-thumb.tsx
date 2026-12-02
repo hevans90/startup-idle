@@ -1,6 +1,6 @@
 /**
  * A BUILDING'S LITTLE PICTURE, for a picker's card: a home as a block in its district's colour, as many floors as it
- * is grown; anything else drawn finished, as the map draws it. @see useLandmarkPicture, BuildBar, ToolDock
+ * is grown; anything else its photograph from the map. @see useLandmarkPicture, BuildBar, ToolDock
  */
 import { IconBuildingMonument } from "@tabler/icons-react";
 import { twMerge } from "tailwind-merge";
@@ -31,11 +31,11 @@ function Block({ def, colour, className }: { def: StructureDef; colour?: number;
 function Picture({ def, className }: { def: StructureDef; className?: string }) {
   const url = useLandmarkPicture(def.id);
   return url
-    ? <img src={url} alt="" draggable={false} className={twMerge("h-10 w-full object-contain", className)} />
+    ? <img src={url} alt="" draggable={false} className={twMerge("h-10 w-full object-cover", className)} />
     : <IconBuildingMonument size={26} stroke={1.2} className={twMerge("h-10 text-fg-faint", className)} />;
 }
 
-/** The picture: a home's block when `home` (or its kit is tiles), else the building drawn. */
+/** The picture: a home's block when `home` (or its kit is tiles), else the building's photograph. */
 export function BuildingThumb({ def, home, colour, className }: { def: StructureDef; home?: boolean; colour?: number; className?: string }) {
   return home || def.render.kind === "tiles" ? <Block def={def} colour={colour} className={className} /> : <Picture def={def} className={className} />;
 }

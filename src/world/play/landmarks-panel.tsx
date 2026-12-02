@@ -152,9 +152,9 @@ function Landmark({ p, state }: { p: ProjectDef; state: "going" | "ready" | "wai
   return (
     <div className={twMerge("flex flex-col gap-2 p-2.5", state === "ready" && "bg-good/5 dark:bg-good/10")}>
       <div className="flex gap-2.5">
-        <div className="flex h-16 w-20 shrink-0 items-end justify-center overflow-hidden border border-line-quiet bg-surface-2 p-1 dark:bg-surface-2">
+        <div className="flex h-16 w-20 shrink-0 items-end justify-center overflow-hidden border border-line-quiet bg-surface-2 dark:bg-surface-2">
           {picture && (
-            <img src={picture} alt="" className={twMerge("max-h-full max-w-full object-contain", waiting && "opacity-50 grayscale")} />
+            <img src={picture} alt="" draggable={false} className={twMerge("h-full w-full object-cover", waiting && "opacity-50 grayscale")} />
           )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
