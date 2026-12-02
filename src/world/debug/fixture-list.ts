@@ -8,7 +8,7 @@ export type FixtureKind = "Towns" | "Water" | "Harbours" | "Roads" | "Land" | "W
 export const FIXTURES: Record<FixtureKind, readonly [FixtureId, string][]> = {
   Towns: [
     ["bigtown", "Big town"], ["singularity", "Singularity"], ["ascension", "Ascension"], ["shops", "Shops"],
-    ["traffic", "Traffic"], ["streets", "Streets"], ["projects", "Projects"], ["demolition", "Demolition"],
+    ["traffic", "Traffic"], ["streets", "Streets"], ["projects", "Projects"], ["demolition", "Demolition"], ["showcase", "Showcase"],
   ],
   Water: [
     ["waterfall", "Waterfall"], ["cascade", "Cascade"], ["plunge", "Plunge"], ["lake", "Lake"], ["islands", "Islands"], ["river", "River"],

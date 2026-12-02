@@ -21,7 +21,9 @@
     "bake:houses": "bun run dev/bake-houses.ts && bun run dev/to-webp.ts",
     "bake:landmarks": "bun run dev/bake-landmarks.ts && bun run dev/to-ktx2.ts landmarks",
     "bake:boats": "bun run dev/bake-boats.ts && bun run dev/to-ktx2.ts boats",
-    "bake:cranes": "bun run dev/bake-cranes.ts && bun run dev/to-ktx2.ts cranes"
+    "bake:cranes": "bun run dev/bake-cranes.ts && bun run dev/to-ktx2.ts cranes",
+    "bake:wiki": "bun run dev/bake-wiki.ts",
+    "shoot:wiki": "bun run dev/shoot-wiki.ts"
   },
   "dependencies": {
     "@arwes/animated": "1.0.0-next.25020502",

@@ -1,0 +1,189 @@
+{
+  "kind-intern": [
+    {
+      "file": "m-intern.webp"
+    }
+  ],
+  "kind-vibe_coder": [
+    {
+      "file": "m-vibe-coder.webp"
+    }
+  ],
+  "kind-10x_dev": [
+    {
+      "file": "m-10x-dev.webp"
+    }
+  ],
+  "hiring": [
+    {
+      "file": "m-hires.webp"
+    }
+  ],
+  "building-kit:intern.t0": [
+    {
+      "file": "m-kit-intern-t0.webp"
+    }
+  ],
+  "building-kit:intern.t1": [
+    {
+      "file": "m-kit-intern-t1.webp"
+    }
+  ],
+  "building-kit:intern.t2": [
+    {
+      "file": "m-kit-intern-t2.webp"
+    }
+  ],
+  "building-kit:intern.landmark": [
+    {
+      "file": "m-kit-intern-landmark.webp"
+    }
+  ],
+  "building-kit:vibe_coder.t0": [
+    {
+      "file": "m-kit-vibe-coder-t0.webp"
+    }
+  ],
+  "building-kit:vibe_coder.t1": [
+    {
+      "file": "m-kit-vibe-coder-t1.webp"
+    }
+  ],
+  "building-kit:vibe_coder.t2": [
+    {
+      "file": "m-kit-vibe-coder-t2.webp"
+    }
+  ],
+  "building-kit:vibe_coder.landmark": [
+    {
+      "file": "m-kit-vibe-coder-landmark.webp"
+    }
+  ],
+  "building-kit:10x_dev.t0": [
+    {
+      "file": "m-kit-10x-dev-t0.webp"
+    }
+  ],
+  "building-kit:10x_dev.t1": [
+    {
+      "file": "m-kit-10x-dev-t1.webp"
+    }
+  ],
+  "building-kit:10x_dev.t2": [
+    {
+      "file": "m-kit-10x-dev-t2.webp"
+    }
+  ],
+  "building-kit:10x_dev.landmark": [
+    {
+      "file": "m-kit-10x-dev-landmark.webp"
+    }
+  ],
+  "housing": [
+    {
+      "file": "m-homes.webp"
+    }
+  ],
+  "house-growth": [
+    {
+      "file": "m-growth.webp"
+    }
+  ],
+  "ship-boat": [
+    {
+      "file": "m-boats.webp"
+    }
+  ],
+  "ship-coaster": [
+    {
+      "file": "m-coaster.webp"
+    }
+  ],
+  "ship-ship": [
+    {
+      "file": "m-ship.webp"
+    }
+  ],
+  "boats": [
+    {
+      "file": "m-fleet.webp"
+    }
+  ],
+  "ferries": [
+    {
+      "file": "m-ferry.webp"
+    }
+  ],
+  "fitting-trade": [
+    {
+      "file": "m-harbour-crane.webp"
+    }
+  ],
+  "fitting-crane": [
+    {
+      "file": "m-cargo-crane.webp"
+    }
+  ],
+  "fitting-hardware": [
+    {
+      "file": "m-hardware-crane.webp"
+    }
+  ],
+  "fitting-gantry": [
+    {
+      "file": "m-gantry.webp"
+    }
+  ],
+  "arrivals": [
+    {
+      "file": "m-arrivals.webp"
+    }
+  ],
+  "traffic": [
+    {
+      "file": "m-traffic.webp"
+    }
+  ],
+  "commute": [
+    {
+      "file": "m-commute.webp"
+    }
+  ],
+  "card-shuttle": [
+    {
+      "file": "m-shuttle.webp"
+    }
+  ],
+  "vegetation": [
+    {
+      "file": "m-trees.webp"
+    }
+  ],
+  "crops": [
+    {
+      "file": "m-crop-wheat.webp",
+      "caption": "Wheat"
+    },
+    {
+      "file": "m-crop-barley.webp",
+      "caption": "Barley"
+    },
+    {
+      "file": "m-crop-rape.webp",
+      "caption": "Rapeseed"
+    },
+    {
+      "file": "m-crop-maize.webp",
+      "caption": "Maize"
+    },
+    {
+      "file": "m-crop-kale.webp",
+      "caption": "Kale"
+    }
+  ],
+  "harvest": [
+    {
+      "file": "m-harvest.webp"
+    }
+  ]
+}

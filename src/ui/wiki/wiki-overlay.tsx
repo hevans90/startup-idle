@@ -12,6 +12,8 @@ import { IconArrowLeft, IconBook2, IconSearch, IconX } from "@tabler/icons-react
 
 import { SECTIONS, type Block, type Line, type Page } from "../../wiki/model";
 import { childrenOf, pageById, pagesIn, parentOf, search } from "../../wiki/registry";
+import { picturesOf, type Pic } from "../../wiki/images";
+import { FOUNDERS } from "../../game/founders.catalog";
 import { usePauseStore } from "../../state/pause.store";
 import { useWikiStore } from "../../state/wiki.store";
 import { FOCUS, Kbd } from "../console";
@@ -68,6 +70,23 @@ function BlockView({ b }: { b: Block }) {
   );
 }
 
+/** One picture, framed, its caption under it. */
+function Picture({ pic, big }: { pic: Pic; big?: boolean }) {
+  const f = "founder" in pic ? FOUNDERS.find((x) => x.id === pic.founder) : undefined;
+  // (A shot of the map fills its frame; a model, cut out, sits in it.)
+  const shot = "baked" in pic && pic.baked.startsWith("s-");
+  return (
+    <figure className="flex flex-col items-center gap-1">
+      <div className={twMerge("flex items-center justify-center overflow-hidden border border-line-quiet bg-surface-2/40", !shot && "p-2", big ? "h-52 w-full" : "h-36 w-full")}>
+        {f && <f.icon size={big ? 120 : 72} stroke={1.2} className="text-console" aria-hidden />}
+        {"baked" in pic && <img src={`${import.meta.env.BASE_URL}wiki/${pic.baked}`} alt={pic.caption ?? ""} loading="lazy" draggable={false}
+          className={shot ? "h-full w-full object-cover" : "max-h-full max-w-full object-contain"} />}
+      </div>
+      {pic.caption && <figcaption className="text-center text-[11px] text-fg-muted"><KindWords text={pic.caption} /></figcaption>}
+    </figure>
+  );
+}
+
 /** A page: its title, what it is, its body made now, and where it leads. */
 function PageView({ p }: { p: Page }) {
   const blocks = useMemo(() => {
@@ -76,12 +95,18 @@ function PageView({ p }: { p: Page }) {
   }, [p]);
   const section = SECTIONS.find(([id]) => id === p.section)?.[1];
   const kids = useMemo(() => childrenOf(p.id), [p]);
+  const pics = useMemo(() => picturesOf(p), [p]);
   const up = parentOf(p);
   return (
     <article className="mx-auto flow-root max-w-3xl text-sm text-fg [&>*+*]:mt-3">
       <div className="text-[10px] uppercase tracking-widest text-fg-muted">{section}{up && <> · <Inline text={`[[${up}]]`} /></>}</div>
       <h2 className="font-display text-2xl tracking-wide"><KindWords text={p.title} /></h2>
+      {/* ITS PICTURES: one beside the words, or several in a row. @see picturesOf */}
+      {pics.length === 1 && <div className="mb-3 w-full sm:float-right sm:mb-2 sm:ml-5 sm:w-64"><Picture pic={pics[0]} big /></div>}
       <p className="text-fg-muted"><Inline text={p.summary} /></p>
+      {pics.length > 1 && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{pics.map((pic, i) => <Picture key={i} pic={pic} />)}</div>
+      )}
       <div className="mt-2 [&>*+*]:mt-3">{blocks.map((b, i) => <BlockView key={i} b={b} />)}</div>
       {/* WHAT IS FILED UNDER IT: every one, linked. */}
       {kids.length > 0 && (

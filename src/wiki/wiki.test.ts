@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { SECTIONS } from "./model";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
+import { bakedFiles } from "./images";
 import { linksOf, pageById, pageForHint, pages, search } from "./registry";
 
 describe("the wiki", () => {
@@ -42,6 +45,11 @@ describe("the wiki", () => {
       owner.set(h, p.id);
     }
     expect(twice).toEqual([]);
+  });
+
+  test("every baked picture is for a real page, and was baked", () => {
+    const bad = bakedFiles().filter((b) => !pageById(b.page) || !existsSync(join(import.meta.dir, "../../public/wiki", b.file)));
+    expect(bad).toEqual([]);
   });
 
   test("search finds a kind by its name", () => {

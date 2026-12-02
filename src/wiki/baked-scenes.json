@@ -1,0 +1,150 @@
+{
+  "map": [
+    {
+      "file": "s-town.webp"
+    }
+  ],
+  "start": [
+    {
+      "file": "s-town.webp"
+    }
+  ],
+  "seasons": [
+    {
+      "file": "s-season-spring.webp",
+      "caption": "Spring"
+    },
+    {
+      "file": "s-season-summer.webp",
+      "caption": "Summer"
+    },
+    {
+      "file": "s-season-autumn.webp",
+      "caption": "Autumn"
+    },
+    {
+      "file": "s-season-winter.webp",
+      "caption": "Winter"
+    }
+  ],
+  "weather": [
+    {
+      "file": "s-snow.webp"
+    }
+  ],
+  "night": [
+    {
+      "file": "s-night.webp"
+    }
+  ],
+  "water": [
+    {
+      "file": "s-river.webp"
+    }
+  ],
+  "ice": [
+    {
+      "file": "s-ice.webp"
+    }
+  ],
+  "pipes": [
+    {
+      "file": "s-mains.webp"
+    }
+  ],
+  "water-mains": [
+    {
+      "file": "s-mains.webp"
+    }
+  ],
+  "view-pipes": [
+    {
+      "file": "s-mains.webp"
+    }
+  ],
+  "cooling": [
+    {
+      "file": "s-cooling.webp"
+    }
+  ],
+  "sewers": [
+    {
+      "file": "s-sewers.webp"
+    }
+  ],
+  "storm-drains": [
+    {
+      "file": "s-sewers.webp"
+    }
+  ],
+  "trade": [
+    {
+      "file": "s-port.webp"
+    }
+  ],
+  "ferries": [
+    {
+      "file": "s-port.webp"
+    }
+  ],
+  "boats": [
+    {
+      "file": "s-port.webp"
+    }
+  ],
+  "farms": [
+    {
+      "file": "s-farms.webp"
+    }
+  ],
+  "crops": [
+    {
+      "file": "s-farms.webp"
+    }
+  ],
+  "harvest": [
+    {
+      "file": "s-farms.webp"
+    }
+  ],
+  "traffic": [
+    {
+      "file": "s-traffic.webp"
+    }
+  ],
+  "beauty": [
+    {
+      "file": "s-streets.webp"
+    }
+  ],
+  "services": [
+    {
+      "file": "s-shops.webp"
+    }
+  ],
+  "view-mood": [
+    {
+      "file": "s-mood.webp"
+    }
+  ],
+  "home-mood": [
+    {
+      "file": "s-mood.webp"
+    }
+  ],
+  "views": [
+    {
+      "file": "s-mood.webp"
+    }
+  ],
+  "event-wildfire": [
+    {
+      "file": "s-event-wildfire.webp"
+    }
+  ],
+  "event-blackout": [
+    {
+      "file": "s-event-blackout.webp"
+    }
+  ]
+}

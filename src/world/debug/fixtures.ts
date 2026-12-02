@@ -37,7 +37,7 @@ export type FixtureId =
   | "roadShapes" | "avenue" | "plaza" | "splitTrap"
   | "river" | "inlet" | "harbour" | "bridge" | "crossing" | "spill" | "cascade" | "lake" | "islands" | "plunge"
   | "waterfall" | "brink"
-  | "firstRoad" | "projects" | "shops" | "singularity" | "bigtown" | "ascension" | "sewers" | "ports" | "pipeyard" | "glass" | "streets" | "traffic" | "cranes" | "shoal" | "hills" | "junctions" | "demolition" | "terrain" | "rough" | "farms" | "waterfront" | "wildfire" | "ground" | "flood" | "harvest";
+  | "firstRoad" | "projects" | "shops" | "singularity" | "bigtown" | "ascension" | "sewers" | "ports" | "pipeyard" | "glass" | "streets" | "traffic" | "cranes" | "shoal" | "hills" | "junctions" | "demolition" | "terrain" | "rough" | "farms" | "waterfront" | "wildfire" | "ground" | "flood" | "harvest" | "showcase";
 
 const set = (g: Grid, x: number, y: number, h: number, ramp = 0) => {
   if (!inBounds(g, x, y)) return;
@@ -1409,7 +1409,7 @@ export function buildGround(g: Grid, material: number) {
  * tiles is what fits in one printed line of numbers, and building it into a
  * sixty-four square map would bury the thing it exists to show.
  */
-export const FIXTURE_SIZE: Partial<Record<FixtureId, number>> = { cranes: 48, brink: 5, crossing: 32, spill: 32, projects: 96, shops: 32, bigtown: 128, sewers: 48, pipeyard: 48, glass: 48, streets: 48, traffic: 48, hills: 48, junctions: 96, demolition: 48, terrain: 64, rough: 48, farms: 48, wildfire: 48, ground: 48, waterfront: 48, flood: 48, harvest: 48 };
+export const FIXTURE_SIZE: Partial<Record<FixtureId, number>> = { cranes: 48, brink: 5, crossing: 32, spill: 32, projects: 96, shops: 32, bigtown: 128, sewers: 48, pipeyard: 48, glass: 48, streets: 48, traffic: 48, hills: 48, junctions: 96, demolition: 48, terrain: 64, rough: 48, farms: 48, wildfire: 48, ground: 48, waterfront: 48, flood: 48, harvest: 48, showcase: 32 };
 
 /**
  * Every fixture id, so `?fixture=` can be checked against something real.
@@ -1421,7 +1421,7 @@ export const FIXTURE_IDS: readonly FixtureId[] = [
   "flat", "ziggurat", "occluder", "rampFan", "roadShapes", "avenue", "plaza",
   "splitTrap", "river", "inlet", "harbour", "bridge", "crossing", "spill", "cascade", "lake", "islands",
   "plunge", "waterfall", "brink",
-  "firstRoad", "projects", "shops", "singularity", "bigtown", "ascension", "sewers", "ports", "pipeyard", "glass", "streets", "traffic", "cranes", "shoal", "hills", "junctions", "demolition", "terrain", "rough", "farms", "wildfire", "ground", "waterfront", "flood", "harvest",
+  "firstRoad", "projects", "shops", "singularity", "bigtown", "ascension", "sewers", "ports", "pipeyard", "glass", "streets", "traffic", "cranes", "shoal", "hills", "junctions", "demolition", "terrain", "rough", "farms", "wildfire", "ground", "waterfront", "flood", "harvest", "showcase",
 ];
 
 export function applyFixture(g: Grid, id: FixtureId, material: number) {
@@ -1477,6 +1477,7 @@ export function applyFixture(g: Grid, id: FixtureId, material: number) {
     case "wildfire": buildWildfire(g, material); recomputeHeightRange(g); return;
     case "ground": buildGround(g, material); recomputeHeightRange(g); return;
     case "waterfront": buildWaterfront(g, material); recomputeHeightRange(g); return;
+    case "showcase": buildShowcase(g, material, showcaseId()); recomputeHeightRange(g); return;
   }
 }
 
@@ -1542,6 +1543,45 @@ export function buildProjects(g: Grid, material: number) {
     put(def, rx, ry, 1);
     rx += def.footprint.w + GAP;
     if (rx > g.w - 6) { rx = 2 + GALLERY_STAGES.length * (4 + GAP) + 2; ry += 4 + GAP; }
+  }
+}
+
+/** How the showcase fits out each size of port, a fitting a berth. */
+const SHOWCASE_FIT: Record<string, string[]> = { "seaport-2": ["crane", "trade"], "seaport-3": ["gantry", "gantry", "crane"] };
+
+/** The building `?show=` names, for the showcase. */
+const showcaseId = () => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get("show"));
+
+/**
+ * ONE BUILDING, FINISHED, ALONE (`?fixture=showcase&show=<def id>`): in the middle of a small flat map, a port on a
+ * river's bank with the water toward the camera, a farm with its fields. For its picture in the wiki. @see dev/shoot-wiki.ts
+ */
+export function buildShowcase(g: Grid, material: number, id: string | null) {
+  clear(g, material);
+  const def = id ? structureDef(id) : undefined;
+  const port = !!def?.port;
+  const x = Math.floor((g.w - (def?.footprint.w ?? 0)) / 2), y = Math.floor((g.h - (def?.footprint.h ?? 0)) / 2);
+  if (port && def) {
+    const wet = (yy: number) => yy >= y + def.footprint.h;
+    for (let xx = 0; xx < g.w; xx++) {
+      for (let yy = 0; yy < g.h; yy++) set(g, xx, yy, wet(yy) ? -HARBOUR_CUT : 0);
+      pond(g, -HARBOUR_FREEBOARD, 1, xx, y + def.footprint.h, xx, g.h - 1);
+    }
+    for (let yy = y + def.footprint.h; yy < g.h; yy++) setInflow(g, 0, yy, HARBOUR_CUT - HARBOUR_FREEBOARD);
+  }
+  if (!def) return;
+  const cmd = placeCommand(g, port ? def : { ...def, placement: undefined }, x, y);
+  if (!cmd) return;
+  commit(g, createHistory(), cmd);
+  const added = cmd.structures?.added[0];
+  const live = added && g.structures.get(added.id);
+  if (live) delete live.residents;
+  // A PORT FITTED OUT, as the crane gallery fits them: a bare one has a trading quay at every berth. @see buildCranes
+  if (live && SHOWCASE_FIT[def.id]) live.fit = SHOWCASE_FIT[def.id];
+  if (def.id === FARM) {
+    const palette = [null, ...TERRAIN_NAMES];
+    vegAll(g, palette);
+    for (const f of cmd.structures?.added ?? []) claimFields(g, palette, f);
   }
 }
 
