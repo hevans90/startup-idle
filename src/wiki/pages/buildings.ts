@@ -1,8 +1,9 @@
 /**
  * THE WIKI'S PAGES: buildings — a page for every structure a player can put
- * down or meet on the map, from the registry itself, with its footprint, the
- * rules for where it stands, its price as the game charges it now, its beds or
- * desks, and what it does; and how every price is made.
+ * down or meet on the map, from the registry itself, with its footprint, its
+ * price as the game charges it now, its beds or desks, and what it does; one
+ * page for each set of the same kind (a kind's homes, the seaport's tiers, the
+ * offices), each filed under its category; and how every price is made.
  * @see world/structures/def, game/build-cost
  */
 import Decimal from "break_infinity.js";
@@ -25,17 +26,14 @@ import {
 } from "../../game/agents";
 import { DRINKERS, PUMP_HEAD } from "../../game/cooling";
 import { PROCESS_RATE, PROCESSORS, processorKind, COMPOST_MOST } from "../../game/processors";
-import { SLOP_FROM } from "../../game/slop";
 import { LATTICE_AGENTS, LATTICE_SECONDS } from "../../world/ai/lattice";
 import { LATTICE_AT } from "../../state/ai-singularity.store";
 import { LAB_REACH, LAB_SHARE } from "../../world/projects/labs";
 import { FARM_REACH } from "../../world/vegetation/fields";
 import { ALONGSIDE } from "../../world/boats/classes";
-import { YARD_DEFS, YARD_WIDTH } from "../../world/landmarks/yard";
-import { STRAIGHTEN_MOST } from "../../world/structures/place";
 import { razeSeconds } from "../../world/lines/jobs";
 import {
-  allStructureDefs, DERELICT, isAiBuilding, LATTICE_RUIN, LEVEE, OFFICES, placementOf, PROCESSOR_DEFS,
+  allStructureDefs, DERELICT, isAiBuilding, LATTICE_RUIN, LEVEE, OFFICES, PROCESSOR_DEFS,
   RACK, PUMP, SEAPORTS, SERVICES, type StructureDef,
 } from "../../world/structures/def";
 import { HOUSE_FLOORS } from "../../world/houses/kits";
@@ -73,11 +71,15 @@ function familyOf(def: StructureDef): Family {
   return "other";
 }
 
-const FAMILY_NAME: Record<Family, string> = {
-  lot: "Housing", office: "Offices", project: "Landmarks", lab: "Labs", processor: "Slop processors", service: "Services",
-  seaport: "Seaports", levee: "Defences", farm: "Land", derelict: "Derelict", rack: "AI racks", pump: "Water", ai: "The AI's own",
-  ruin: "Ruins", other: "From before",
+/** THE CATEGORIES buildings are filed under, in order: what kind of thing each is to the player. */
+export const CATEGORIES = ["Housing", "Workplaces", "Projects", "Services", "Infrastructure", "The AI", "Other"] as const;
+type Category = (typeof CATEGORIES)[number];
+const CATEGORY: Record<Family, Category> = {
+  lot: "Housing", office: "Workplaces", lab: "Workplaces", project: "Projects", service: "Services",
+  seaport: "Infrastructure", processor: "Infrastructure", farm: "Infrastructure", levee: "Infrastructure", pump: "Infrastructure",
+  rack: "The AI", ai: "The AI", ruin: "The AI", derelict: "Other", other: "Other",
 };
+const categoryOf = (def: StructureDef): Category => CATEGORY[familyOf(def)];
 
 /** A def's display name. */
 export function buildingName(def: StructureDef): string {
@@ -85,7 +87,7 @@ export function buildingName(def: StructureDef): string {
   if (lot) return `${cap(kindName(lot[1] as GeneratorId))} lot, ${TIER_NAME[lot[2] as keyof typeof TIER_NAME]}`;
   return cap(def.name);
 }
-export const buildingLink = (def: StructureDef) => `[[building-${def.id}|${buildingName(def)}]]`;
+export const buildingLink = (def: StructureDef) => `[[${buildingPageOf(def.id)}|${buildingName(def)}]]`;
 const linkTo = (id: string) => {
   const d = allStructureDefs().find((x) => x.id === id);
   return d ? buildingLink(d) : id;
@@ -117,25 +119,6 @@ function priceText(def: StructureDef): string {
   if (price) return money(price);
   if (f === "lot") return hasLots(housedBy(def.id)!.id) ? "grown only" : "not sold";
   return "not sold";
-}
-
-/** Where a building may stand, line by line. */
-function placementLines(def: StructureDef): string[] {
-  const p = placementOf(def);
-  const out: string[] = [];
-  if (p.riverside) {
-    out.push(`On a river **bank**, facing the water. A slanted bank is straightened for it, up to **${STRAIGHTEN_MOST(def.footprint.w)}** tile${STRAIGHTEN_MOST(def.footprint.w) === 1 ? "" : "s"}.`);
-  } else if (p.noFrontage) out.push("Needs **no road**.");
-  else out.push("Must **touch a road** along one side; corners don't count.");
-  out.push(`${p.allowOnPaved ? "Can stand on a road, but not" : "Not on a road,"} over a sewer, road works or another building.`);
-  if (p.nearRiver !== undefined) out.push(`Within **${p.nearRiver}** tiles of a river.`);
-  if (p.waterside) out.push("Beside **standing water**: a river, lake or pond.");
-  if (p.dry) out.push("Never in standing water.");
-  out.push(p.autoFlatten ? "The ground is **levelled** when you place it." : "Needs level ground.");
-  if (YARD_DEFS.includes(def.id) && def.footprint.w >= YARD_WIDTH) out.push("Its **yard gate** must open onto a road, front or back, for its lorries.");
-  if (def.ports?.some((q) => q.fluid === "slop" && q.dir === "out")) out.push(`Makes [[slop]]: once you employ **${SLOP_FROM}** vibe coders, it needs a live [[sewers|sewer]] manhole in reach of its outlet.`);
-  if (def.ports?.some((q) => q.dir === "in")) out.push(`Has ${def.ports.some((q) => q.fluid === "slop") ? "slop" : "water"} inlets on its visible faces: pipe to them.`);
-  return out;
 }
 
 /** What it does, by family. */
@@ -322,8 +305,7 @@ function buildingPage(def: StructureDef): Page {
     }
   };
   return {
-    // A landmark's building is told from the landmark itself, in search and the contents.
-    id: `building-${def.id}`, title: p ? `${name} (building)` : name, section: "buildings",
+    id: `building-${def.id}`, title: name, section: "buildings", group: categoryOf(def),
     summary: summaryOf(),
     aliases: [def.name, def.id, ...(f === "lot" ? ["lot", "house", "home", `tier ${TIER_NAME[tierOf(def.id)!]}`] : []), ...(f === "office" ? ["office", "workplace"] : [])],
     hints: [`building-${def.id}`],
@@ -337,16 +319,13 @@ function buildingPage(def: StructureDef): Page {
           ["Price", `**${priceText(def)}**`],
           ...(beds !== null && h ? [["Beds", `**${Number.isFinite(beds) ? beds : "every one hired"}** for ${kindLink(h.id, true)}`] as const] : []),
           ...(DESKS[def.id] ? [["Desks", `**${DESKS[def.id]}** for ${kindLink(workplaceKind(def.id)!, true)}`] as const] : []),
-          ["Type", FAMILY_NAME[f]],
+          ["Category", categoryOf(def)],
           ["Demolition", `**${secs(razeSeconds(def.footprint.w * def.footprint.h))}**`],
         ] },
         { h: "What it does" },
         ...doesBlocks(def),
       ];
       const gate = gateText(def);
-      if (f !== "service" && f !== "ai" && f !== "ruin" && f !== "derelict" && f !== "other") {
-        out.push({ h: "Where it can go" }, { list: placementLines(def) });
-      }
       if (gate) out.push({ note: gate });
       return out;
     },
@@ -361,6 +340,82 @@ const lotOrder = (a: StructureDef, b: StructureDef) => {
   if (!ha || !hb || !ta || !tb) return 0;
   return KINDS.indexOf(ha.id) - KINDS.indexOf(hb.id) || TIERS.indexOf(ta) - TIERS.indexOf(tb);
 };
+
+/* ── SETS OF THE SAME KIND, ONE PAGE EACH ─────────────────────────────────── */
+
+type Group = { id: string; members: StructureDef[] };
+/** A kind's homes, tier by tier; the seaport's tiers; the offices. */
+const GROUPS: Group[] = [
+  ...KINDS.map((k) => ({ id: `building-homes-${k}`, members: TIERS.map((t) => structureDefOf(`kit:${k}.${t}`)).filter((d): d is StructureDef => !!d) })),
+  { id: "building-seaport", members: [...SEAPORTS] },
+  { id: "building-offices", members: [...OFFICES] },
+].filter((g) => g.members.length > 1);
+function structureDefOf(id: string): StructureDef | undefined { return DEFS.find((d) => d.id === id); }
+const GROUP_OF = new Map(GROUPS.flatMap((g) => g.members.map((d) => [d.id, g] as const)));
+
+/** The page a structure is told on: its own, or its set's. */
+export const buildingPageOf = (defId: string): string => GROUP_OF.get(defId)?.id ?? `building-${defId}`;
+/** The structures a building page tells of, in order. */
+export const buildingsOn = (page: string): string[] => GROUPS.find((g) => g.id === page)?.members.map((d) => d.id) ?? (page.startsWith("building-") ? [page.slice(9)] : []);
+/** One of a set, named short beside the others: a home by its tier. */
+export const shortName = (def: StructureDef): string => {
+  const t = def.id.startsWith("kit:") ? tierOf(def.id) : null;
+  return t ? (t === "landmark" ? "Tower" : `Tier ${TIER_NAME[t]}`) : buildingName(def);
+};
+
+/** What each of a set holds and costs, a row each; and what they share. */
+function groupBody(g: Group): Block[] {
+  const first = g.members[0], f = familyOf(first);
+  const out: Block[] = [{ stats: [
+    ["Footprint", and([...new Set(g.members.map((d) => `**${size(d)}**`))]) + " tiles"],
+    ["Category", categoryOf(first)],
+    ["Demolition", and([...new Set(g.members.map((d) => `**${secs(razeSeconds(d.footprint.w * d.footprint.h))}**`))])],
+  ] }];
+  if (f === "lot") {
+    const h = housedBy(first.id)!;
+    out.push({ table: { head: ["Tier", "Beds", "Floors", "Price"], rows: g.members.map((d) => [
+      `**${shortName(d)}**`, `**${safe(() => bedsOf(d.id), h.slots)}**`, `${HOUSE_FLOORS[d.id.slice(4)] ?? "?"}`, priceText(d),
+    ]) } });
+    if (hasLots(h.id)) out.push({ p: `Only tier I is sold, at **${pct(BED_SHARE)}** of the next ${kindName(h.id)}'s hire price per bed, at least **${money(LOT_FLOOR)}**. See [[build-costs]].` });
+    else out.push({ p: `No longer sold: ${kindName(h.id, true)} live on the [[project-campus|Campus]].` });
+    out.push({ list: [
+      "A full home grows a tier when its needs are met and its mood is high enough, and declines if its mood falls well below that. See [[house-growth]].",
+      `Its people take the nearest free [[desks]] at ${and(WORKPLACES[h.id].map(linkTo))}; the walk is their [[commute]].`,
+      "Its [[home-mood|mood]] feeds their [[morale]].",
+    ] });
+  } else if (f === "seaport") {
+    out.push({ table: { head: ["Tier", "Size", "Berths", "A call", "Boats a minute", "Fee now", "Price now"], rows: g.members.map((d) => {
+      const port = d.port!;
+      return [`**${shortName(d)}**`, size(d), `**${port.berths}**`, secs(port.dockSeconds), round(callsAMinute(port), 1), money(safe(() => portCallFee(d.id) ?? 0, 0)), priceText(d)];
+    }) } });
+    out.push({ p: `Boats come down the river to call, and pay a fee each. Click a seaport with Build to upgrade it a tier, on a longer quay, for the difference. See [[seaports]], [[boats]] and [[trade]].` });
+  } else if (f === "office") {
+    out.push({ table: { head: ["Office", "For", "Desks", "Price now"], rows: g.members.map((d) => [
+      `**${buildingName(d)}**`, kindLink(workplaceKind(d.id)!, true), `**${DESKS[d.id] ?? 0}**`, priceText(d),
+    ]) } });
+    out.push({ p: `More desks for their kind wherever you put them, and a shorter [[commute]] for nearby homes. Each costs **${OFFICE_HIRES}** times the next hire's price, with a floor. A café or kombucha bar within **${CAFE_REACH}** tiles gives its desks **+${pct(CAFE_BOOST)}**: see [[desks]].` });
+  }
+  const gates = [...new Set(g.members.map(gateText).filter((x): x is string => !!x))];
+  for (const gate of gates) out.push({ note: gate });
+  return out;
+}
+
+function groupPage(g: Group): Page {
+  const first = g.members[0], f = familyOf(first), h = f === "lot" ? housedBy(first.id)! : null;
+  const title = h ? `${cap(kindName(h.id))} homes` : f === "seaport" ? "Seaport" : "Offices";
+  const summary = h
+    ? (hasLots(h.id) ? `Beds for ${kindName(h.id, true)}: bought at tier I, grown in place.` : `Homes for ${kindName(h.id, true)}, no longer sold.`)
+    : f === "seaport" ? `A quay where boats call and pay, in ${g.members.length} tiers.` : "More desks, one office for each kind.";
+  return {
+    id: g.id, title, section: "buildings", group: categoryOf(first), summary,
+    also: g.members.map((d) => `building-${d.id}`),
+    aliases: [...g.members.map((d) => d.name), ...(h ? ["lot", "lots", "house", "home", "tier"] : []), ...(f === "office" ? ["office", "workplace"] : []), ...(f === "seaport" ? ["port", "quay", "harbour"] : [])],
+    hints: g.members.map((d) => `building-${d.id}`),
+    see: [...new Set(["buildings", ...(h ? ["housing", "house-growth", `kind-${h.id}`] : []), ...(f === "office" ? ["desks", "commute"] : []), ...(f === "seaport" ? ["seaports", "boats"] : []), "build-costs"])],
+    kind: h?.id === "vibe_coder" ? "vibe" : h?.id === "10x_dev" ? "10x" : undefined,
+    body: () => groupBody(g),
+  };
+}
 
 /** The rows of the price formulas, with what each costs now. */
 function formulaRows(): string[][] {
@@ -390,15 +445,14 @@ export const BUILDING_PAGES: Page[] = [
     hints: [],
     see: ["build-costs", "tool-placeStructure", "housing", "landmarks", "services"],
     body: () => {
-      const fams: Family[] = ["lot", "office", "lab", "rack", "seaport", "processor", "farm", "levee", "project", "service", "ai", "derelict", "ruin", "pump", "other"];
       const out: Block[] = [
         { p: "Buy buildings with [[tool-placeStructure|Build]] (**B**); new rows open as you go. Your people raise landmarks as [[landmarks|projects]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it." },
         { p: `Placed something by mistake? Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
       ];
-      for (const fam of fams) {
-        const defs = DEFS.filter((d) => familyOf(d) === fam).sort(lotOrder);
+      for (const c of CATEGORIES) {
+        const defs = DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder);
         if (!defs.length) continue;
-        out.push({ h: FAMILY_NAME[fam] });
+        out.push({ h: c });
         out.push({ table: { head: ["Building", "Size", "Price now", "Holds"], rows: defs.map((d) => {
           const h = housedBy(d.id);
           const holds = h ? `${Number.isFinite(h.slots) ? h.slots : "all"} beds` : DESKS[d.id] ? `${DESKS[d.id]} desks` : d.port ? `${d.port.berths} berth${d.port.berths === 1 ? "" : "s"}` : "";
@@ -438,5 +492,9 @@ export const BUILDING_PAGES: Page[] = [
       { note: "Prices that follow income are cheapest early: buy the lots and offices you'll need before a big jump in earnings.", tone: "tip" },
     ],
   },
-  ...DEFS.map(buildingPage),
+  // Filed by category; a set of the same kind on one page, where its first would be.
+  ...CATEGORIES.flatMap((c) => DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder).flatMap((d) => {
+    const g = GROUP_OF.get(d.id);
+    return !g ? [buildingPage(d)] : g.members[0] === d ? [groupPage(g)] : [];
+  })),
 ];

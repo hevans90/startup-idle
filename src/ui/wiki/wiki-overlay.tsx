@@ -87,6 +87,13 @@ function Picture({ pic, big }: { pic: Pic; big?: boolean }) {
   );
 }
 
+/** Pages under their headings (a building's category), in the order they first come; those with none together. */
+function groupsOf(ps: readonly Page[]): [string | undefined, Page[]][] {
+  const out = new Map<string | undefined, Page[]>();
+  for (const p of ps) { const l = out.get(p.group); if (l) l.push(p); else out.set(p.group, [p]); }
+  return [...out];
+}
+
 /** A page: its title, what it is, its body made now, and where it leads. */
 function PageView({ p }: { p: Page }) {
   const blocks = useMemo(() => {
@@ -112,7 +119,12 @@ function PageView({ p }: { p: Page }) {
       {kids.length > 0 && (
         <div className="mt-4 border-t border-line-quiet pt-3">
           <h3 className="mb-2 font-display text-xs uppercase tracking-widest text-fg-muted">Every one ({kids.length})</h3>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-4 gap-y-1">{kids.map((k) => <span key={k.id}><Inline text={`[[${k.id}]]`} /></span>)}</div>
+          {groupsOf(kids).map(([g, ks]) => (
+            <div key={g ?? ""} className="mt-2 first-of-type:mt-0">
+              {g && <h4 className="mb-1 text-[10px] uppercase tracking-widest text-fg-faint">{g}</h4>}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-4 gap-y-1">{ks.map((k) => <span key={k.id}><Inline text={`[[${k.id}]]`} /></span>)}</div>
+            </div>
+          ))}
         </div>
       )}
       {!!p.see?.length && (
@@ -150,9 +162,11 @@ function Contents({ onPick }: { onPick?: () => void }) {
 }
 
 /** The side: the sections, the page open lit. */
-function Side({ at }: { at: string }) {
+function Side({ at: asked }: { at: string }) {
   const go = useWikiStore((s) => s.go);
-  const page = pageById(at);
+  const page = pageById(asked);
+  // (An old page's id opens the page it is part of now: that one is lit.)
+  const at = page?.id ?? asked;
   const here = page?.section;
   const family = page ? parentOf(page) ?? page.id : undefined;
   const [open, setOpen] = useState<string | null>(here ?? null);
@@ -177,9 +191,16 @@ function Side({ at }: { at: string }) {
                     {/* Its own pages, while it or one of them is open. */}
                     {family === p.id && (
                       <ul className="ml-2 border-l border-line-quiet">
-                        {childrenOf(p.id).map((k) => (
-                          <li key={k.id}><button type="button" onClick={() => go(k.id)}
-                            className={twMerge("w-full cursor-pointer px-2 py-0.5 text-left text-[11px]", k.id === at ? "bg-surface-2 text-console" : "text-fg-muted hover:text-fg", FOCUS)}><KindWords text={k.title} /></button></li>
+                        {groupsOf(childrenOf(p.id)).map(([g, ks]) => (
+                          <li key={g ?? ""}>
+                            {g && <div className="px-2 pt-1.5 pb-0.5 text-[10px] uppercase tracking-widest text-fg-faint">{g}</div>}
+                            <ul>
+                              {ks.map((k) => (
+                                <li key={k.id}><button type="button" onClick={() => go(k.id)}
+                                  className={twMerge("w-full cursor-pointer px-2 py-0.5 text-left text-[11px]", k.id === at ? "bg-surface-2 text-console" : "text-fg-muted hover:text-fg", FOCUS)}><KindWords text={k.title} /></button></li>
+                              ))}
+                            </ul>
+                          </li>
                         ))}
                       </ul>
                     )}

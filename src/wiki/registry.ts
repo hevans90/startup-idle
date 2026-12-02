@@ -6,6 +6,8 @@ import type { Page, SectionId } from "./model";
 import { ALL_PAGES } from "./pages";
 
 const byId = new Map(ALL_PAGES.map((p) => [p.id, p]));
+// (A page merged into another still opens: on the one it is part of now.)
+for (const p of ALL_PAGES) for (const id of p.also ?? []) if (!byId.has(id)) byId.set(id, p);
 const byHint = new Map<string, string>();
 for (const p of ALL_PAGES) for (const h of p.hints ?? []) byHint.set(h, p.id);
 

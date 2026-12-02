@@ -14,6 +14,7 @@ import bakedLoops from "./baked-loops.json";
 import bakedModels from "./baked-models.json";
 import bakedScenes from "./baked-scenes.json";
 import type { Page } from "./model";
+import { buildingsOn, shortName } from "./pages/buildings";
 
 export type Pic =
   | { founder: string; caption?: string }
@@ -35,6 +36,15 @@ const drawn = (defId: string, caption?: string): Pic[] => {
 const loops = (defId: string): Pic[] => [LOOP[defId]?.build, LOOP[defId]?.raze].filter((f): f is string => !!f).map((baked) => ({ baked }));
 /** A building's own page: its picture, it going up, and it coming down. */
 const own = (defId: string): Pic[] => [...drawn(defId), ...loops(defId)];
+/** A page for a set of the same kind: each one's picture (a home's model), named; then their loops. */
+const set = (ids: string[]): Pic[] => [
+  ...ids.flatMap((id) => {
+    const def = structureDef(id), name = def ? shortName(def) : id;
+    const pics = drawn(id, name);
+    return pics.length ? pics : (BAKED[`building-${id}`] ?? []).map((b) => ({ baked: b.file, caption: name }));
+  }),
+  ...ids.flatMap(loops),
+];
 
 /** Pages that show buildings that are not their own. */
 const SHOWS: Record<string, () => Pic[]> = {
@@ -54,7 +64,7 @@ export function picturesOf(p: Page): Pic[] {
   const out: Pic[] = [];
   const [head, ...rest] = p.id.split("-");
   const tail = rest.join("-");
-  if (head === "building") out.push(...own(tail));
+  if (head === "building") { const ids = buildingsOn(p.id); out.push(...(ids.length > 1 ? set(ids) : own(tail))); }
   if (head === "project") { const pr = PROJECTS.find((x) => x.id === tail); if (pr) out.push(...own(pr.structure)); }
   if (head === "service" && structureDef(tail)) out.push(...own(tail));
   if (head === "founder") out.push({ founder: tail });

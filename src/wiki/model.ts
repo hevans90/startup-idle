@@ -60,6 +60,10 @@ export type Page = {
   body: () => readonly Block[];
   /** Drawn in a kind's colours: a vibe coder's rainbow, a 10x dev's glow. @see KindWords */
   kind?: string;
+  /** The heading it is listed under among the pages filed with it: a building's category. */
+  group?: string;
+  /** Other ids it answers to: those of pages merged into it, so links and lookups to them still land. */
+  also?: readonly string[];
 };
 
 /** A page, its id defaulted from its title. */
