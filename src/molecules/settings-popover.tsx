@@ -8,6 +8,7 @@ import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { useSessionStore } from "../state/session.store";
 import { useCalendarStore } from "../state/calendar.store";
 import { useThemeStore } from "../state/theme.store";
+import { useTutorialStore } from "../state/tutorial.store";
 import { Button, FOCUS, Field, Label, POPOVER_BARE, Segmented, Toggle } from "../ui/console";
 import { SoundControls } from "./sound-controls";
 import { WaterDiagnostic } from "./water-diagnostic";
@@ -42,6 +43,8 @@ export const SettingsPopover = ({
   const eventsOff = useSessionStore((s) => s.mapEventsOff);
   const setEventsOff = useSessionStore((s) => s.setMapEventsOff);
   const showFps = useGlobalSettingsStore((s) => s.showFps);
+  const tutorialOff = useTutorialStore((s) => s.off);
+  const setTutorialOff = useTutorialStore((s) => s.setOff);
   const setShowFps = useGlobalSettingsStore((s) => s.setShowFps);
   return (
     <Popover
@@ -95,6 +98,10 @@ export const SettingsPopover = ({
           <SoundControls />
         </Group>
         <Group title="Progress">
+          {/* The tutorial's tips, off with Skip, back on here: what was shown stays shown. @see TutorialTip */}
+          <Field label="Tutorial" hint="A tip, the game paused, the first time you meet each system">
+            <Toggle label="Tutorial tips" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
+          </Field>
           <Button variant="danger" confirm="Press again: wipe everything" className="w-full"
             onClick={() => {
               // Every game store (the founder too), so a reset returns to founding.

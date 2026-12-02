@@ -35,6 +35,12 @@ import { useGlobalSettingsStore } from "./state/global-settings.store";
 import { listen, setLevel, setMix } from "./audio/sound";
 import { formatCurrency } from "./utils/money-utils";
 import { NoticeToast } from "./ui/comms/notice-toast";
+import { isPaused } from "./state/pause.store";
+import { TutorialTip } from "./ui/tutorial/tutorial-tip";
+import { installPauseClocks } from "./game/pause-clocks";
+
+// What a pause must hold that runs by the wall clock. @see installPauseClocks
+installPauseClocks();
 
 
 
@@ -169,6 +175,13 @@ function App() {
     evaluateAchievements(undefined, { batch: true });
 
     const id = setInterval(() => {
+      // PAUSED: nothing earned, and the clocks kept at now, so the pause is not paid out after. @see usePauseStore
+      if (isPaused()) {
+        const now = Date.now();
+        useGeneratorStore.setState({ globalLastTick: now });
+        useInnovationStore.setState({ globalLastTick: now });
+        return;
+      }
       useGeneratorStore.getState().tickGenerators();
       useInnovationStore.getState().tickManagers();
       const now = Date.now();
@@ -184,6 +197,8 @@ function App() {
     <FloatingTree>
       {/* COMMS' NOTICES: a refusal, by the pointer. @see NoticeToast */}
       <NoticeToast />
+      {/* THE TUTORIAL: each system explained the first time it is met, the game paused. @see TutorialTip */}
+      <TutorialTip />
       {/* THE FRAME RATE, bottom right, by the setting or ?fps. @see FpsCounter */}
       <FpsCounter />
 

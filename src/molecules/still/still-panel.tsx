@@ -115,7 +115,7 @@ export function StillPanel() {
   const place = picked ? juicePlace(picked) : null;
 
   return (
-    <Panel title="Vape shop" tone="juice" controls={<Num role="juice" className="font-display text-sm">{n0(juice)} <span className="text-[10px] text-fg-muted">juice</span></Num>}>
+    <Panel title="Vape shop" tone="juice" hint="still" controls={<Num role="juice" className="font-display text-sm">{n0(juice)} <span className="text-[10px] text-fg-muted">juice</span></Num>}>
       <div className="relative mx-auto w-full max-w-[36rem]" style={{ aspectRatio: `${W} / ${H}` }}>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
         {/* THE FLASK: what there is, and how fast it goes. Stirred by the pointer. */}

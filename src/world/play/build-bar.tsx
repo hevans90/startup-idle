@@ -344,18 +344,18 @@ export function BuildBar({ className }: { className?: string }) {
       <DockButton name="Morale" hint="Tint every house by its morale" data-hint="mood" on={moodOverlay} onClick={() => setMoodOverlay(!moodOverlay)}>
         <IconMoodSmile size={18} stroke={1.7} />
       </DockButton>
-      <DockButton name="Earnings" hint="Tint every street by what it earns, and list the best" on={earningsOverlay} onClick={() => setEarningsOverlay(!earningsOverlay)}>
+      <DockButton name="Earnings" data-hint="earnings" hint="Tint every street by what it earns, and list the best" on={earningsOverlay} onClick={() => setEarningsOverlay(!earningsOverlay)}>
         <IconCoin size={18} stroke={1.7} />
       </DockButton>
       {(mainsOpen || sewersOpen) && (
-        <DockButton name="Pipes" hint="Every pipe by what it is doing, and a list of them: water or sewers. On too with the Pipe or Sewer tool in hand"
+        <DockButton name="Pipes" data-hint="pipes-view" hint="Every pipe by what it is doing, and a list of them: water or sewers. On too with the Pipe or Sewer tool in hand"
           on={waterOverlay || sewerView || tool === "pipe" || tool === "sewer"}
           onClick={() => { const on = waterOverlay || sewerView; setWaterOverlay(!on && mainsOpen); setSewerView(!on && !mainsOpen); }}>
           <IconDroplet size={18} stroke={1.7} />
         </DockButton>
       )}
       {open && (
-        <DockButton name="AI mode" hint="The AI plays the company itself" tone="var(--ui-ai)" on={aiMode} onClick={() => {
+        <DockButton name="AI mode" data-hint="ai-mode" hint="The AI plays the company itself" tone="var(--ui-ai)" on={aiMode} onClick={() => {
           setAiMode({ aiMode: !aiMode });
           // THE HANDOVER, said: the company's AI takes the whole of it now. @see ownDesk
           if (!aiMode && useFounderStore.getState().selectedFounderId !== "model") useWorldStore.getState().pushAiMemo("I'll take it from here. Say if you want something back.");
@@ -363,7 +363,7 @@ export function BuildBar({ className }: { className?: string }) {
           <IconRobot size={18} stroke={1.7} />
         </DockButton>
       )}
-      <DockButton name="Labels" hint="Show or hide what each building is and how it is doing" on={labels} onClick={() => setLabels(!labels)}>
+      <DockButton name="Labels" data-hint="labels" hint="Show or hide what each building is and how it is doing" on={labels} onClick={() => setLabels(!labels)}>
         <IconTag size={18} stroke={1.7} />
       </DockButton>
     </>
@@ -516,7 +516,7 @@ export function BuildBar({ className }: { className?: string }) {
           {/* VIEWS from here: what you see, not what you hold — on a phone, behind a button. */}
           <Rule />
           {phone ? (
-            <DockButton name="Views" hint="What the map shows" aria-expanded={viewsOpen} on={viewsOpen} onClick={() => setViewsOpen(!viewsOpen)}>
+            <DockButton name="Views" data-hint="views" hint="What the map shows" aria-expanded={viewsOpen} on={viewsOpen} onClick={() => setViewsOpen(!viewsOpen)}>
               <IconAdjustmentsHorizontal size={18} stroke={1.7} />
             </DockButton>
           ) : views}

@@ -43,14 +43,14 @@ export const AiSingularityReadout = ({ className, compact = false }: { className
     : <>{pct.toFixed(1)}% <span className={rate > 0 ? "text-ai" : "text-fg-faint"}>{rate > 0 ? "▲" : rate < 0 ? "▼" : ""}</span></>;
   if (compact) {
     return (
-      <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`}
+      <button ref={box} type="button" data-hint="ai-meter" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`}
         className={twMerge("shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap font-display text-xs tabular-nums text-ai hover:bg-surface-2", FOCUS, className)}>
         AI <span className="text-fg">{detail}</span>
       </button>
     );
   }
   return (
-    <button ref={box} type="button" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`} className={twMerge("w-44 shrink-0 cursor-pointer flex-col justify-center text-left hover:bg-surface-2", FOCUS, className)}>
+    <button ref={box} type="button" data-hint="ai-meter" onClick={open} title={waiting ? "The AI is waiting: begin" : `The AI · ${stage.name} · ${meterStatus().text}`} className={twMerge("w-44 shrink-0 cursor-pointer flex-col justify-center text-left hover:bg-surface-2", FOCUS, className)}>
       <Meter tone="ai" value={pct / 100} label={`AI · ${stage.name}`} detail={detail} />
     </button>
   );

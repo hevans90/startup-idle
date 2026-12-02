@@ -21,6 +21,7 @@ import { usePrestigeStore } from "../state/prestige.store";
 import { useSessionStore } from "../state/session.store";
 import { useUpgradeStore } from "../state/upgrades.store";
 import { useValuationStore } from "../state/valuation.store";
+import { useTutorialStore } from "../state/tutorial.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { retireRunSave } from "../world/io/world-save";
 
@@ -82,6 +83,8 @@ export function resetAllGameStores(): void {
   // Prestige FIRST, so the run reset below sees neutral modifiers (no free
   // Acqui-hire levels granted on a total wipe).
   usePrestigeStore.getState().reset();
+  // The tutorial from the start: a true new game explains itself again. @see useTutorialStore
+  useTutorialStore.getState().reset();
   // The generations FIRST too: a true new game begins at the first, and the run reset below
   // must not read the old one's sales, Machine or legacy. @see useGenerationStore, afterSale
   useGenerationStore.setState({

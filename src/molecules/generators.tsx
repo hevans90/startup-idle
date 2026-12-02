@@ -48,7 +48,7 @@ export const Generators = () => {
   const equityHeadcountMult = 1 + prestige.headcountPerEmployee * totalEmployees;
 
   return (
-    <Panel title="Employees" className="mx-2">
+    <Panel title="Employees" className="mx-2" hint="employees">
     <div className="-mx-2 flex flex-col">
       {/* NOBODY TO HIRE YET: the first hire waits on the founder's garage,
           built on the map. @see game/projects */}
@@ -62,6 +62,7 @@ export const Generators = () => {
           <PopoverTrigger asChild>
             <div
               key={gen.id}
+              data-hint={`hire-${gen.id}`}
               tabIndex={0}
               className={twMerge("flex responsive-text-sm items-center gap-1 px-2 py-1 hover:cursor-help hover:bg-surface-2", FOCUS)}
             >

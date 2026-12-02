@@ -56,7 +56,7 @@ export const SkillTreeOverlay = ({ onClose }: { onClose: () => void }) => {
   }, [respecPoints, respecMode]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="The acquisition tree" className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
+    <div role="dialog" aria-modal="true" aria-label="The acquisition tree" data-hint="skill-tree" className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
       {/* THE HEADER: what there is to spend, the search, respec, and the way out. */}
       <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line-quiet bg-surface-1 px-4 py-2">
         <div className="flex items-center gap-5 text-sm">

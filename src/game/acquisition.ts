@@ -170,6 +170,8 @@ export const offerPremium = () => {
 let premium: { mult: number; until: number } | null = null;
 export function setOfferPremium(mult: number, until: number): void { premium = { mult, until }; }
 export function clearOfferPremium(): void { premium = null; }
+/** The premium's deadline moved on by a pause. @see shiftClocks */
+export function shiftOfferPremium(ms: number): void { if (premium) premium = { ...premium, until: premium.until + ms }; }
 /** The premium a sale agreed now would carry: 1 for none. */
 export function offerPremiumNow(now = Date.now()): number {
   return premium && now < premium.until ? premium.mult : 1;

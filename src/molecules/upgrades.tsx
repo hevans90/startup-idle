@@ -118,7 +118,7 @@ export const Upgrades = () => {
 
   return (
     // A GRID OF CORNERS CARDS, what can be afforded lit; what is bought, below, by its initials.
-    <Panel title="Upgrades" className="mx-2" controls={<Label>{unlockedUpgrades.length} bought</Label>}>
+    <Panel title="Upgrades" className="mx-2" hint="upgrades" controls={<Label>{unlockedUpgrades.length} bought</Label>}>
       {visibleUpgrades.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
           {visibleUpgrades.map((upg) => {
@@ -126,7 +126,7 @@ export const Upgrades = () => {
             return (
               <Popover key={upg.id} openOnHover={true} placement="bottom">
                 <PopoverTrigger asChild>
-                  <Tile lit={can && !driving} disabled={!can || driving} onClick={() => unlockUpgrade(upg.id)}
+                  <Tile lit={can && !driving} disabled={!can || driving} onClick={() => unlockUpgrade(upg.id)} data-hint={`upgrade-${upg.id}`}
                     className="flex w-full flex-col items-start gap-0.5 p-2 text-xs">
                     <GenLabel id={upg.id} text={upg.name} />
                     <span className={twMerge("tabular-nums", can ? "text-money" : "text-fg-faint")}>{formatCurrency(upg.cost)}</span>

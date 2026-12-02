@@ -198,7 +198,7 @@ export function LinkedOut() {
   const [tab, setTab] = useState<"jobs" | "company" | "connections">("jobs");
   if (!open) return null;
   return (
-    <Dialog title="LinkedOut" kicker={`Your company · ${"★".repeat(stars)}`} wide onClose={() => setOpen(false)}>
+    <Dialog title="LinkedOut" hint="linkedout" kicker={`Your company · ${"★".repeat(stars)}`} wide onClose={() => setOpen(false)}>
       <div className="-mt-2 mb-3 flex items-center justify-between gap-2">
         <Wordmark />
         <span className="text-[10px] uppercase tracking-widest text-fg-faint">Where leaders are found</span>

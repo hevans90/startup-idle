@@ -36,7 +36,7 @@ export const OfflineSummaryModal = ({
   ).filter(([, n]) => n > 0);
 
   return (
-    <Dialog title="Welcome back" onClose={onClose}
+    <Dialog title="Welcome back" hint="welcome-back" onClose={onClose}
       kicker={`Away ${fmtDuration(summary.elapsedMs)}${summary.wasCapped ? " · the last 2 days credited" : ""}`}
       actions={<Button variant="primary" onClick={onClose}>Continue the grind</Button>}>
       <div className="flex flex-col gap-1.5">

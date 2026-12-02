@@ -27,7 +27,7 @@ export const InnovationManagers = () => {
   const disableManagers = usePrestigeStore((s) => s.modifiers.disableManagers);
 
   return (
-    <div className="w-full flex flex-col gap-6 select-none mt-2">
+    <div data-hint="managers" className="w-full flex flex-col gap-6 select-none mt-2">
       {disableManagers && (
         <div className="border border-bad-line bg-bad-soft px-3 py-2 text-xs text-bad">
           <span className="font-semibold">Bootstrapped</span> — managers and

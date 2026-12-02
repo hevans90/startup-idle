@@ -72,7 +72,7 @@ export function DataCentre({ className }: { className?: string }) {
   const meter = useRef<HTMLDivElement>(null);
   useTakeoverGlitch(meter);
   return (
-    <div className={twMerge("text-xs text-fg", className)}>
+    <div data-hint="datacentre" className={twMerge("text-xs text-fg", className)}>
       {/* THE SINGULARITY: how far, and which way. */}
       <div ref={meter}>
         <Tooltip content={<ul className="max-w-72 text-xs tabular-nums">{meterMovers().map((m) => <li key={m}>{m}</li>)}</ul>}>
@@ -423,7 +423,7 @@ function Training() {
   const on = dataset(current?.dataset);
   const level = on ? (skills[on.id] ?? 0) : 0;
   return (
-    <div className={SECTION} title="Trades the agent boost for a skill this company, and jumps the AI. Shapes what it becomes">
+    <div data-hint="training" className={SECTION} title="Trades the agent boost for a skill this company, and jumps the AI. Shapes what it becomes">
     <Section label={`Training · ${fmtSeconds(seconds)}`}>
       {/* GROUND TRUTH banked by the farms' drones: what the next run spends. @see groundTruth */}
       {(notable("drones") || truth > 0) && (

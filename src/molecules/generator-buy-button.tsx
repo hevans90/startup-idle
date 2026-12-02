@@ -20,6 +20,7 @@ export const GeneratorBuyButton = ({
 
   return (
     <Button
+      data-hint={`buy-${id}`}
       onClick={onPurchase}
       disabled={blocked}
       title={!housed ? "No housing — build somewhere for them to live" : undefined}

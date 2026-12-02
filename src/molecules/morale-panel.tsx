@@ -100,7 +100,7 @@ export function MoralePanel({ className }: { className?: string }) {
   const { scores, parts, effective, hired } = useMorale();
   const setOverlay = useWorldStore((s) => s.setMoodOverlay);
   return (
-    <Panel title="Morale" className={className}
+    <Panel title="Morale" hint="morale" className={className}
       help={`Each kind's morale runs ${-SATISFACTION_MAX} to +${SATISFACTION_MAX} and drifts toward the sum of its parts. Output is ×0.5 at the bottom, ×1 at 0, ×2 at the top.`}>
       <KeystoneNote />
       <div className="flex flex-col divide-y divide-line-quiet">
@@ -149,7 +149,7 @@ export function MoraleStrip({ className }: { className?: string }) {
   const kinds = KINDS.filter(hired);
   if (!kinds.length) return null;
   return (
-    <section aria-label="Morale" className={twMerge("flex flex-col gap-2 border border-line-quiet bg-surface-1 px-3 py-2", className)}>
+    <section aria-label="Morale" data-hint="morale" className={twMerge("flex flex-col gap-2 border border-line-quiet bg-surface-1 px-3 py-2", className)}>
       <header className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-display text-xs uppercase tracking-widest">
           <span aria-hidden className="h-3 w-0.5 bg-console" />Morale

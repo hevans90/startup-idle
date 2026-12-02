@@ -114,7 +114,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
     <div className={twMerge("flex max-w-[calc(100vw-1rem)] flex-col items-start gap-2", className)}>
       {slop && <SlopCard />}
       {shown.length > 0 && !driving && (
-        <section className="w-80 max-w-full border border-line-quiet bg-surface-1/95 text-xs text-fg dark:bg-surface-1/95">
+        <section data-hint="landmarks" className="w-80 max-w-full border border-line-quiet bg-surface-1/95 text-xs text-fg dark:bg-surface-1/95">
           <button type="button" onClick={() => setOpen(!isOpen)} data-hint="projects" aria-expanded={isOpen}
             className={twMerge(
               "flex w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left hover:bg-surface-2",
@@ -129,7 +129,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
           {isOpen && (
             <ul className="border-t border-line-quiet">
               {shown.map(({ p, state }) => (
-                <li key={p.id} className="border-t border-line-quiet first:border-t-0">
+                <li key={p.id} data-hint={`landmark-${p.id}`} className="border-t border-line-quiet first:border-t-0">
                   <Landmark p={p} state={state} />
                 </li>
               ))}
@@ -214,7 +214,7 @@ function ReadyFoot({ p }: { p: ProjectDef }) {
         </span>
       )}
       <Manual>
-      <Button size="sm" variant="primary" className="shrink-0 font-bold" onClick={() => placeProject(p.id)}
+      <Button size="sm" variant="primary" className="shrink-0 font-bold" data-hint={`site-${p.id}`} onClick={() => placeProject(p.id)}
         title={here ? `Built over the ${structureDef(here.def)?.name ?? "building"}, where it stands` : "Then click a spot beside a road"}>
         {here ? "Build" : "Choose site"}
       </Button>

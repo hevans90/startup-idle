@@ -498,3 +498,17 @@ body.asc-film [data-film="screen"] { visibility: visible; }
 .asc-choice-button:focus-visible .asc-choice[data-filled] {
   background: color-mix(in oklab, var(--asc-hot) 88%, #000) !important;
 }
+
+/* THE TUTORIAL'S DEMO: a press's ripple, and what the ghost hand is over, ringed. @see DemoHand */
+.tutorial-press { animation: tutorial-press 0.6s ease-out forwards; }
+@keyframes tutorial-press {
+  0% { transform: scale(0.3); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.tutorial-ring {
+  outline: 2px solid var(--ui-good);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-press { animation: none; opacity: 0; }
+}

@@ -52,8 +52,10 @@ export function Fold({ label, value, alert, title, children }: {
  * "?" — and what is in it. Plain on purpose: frames are kept for what the game
  * asks of you, so a panel does not shout.
  */
-export function Panel({ title, controls, help, tone = "console", className, children }: {
+export function Panel({ title, controls, help, tone = "console", className, hint, children }: {
   title: string;
+  /** Its `data-hint`: a handle for the tutorial to point at. @see TutorialTip */
+  hint?: string;
   controls?: ReactNode;
   help?: ReactNode;
   tone?: Tone;
@@ -61,7 +63,7 @@ export function Panel({ title, controls, help, tone = "console", className, chil
   children?: ReactNode;
 }) {
   return (
-    <section aria-label={title} style={toneVar(tone)} className={twMerge("border border-line-quiet bg-surface-1 text-fg", className)}>
+    <section aria-label={title} data-hint={hint} style={toneVar(tone)} className={twMerge("border border-line-quiet bg-surface-1 text-fg", className)}>
       <header className="flex min-h-8 items-center justify-between gap-2 border-b border-line-quiet bg-surface-2/40 px-3 py-1">
         <h3 className="flex items-center gap-2">
           <span aria-hidden className="h-3 w-0.5 bg-tone" />
@@ -139,8 +141,10 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), select:n
  * pattern behind, a kicker and a title, what it says, and what you can do.
  * Without `onClose` it cannot be dismissed — it must be answered.
  */
-export function Dialog({ title, kicker, onClose, actions, tone = "console", wide, glitch, children }: {
+export function Dialog({ title, kicker, onClose, actions, tone = "console", wide, glitch, hint, children }: {
   title: string;
+  /** Its `data-hint`: a handle for the tutorial to point at. @see TutorialTip */
+  hint?: string;
   kicker?: string;
   /** Closing it: Esc, and the ✕. None, and it must be answered. */
   onClose?: () => void;
@@ -181,7 +185,7 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
   return createPortal(
     // On a phone, the whole screen. @see isPhone
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-0/60 p-4 backdrop-blur-[1px] max-md:p-0">
-      <div ref={box} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={twMerge("w-full outline-none max-md:h-full max-md:max-w-none", wide === "xl" ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md")}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={title} data-hint={hint} tabIndex={-1} className={twMerge("w-full outline-none max-md:h-full max-md:max-w-none", wide === "xl" ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md")}>
         <Frame kind="octagon" tone={tone} assemble="auto" style={toneVar(tone)} className="text-fg max-md:h-full max-md:bg-surface-1" inner="max-md:h-full max-md:overflow-y-auto">
           <Backdrop kind="dots" />
           <div className="relative flex flex-col">

@@ -25,7 +25,7 @@ export const AchievementsTab = () => {
         : <Panel title="Vape shop" tone="juice"><Locked needs="Hire 100 vibe coders to open the shop" /></Panel>}
 
       {/* THE ACHIEVEMENTS: earned, in good's colour; to come, dashed; hidden ones a "???". */}
-      <Panel title="Achievements" controls={<span className="text-[11px] tabular-nums text-fg-muted">{unlockedCount} / {ACHIEVEMENT_CATALOG.length}</span>}>
+      <Panel title="Achievements" hint="achievements" controls={<span className="text-[11px] tabular-nums text-fg-muted">{unlockedCount} / {ACHIEVEMENT_CATALOG.length}</span>}>
         <div className="grid grid-cols-2 gap-1">
           {ACHIEVEMENT_CATALOG.map((a) => {
             const done = unlockedSet.has(a.id);

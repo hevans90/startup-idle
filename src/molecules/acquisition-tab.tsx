@@ -276,6 +276,7 @@ export const AcquisitionTab = () => {
       {/* Sell the company */}
       <Panel
         title="Sell the company"
+        hint="sell"
         className="w-full"
         help="Accrued valuation determines your acquisition payout (diminishing returns). Selling banks Equity and starts a fresh company."
       >

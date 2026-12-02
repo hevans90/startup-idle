@@ -12,7 +12,6 @@ import { useQuestStore } from "../../state/quest.store";
 import { useWorldStore } from "../../state/world.store";
 import { QuestArc } from "../../quest-ui/arc";
 import { EventCard, liveEvents } from "../../world/play/event-cards";
-import { HintCard } from "../../world/play/hint-card";
 import { NeedsYouCard } from "../../world/play/needs-you";
 import { Badge, Button, Card, useGlitch } from "../console";
 import { CommsLog } from "./comms-log";
@@ -85,6 +84,9 @@ export function dockItems(has: { objective: boolean; offer: boolean; events: rea
   return { shown: all.slice(0, most), hidden: Math.max(0, all.length - most) };
 }
 
+/** A card's handle by its kind: `event`, `report`, `pipe-fault`, `problem`. */
+const cardHint = (key: string) => key.startsWith("problem:pipe:") ? "pipe-fault" : key.split(":")[0];
+
 /** How many cards: `DOCK_MOST`, or on a phone one, its "+n" the rest. */
 export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
   const objective = useQuestStore((s) => !!s.objective);
@@ -119,7 +121,7 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
     <div className="pointer-events-none flex flex-col items-end gap-2" aria-live="polite">
       {(hidden > 0 || logged > 0) && (
         <div className="pointer-events-auto">
-          <Button size="sm" variant="quiet" onClick={() => setOpen(true)} aria-label={hidden > 0 ? `${hidden} more, and the log` : "The comms log"}>
+          <Button size="sm" variant="quiet" data-hint="comms-log" onClick={() => setOpen(true)} aria-label={hidden > 0 ? `${hidden} more, and the log` : "The comms log"}>
             {hidden > 0 && <Badge tone="warn">+{hidden}</Badge>} Log
           </Button>
         </div>
@@ -128,10 +130,9 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
         {/* UNDER AI MODE, what only you can answer, before all else. @see NeedsYouCard */}
         <NeedsYouCard />
         {/* The arc: its tracker and its transmission, each if it has a slot. */}
-        {(has("quest:tracker") || has("quest:offer")) && <QuestArc tracker={has("quest:tracker")} offer={has("quest:offer")} />}
-        {shown.filter((i) => i.node).map((i) => <div key={i.key}>{i.node}</div>)}
-        {/* A hint, last, only with a slot to spare. */}
-        {shown.length < most && <HintCard />}
+        {(has("quest:tracker") || has("quest:offer")) && <div data-hint="quest"><QuestArc tracker={has("quest:tracker")} offer={has("quest:offer")} /></div>}
+        {/* Each card's kind its handle, for the tutorial to point at. @see TutorialTip */}
+        {shown.filter((i) => i.node).map((i) => <div key={i.key} data-hint={cardHint(i.key)}>{i.node}</div>)}
       </div>
       {open && <CommsLog onClose={() => setOpen(false)} />}
     </div>

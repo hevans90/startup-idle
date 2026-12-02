@@ -36,6 +36,7 @@ import {
 } from "../game/shutdown-puzzle";
 import { Button } from "../ui/console";
 import { isCalm } from "../ui/motion";
+import { isPaused } from "../state/pause.store";
 import { formatCurrency } from "../utils/money-utils";
 import { hash } from "./code-hex";
 
@@ -131,6 +132,8 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const now = performance.now(), g = game.current;
+      // (Paused for a tip: its clock and its turns stand still too.) @see usePauseStore
+      if (isPaused()) { last = now; return; }
       g.t += Math.min(0.1, (now - last) / 1000);
       last = now;
       const share = Math.min(1, g.t / SECONDS);
@@ -233,7 +236,7 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
   const ended = phase === "won" || phase === "lost";
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Shut it down" data-film="shutdown"
+    <div role="dialog" aria-modal="true" aria-label="Shut it down" data-film="shutdown" data-hint="shutdown"
       className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg"
       onContextMenu={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>
       <div aria-hidden className="absolute inset-0" style={{ background: "#05010c" }} />
@@ -405,7 +408,7 @@ function FireSaleScreen({ sale, onContinue }: { sale: FireSale; onContinue: () =
     { label: "Equity lost", value: formatCurrency(sale.worth.sub(sale.equity), { showDollarSign: false }), bad: true },
   ];
   return (
-    <div role="alertdialog" aria-label="It has sold the company" className="asc-rise absolute inset-0 flex items-center justify-center bg-black/95 px-4">
+    <div role="alertdialog" aria-label="It has sold the company" data-hint="fire-sale" className="asc-rise absolute inset-0 flex items-center justify-center bg-black/95 px-4">
       <div className="flex w-full max-w-xl flex-col gap-5 border border-white/15 p-6" style={{ background: "color-mix(in oklab, var(--ui-ai-glow) 8%, #05010c)" }}>
         <div className="flex flex-col gap-1">
           <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown failed{sale.founder && ` · ${sale.founder}`}</span>

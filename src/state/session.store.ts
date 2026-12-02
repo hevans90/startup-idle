@@ -46,14 +46,6 @@ type SessionState = {
    */
   portIncomePerSecond: number;
   setPortIncome: (perSecond: number) => void;
-  /**
-   * FIRST-RUN HINTS this company is done with — shown and met, dismissed, or
-   * met before they were ever needed — and whether they are off altogether.
-   * @see HintCard
-   */
-  hintsDone: string[];
-  markHintsDone: (ids: readonly string[]) => void;
-  hintsOff: boolean;
   /** Whether floods, overflows and the like stay away. @see stepEvents */
   mapEventsOff: boolean;
   /** The map events' director: when the next comes, and what came last; kept across loads. @see Director */
@@ -126,7 +118,6 @@ type SessionState = {
   setAiFocus: (aiFocus: AiFocus) => void;
   setAiMode: (patch: Partial<{ aiMode: boolean }>) => void;
   setMapEventsOff: (off: boolean) => void;
-  setHintsOff: (off: boolean) => void;
   /** Whether the projects log is open or folded away. */
   projectsOpen: boolean;
   setProjectsOpen: (open: boolean) => void;
@@ -150,12 +141,6 @@ export const useSessionStore = create<SessionState>()(
         const fresh = ids.filter((id) => !s.seenProjects.includes(id));
         return fresh.length ? { seenProjects: [...s.seenProjects, ...fresh] } : s;
       }),
-      hintsDone: [],
-      markHintsDone: (ids) => set((s) => {
-        const fresh = ids.filter((id) => !s.hintsDone.includes(id));
-        return fresh.length ? { hintsDone: [...s.hintsDone, ...fresh] } : s;
-      }),
-      hintsOff: false,
       mapEventsOff: false,
       eventDirector: null,
       setEventDirector: (eventDirector) => set({ eventDirector }),
@@ -194,7 +179,6 @@ export const useSessionStore = create<SessionState>()(
       aiWalletStarted: false,
       markAiSaid: (stage) => set((s) => ({ aiSaid: [...(s.aiSaid ?? []), stage] })),
       setMapEventsOff: (mapEventsOff) => set({ mapEventsOff }),
-      setHintsOff: (hintsOff) => set({ hintsOff }),
       portIncomePerSecond: 0,
       setPortIncome: (portIncomePerSecond) => set({ portIncomePerSecond }),
       projectsOpen: true,
@@ -203,7 +187,7 @@ export const useSessionStore = create<SessionState>()(
       incorporate: () => set({ incorporatedAt: Date.now() }),
       reset: () => set({
         lastSeenAt: Date.now(), incorporatedAt: Date.now(), remoteBeds: null, mapChoice: null, seenProjects: [],
-        portIncomePerSecond: 0, hintsDone: [], eventDirector: null, conditions: [], routes: 0, termSheet: null, termClauses: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
+        portIncomePerSecond: 0, eventDirector: null, conditions: [], routes: 0, termSheet: null, termClauses: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
     {
@@ -217,8 +201,6 @@ export const useSessionStore = create<SessionState>()(
         seenProjects: s.seenProjects,
         projectsOpen: s.projectsOpen,
         portIncomePerSecond: s.portIncomePerSecond,
-        hintsDone: s.hintsDone,
-        hintsOff: s.hintsOff,
         mapEventsOff: s.mapEventsOff,
         eventDirector: s.eventDirector,
         conditions: s.conditions,

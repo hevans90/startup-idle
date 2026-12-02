@@ -247,7 +247,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   const generation = useGenerationStore.getState().generation;
 
   return createPortal(
-    <div ref={box} role="dialog" aria-modal="true" aria-label="The negotiation" className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
+    <div ref={box} role="dialog" aria-modal="true" aria-label="The negotiation" data-hint="negotiation" className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
       <Backdrop kind="grid" />
       <div ref={content} className="relative h-full w-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4">

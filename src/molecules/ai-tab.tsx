@@ -26,7 +26,7 @@ export function AiTab() {
   const nature = natureNow();
   const slotted = MODULES.filter((m) => g.slotted.includes(m.id));
   return (
-    <div className="flex flex-col gap-2 p-2 text-xs text-fg">
+    <div data-hint="ai-tab" className="flex flex-col gap-2 p-2 text-xs text-fg">
       <p className="flex flex-wrap gap-x-3 tabular-nums text-fg-muted"
         title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : undefined}>
         <span>Generation <Num>{g.generation}</Num></span>

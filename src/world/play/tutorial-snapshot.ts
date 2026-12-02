@@ -1,0 +1,115 @@
+/**
+ * WHAT THE TUTORIAL CAN SEE, read from the game and the page now: the town's
+ * numbers (what the first-run tips asked), and what is on screen — every
+ * `data-hint` handle shown, so a tip can come the moment the thing it is
+ * about first appears, and point at it. @see game/tutorial, TutorialTip
+ */
+import { canAcquire } from "../../game/acquisition";
+import { awaitingArrival, housedBy, housingResidents } from "../../game/housing";
+import { PROJECTS, featureGateOpen, projectForStructure } from "../../game/projects";
+import type { TipState } from "../../game/tutorial/tips";
+import { useAiSingularityStore, stageOf, aiAwake } from "../../state/ai-singularity.store";
+import { useCalendarStore } from "../../state/calendar.store";
+import { useFounderStore } from "../../state/founder.store";
+import { useGenerationStore } from "../../state/generation.store";
+import { useGeneratorStore } from "../../state/generators.store";
+import { useQuestStore } from "../../state/quest.store";
+import { useSessionStore } from "../../state/session.store";
+import { getNetwork, useWorldStore } from "../../state/world.store";
+import { liveCommutes, workplaceKind } from "../agents/commute";
+import { liveMoods } from "../agents/mood";
+import { serviceIn } from "../agents/services";
+import { seasonOf } from "../calendar";
+import { isDaytime } from "../daylight";
+import { floodReachOf } from "../events/flood-reach";
+import { hotAgents } from "../projects/cooling";
+import { builtProjects, ruledOut, sitesOf } from "../projects/works";
+import { structureDef } from "../structures/def";
+import { weatherAt } from "../weather";
+import { gateUnlocksNow } from "./gates";
+
+/** Whether an element can be seen: laid out, some of it inside the window. */
+export function visible(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
+    && getComputedStyle(el).visibility !== "hidden";
+}
+
+/** Every `data-hint` handle on screen now, and each dock tool's as `tool-<id>`. */
+function onScreen(): Set<string> {
+  const on = new Set<string>();
+  for (const el of document.querySelectorAll("[data-hint]")) if (visible(el)) on.add(el.getAttribute("data-hint")!);
+  for (const el of document.querySelectorAll("[data-tool]")) if (visible(el)) on.add(`tool-${el.getAttribute("data-tool")}`);
+  return on;
+}
+
+export function tutorialSnapshot(): TipState {
+  const run = useFounderStore.getState().selectedFounderId != null;
+  const w = useWorldStore.getState(), grid = w.grid;
+  const gens = useGeneratorStore.getState().generators;
+  const owned = { intern: 0, vibe_coder: 0, "10x_dev": 0 };
+  for (const g of gens) if (g.id in owned) owned[g.id as keyof typeof owned] = g.amount;
+  const unlocked = gateUnlocksNow();
+  const built = builtProjects(grid);
+  const sites = new Set(sitesOf(grid).map((s) => projectForStructure(s.def)?.id).filter((id): id is NonNullable<typeof id> => !!id));
+  const ready = new Set(PROJECTS.filter((p) => !built.has(p.id) && !sites.has(p.id) && !ruledOut(grid, p) && p.ready(owned, unlocked)).map((p) => p.id));
+  let lots = 0, services = 0, offices = 0, labs = 0, levees = 0, racks = 0, ports = 0;
+  for (const s of grid.structures.values()) {
+    if (s.def === "lab" && !s.build) labs++;
+    if (s.def === "rack" && !s.build) racks++;
+    if (s.def === "levee") levees++;
+    if (structureDef(s.def)?.port && !s.build) ports++;
+    if (housedBy(s.def)) lots++;
+    if (serviceIn(s)) services++;
+    if (workplaceKind(s.def) && s.def.startsWith("office")) offices++;
+  }
+  const residents = housingResidents(grid);
+  const session = useSessionStore.getState();
+  const away = awaitingArrival(owned, session.remoteBeds ?? {}, residents);
+  const net = run ? getNetwork() : null;
+  let worstCommute = 1, worstMood = 0, deskless = 0;
+  if (net) {
+    for (const [house, m] of liveMoods(grid, net)) {
+      const s = grid.structures.get(house);
+      if (s && (s.residents ?? 1) > 0) worstMood = Math.min(worstMood, m.total);
+    }
+    for (const [house, c] of liveCommutes(grid, net)) {
+      const s = grid.structures.get(house);
+      deskless += c.deskless;
+      // The walk alone: a house short of desks is the desks tip's to tell.
+      if (s && (s.residents ?? 1) > 0 && !c.deskless) worstCommute = Math.min(worstCommute, c.eff);
+    }
+  }
+  const year = useCalendarStore.getState().now();
+  const weather = weatherAt(year);
+  const quest = useQuestStore.getState();
+  const meter = useAiSingularityStore.getState().value;
+  return {
+    on: onScreen(),
+    run,
+    map: run && w.playing && !w.mapHidden,
+    tool: w.tool,
+    owned, built, sites, ready, lots, services, offices, worstCommute,
+    residents: residents.intern + residents.vibe_coder + residents["10x_dev"],
+    awaiting: Object.values(away).reduce((n, v) => n + (v ?? 0), 0),
+    worstMood, moodShown: w.moodOverlay,
+    labs, levees, racks, ports,
+    atRisk: run ? floodReachOf(grid).risk.size : 0,
+    wallsOpen: featureGateOpen("floodwalls"),
+    deskless,
+    hot: Math.round(hotAgents()),
+    pipes: grid.main.reduce((n, p) => n + (p ? 1 : 0), 0),
+    events: new Set(w.events.filter((e) => e.phase !== "over").map((e) => e.kind)),
+    stage: aiAwake() ? stageOf(meter).stage : null,
+    pending: session.aiPending.length,
+    offer: quest.offer?.kind ?? null,
+    objective: quest.objective != null,
+    season: seasonOf(year),
+    weather: weather.kind,
+    freezing: weather.temp < 0,
+    night: !isDaytime(Date.now()),
+    overflowed: session.overflowed,
+    nature: useGenerationStore.getState().nature?.id ?? null,
+    canSell: run && canAcquire(),
+  };
+}

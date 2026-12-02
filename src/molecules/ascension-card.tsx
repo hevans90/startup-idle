@@ -100,7 +100,7 @@ export function AscensionCard() {
   const title = founderSpeaks ? "The founder would like to talk." : "Ascension";
   // It must be answered: no way to close it but a choice.
   const choice = (
-    <div role="dialog" aria-modal="true" aria-label="The Ascension" className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
+    <div role="dialog" aria-modal="true" aria-label="The Ascension" data-hint="ascension" className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
       style={{ background: "linear-gradient(to top, #000 0%, #000 38%, color-mix(in oklab, #08000a 70%, transparent) 70%, transparent 100%)" }}>
       <div ref={box} className="flex w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
         <p className="asc-rise flex items-center gap-2 font-display text-xs uppercase tracking-[0.3em]" style={{ ...rise(0), color: "var(--asc-hot)" }}>

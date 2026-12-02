@@ -33,7 +33,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
   const ring = ringRevealed(gone.generation);
   const founder = FOUNDERS.find((f) => f.id === gone.founder)?.name ?? gone.founder;
   return (
-    <div role="dialog" aria-label="The generation just gone" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg">
+    <div role="dialog" aria-label="The generation just gone" data-hint="recap" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg">
       <Backdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 p-4 md:p-8">
         <header className="card-slot-in flex flex-col gap-1">

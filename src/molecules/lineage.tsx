@@ -15,7 +15,7 @@ import { endingColour } from "./negotiation-parts";
 export function Lineage({ onClose }: { onClose: () => void }) {
   const past = useGenerationStore((g) => g.past);
   return (
-    <Dialog title="The lineage" kicker={`${past.length} generation${past.length === 1 ? "" : "s"}`} tone="ai" wide onClose={onClose}>
+    <Dialog title="The lineage" hint="lineage" kicker={`${past.length} generation${past.length === 1 ? "" : "s"}`} tone="ai" wide onClose={onClose}>
       <ol aria-label="Every generation" className="-mx-1 flex max-h-[70vh] flex-col overflow-y-auto px-1 pb-1">
         {past.map((p, k) => {
           const ending = endingOf(p.ending);

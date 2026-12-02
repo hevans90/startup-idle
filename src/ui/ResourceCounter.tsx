@@ -59,11 +59,11 @@ export const ResourceCounter = ({
   );
 
   const cell = onClick ? (
-    <button type="button" onClick={onClick} title={title} className={cls}>
+    <button type="button" onClick={onClick} title={title} className={cls} data-hint={role ? `counter-${role}` : undefined}>
       {body}
     </button>
   ) : (
-    <div title={title} className={cls} tabIndex={popover ? 0 : undefined}>
+    <div title={title} className={cls} tabIndex={popover ? 0 : undefined} data-hint={role ? `counter-${role}` : undefined}>
       {body}
     </div>
   );

@@ -114,7 +114,7 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   const bar = "absolute inset-x-0 overflow-hidden bg-black transition-[height] duration-700 ease-out";
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={title} data-film="chapter"
+    <div role="dialog" aria-modal="true" aria-label={title} data-film="chapter" data-hint="chapter"
       className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg"
       onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>
       {/* THE PICTURE GONE DARK: the map a ghost behind, its colour at the edges. */}

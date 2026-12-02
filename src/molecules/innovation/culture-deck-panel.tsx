@@ -29,7 +29,7 @@ export function CultureDeckPanel() {
   const driving = useAiDriving();
 
   return (
-    <Panel title="Culture deck"
+    <Panel title="Culture deck" hint="culture"
       help="Manager tiers are points: spend them on slots or on a card's next rank. Each track deals its own cards. Swapping cards is free; morale drifts."
       controls={<span className="whitespace-nowrap text-[10px] uppercase tracking-widest text-fg-muted">{points} {points === 1 ? "point" : "points"}</span>}>
       {open && <CultureBoard offerFirst={open === "offer"} onClose={() => setOpen(null)} />}

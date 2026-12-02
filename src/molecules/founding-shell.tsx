@@ -70,7 +70,7 @@ export function FoundingShell({ step, title, subtitle, back, next, foot, meta, c
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[color-mix(in_oklab,var(--ui-surface-1),var(--ui-surface-2))] text-fg dark:bg-surface-0">
+    <div data-hint={`found-${step}`} className="relative flex h-full w-full flex-col overflow-hidden bg-[color-mix(in_oklab,var(--ui-surface-1),var(--ui-surface-2))] text-fg dark:bg-surface-0">
       <Backdrop kind="grid" still />
       <Backdrop kind="puffs" />
       {/* THE HUD. */}

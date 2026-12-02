@@ -67,6 +67,7 @@ import type { Renderer } from "pixi.js";
 import { BindGroup } from "pixi.js";
 import { nappeStepsAt } from "./render/nappe";
 import { extend, useApplication, useTick } from "@pixi/react";
+import { isPaused } from "../state/pause.store";
 import {
   Container, Graphics, RenderTexture, UPDATE_PRIORITY,
   type FederatedPointerEvent,
@@ -4069,7 +4070,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   // `tick` is skipped outright.
   useTick((ticker) => {
     const sl = slRef.current, bl = blRef.current;
-    const raw = ((ticker as unknown as { deltaMS?: number }).deltaMS ?? 16.7) / 1000;
+    // PAUSED, its time held at nought: everything drawn, nothing moving. @see usePauseStore
+    const raw = isPaused() ? 0 : ((ticker as unknown as { deltaMS?: number }).deltaMS ?? 16.7) / 1000;
     // THE LANES, A LITTLE A FRAME, when the roads have changed: and the frame after they are done, the roads' looks
     // by them — the lines, the lay-bys — painted on whatever changed. @see deferLanes
     {

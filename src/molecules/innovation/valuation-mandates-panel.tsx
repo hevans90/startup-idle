@@ -20,7 +20,7 @@ export const ValuationMandatesPanel = () => {
   const driving = useAiDriving();
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-hint="mandates" className="flex flex-col gap-2">
       {/* The board needs somewhere to meet, where the company has a map. */}
       {!open && <Locked needs="The board meets in its Boardroom Tower: build one on the map" onShow={() => showProject("mandates")} />}
       <div className="grid grid-cols-2 gap-2">

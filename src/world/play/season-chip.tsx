@@ -32,7 +32,7 @@ export function SeasonChip({ className = "" }: { className?: string }) {
   if (groundMode() !== "smooth") return null;
   const s = seasonOf(t), Icon = ICON[s];
   return (
-    <div title={`Year ${yearOf(t)}`} aria-label="Season"
+    <div data-hint="season" title={`Year ${yearOf(t)}`} aria-label="Season"
       className={`pointer-events-auto flex items-center gap-1 border border-line-quiet bg-surface-3/80 px-1.5 py-0.5 font-mono text-xs tabular-nums text-fg ${className}`}>
       <Icon className="h-3.5 w-3.5" stroke={1.6} />
       {NAME[s]} {dayOf(t)}

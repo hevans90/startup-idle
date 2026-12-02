@@ -84,7 +84,7 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
   }), []);
   const phone = isPhone();
   return (
-    <div ref={setRef} data-film="map" className="@container absolute inset-0 min-h-0 bg-surface-0">
+    <div ref={setRef} data-film="map" data-hint="map" className="@container absolute inset-0 min-h-0 bg-surface-0">
       <WorldCanvas wrapperRef={wrapperRef} size={size} />
       <BuildingLabels />
       <LeaderPlacement />

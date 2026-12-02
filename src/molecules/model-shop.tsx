@@ -109,7 +109,7 @@ export function ModelShop() {
   const founderName = (id: string) => FOUNDERS.find((f) => f.id === id)?.name ?? id;
   const fused = Object.entries(g.fused);
   return (
-    <div className="flex flex-col gap-4 text-xs text-fg">
+    <div data-hint="machine" className="flex flex-col gap-4 text-xs text-fg">
       <div className="flex flex-wrap items-center gap-3">
         <HudFigure label="Weights" value={formatCurrency(g.weights, { showDollarSign: false })} className="text-weights" />
         <HudFigure label="Bought" value={`${g.machine.length} / ${MACHINE_SIZE}`} className="text-ai" />
