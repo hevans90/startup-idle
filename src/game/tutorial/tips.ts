@@ -14,7 +14,7 @@ import type { Season } from "../../world/calendar";
 import type { WeatherKind } from "../../world/weather";
 import type { Stage } from "../../state/ai-singularity.store";
 import { PROJECTS } from "../projects";
-import { clickOn, dragTool, openTab, pointAt, type Step } from "./demo";
+import { clickOn, dragTool, type Step } from "./demo";
 
 /** What the tips can see. */
 export type TipState = {
@@ -127,8 +127,8 @@ const EVENT_TIPS: Tip[] = (Object.keys(EVENT_DEFS) as EventKind[]).map((kind) =>
   lines: ["Events come with a warning and a countdown. Pick an answer before it strikes, or it takes the default."],
   target: "event",
   when: (s: TipState) => s.events.has(kind),
-  // Where it is, on the map; then its card.
-  demo: [{ do: "fly", to: "event" }, { do: "wait", ms: 900 }, ...pointAt("event")],
+  // Where it is, on the map (its card is lit already).
+  demo: [{ do: "fly", to: "event" }, { do: "wait", ms: 2000 }],
 }));
 
 /** A dock tool, the first time it is picked up. */
@@ -145,18 +145,7 @@ const INK = { road: "#b9a4f2", build: "#e8a83e", pipe: "#3fa9e0", sewer: "#b08a5
 
 const BASE: readonly Tip[] = [
   // ——— BETWEEN COMPANIES: the founding screens, and the meta. ———
-  {
-    id: "found-founder", title: "Choose a founder", menu: true, target: "found-founder", when: has("found-founder"),
-    lines: ["Each founder plays by their own rules. Sell companies to unlock more of them."],
-  },
-  {
-    id: "found-land", title: "Choose your land", menu: true, target: "found-land", when: has("found-land"),
-    lines: ["Rivers bring seaports and cooling water; hills and woods shape where you build. Roll the dice for new land."],
-  },
-  {
-    id: "found-terms", title: "The term sheet", menu: true, target: "found-terms", when: has("found-terms"),
-    lines: ["Investors fund you for a stake. Redline their clauses, then sign. Each sheet sets a goal worth bonus Equity when you sell."],
-  },
+  // (None on the founding screens — founder, land, term sheet: each is the whole screen, and says what to do.)
   {
     id: "skill-tree", title: "The acquisition tree", menu: true, target: "skill-tree", when: has("skill-tree"),
     lines: ["Spend Equity from your sales on permanent bonuses. They carry into every company."],
@@ -380,7 +369,8 @@ const BASE: readonly Tip[] = [
     done: (s) => s.racks > 0,
   },
   {
-    id: "tab-ai", title: "The AI", target: "tab-ai", when: has("tab-ai"),
+    // (Only once the Data Centre stands: the tab is there before, with nothing in it to run.)
+    id: "tab-ai", title: "The AI", target: "tab-ai", when: (s) => s.built.has("datacentre") && s.on.has("tab-ai"),
     lines: ["The Data Centre woke the company's AI. This tab runs it: its agents, its training, where it is heading."],
   },
   {
@@ -489,6 +479,8 @@ const BASE: readonly Tip[] = [
 ];
 
 /** WHAT EACH TIP SHOWS, by its id: played over the real page while it is up. Without, the hand rests on its target. @see Step */
+// ONLY WHERE A HAND OR THE CAMERA SHOWS MORE THAN THE SPOTLIGHT: a gesture, a drag, a click on the map, a view
+// switched, a flight to the thing. A tip about one button or tab has the spotlight alone.
 export const DEMOS: Record<string, readonly Step[]> = {
   // Dragged, the map going with it; the wheel in and out; the arrows; and, with a tool in hand, dragged with the right button.
   map: [
@@ -504,38 +496,26 @@ export const DEMOS: Record<string, readonly Step[]> = {
     { do: "drag", to: { map: [0.44, 0.56] }, button: "right", pan: true, ms: 1000 },
   ],
   "garage-wait": [{ do: "fly", to: "garage", zoom: 1 }, { do: "wait", ms: 2000 }],
-  "first-hire": clickOn("buy-intern"),
   "zone-lots": [...clickOn("build"), ...dragTool("placeStructure", INK.build, "centre", [4, 0]).slice(2)],
   arrivals: [{ do: "fly", to: "lot", zoom: 1 }, { do: "wait", ms: 2000 }],
-  "buy-mode": clickOn("buy-mode", [0.88, 0.5]),
   services: [{ do: "fly", to: "service", zoom: 1 }, { do: "wait", ms: 2000 }],
-  upgrades: clickOn("upgrades", [0.25, 0.55]),
-  gates: clickOn(`upgrade-${STUDIO_GATE}`),
-  morale: [...pointAt("morale"), ...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 2200 }],
-  desks: [{ do: "fly", to: "house", zoom: 1 }, ...clickOn("build")],
-  commute: [{ do: "fly", to: "house" }, ...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 1500 }, ...clickOn("build")],
+  morale: [...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 2200 }],
+  desks: [{ do: "fly", to: "house", zoom: 1 }, { do: "wait", ms: 2000 }],
+  commute: [{ do: "fly", to: "house" }, ...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 2000 }],
   mood: [...clickOn("mood"), { do: "view", view: "mood" }, { do: "fly", to: "house", zoom: 1 }, { do: "wait", ms: 2000 }],
   views: [...clickOn("earnings"), { do: "view", view: "earnings" }, { do: "wait", ms: 2200 }, ...clickOn("labels")],
-  "vibe-coders": clickOn("buy-vibe_coder"),
-  "hire-10x": clickOn("buy-10x_dev"),
-  "tab-innovation": openTab("innovation", "managers"),
-  "tab-acquisition": openTab("acquisition", "sell"),
-  sell: clickOn("sell", [0.5, 0.85]),
-  achievements: openTab("achievements", "achievements"),
-  labs: [{ do: "fly", to: "campus" }, ...clickOn("build")],
+  labs: [{ do: "fly", to: "campus" }, { do: "wait", ms: 2000 }],
   ports: [{ do: "fly", to: "port", zoom: 1 }, { do: "move", to: { cell: "port" } }, { do: "click" }],
   spill: [{ do: "fly", to: "workplace", zoom: 1 }, { do: "wait", ms: 1500 }],
-  agents: [{ do: "fly", to: "datacentre" }, ...clickOn("build")],
-  "tab-ai": openTab("ai", "datacentre"),
-  datacentre: [...pointAt("datacentre"), { do: "fly", to: "datacentre" }],
+  agents: [{ do: "fly", to: "datacentre" }, { do: "wait", ms: 2000 }],
+  datacentre: [{ do: "fly", to: "datacentre" }, { do: "wait", ms: 2000 }],
   cooling: dragTool("pipe", INK.pipe, "datacentre", [6, 0]),
   takeover: [{ do: "fly", to: "takeover", zoom: 1 }, { do: "move", to: { cell: "takeover" } }, { do: "click" }],
   shutdown: [
     { do: "move", to: { sel: '[aria-label="Tile 2, 4"]' } }, { do: "click" }, { do: "click", button: "right" },
     { do: "keys", keys: ["F"], ms: 500 }, { do: "move", to: { sel: '[aria-label="Tile 4, 2"]' } }, { do: "click" },
   ],
-  nature: openTab("ai", "ai-tab"),
-  "flood-walls": [{ do: "fly", to: "event" }, ...clickOn("build")],
+  "flood-walls": [{ do: "fly", to: "event" }, { do: "wait", ms: 2000 }],
 };
 
 export const TIPS: readonly Tip[] = BASE.map((t) => (DEMOS[t.id] ? { ...t, demo: DEMOS[t.id] } : t));

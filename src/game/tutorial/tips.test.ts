@@ -37,6 +37,12 @@ describe("the tutorial's tips", () => {
     expect(show?.target).toEqual(["landmark-garage", "projects"]);
   });
 
+  test("the AI tab is only explained once the Data Centre stands", () => {
+    const tip = TIPS.find((t) => t.id === "tab-ai")!;
+    expect(tip.when(state({ on: new Set(["tab-ai"]) }))).toBe(false);
+    expect(tip.when(state({ on: new Set(["tab-ai"]), built: new Set(["datacentre"]) }))).toBe(true);
+  });
+
   test("moves on as the goals are met, one at a time", () => {
     expect(nextTip(state({ ready: new Set(), sites: new Set(["garage"]) }), after).show?.id).toBe("garage-wait");
     expect(nextTip(state({ ready: new Set(), built: new Set(["garage"]) }), after).show?.id).toBe("first-hire");
@@ -59,8 +65,13 @@ describe("the tutorial's tips", () => {
   });
 
   test("a screen's tip comes when it is on screen", () => {
-    const s = state({ run: false, map: false, ready: new Set(), on: new Set(["found-land"]) });
-    expect(nextTip(s, new Set()).show?.id).toBe("found-land");
+    const s = state({ run: false, map: false, ready: new Set(), on: new Set(["skill-tree"]) });
+    expect(nextTip(s, new Set()).show?.id).toBe("skill-tree");
+  });
+
+  test("the founding screens have no tips", () => {
+    const s = state({ run: false, map: false, ready: new Set(), on: new Set(["found-founder", "found-land", "found-terms"]) });
+    expect(nextTip(s, new Set()).show).toBeNull();
   });
 
   test("every kind of event has its tip, by its own warning's title", () => {

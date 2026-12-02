@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { onFixture } from "../../fixture-sandbox";
-import { pointAt } from "../../game/tutorial/demo";
+import type { Step } from "../../game/tutorial/demo";
 import { nextTip, targetsOf, TIPS, type Tip } from "../../game/tutorial/tips";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
@@ -135,16 +135,14 @@ export function TutorialTip() {
   return <TipCard key={tip.tip.id} tip={tip.tip} onClose={close} />;
 }
 
+const NO_STEPS: readonly Step[] = [];
+
 /** THE TIP ITSELF: the page dimmed but for what it is about, and the words beside it. */
 function TipCard({ tip, onClose }: { tip: Tip; onClose: (skipAll: boolean) => void }) {
-  // WHAT IT SHOWS: its own demo, or, pointing at something, the hand resting on it.
+  // WHAT IT SHOWS: its own demo, if it has one; else the spotlight alone, no hand.
   // ITS PAGE IN THE WIKI: its own, or the page for what it points at.
   const wiki = useMemo(() => tip.wiki ?? [...targetsOf(tip), tip.id].map(pageForHandle).find(Boolean), [tip]);
-  const steps = useMemo(() => {
-    if (tip.demo) return tip.demo;
-    const at = targetsOf(tip).find(handleOf) ?? targetsOf(tip)[0];
-    return at ? pointAt(at) : [];
-  }, [tip]);
+  const steps = tip.demo ?? NO_STEPS;
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const hole = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
