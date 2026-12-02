@@ -50,7 +50,9 @@ type BandMesh = { mesh: Mesh | null; pos: Float32Array; uv: Float32Array; list: 
 type Job = {
   kept: Map<Container, number>; sim: Collapse | null; t: number; tex: Texture | null;
   frame: { x: number; y: number; w: number; h: number }; flat: Map<number, [number, number]>;
-  bandsOf: Map<number, BandMesh>; back: Mesh | null; air: Graphics; puffs: Puff[]; bits: Bit[]; keys: Float32Array;
+  bandsOf: Map<number, BandMesh>; back: Mesh | null;
+  /** What of the picture stood above the plot on no mass — a silo, a flag, a mast, smoke — gone as it comes down. */
+  high: Mesh | null; air: Graphics; puffs: Puff[]; bits: Bit[]; keys: Float32Array;
   /** What its pieces were when they were last drawn — how many stand, how many lie: unchanged, with none in the air, they are not drawn again. */
   sig: number; airy: boolean; founds: { mesh: Mesh; m: number }[];
   ox: number; oy: number; h0: number; lo: number; hi: number;
@@ -111,6 +113,7 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
     for (const [n, a] of job.kept) if (!n.destroyed) n.alpha = a;
     for (const b of job.bandsOf.values()) if (b.mesh) dropMesh(b.mesh);
     if (job.back) dropMesh(job.back);
+    if (job.high) dropMesh(job.high);
     for (const f of job.founds) dropMesh(f.mesh);
     drop(job.air);
     if (job.tex) trash.push({ tex: job.tex, left: 4 });
@@ -127,7 +130,7 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
         air.eventMode = "none"; air.context.batchMode = "batch"; air.zIndex = 3;
         const hi = bandOf(plot.x + plot.w - 1, plot.y + plot.h - 1), lo = bandOf(plot.x, plot.y);
         bands.dynamicOf[Math.max(0, Math.min(bands.dynamicOf.length - 1, hi))]?.addChild(air);
-        J = { kept: new Map(), sim: null, t: 0, tex: null, frame: { x: 0, y: 0, w: 1, h: 1 }, flat: new Map(), bandsOf: new Map(), back: null, air, puffs: [], bits: [], keys: new Float32Array(0), sig: -1, airy: false, founds: [], ox: plot.x - 0.5, oy: plot.y - 0.5, h0: g.height[idx(g, plot.x, plot.y)], lo, hi };
+        J = { kept: new Map(), sim: null, t: 0, tex: null, frame: { x: 0, y: 0, w: 1, h: 1 }, flat: new Map(), bandsOf: new Map(), back: null, high: null, air, puffs: [], bits: [], keys: new Float32Array(0), sig: -1, airy: false, founds: [], ox: plot.x - 0.5, oy: plot.y - 0.5, h0: g.height[idx(g, plot.x, plot.y)], lo, hi };
         jobs.set(id, J);
       }
       const job = J;
@@ -207,8 +210,8 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
           }
           // WHAT IS NOT A MASS OF IT STAYS AS IT WAS: the picture, cut into squares, less those every part of which a
           // mass stood in — over a floor of bare foundation under each mass.
-          const pos: number[] = [], uvs: number[] = [];
-          const quad = (pts: [number, number][], uv?: [number, number]) => { for (const [x, y] of pts) { pos.push(x, y); const t = uv ?? uvOf(x, y); uvs.push(t[0], t[1]); } };
+          const pos: number[] = [], uvs: number[] = [], hpos: number[] = [], huvs: number[] = [];
+          const quad = (pts: [number, number][], up = false) => { for (const [x, y] of pts) { (up ? hpos : pos).push(x, y); const t = uvOf(x, y); (up ? huvs : uvs).push(t[0], t[1]); } };
           const found = job.flat.get(FOUNDATION)!;
           // (Each mass's footing a layer of its own, not shown till something of that mass has gone.)
           masses.forEach((m, k) => {
@@ -234,13 +237,20 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
             const x1 = Math.min(fx0 + fw, x + cell), y1 = Math.min(fy0 + fh, y + cell);
             // (All of the building's own part of the picture is its pieces': none of it left behind as an outline.)
             if (inMass((x + x1) / 2, (y + y1) / 2)) continue;
-            quad([[x, y], [x1, y], [x1, y1], [x, y1]]);
+            // (Over no ground of the plot, it stands up off it: above the plot, on no mass of its own.)
+            const q = groundOf((x + x1) / 2, (y + y1) / 2), up = q[0] < 0 || q[1] < 0 || q[0] > plot.w || q[1] > plot.h;
+            quad([[x, y], [x1, y], [x1, y1], [x, y1]], up);
           }
-          const nq = pos.length / 8, ind = new Uint32Array(nq * 6);
-          for (let q = 0; q < nq; q++) ind.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
-          job.back = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array(pos), uvs: new Float32Array(uvs), indices: ind }), texture: job.tex });
-          job.back.eventMode = "none";
-          layer(job.lo)?.addChild(job.back);
+          const meshOf = (ps: number[], us: number[]) => {
+            const nq = ps.length / 8, ind = new Uint32Array(nq * 6);
+            for (let q = 0; q < nq; q++) ind.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+            const m = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array(ps), uvs: new Float32Array(us), indices: ind }), texture: job.tex! });
+            m.eventMode = "none";
+            layer(job.lo)?.addChild(m);
+            return m;
+          };
+          job.back = meshOf(pos, uvs);
+          if (hpos.length) job.high = meshOf(hpos, huvs);
           // A LAYER A BAND of the plot, for its pieces: each drawn with the tile it is over. (Made when first it has any.)
           for (let band = job.lo; band <= job.hi; band++) job.bandsOf.set(band, { mesh: null, pos: new Float32Array(0), uv: new Float32Array(0), list: [], band, cap: 0, used: 0 });
         }
@@ -272,6 +282,17 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
       }
 
       for (const f of job.founds) if (!f.mesh.visible && sim.opened[f.m]) f.mesh.visible = true;
+      // WHAT WAS NO MASS OF IT goes too, faded (never below nought) and then hidden, once: its yard and what was parked
+      // on it with the clearing; what stood above the plot on no mass of its own — a silo, a flag, a mast, a chimney's
+      // smoke — as it comes down, so none of it hangs over the heap or the bare plot.
+      const fade = (m: Mesh | null, a: number) => {
+        if (!m) return;
+        if (a <= 0) { if (m.visible) m.visible = false; }
+        else if (m.alpha !== a) m.alpha = a;
+      };
+      fade(job.back, Math.max(0, 1 - clearing));
+      // (What stood above it goes in the first of its fall: nothing is left hanging over the heap.)
+      fade(job.high, Math.max(0, Math.min(1, 1 - (p - RAZE.first) / (0.35 * (RAZE.down - RAZE.first)))));
       // ── ITS PIECES, far to near, each with the band of the tile it is over ───────────────
       // (Only when any of them has moved, gone or come to rest: a building standing, and a heap lying, are drawn once.)
       const chunks = sim.chunks;

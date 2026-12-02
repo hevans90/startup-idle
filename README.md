@@ -7,7 +7,7 @@ It runs in the browser (React, with the map drawn by PixiJS on WebGPU) and as a 
 ## How a run plays
 
 1. **Found a company.** Pick a founder (more unlock as you sell companies). Each founder's bonus grows with the companies they have sold, but each sale adds less than the last, up to a cap, pick the land the map is generated from, and sign a term sheet with an investor, which sets a goal for the run.
-2. **Build the Garage.** Everything on the map is built by trucks and crews, not bought outright. Once the Garage stands you can hire interns.
+2. **Build the Garage.** Everything on the map is built by trucks and crews, not bought outright, and pulled down the same way: a digger brings a building down, then clears the plot, rubble, yard and all, into a lorry. Once the Garage stands you can hire interns.
 3. **Grow the town.** Hires need beds: you place housing lots along roads and they grow into houses. They also need desks in offices, a short commute, and shops and services nearby, which the town opens by itself. All of that adds up to their mood, and mood scales how much they earn.
 4. **Climb the landmarks.** Upgrades open new buildings: the Vibe Coder Studio, Company HQ, Campus (for 10x devs), Harbour Office, and the wonders: Data Centre, Conference Centre or Hackerspace, and the IPO Tower.
 5. **Deal with the mess.** Vibe coders produce *slop*. It fills tanks, which drain through underground sewers to processors or out into the river, where it pollutes the real water simulation. The Data Centre needs cooling water piped in through mains. Rivers flood, freeze and dry up, and events (heatwaves, strikes, investor visits, fires) ask you to choose.
