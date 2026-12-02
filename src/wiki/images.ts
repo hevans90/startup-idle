@@ -1,13 +1,16 @@
 /**
  * THE WIKI'S PICTURES: which page shows what.
- *  - a building, shot alone on the map as the map draws it (`baked-buildings.json`);
+ *  - a building, shot alone on the map as the map draws it (`baked-buildings.json`); and, where it has them, a loop
+ *    of it at work (in place of the still), of it going up and of it coming down, cut out on a clear ground
+ *    (`baked-loops.json`);
  *  - a founder, by their icon;
  *  - a baked picture: a model rendered by the game's rasteriser, or a scene shot of the map,
- *    listed by the bake scripts in `baked-*.json`. @see dev/bake-wiki.ts, dev/shoot-wiki.ts
+ *    listed by the bake scripts in `baked-*.json`. @see dev/bake-wiki.ts, dev/shoot-wiki.ts, dev/loop-wiki.ts
  */
 import { PROJECTS } from "../game/projects";
 import { AI_BUILDINGS, LAB, LEVEE, PROCESSOR_DEFS, PUMP, RACK, SEAPORT, structureDef, FARM_DEF } from "../world/structures/def";
 import bakedBuildings from "./baked-buildings.json";
+import bakedLoops from "./baked-loops.json";
 import bakedModels from "./baked-models.json";
 import bakedScenes from "./baked-scenes.json";
 import type { Page } from "./model";
@@ -22,17 +25,25 @@ const BAKED: Baked = { ...(bakedModels as Baked) };
 for (const [id, list] of Object.entries(bakedScenes as Baked)) BAKED[id] = [...(BAKED[id] ?? []), ...list];
 
 const SHOT: Record<string, string> = bakedBuildings;
-/** A building's own shot, if it has one (homes are tiles, their kits baked as models instead). */
-const drawn = (defId: string, caption?: string): Pic[] => (SHOT[defId] ? [{ baked: SHOT[defId], caption }] : []);
+const LOOP: Record<string, { work?: string; build?: string; raze?: string }> = bakedLoops;
+/** A building's picture: at work, if it has a loop of that; else its shot (homes are tiles, their kits baked as models instead). */
+const drawn = (defId: string, caption?: string): Pic[] => {
+  const file = LOOP[defId]?.work ?? SHOT[defId];
+  return file ? [{ baked: file, caption }] : [];
+};
+/** A building going up, and coming down. */
+const loops = (defId: string): Pic[] => [LOOP[defId]?.build, LOOP[defId]?.raze].filter((f): f is string => !!f).map((baked) => ({ baked }));
+/** A building's own page: its picture, it going up, and it coming down. */
+const own = (defId: string): Pic[] => [...drawn(defId), ...loops(defId)];
 
 /** Pages that show buildings that are not their own. */
 const SHOWS: Record<string, () => Pic[]> = {
-  seaports: () => drawn(SEAPORT.id),
-  labs: () => drawn(LAB.id),
+  seaports: () => own(SEAPORT.id),
+  labs: () => own(LAB.id),
   racks: () => drawn(RACK.id),
   "flood-walls": () => drawn(LEVEE.id),
-  farms: () => drawn(FARM_DEF.id),
-  pumps: () => drawn(PUMP.id),
+  farms: () => own(FARM_DEF.id),
+  pumps: () => own(PUMP.id),
   processors: () => PROCESSOR_DEFS.flatMap((d) => drawn(d.id, d.name)),
   "ai-buildings": () => AI_BUILDINGS.flatMap((d) => drawn(d.id, d.name)),
   wonders: () => PROJECTS.filter((p) => p.bonus).flatMap((p) => drawn(p.structure, p.name)),
@@ -43,9 +54,9 @@ export function picturesOf(p: Page): Pic[] {
   const out: Pic[] = [];
   const [head, ...rest] = p.id.split("-");
   const tail = rest.join("-");
-  if (head === "building") out.push(...drawn(tail));
-  if (head === "project") { const pr = PROJECTS.find((x) => x.id === tail); if (pr) out.push(...drawn(pr.structure)); }
-  if (head === "service" && structureDef(tail)) out.push(...drawn(tail));
+  if (head === "building") out.push(...own(tail));
+  if (head === "project") { const pr = PROJECTS.find((x) => x.id === tail); if (pr) out.push(...own(pr.structure)); }
+  if (head === "service" && structureDef(tail)) out.push(...own(tail));
   if (head === "founder") out.push({ founder: tail });
   out.push(...(SHOWS[p.id]?.() ?? []));
   for (const b of BAKED[p.id] ?? []) out.push({ baked: b.file, caption: b.caption });
@@ -57,4 +68,5 @@ export const bakedFiles = (): { page: string; file: string }[] => [
   ...Object.entries(BAKED).flatMap(([page, list]) => list.map((b) => ({ page, file: b.file }))),
   // (A building's shot is filed under its building page.)
   ...Object.entries(SHOT).map(([def, file]) => ({ page: `building-${def}`, file })),
+  ...Object.entries(LOOP).flatMap(([def, l]) => [l.work, l.build, l.raze].filter((f): f is string => !!f).map((file) => ({ page: `building-${def}`, file }))),
 ];

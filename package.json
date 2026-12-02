@@ -23,7 +23,8 @@
     "bake:boats": "bun run dev/bake-boats.ts && bun run dev/to-ktx2.ts boats",
     "bake:cranes": "bun run dev/bake-cranes.ts && bun run dev/to-ktx2.ts cranes",
     "bake:wiki": "bun run dev/bake-wiki.ts",
-    "shoot:wiki": "bun run dev/shoot-wiki.ts"
+    "shoot:wiki": "bun run dev/shoot-wiki.ts",
+    "loop:wiki": "bun run dev/loop-wiki.ts"
   },
   "dependencies": {
     "@arwes/animated": "1.0.0-next.25020502",

@@ -1,0 +1,207 @@
+{
+  "ai-node": {
+    "work": "l-ai-node.webp",
+    "raze": "l-raze-ai-node.webp"
+  },
+  "gpu-farm": {
+    "work": "l-gpu-farm.webp",
+    "raze": "l-raze-gpu-farm.webp"
+  },
+  "compute-spire": {
+    "work": "l-compute-spire.webp",
+    "raze": "l-raze-compute-spire.webp"
+  },
+  "datacentre": {
+    "work": "l-datacentre.webp",
+    "build": "l-build-datacentre.webp",
+    "raze": "l-raze-datacentre.webp"
+  },
+  "lattice": {
+    "work": "l-lattice.webp",
+    "raze": "l-raze-lattice.webp"
+  },
+  "seaport-3": {
+    "work": "l-seaport-3.webp",
+    "raze": "l-raze-seaport-3.webp"
+  },
+  "seaport-2": {
+    "work": "l-seaport-2.webp",
+    "raze": "l-raze-seaport-2.webp"
+  },
+  "garage": {
+    "build": "l-build-garage.webp",
+    "raze": "l-raze-garage.webp"
+  },
+  "studio": {
+    "build": "l-build-studio.webp",
+    "raze": "l-raze-studio.webp"
+  },
+  "hq": {
+    "build": "l-build-hq.webp",
+    "raze": "l-raze-hq.webp"
+  },
+  "boardroom": {
+    "build": "l-build-boardroom.webp",
+    "raze": "l-raze-boardroom.webp"
+  },
+  "campus": {
+    "build": "l-build-campus.webp",
+    "raze": "l-raze-campus.webp"
+  },
+  "agency": {
+    "build": "l-build-agency.webp",
+    "raze": "l-raze-agency.webp"
+  },
+  "townhall": {
+    "build": "l-build-townhall.webp",
+    "raze": "l-raze-townhall.webp"
+  },
+  "harbour": {
+    "build": "l-build-harbour.webp",
+    "raze": "l-raze-harbour.webp"
+  },
+  "conference": {
+    "build": "l-build-conference.webp",
+    "raze": "l-raze-conference.webp"
+  },
+  "hackerspace": {
+    "build": "l-build-hackerspace.webp",
+    "raze": "l-raze-hackerspace.webp"
+  },
+  "ipo": {
+    "build": "l-build-ipo.webp",
+    "raze": "l-raze-ipo.webp"
+  },
+  "agritech": {
+    "build": "l-build-agritech.webp",
+    "raze": "l-raze-agritech.webp"
+  },
+  "climatelab": {
+    "build": "l-build-climatelab.webp",
+    "raze": "l-raze-climatelab.webp"
+  },
+  "office-intern": {
+    "build": "l-build-office-intern.webp",
+    "raze": "l-raze-office-intern.webp"
+  },
+  "office-vibe": {
+    "build": "l-build-office-vibe.webp",
+    "raze": "l-raze-office-vibe.webp"
+  },
+  "office-10x": {
+    "build": "l-build-office-10x.webp",
+    "raze": "l-raze-office-10x.webp"
+  },
+  "cafe": {
+    "build": "l-build-cafe.webp",
+    "raze": "l-raze-cafe.webp"
+  },
+  "club": {
+    "build": "l-build-club.webp",
+    "raze": "l-raze-club.webp"
+  },
+  "coworking": {
+    "build": "l-build-coworking.webp",
+    "raze": "l-raze-coworking.webp"
+  },
+  "cinema": {
+    "build": "l-build-cinema.webp",
+    "raze": "l-raze-cinema.webp"
+  },
+  "doctor": {
+    "build": "l-build-doctor.webp",
+    "raze": "l-raze-doctor.webp"
+  },
+  "climbing": {
+    "build": "l-build-climbing.webp",
+    "raze": "l-raze-climbing.webp"
+  },
+  "park": {
+    "build": "l-build-park.webp",
+    "raze": "l-raze-park.webp"
+  },
+  "gym": {
+    "build": "l-build-gym.webp",
+    "raze": "l-raze-gym.webp"
+  },
+  "refinery": {
+    "build": "l-build-refinery.webp",
+    "raze": "l-raze-refinery.webp"
+  },
+  "dataplant": {
+    "build": "l-build-dataplant.webp",
+    "raze": "l-raze-dataplant.webp"
+  },
+  "contentfarm": {
+    "build": "l-build-contentfarm.webp",
+    "raze": "l-raze-contentfarm.webp"
+  },
+  "farm": {
+    "build": "l-build-farm.webp",
+    "raze": "l-raze-farm.webp"
+  },
+  "lab": {
+    "build": "l-build-lab.webp",
+    "raze": "l-raze-lab.webp"
+  },
+  "kit:intern.t0": {
+    "raze": "l-raze-kit-intern-t0.webp"
+  },
+  "kit:intern.t1": {
+    "raze": "l-raze-kit-intern-t1.webp"
+  },
+  "kit:intern.t2": {
+    "raze": "l-raze-kit-intern-t2.webp"
+  },
+  "kit:vibe_coder.t0": {
+    "raze": "l-raze-kit-vibe_coder-t0.webp"
+  },
+  "kit:10x_dev.t0": {
+    "raze": "l-raze-kit-10x_dev-t0.webp"
+  },
+  "kit:10x_dev.t1": {
+    "raze": "l-raze-kit-10x_dev-t1.webp"
+  },
+  "kit:vibe_coder.t2": {
+    "raze": "l-raze-kit-vibe_coder-t2.webp"
+  },
+  "kit:intern.landmark": {
+    "raze": "l-raze-kit-intern-landmark.webp"
+  },
+  "kit:vibe_coder.t1": {
+    "raze": "l-raze-kit-vibe_coder-t1.webp"
+  },
+  "kit:vibe_coder.landmark": {
+    "raze": "l-raze-kit-vibe_coder-landmark.webp"
+  },
+  "kit:10x_dev.t2": {
+    "raze": "l-raze-kit-10x_dev-t2.webp"
+  },
+  "kit:10x_dev.landmark": {
+    "raze": "l-raze-kit-10x_dev-landmark.webp"
+  },
+  "seaport": {
+    "raze": "l-raze-seaport.webp"
+  },
+  "levee": {
+    "raze": "l-raze-levee.webp"
+  },
+  "derelict": {
+    "raze": "l-raze-derelict.webp"
+  },
+  "rack": {
+    "raze": "l-raze-rack.webp"
+  },
+  "pump": {
+    "raze": "l-raze-pump.webp"
+  },
+  "drone-hangar": {
+    "raze": "l-raze-drone-hangar.webp"
+  },
+  "monolith": {
+    "raze": "l-raze-monolith.webp"
+  },
+  "lattice-ruin": {
+    "raze": "l-raze-lattice-ruin.webp"
+  }
+}

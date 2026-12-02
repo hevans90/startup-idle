@@ -1549,6 +1549,12 @@ export function buildProjects(g: Grid, material: number) {
 /** How the showcase fits out each size of port, a fitting a berth. */
 const SHOWCASE_FIT: Record<string, string[]> = { "seaport-2": ["crane", "trade"], "seaport-3": ["gantry", "gantry", "crane"] };
 
+/** How far through its work the showcase's site is, from `&build=`; null for finished. */
+const showcaseBuild = () => {
+  const v = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("build");
+  return v === null ? null : Math.min(0.999, Math.max(0, Number(v) || 0));
+};
+
 /** The building `?show=` names, for the showcase. */
 const showcaseId = () => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get("show"));
 
@@ -1578,6 +1584,10 @@ export function buildShowcase(g: Grid, material: number, id: string | null) {
   if (live) delete live.residents;
   // A PORT FITTED OUT, as the crane gallery fits them: a bare one has a trading quay at every berth. @see buildCranes
   if (live && SHOWCASE_FIT[def.id]) live.fit = SHOWCASE_FIT[def.id];
+  // `&build=<0–1>`: a site that far through its work instead, every load delivered and no road, so it stands still
+  // till moved on by hand (its `build.done`). @see buildProjects
+  const p = showcaseBuild();
+  if (live && p !== null) live.build = { done: p * 100, need: 100, delivered: 8, deliveries: 8, cost: 0, priority: 2, updatedAt: Date.now() };
   if (def.id === FARM) {
     const palette = [null, ...TERRAIN_NAMES];
     vegAll(g, palette);

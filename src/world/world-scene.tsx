@@ -1902,6 +1902,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         holoScanRef.current = scan;
       }
       boatRef.current = createBoatLayer(bl);
+      // The boats' pictures, for a harness that cuts one out. @see dev/loop-wiki.ts
+      if (import.meta.env.DEV) (window as unknown as { __boatLayer?: () => unknown }).__boatLayer = () => boatRef.current;
       if (overlayRoot.current) mainsRef.current = createMainsLayer(bl, overlayRoot.current);
       sewersRef.current = createSewerLayer(bl);
       townRef.current = createTownLayer(bl, app.renderer as unknown as Renderer);

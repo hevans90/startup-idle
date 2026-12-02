@@ -149,12 +149,12 @@ export const SHOTS: Shot[] = [
 type Target = { type: string; webSocketDebuggerUrl: string };
 type Reply = { id?: number; result?: Record<string, unknown>; error?: { message: string } };
 
-const up = async (): Promise<boolean> => {
+export const up = async (): Promise<boolean> => {
   try { return (await fetch(`http://127.0.0.1:${PORT}/json/version`)).ok; } catch { return false; }
 };
 
 let chrome: ReturnType<typeof Bun.spawn> | null = null;
-async function launch(): Promise<void> {
+export async function launch(): Promise<void> {
   const dir = join(TMP, "profile");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -165,7 +165,7 @@ async function launch(): Promise<void> {
   for (let i = 0; i < 100 && !(await up()); i++) await Bun.sleep(100);
   if (!(await up())) throw new Error("shoot-wiki: Chrome did not start");
 }
-async function kill(): Promise<void> {
+export async function kill(): Promise<void> {
   if (!chrome) return;
   chrome.kill();
   await chrome.exited;

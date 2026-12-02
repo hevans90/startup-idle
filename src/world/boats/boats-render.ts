@@ -85,6 +85,8 @@ export type BoatLayer = {
    * they shine as the town's do. `skin`, the season and the weather on them.
    */
   draw: (fleet: Fleet, c: ColumnField, scale: number, dt: number, night?: number, over?: LampsOver | null, skin?: BoatSkin | null) => void;
+  /** What each boat is drawn with, by its id: for a harness that cuts one out. @see dev/loop-wiki.ts */
+  pieces: () => Map<number, Container>;
   destroy: () => void;
 };
 
@@ -307,6 +309,7 @@ export function createBoatLayer(bands: BandLayer): BoatLayer {
 
   return {
     draw,
+    pieces: () => new Map([...[...drawn].map(([id, d]): [number, Container] => [id, d.g]), ...[...baked].map(([id, d]): [number, Container] => [id, d.c])]),
     destroy: () => {
       for (const d of drawn.values()) d.g.destroy();
       drawn.clear();
