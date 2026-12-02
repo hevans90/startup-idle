@@ -295,7 +295,7 @@ export const MAX_PEOPLE = 120;
  * not how many buildings it is spread over. People a building brings, and
  * cars a road out of the map does.
  */
-const RESIDENTS_PER_CAR = 4;
+export const RESIDENTS_PER_CAR = 4;
 const PEOPLE_PER_BUILDING = 2;
 const CARS_FOR_GATEWAYS = 3;
 /** Seconds between setting one more off, while there are fewer than there should be. */

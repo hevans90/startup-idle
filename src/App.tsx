@@ -37,6 +37,8 @@ import { formatCurrency } from "./utils/money-utils";
 import { NoticeToast } from "./ui/comms/notice-toast";
 import { isPaused } from "./state/pause.store";
 import { TutorialTip } from "./ui/tutorial/tutorial-tip";
+import { WikiButton } from "./ui/wiki/wiki-button";
+import { WikiRoot } from "./ui/wiki/wiki-root";
 import { installPauseClocks } from "./game/pause-clocks";
 
 // What a pause must hold that runs by the wall clock. @see installPauseClocks
@@ -199,6 +201,8 @@ function App() {
       <NoticeToast />
       {/* THE TUTORIAL: each system explained the first time it is met, the game paused. @see TutorialTip */}
       <TutorialTip />
+      {/* THE WIKI: every system, from the game's own numbers; opened from anywhere. @see WikiRoot */}
+      <WikiRoot />
       {/* THE FRAME RATE, bottom right, by the setting or ?fps. @see FpsCounter */}
       <FpsCounter />
 
@@ -220,6 +224,7 @@ function App() {
             {/* THE HUD, ONE ROW: settings, money (a tap earns), innovation, the AI; then Map or Company. */}
             <header className="relative flex items-center gap-2 border-b border-line-quiet bg-surface-1 px-2 py-1">
               <SettingsPopover className="h-9 w-9 border-none p-1" />
+              <WikiButton className="h-9 w-9" />
               <PhoneCounts />
               <span className="flex-1" />
               <Segmented label="Show" value={phoneTab} onChange={setPhoneTab}

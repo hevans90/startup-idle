@@ -25,7 +25,7 @@ export const FIRST_GAP = 180;
 /** Seconds between one starting and the next being due. */
 export const GAP: readonly [number, number] = [15 * 60, 25 * 60];
 /** What being the last one does to a kind's chance of coming next. */
-const AGAIN = 0.25;
+export const AGAIN = 0.25;
 
 export function createDirector(saved?: Partial<Director> | null): Director {
   return { gap: typeof saved?.gap === "number" ? saved.gap : null, last: saved?.last ?? null, next: saved?.next ?? null };

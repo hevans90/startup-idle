@@ -52,7 +52,7 @@ const HQ_LINE = ["garage", "hq", "boardroom", "ipo"];
 /** Seconds a crew stands idle for want of materials before it walks home. */
 export const STALL_GRACE = 6;
 /** Loads a site keeps on hand ahead of its work. */
-const STOCK = 2;
+export const STOCK = 2;
 /** Seconds between one builder setting off and the next, per site. */
 const DISPATCH_EVERY = 0.35;
 /**

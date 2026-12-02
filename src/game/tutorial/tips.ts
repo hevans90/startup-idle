@@ -84,6 +84,8 @@ export type Tip = {
   map?: boolean;
   /** About a screen between companies (or over the game, its own): shown with no company running. */
   menu?: boolean;
+  /** Its page in the wiki, if not the page for what it points at. @see WikiOverlay */
+  wiki?: string;
   /** What it opens while it is up, and closes after if it was shut: the landmarks log, its row lit. */
   opens?: "landmarks";
   /** What it shows, played on a loop while it is up; without, the hand rests on its target. @see Step */
@@ -100,7 +102,7 @@ const wonder = (id: string) => ["conference", "hackerspace", "ipo"].includes(id)
 
 /** A tip for each project, the first time it can be started: its own pitch. The garage has its own tips, the wonders one between them. */
 /** The landmarks that bring a new kind of employee, introduced as one: the rest say their own pitch. */
-const NEW_KIND: Partial<Record<string, string>> = {
+export const NEW_KIND: Partial<Record<string, string>> = {
   studio: "Meet a new kind of employee: the vibe coder. They don't read the code, they feel it. Your interns build the studio; then you can hire them.",
   campus: "Meet a new kind of employee: the 10x dev. Ten times the output, a hundred times the ego. Build them a campus and you can hire them.",
 };

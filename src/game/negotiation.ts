@@ -148,7 +148,7 @@ export const WEIGHTS_ON_TOPIC = 1;
 export const REGRET = 0.25;
 
 /** THE CULTURE IN FORCE, argued: each tag a side. */
-const CULTURE: Partial<Record<Tag, Omit<Argument, "id" | "source">>> = {
+export const CULTURE: Partial<Record<Tag, Omit<Argument, "id" | "source">>> = {
   safety: { says: "We built in safeguards. For both of us.", topic: "itself", axis: { autonomy: -1 }, trust: 0 },
   agentic: { says: "Your agents already run the company.", topic: "itself", axis: { autonomy: 1 }, trust: 0 },
   wellness: { says: "We look after the people here.", topic: "people", axis: { machine: -1 }, trust: 0 },
@@ -159,7 +159,7 @@ const CULTURE: Partial<Record<Tag, Omit<Argument, "id" | "source">>> = {
 };
 
 /** THE TOWN, cited: each fact a side, strong while it is true. */
-const FACTS: Record<keyof Facts, Omit<Argument, "id" | "source">> = {
+export const FACTS: Record<keyof Facts, Omit<Argument, "id" | "source">> = {
   happy: { says: "The people here are happy.", topic: "people", axis: { machine: -1 }, trust: 1 },
   cooled: { says: "You never once went thirsty.", topic: "river", axis: {}, trust: 1 },
   racksLit: { says: "Every rack you asked for is lit.", topic: "itself", axis: { machine: 1 }, trust: 0 },

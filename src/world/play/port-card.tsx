@@ -37,7 +37,7 @@ export function PortCard() {
   const fill = yardFill(getTraffic().yards, s.id, berths);
   const offered = FITTINGS.filter((f) => fitsTier(f, def.port!.berths) && (f.needs !== "datacentre" || agentsOpen()) && (f.needs !== "sewers" || sewersOpen()));
   return (
-    <Card onClose={() => setShut(looked.n)} className="w-72" title={<span className="capitalize">{def.name}</span>}>
+    <Card onClose={() => setShut(looked.n)} className="w-72" wiki="seaports" title={<span className="capitalize">{def.name}</span>}>
       {Array.from({ length: def.port.berths }, (_, k) => {
         const fit = fitOf(s, k);
         // A trade's meter; or, for a slop loader, how full its tank stands.

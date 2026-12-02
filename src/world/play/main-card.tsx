@@ -156,7 +156,7 @@ export function MainInfo() {
   });
   // A MAIN LOOKED AT, beside it: a card toned by what it is doing. @see Anchored
   return (
-    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" title={part ? <span title="Click it again for the whole main">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide water main" : "Water main"} · {r.length} tiles</>}>
+    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="water-mains" title={part ? <span title="Click it again for the whole main">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide water main" : "Water main"} · {r.length} tiles</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums">
         <span title={`${r.flow.toFixed(2)} a second of the ${r.capacity.toFixed(2)} it could carry`}>
@@ -196,7 +196,7 @@ function SewerInfo({ r, at, part, onClose }: { r: MainReport; at: { x: number; y
   const from = r.sewer!.sources.map(nameOf);
   const to = lateral ? ["a manhole"] : [...r.outlets.map((o) => nameOf(o.building)), ...r.sewer!.outfalls.map(() => "the water")];
   return (
-    <Card tone={say.tone} onClose={onClose} className="w-80" title={part ? <span title="Click it again for the whole of it">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide " : ""}{lateral ? (r.bore > 1 ? "connection" : "Connection") : r.bore > 1 ? "sewer" : "Sewer"} · {r.length} tiles</>}>
+    <Card tone={say.tone} onClose={onClose} className="w-80" wiki="sewers" title={part ? <span title="Click it again for the whole of it">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide " : ""}{lateral ? (r.bore > 1 ? "connection" : "Connection") : r.bore > 1 ? "sewer" : "Sewer"} · {r.length} tiles</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums" title={`Carries up to ${r.capacity.toFixed(2)} slop a second`}>Drains {from.length} workplace{from.length === 1 ? "" : "s"}</p>
       <p className="text-fg-muted">{from.length ? from.join(", ") : "No workplace"}{" → "}{to.length ? to.join(", ") : "nothing"}</p>
@@ -254,7 +254,7 @@ export function TrunkInfo() {
   const storm = !("refused" in planStormDrain(g, looked));
   const narrow = net.cells.filter((c) => !(g.sewer[c] & SEWER_BORE)).length;
   return (
-    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" title={<>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tiles</>}>
+    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="sewers" title={<>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tiles</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums" title={r ? `${r.flow.toFixed(2)} slop a second of the ${r.capacity.toFixed(2)} it carries` : undefined}>
         Drains {drains} workplace{drains === 1 ? "" : "s"}{lifts > 0 && <> · {lifts} lift station{lifts === 1 ? "" : "s"}</>}

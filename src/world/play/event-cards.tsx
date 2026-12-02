@@ -15,7 +15,7 @@ import { idx, inBounds } from "../grid";
 import type { GameEvent } from "../events/events";
 import { clearOfferPremium, offerPremium, setOfferPremium } from "../../game/acquisition";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
-import { Button, Card, Tile } from "../../ui/console";
+import { Button, Card, Tile, WikiBook } from "../../ui/console";
 import { useAiDriving } from "../../hooks/use-ai-driving";
 
 /**
@@ -46,7 +46,11 @@ export function EventCard({ e }: { e: GameEvent }) {
   return (
     <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("w-[min(24rem,calc(100vw-1rem))]", e.phase === "over" && "opacity-70")}
       title={<span className="flex items-baseline justify-between gap-2"><span>{e.title}</span>
-        {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - Date.now())}</span>}</span>}>
+        <span className="flex items-baseline gap-1.5">
+          {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - Date.now())}</span>}
+          {/* THIS KIND OF EVENT, in the wiki. @see WikiBook */}
+          <WikiBook page={`event-${e.kind}`} className="self-center" />
+        </span></span>}>
       <div role="alert" className="flex flex-col gap-1.5">
         <p className="text-fg-muted">{e.phase === "over" ? e.outcome : e.text}</p>
         {e.phase !== "over" && !(driving && chosen) && (

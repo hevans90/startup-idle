@@ -13,7 +13,7 @@
  */
 
 /** Wet spells a year, about: one every three days or so. */
-const SPELLS = 40;
+export const SPELLS = 40;
 /** How the weather's two noises are seeded. */
 const WET_SALT = 0x5ea7, WARM_SALT = 0x7e3d;
 

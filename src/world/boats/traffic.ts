@@ -57,7 +57,7 @@ const CRUISE = 0.85;
 const MIDSTREAM = 1.6;
 const COME_IN = 2;
 /** The sizes sent, in turn, where the river's ports take them: mostly boats. @see SHIP_CLASSES */
-const MIX = [0, 1, 0, 2, 0, 1] as const;
+export const MIX = [0, 1, 0, 2, 0, 1] as const;
 /** Boats under way on a river: this many, and this many more for every berth on it. */
 const MAX_BASE = 2;
 const MAX_PER_BERTH = 2;

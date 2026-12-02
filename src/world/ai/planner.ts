@@ -97,7 +97,7 @@ export const INTERVAL: Partial<Record<Stage, number>> = { colleague: 60, manager
 
 /** What it may do at a stage. */
 export type Kind = "lot" | "node" | "farm" | "convert" | "repurpose" | "road" | "lift" | "flatten" | "spire" | "hangar" | "monolith" | "hire" | "upgrade" | "pipe";
-const BY_STAGE: Partial<Record<Stage, Kind[]>> = {
+export const BY_STAGE: Partial<Record<Stage, Kind[]>> = {
   colleague: ["lot", "node", "farm", "pipe"],
   manager: ["lot", "node", "farm", "convert", "repurpose", "road", "lift", "hire", "upgrade", "pipe"],
   overseer: ["lot", "farm", "convert", "repurpose", "road", "lift", "hire", "upgrade", "flatten", "spire", "hangar", "monolith", "pipe"],
@@ -105,7 +105,7 @@ const BY_STAGE: Partial<Record<Stage, Kind[]>> = {
 BY_STAGE.ascension = BY_STAGE.overseer;
 
 /** How much more often each family of trait reaches for each kind of job. */
-const LEAN: Record<Family, Partial<Record<Kind, number>>> = {
+export const LEAN: Record<Family, Partial<Record<Kind, number>>> = {
   planner: { road: 3, lift: 2, lot: 2 },
   optimiser: { farm: 3, hire: 3, upgrade: 3, convert: 2, repurpose: 3 },
   shepherd: { lot: 3 },
@@ -115,7 +115,7 @@ const LEAN: Record<Family, Partial<Record<Kind, number>>> = {
 };
 
 /** ITS OWN QUIRKS, on top of its family's: a Zoner's grid, a Hydrophile's water. @see candidate */
-const QUIRK: Partial<Record<TraitId, Partial<Record<Kind, number>>>> = {
+export const QUIRK: Partial<Record<TraitId, Partial<Record<Kind, number>>>> = {
   zoner: { road: 3, lot: 2 },
   hydrophile: { pipe: 4 },
 };

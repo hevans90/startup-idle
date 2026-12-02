@@ -23,8 +23,8 @@ const unlockInitialState = {
   leaders: { unlocked: false, cost: new Decimal(0) },
 };
 
-const PROGRESS_THRESHOLD = new Decimal(100);
-const MANGER_TICK_INTERVAL = 200;
+export const PROGRESS_THRESHOLD = new Decimal(100);
+export const MANGER_TICK_INTERVAL = 200;
 
 type UnlockKeys = keyof typeof unlockInitialState;
 
@@ -57,8 +57,8 @@ export type ManagerState = {
   bonusMultiplier: Decimal;
 };
 
-const baseManagerCost = new Decimal(1);
-const managerCostGrowth = new Decimal(1.5);
+export const baseManagerCost = new Decimal(1);
+export const managerCostGrowth = new Decimal(1.5);
 
 /** What assigning one more manager costs, whatever the tab's amount is set to. */
 export const nextManagerCost = (key: ManagerKeys): Decimal =>
@@ -201,7 +201,7 @@ type InnovationState = {
   tickManagers: () => void;
 };
 
-const initialManagerState: Record<ManagerKeys, ManagerState> = {
+export const initialManagerState: Record<ManagerKeys, ManagerState> = {
   agile: {
     assignment: new Decimal(0),
     progress: new Decimal(0),

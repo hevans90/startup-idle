@@ -13,8 +13,8 @@ import type { Place } from "./roads";
 
 /** Doors to a route, and the fewest a town has before it has one; at most this many routes. */
 export const DOORS_A_ROUTE = 40;
-const MIN_DOORS = 15;
-const MAX_ROUTES = 4;
+export const MIN_DOORS = 15;
+export const MAX_ROUTES = 4;
 /** A stop worth calling at has this many doors within `NEAR` tiles of it. */
 const NEAR = 3;
 const MIN_SCORE = 2;

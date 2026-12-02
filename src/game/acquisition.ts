@@ -29,9 +29,9 @@ const diligenceNow = () => useSessionStore.getState().diligence ?? 1;
 export const ACQUISITION_THRESHOLD = 1000;
 /** Equity granted exactly at the threshold — enough for ~5 starter nodes
  * (the first five nodes cost 1+2+3+4+5 = 15). */
-const EQUITY_BASE = 15;
+export const EQUITY_BASE = 15;
 /** Diminishing-returns exponent on (accrued / threshold). */
-const EQUITY_EXP = 0.5;
+export const EQUITY_EXP = 0.5;
 
 /**
  * THE TOWN'S BONUS on a sale: a company that built a good town sells for

@@ -13,6 +13,9 @@ import { pointAt } from "../../game/tutorial/demo";
 import { nextTip, targetsOf, TIPS, type Tip } from "../../game/tutorial/tips";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
+import { IconBook2 } from "@tabler/icons-react";
+import { openWiki } from "../../state/wiki.store";
+import { pageForHandle } from "../../wiki/registry";
 import { useAiDriving } from "../../hooks/use-ai-driving";
 import { usePauseStore } from "../../state/pause.store";
 import { useSessionStore } from "../../state/session.store";
@@ -135,6 +138,8 @@ export function TutorialTip() {
 /** THE TIP ITSELF: the page dimmed but for what it is about, and the words beside it. */
 function TipCard({ tip, onClose }: { tip: Tip; onClose: (skipAll: boolean) => void }) {
   // WHAT IT SHOWS: its own demo, or, pointing at something, the hand resting on it.
+  // ITS PAGE IN THE WIKI: its own, or the page for what it points at.
+  const wiki = useMemo(() => tip.wiki ?? [...targetsOf(tip), tip.id].map(pageForHandle).find(Boolean), [tip]);
   const steps = useMemo(() => {
     if (tip.demo) return tip.demo;
     const at = targetsOf(tip).find(handleOf) ?? targetsOf(tip)[0];
@@ -206,6 +211,8 @@ function TipCard({ tip, onClose }: { tip: Tip; onClose: (skipAll: boolean) => vo
     // Focused for the keyboard, without the focus ring: Enter is caught on the window as it is.
     ok.current?.focus({ focusVisible: false } as FocusOptions);
     const key = (e: KeyboardEvent) => {
+      // Not while the wiki is open over it: its keys are its own.
+      if (document.querySelector("[data-wiki-screen]")) return;
       if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done.current(false); }
     };
     window.addEventListener("keydown", key, true);
@@ -227,6 +234,9 @@ function TipCard({ tip, onClose }: { tip: Tip; onClose: (skipAll: boolean) => vo
             <DemoKeys steps={steps} held={held} />
             <div className="mt-1 flex items-center justify-between gap-2">
               <Button size="sm" variant="quiet" onClick={() => onClose(true)}>Skip tutorial</Button>
+              <span className="flex-1" />
+              {/* MORE ON IT, in the wiki: the tip stays up behind. @see WikiOverlay */}
+              {wiki && <Button size="sm" variant="quiet" onClick={() => openWiki(wiki)}><IconBook2 size={14} aria-hidden /> Wiki</Button>}
               <Button ref={ok} size="sm" variant="primary" onClick={() => onClose(false)}>Got it <Kbd>↵</Kbd></Button>
             </div>
           </div>

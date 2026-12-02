@@ -26,7 +26,7 @@ export function WallCard() {
   const { run, safe } = wallRunInfo(g, s);
   const cells = run.map((i) => ({ x: i % g.w, y: (i / g.w) | 0 }));
   return (
-    <Card onClose={() => setShut(looked.n)} className="w-56" title="Flood wall">
+    <Card onClose={() => setShut(looked.n)} className="w-56" title="Flood wall" wiki="flood-walls">
       <p className="tabular-nums text-fg-muted">Run of {run.length}</p>
       <p className={safe.length ? "tabular-nums text-good" : "text-fg-muted"}>
         {safe.length ? `Keeps ${safe.length} building${safe.length === 1 ? "" : "s"} dry` : "Nothing behind it at risk"}

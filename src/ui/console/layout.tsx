@@ -12,6 +12,7 @@ import { twMerge } from "tailwind-merge";
 import { sfx } from "../../audio/sound";
 import { useConsoleMotion, useSequence } from "../motion";
 import { Backdrop } from "./backdrop";
+import { WikiBook } from "./wiki-book";
 import { FOCUS } from "./controls";
 import { Tooltip } from "./feedback";
 import { Frame, toneVar, type Tone } from "./frame";
@@ -69,9 +70,11 @@ export function Panel({ title, controls, help, tone = "console", className, hint
           <span aria-hidden className="h-3 w-0.5 bg-tone" />
           <Text text={title} className="font-display text-xs uppercase tracking-widest text-fg" />
         </h3>
-        {(controls || help) && (
+        {(controls || help || hint) && (
           <div className="flex items-center gap-1.5">
             {controls}
+            {/* ITS PAGE IN THE WIKI, if it has one. @see WikiBook */}
+            {hint && <WikiBook hint={hint} />}
             {help && (
               <Tooltip content={<div className="max-w-64 text-xs">{help}</div>}>
                 <button type="button" aria-label={`About ${title}`} className={twMerge("flex h-5 w-5 cursor-help items-center justify-center rounded-full border border-line text-[10px] text-fg-muted hover:border-line-strong hover:text-fg", FOCUS)}>?</button>
@@ -86,15 +89,17 @@ export function Panel({ title, controls, help, tone = "console", className, hint
 }
 
 /** Something on the map, now: a raised card, its tone down its left edge, a title and, if it can go, a close. */
-export function Card({ title, tone = "console", onClose, className, children }: {
+export function Card({ title, tone = "console", onClose, className, wiki, children }: {
   title?: ReactNode;
+  /** Its page in the wiki: a book in its header, and Alt-click on it opens it. @see WikiBook */
+  wiki?: string;
   tone?: Tone;
   onClose?: () => void;
   className?: string;
   children?: ReactNode;
 }) {
   return (
-    <div style={toneVar(tone)} className={twMerge("relative border border-line border-l-2 border-l-tone bg-surface-2/95 text-xs text-fg", className)}>
+    <div style={toneVar(tone)} data-wiki={wiki} className={twMerge("relative border border-line border-l-2 border-l-tone bg-surface-2/95 text-xs text-fg", className)}>
       {/* Untitled, the close sits in the corner, taking no line of its own. */}
       {!title && onClose && (
         <button type="button" onClick={onClose} aria-label="Close" className={twMerge("absolute right-1 top-1.5 cursor-pointer px-1 text-fg-muted hover:text-fg", FOCUS)}>✕</button>
@@ -103,6 +108,7 @@ export function Card({ title, tone = "console", onClose, className, children }: 
         {title && (
           <div className="flex items-start justify-between gap-2">
             <div className="font-bold">{title}</div>
+            {wiki && <WikiBook page={wiki} className="-mt-0.5" />}
             {onClose && (
               <button type="button" onClick={onClose} aria-label="Close" className={twMerge("-mr-1 -mt-0.5 cursor-pointer px-1 text-fg-muted hover:text-fg", FOCUS)}>✕</button>
             )}
@@ -194,9 +200,12 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
                 {kicker && <Label className="text-tone">{kicker}</Label>}
                 {step >= 2 && <Text as="h2" text={title} className="block font-display text-xl tracking-wide" />}
               </div>
-              {onClose && (
-                <button type="button" onClick={onClose} aria-label="Close" className={twMerge("cursor-pointer px-1 text-fg-muted hover:text-fg", FOCUS)}>✕</button>
-              )}
+              <div className="flex items-center gap-1">
+                {hint && <WikiBook hint={hint} className="h-6 w-6" />}
+                {onClose && (
+                  <button type="button" onClick={onClose} aria-label="Close" className={twMerge("cursor-pointer px-1 text-fg-muted hover:text-fg", FOCUS)}>✕</button>
+                )}
+              </div>
             </header>
             <div className={twMerge("px-5 py-4 text-sm transition-opacity duration-200", step >= 3 ? "opacity-100" : "opacity-0")}>{children}</div>
             {actions && (

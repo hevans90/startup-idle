@@ -61,9 +61,9 @@ export function startWildfire(g: Grid, x: number, y: number): Wildfire {
 }
 
 /** Seconds a cell burns, by its fuel. */
-const burnTime = (fuel: number) => 6 + 12 * fuel;
+export const burnTime = (fuel: number) => 6 + 12 * fuel;
 /** Cells caught a second, at the most: by the fuel and dryness of where it goes, and the wind behind it. */
-const SPREAD = 0.4;
+export const SPREAD = 0.4;
 
 export type FireWeather = {
   /** The drought or heat over everything, 0–1. */

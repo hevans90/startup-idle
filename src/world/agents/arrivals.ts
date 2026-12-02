@@ -47,8 +47,8 @@ export const VEHICLE: Record<GeneratorId, "bus" | "car" | "limo"> = {
 export const BUS_SEATS = 12;
 export const BUS_WAIT = 6;
 /** Seconds between one car, or one limousine, and the next. */
-const CAR_GAP = 1.2;
-const LIMO_GAP = 2.5;
+export const CAR_GAP = 1.2;
+export const LIMO_GAP = 2.5;
 /** Seconds a bus stands at a stop, letting people off. */
 const DWELL = 1.4;
 /** At most this many seen walking in from one stop, this far apart, seconds. */

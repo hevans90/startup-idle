@@ -512,3 +512,6 @@ body.asc-film [data-film="screen"] { visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   .tutorial-press { animation: none; opacity: 0; }
 }
+
+/* THE WIKI: while Alt is held, what has a page shows the help pointer. @see WikiRoot */
+.wiki-alt [data-hint], .wiki-alt [data-tool], .wiki-alt [data-wiki], .wiki-alt [data-hint="map"] canvas { cursor: help !important; }

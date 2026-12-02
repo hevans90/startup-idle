@@ -89,6 +89,10 @@ export type OwnedGenerator = Generator & {
 };
 
 
+/** VALUATION's base rate: income a second to this power, times `VALUATION_SCALE`. @see getValuationBreakdown */
+export const VALUATION_EXP = 0.38;
+export const VALUATION_SCALE = 1e-4;
+
 export type GeneratorId = "intern" | "vibe_coder" | "10x_dev";
 
 /** Per-hire ratio must stay above 1 or costs tend to 0 at high counts; upgrades clamp to this floor. */
@@ -929,7 +933,7 @@ export const useGeneratorStore = create<GeneratorState>()(
 
           // Mirror of the accrual in tickGenerators: a sub-linear function of $/sec,
           // scaled by board (sales), intern satisfaction, founder, and skill-tree modifiers.
-          const base = Math.pow(Math.max(1, mps), 0.38) * 1e-4;
+          const base = Math.pow(Math.max(1, mps), VALUATION_EXP) * VALUATION_SCALE;
           const factors = [
             {
               label: "Sales managers",

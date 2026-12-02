@@ -29,7 +29,7 @@ import { keystone } from "./machine";
 import { cultureNow } from "./culture-now";
 
 /** The least a lot costs, whatever the hire prices. */
-const LOT_FLOOR = 15;
+export const LOT_FLOOR = 15;
 
 /**
  * The price of one building, or null if it is not something the game sells.
@@ -116,42 +116,42 @@ function listPrice(defId: string): Decimal | null {
  *    part of the cost of hiring them;
  *  - a seaport, seconds of income for each boat a minute it turns round.
  */
-const BED_SHARE = 0.25;
+export const BED_SHARE = 0.25;
 /** A slop processor: seconds of income, never under a floor, dearer by this for each of its kind standing. */
-const PROCESSOR_PRICE: Record<string, { seconds: number; floor: number }> = {
+export const PROCESSOR_PRICE: Record<string, { seconds: number; floor: number }> = {
   refinery: { seconds: 30, floor: 2000 },
   dataplant: { seconds: 60, floor: 50_000 },
   contentfarm: { seconds: 45, floor: 15_000 },
 };
 export const PROCESSOR_STEP = 1.25;
 /** A pump house: seconds of income, never under a floor. */
-const PUMP_SECONDS = 15;
-const PUMP_FLOOR = 25_000;
+export const PUMP_SECONDS = 15;
+export const PUMP_FLOOR = 25_000;
 /** An AI rack: seconds of income, never under a floor, and dearer by this for each one standing. */
-const RACK_SECONDS = 20;
-const RACK_FLOOR = 100_000;
-const RACK_STEP = 1.15;
+export const RACK_SECONDS = 20;
+export const RACK_FLOOR = 100_000;
+export const RACK_STEP = 1.15;
 /** An R&D lab: seconds of income, never under a floor, and dearer by this for each one built. */
-const LAB_SECONDS = 60;
-const LAB_FLOOR = 100_000;
-const LAB_STEP = 1.5;
+export const LAB_SECONDS = 60;
+export const LAB_FLOOR = 100_000;
+export const LAB_STEP = 1.5;
 /** A tile of flood wall: half a second of income, never under a floor. */
-const LEVEE_SECONDS = 0.5;
-const FARM_SECONDS = 90;
-const FARM_FLOOR = 300;
+export const LEVEE_SECONDS = 0.5;
+export const FARM_SECONDS = 90;
+export const FARM_FLOOR = 300;
 /** A farm is dearer by this for each one standing. */
 export const FARM_STEP = 1.2;
-const LEVEE_FLOOR = 20;
+export const LEVEE_FLOOR = 20;
 /** An office costs this many of the next hire's price, never under a floor. */
-const OFFICE_HIRES = 4;
-const OFFICE_FOR: Record<string, { who: GeneratorId; floor: number }> = {
+export const OFFICE_HIRES = 4;
+export const OFFICE_FOR: Record<string, { who: GeneratorId; floor: number }> = {
   "office-intern": { who: "intern", floor: 150 },
   "office-vibe": { who: "vibe_coder", floor: 2500 },
   "office-10x": { who: "10x_dev", floor: 50_000 },
 };
 
 /** Seconds of income a seaport costs, per boat a minute: 25 s, 63 s, 129 s by tier. */
-const PORT_INCOME_SECONDS_PER_CALL = 10;
+export const PORT_INCOME_SECONDS_PER_CALL = 10;
 
 export const safeIncome = () => {
   const n = useGeneratorStore.getState().getMoneyPerSecond();
@@ -170,7 +170,7 @@ export const safeIncome = () => {
  *   tier 2 — 2 berths, 15 s       —  6.3 a minute —  505
  *   tier 3 — 3 berths, 10 s       — 12.9 a minute — 1029
  */
-const PORT_PER_CALL_A_MINUTE = 80;
+export const PORT_PER_CALL_A_MINUTE = 80;
 export const callsAMinute = (p: { berths: number; dockSeconds: number }) => (p.berths * 60) / (p.dockSeconds + ALONGSIDE);
 
 /**
@@ -193,8 +193,8 @@ export function portCallFee(defId: string, income = safeIncome(), cls = 0): numb
   // A BIGGER SHIP pays for the berth-time it takes, and a little over. @see SHIP_CLASSES
   return Math.max(CALL_FLOOR[tier], live) * classOf(cls).pay;
 }
-const CALL_SECONDS: Record<number, number> = { 1: 0.5, 2: 0.75, 3: 1 };
-const CALL_FLOOR: Record<number, number> = { 1: 4, 2: 8, 3: 16 };
+export const CALL_SECONDS: Record<number, number> = { 1: 0.5, 2: 0.75, 3: 1 };
+export const CALL_FLOOR: Record<number, number> = { 1: 4, 2: 8, 3: 16 };
 
 /**
  * WHAT ROAD COSTS: so many tiles, each the larger of a little money and a
@@ -211,7 +211,7 @@ export function roadCost(tiles: number): Decimal {
   const each = Math.max(ROAD_FLOOR, safeIncome() * ROAD_INCOME_SECONDS);
   return new Decimal(Math.round(each * tiles));
 }
-const ROAD_FLOOR = 2;
+export const ROAD_FLOOR = 2;
 
 /**
  * WHAT DREDGING COSTS: a tile of river bed taken down a half step. Dearer
@@ -221,9 +221,9 @@ export function dredgeCost(tiles: number): Decimal {
   const each = Math.max(DREDGE_FLOOR, safeIncome() * DREDGE_INCOME_SECONDS);
   return new Decimal(Math.round(each * tiles));
 }
-const DREDGE_FLOOR = 12;
-const DREDGE_INCOME_SECONDS = 1.5;
-const ROAD_INCOME_SECONDS = 0.25;
+export const DREDGE_FLOOR = 12;
+export const DREDGE_INCOME_SECONDS = 1.5;
+export const ROAD_INCOME_SECONDS = 0.25;
 
 /** WHAT PIPE COSTS: as road, a tile at a time, at twice the price — it is dug in. @see the Pipe tool */
 export function pipeCost(tiles: number): Decimal {

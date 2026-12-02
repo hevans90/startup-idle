@@ -26,7 +26,7 @@ export const RECOVER = 1.5;
 /** Below this health a wood thins, faster the sicker; a planting dies below `DIES`. Out of 255. */
 export const SICK = 110, DIES = 50;
 /** Trees lost a year, at the sickest. */
-const THIN = 3;
+export const THIN = 3;
 
 /** Whether a cover is something living that stress reaches. */
 const LIVING: ReadonlySet<number> = new Set([COVER.wood, COVER.scrub, COVER.meadow, COVER.reeds, COVER.field, COVER.hedge, COVER.bed, COVER.row]);

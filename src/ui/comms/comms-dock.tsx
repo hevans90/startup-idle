@@ -87,6 +87,14 @@ export function dockItems(has: { objective: boolean; offer: boolean; events: rea
 /** A card's handle by its kind: `event`, `report`, `pipe-fault`, `problem`. */
 const cardHint = (key: string) => key.startsWith("problem:pipe:") ? "pipe-fault" : key.split(":")[0];
 
+/** A card's page in the wiki, where it has its own: an event's kind, a pipe's fault, the town's trouble. @see WikiRoot */
+function wikiOf(key: string): string | undefined {
+  if (key.startsWith("event:")) return `event-${liveEvents(useWorldStore.getState().events).find((e) => `event:${e.id}` === key)?.kind}`;
+  if (key.startsWith("problem:pipe:")) return "water-mains";
+  if (key.startsWith("problem:")) return "town-problems";
+  return undefined;
+}
+
 /** How many cards: `DOCK_MOST`, or on a phone one, its "+n" the rest. */
 export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
   const objective = useQuestStore((s) => !!s.objective);
@@ -132,7 +140,7 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
         {/* The arc: its tracker and its transmission, each if it has a slot. */}
         {(has("quest:tracker") || has("quest:offer")) && <div data-hint="quest"><QuestArc tracker={has("quest:tracker")} offer={has("quest:offer")} /></div>}
         {/* Each card's kind its handle, for the tutorial to point at. @see TutorialTip */}
-        {shown.filter((i) => i.node).map((i) => <div key={i.key} data-hint={cardHint(i.key)}>{i.node}</div>)}
+        {shown.filter((i) => i.node).map((i) => <div key={i.key} data-hint={cardHint(i.key)} data-wiki={wikiOf(i.key)}>{i.node}</div>)}
       </div>
       {open && <CommsLog onClose={() => setOpen(false)} />}
     </div>

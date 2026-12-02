@@ -18,6 +18,7 @@
  *    when they arrive — and only for people the company can hire: no lots for
  *    vibe coders before the studio opens. @see world/agents/arrivals
  */
+import { DOCK_TOOLS, PLANT_NAMES } from "./dock-tools";
 import { PROCESS_RATE, processorKind } from "../../game/processors";
 import { SLOP_FROM } from "../../game/slop";
 import { isPhone } from "../../hooks/use-phone";
@@ -112,19 +113,15 @@ function Stat({ icon, value, tone, title, children }: {
 const ROAD_TOOLS = new Set<ToolId>(["paintRoad", "demolish"]);
 
 type IconOf = typeof IconPointer;
-const TOOLS: { id: ToolId; label: string; hint: string; tone: string; Icon: IconOf }[] = [
-  { id: "inspect", tone: "#8b9bb0", Icon: IconPointer, label: "Look", hint: "Pan and look round the town; click a building to open it" },
-  { id: "paintRoad", tone: "#b9a4f2", Icon: IconRoad, label: "Road", hint: "Drag to lay road" },
-  { id: "pipe", tone: "#3fa9e0", Icon: IconPlugConnected, label: "Pipe", hint: "Drag from water to the Data Centre or an AI building to lay a water main; or click, click to pin corners, and click the end. Right-click takes a corner back" },
-  { id: "sewer", tone: "#b08a5a", Icon: IconSubtask, label: "Sewer", hint: "Drag from water or a processor to lay a sewer underground; from a workplace's slop port to a manhole, a connection. Or click and pin corners. Click one laid to open it" },
-  { id: "placeStructure", tone: "#e8a83e", Icon: IconBuildingSkyscraper, label: "Build", hint: "Build beside a road, a park anywhere; drag along a street for a row of lots; click a seaport to upgrade it" },
-  { id: "dredge", tone: "#4cc3c0", Icon: IconBackhoe, label: "Dredge", hint: "Drag along a river to deepen it, for bigger ships" },
-  { id: "plant", tone: "#62b85f", Icon: IconTree, label: "Plant", hint: "Drag to plant a wood, a row of trees, a hedge or flowers" },
-  { id: "demolish", tone: "#e0705a", Icon: IconBulldozer, label: "Demolish", hint: "Click a building to take it down; drag along a road or pipe to delete it, or over trees to fell them" },
-];
+/** The dock's tools, each with its icon. @see DOCK_TOOLS */
+const ICON: Partial<Record<ToolId, IconOf>> = {
+  inspect: IconPointer, paintRoad: IconRoad, pipe: IconPlugConnected, sewer: IconSubtask, placeStructure: IconBuildingSkyscraper,
+  dredge: IconBackhoe, plant: IconTree, demolish: IconBulldozer,
+};
+const TOOLS = DOCK_TOOLS.map((t) => ({ ...t, Icon: ICON[t.id]! }));
 
 /** What the Plant tool plants, in its row. @see vegetation/tend */
-const PLANT: Record<Planting, [string, IconOf]> = { woods: ["Woods", IconTrees], row: ["Trees", IconTree], hedge: ["Hedge", IconPlant2], bed: ["Flowers", IconFlower] };
+const PLANT: Record<Planting, [string, IconOf]> = { woods: [PLANT_NAMES.woods, IconTrees], row: [PLANT_NAMES.row, IconTree], hedge: [PLANT_NAMES.hedge, IconPlant2], bed: [PLANT_NAMES.bed, IconFlower] };
 
 const KINDS: GeneratorId[] = ["intern", "vibe_coder", "10x_dev"];
 const KIND_TITLE: Record<GeneratorId, string> = { intern: "Interns", vibe_coder: "Vibe coders", "10x_dev": "10x devs" };

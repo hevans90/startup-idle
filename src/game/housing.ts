@@ -29,7 +29,7 @@ import type { Grid, Structure } from "../world/grid";
  * so the map gets a second axis for free: build wider, or build better on the
  * ground you have. @see kitDefs
  */
-const SLOTS_BY_TIER: Record<string, number> = {
+export const SLOTS_BY_TIER: Record<string, number> = {
   t0: 2,
   t1: 5,
   t2: 12,

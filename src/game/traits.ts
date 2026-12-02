@@ -51,7 +51,7 @@ export const VETO_RESENTS = 1.5;
 export const VETO_PATIENCE = 0.5;
 
 /** The family each dataset leans the AI toward. */
-const DATASET_FAMILY: Record<DatasetId, Family> = {
+export const DATASET_FAMILY: Record<DatasetId, Family> = {
   town: "planner", money: "optimiser", people: "shepherd", river: "elemental", itself: "recursive",
 };
 
