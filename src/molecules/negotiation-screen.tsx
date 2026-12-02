@@ -275,9 +275,10 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           </div>
         </header>
 
-        <div className="grid shrink-0 gap-3 md:h-[20.5rem] md:grid-cols-[minmax(0,1fr)_17rem]">
-          {/* THE TALK. */}
-          <Frame kind="kranox" tone="ai" assemble="always" className="min-h-0" inner="flex h-full min-h-0 flex-col">
+        {/* As tall as WHERE IT STANDS needs, and no less than 20.5rem: the talk scrolls in what that leaves, so nothing spills onto the answers. */}
+        <div className="grid shrink-0 gap-3 md:min-h-[20.5rem] md:grid-cols-[minmax(0,1fr)_17rem]">
+          {/* THE TALK: no height of its own on a wide screen, the row's. */}
+          <Frame kind="kranox" tone="ai" assemble="always" className="min-h-0 md:h-0 md:min-h-full" inner="flex h-full min-h-0 flex-col">
             <ol ref={feed} aria-live="polite" className="flex max-h-[34vh] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 md:max-h-none">
               {/* FROM THE TOP: a line stays where it was written; the next comes in below it, nothing above it moves. */}
               {lines.slice(0, said + 1).map((l, k) => (
