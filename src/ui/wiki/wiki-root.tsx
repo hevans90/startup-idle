@@ -3,6 +3,7 @@
  *  - Alt-click (Option-click) anything: its page; on the map, what stands on the tile clicked;
  *  - F1: the page for what the pointer is over, or the contents;
  *  - every panel's and dialog's book, through the kit. @see WikiBook
+ *  - its address, `/wiki/<page>`: linked to, bookmarked, Back and Forward. @see useWikiUrl
  * While Alt is held, what has a page shows the help pointer.
  */
 import { useEffect } from "react";
@@ -12,6 +13,7 @@ import { openWiki } from "../../state/wiki.store";
 import { pageById, pageForHandle } from "../../wiki/registry";
 import { pageAtPoint } from "../../wiki/map-lookup";
 import { WikiOverlay } from "./wiki-overlay";
+import { useWikiUrl } from "./wiki-url";
 
 registerWiki({
   pageFor: pageForHandle,
@@ -20,6 +22,8 @@ registerWiki({
 });
 
 export function WikiRoot() {
+  // ITS PAGE IN THE ADDRESS BAR, and opened from it. @see useWikiUrl
+  useWikiUrl();
   useEffect(() => {
     let px = -1, py = -1;
     const move = (e: PointerEvent) => { px = e.clientX; py = e.clientY; };

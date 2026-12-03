@@ -33,7 +33,7 @@ import { BRIGADE_OUT_MS, FIRE_AFTER_MS, FIRE_MS, FIRE_SPREAD, HOSE_OUT_MS } from
 import { EVACUEE_MORALE, FLOOD_MS } from "../../world/events/defs/flood";
 import { HACKATHON_CODERS, HACKATHON_MORALE, HACKATHON_MS, HACKATHON_SLOP, HACKATHON_SNUB } from "../../world/events/defs/hackathon";
 import { HEAT_MS, HEAT_THIRST, OVERHEAT_SHARE } from "../../world/events/defs/heatwave";
-import { CLEAN_MOOD, CLOSED_SECONDS, FINE_SECONDS, REINSPECT_MS } from "../../world/events/defs/inspector";
+import { CLEAN_MOOD, CLOSED_SECONDS, REINSPECT_MS } from "../../world/events/defs/inspector";
 import { OFFER_MS } from "../../world/events/defs/offer";
 import { COUNTER_VALUE, MATCH_SHARE, POACH_LEAST, POACH_SHARE } from "../../world/events/defs/poaching";
 import { OVERTIME_MS, WORKS_MS } from "../../world/events/defs/road-works";
@@ -121,13 +121,11 @@ const EXTRA: Record<EventKind, Extra> = {
     outcome: [
       `The river stays up for **${time(FLOOD_MS)}**.`,
       "**Sandbag the riverside**: every building the water reaches stays dry and working.",
-      "**Raise a levee**: permanent walls go up at once. Anything the water still reaches is [[damage|flood damaged]].",
       `**Evacuate** (default): flooded homes stop work until the water goes, but nothing is damaged. Evacuees get **${lean(-EVACUEE_MORALE)}** morale for a day.`,
       "**Brace for it**: everything the water reaches is [[damage|flood damaged]] until the repair crew comes.",
     ],
     more: () => [
-      { h: "The water" },
-      { p: `The flood is real water. It rises over **${secs(FLOOD_UP)}**, holds for **${secs(FLOOD_HOLD)}** and falls over **${secs(FLOOD_DOWN)}**, reaching ${FLOOD_OVER} half steps above the lowest bank near the river's head. A building floods once water stands ${FLOODED} half step above normal. The repair crew waits until it falls.` },
+      { p: `The flood is real water: it rises over **${secs(FLOOD_UP)}**, holds **${secs(FLOOD_HOLD)}** and falls over **${secs(FLOOD_DOWN)}**, reaching ${FLOOD_OVER} half steps above the lowest bank near the river's head. A building floods once water stands ${FLOODED} half step above normal; the repair crew waits until it falls.` },
     ],
   },
   convoy: {
@@ -137,12 +135,11 @@ const EXTRA: Record<EventKind, Extra> = {
     short: "1; ×2 with Market Maker",
     weight: "1, or 2 with the [[machine|Machine's]] Market Maker.",
     outcome: [
+      `For **${time(CONVOY_MS)}** port calls pay ${times(CONVOY_PAYS)} (${times(NEAR_CONFERENCE_PAYS)} within ${CONFERENCE_REACH} tiles of the [[project-conference|Conference Centre]]), and [[building-sites|building site]] loads cost ${times(CONVOY_LOADS)}.`,
       `**Extra hands at the quays**: boats turn round twice as fast. If any boat called, the convoy becomes a **regular route**: **+${pct(ROUTE_BONUS)}** on every port call and **${pct(ROUTE_LOADS)}** off building loads, for good (up to ${MAX_ROUTES} routes, stacking).`,
-      "**Business as usual** (default): double pay and cheap loads, but no route.",
+      "**Business as usual** (default): the same, but no route.",
     ],
     more: () => [
-      { h: "While it's in" },
-      { p: `For **${time(CONVOY_MS)}** port calls pay ${times(CONVOY_PAYS)} (${times(NEAR_CONFERENCE_PAYS)} within ${CONFERENCE_REACH} tiles of the [[project-conference|Conference Centre]]), and [[building-sites|building site]] loads cost ${times(CONVOY_LOADS)}.` },
       ...safe(() => { const r = useSessionStore.getState().routes ?? 0; return r ? [{ note: `You have **${r}** regular route${r === 1 ? "" : "s"}: +${pct(ROUTE_BONUS * r)} on calls, −${pct(ROUTE_LOADS * r)} on loads.`, tone: "tip" } as Block] : []; }, [] as Block[]),
     ],
   },
@@ -158,9 +155,8 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { mop: "nothing has spilled" },
     outcome: [
       `They check ${CHECKS.length} things: **homes** (average mood, weighted by residents, at least ${DILIGENCE_MOOD}), **spills** (no sludged homes or overflowing tanks) and **water** (at least ${pct(DILIGENCE_WATERED)} of what drinks is watered).`,
-      `Until the next diligence, a sale's Equity is multiplied by the passes: ${and(DILIGENCE_MULT.map((k, i) => `${i} passed ${times(k)}`))}.`,
-      "Pass all three and the next company's investors ask for less on its [[term-sheets|term sheet]].",
-      `**Tidy the town**: every vibe coder off until they arrive; homes count ${lean(TIDY_MOOD)} mood. **Mop up every spill**: half the interns off until they arrive; every spill and full tank cleared at once. **Show it as it is** (default).`,
+      `Until the next one, a sale's Equity is multiplied by the passes: ${and(DILIGENCE_MULT.map((k, i) => `${i} passed ${times(k)}`))}. Pass all three and the next company's investors ask less on its [[term-sheets|term sheet]].`,
+      "**Mop up every spill**: every spill and full tank cleared at once.",
     ],
   },
   hackathon: {
@@ -169,8 +165,8 @@ const EXTRA: Record<EventKind, Extra> = {
     needs: `The [[project-studio|vibe coders' studio]] and at least **${HACKATHON_CODERS}** vibe coders.`,
     weight: "1.",
     outcome: [
-      `**Host it**: every vibe coder off for ${time(HACKATHON_MS)}, and the studio's slop tank fills ${pct(HACKATHON_SLOP)} afterwards. They return with a [[culture]] card offer (one of three hustle or chaos cards); if none are left, a rank up on one in play; if the deck isn't open yet, **${lean(HACKATHON_MORALE)}** vibe coder morale for a day.`,
-      `**Not now** (default): they notice. **${lean(-HACKATHON_SNUB)}** vibe coder morale for a day.`,
+      `**Host it**: every vibe coder off for ${time(HACKATHON_MS)}; the studio's slop tank fills ${pct(HACKATHON_SLOP)} after. They bring a [[culture]] card offer (one of three hustle or chaos cards); with none left, a rank up on one in play; before the deck opens, **${lean(HACKATHON_MORALE)}** vibe coder morale for a day.`,
+      `**Not now** (default): **${lean(-HACKATHON_SNUB)}** vibe coder morale for a day.`,
     ],
   },
   offer: {
@@ -181,8 +177,8 @@ const EXTRA: Record<EventKind, Extra> = {
     warning: "Someone wants to buy the company; the card names the street that caught their eye.",
     notes: { accept: "Equity with their premium against without (half the premium with a right of first refusal) · sells the company" },
     outcome: [
-      `The offer stands for **${time(OFFER_MS)}**. **Look at the offer** to [[selling|sell]] with their premium on top of your [[equity|Equity]].`,
-      "**Hold out** (default): they walk away. Another may come.",
+      `The offer stands for **${time(OFFER_MS)}**. **Look at the offer** to [[selling|sell]] with their premium on your [[equity|Equity]].`,
+      "**Hold out** (default): they walk away; another may come.",
     ],
   },
   heatwave: {
@@ -191,11 +187,11 @@ const EXTRA: Record<EventKind, Extra> = {
     needs: "Something that drinks: the [[project-datacentre|Data Centre]] or an AI building.",
     weight: "1.",
     outcome: [
-      `For **${time(HEAT_MS)}** all cooling drinks **${times(HEAT_THIRST)}** its water. See [[cooling]].`,
+      `For **${time(HEAT_MS)}** all [[cooling]] drinks **${times(HEAT_THIRST)}** its water.`,
       "**Emergency pumps**: every tank kept full throughout.",
       "**Throttle the agents** (default): no [[agents]] run while it lasts, so their boost and the [[ai-meter|meter]] pause.",
-      `**Ride it out**: anything down to ${pct(OVERHEAT_SHARE)} of its water overheats, idle until the [[damage|repair crew]] comes. If anything is still overheated at the end, a [[event-fire|fire]] follows ${time(FIRE_AFTER_MS)} later.`,
-      `A [[event-wildfire|wildfire]] follows ${pct(WILDFIRE_AFTER)} of the time if the heat leaves something dry enough to catch.`,
+      `**Ride it out**: anything down to ${pct(OVERHEAT_SHARE)} of its water overheats, idle until the [[damage|repair crew]] comes. Anything still overheated at the end brings a [[event-fire|fire]] ${time(FIRE_AFTER_MS)} later.`,
+      `A [[event-wildfire|wildfire]] follows ${pct(WILDFIRE_AFTER)} of the time if something is dry enough to catch.`,
     ],
   },
   drought: {
@@ -207,7 +203,7 @@ const EXTRA: Record<EventKind, Extra> = {
     outcome: [
       `For **${time(DROUGHT_MS)}** no river water comes onto the map.`,
       `**Dig a reservoir**: a permanent 3×3 basin beside what drinks, filled at once, to pipe from (${secs(DIG_SECONDS)} of income).`,
-      `**Ration the homes** (default): tanks stay full, but homes go without: everyone gets **${lean(-RATION_MORALE)}** morale for a day afterwards.`,
+      `**Ration the homes** (default): tanks stay full; everyone gets **${lean(-RATION_MORALE)}** morale for a day afterwards.`,
       `**Truck water in**: tanks stay full (${secs(TRUCK_SECONDS)} of income per minute of drought).`,
       `A [[event-wildfire|wildfire]] follows ${pct(WILDFIRE_AFTER)} of the time if something is dry enough to catch.`,
     ],
@@ -219,10 +215,8 @@ const EXTRA: Record<EventKind, Extra> = {
     short: "1 once an office has spilled",
     weight: "1 if an office has spilled; otherwise it can't come.",
     outcome: [
-      `They arrive after a long warning: **${time(EVENT_DEFS.inspector.warnMs)}**.`,
       `**Found clean** (no spills anywhere when they arrive): a **clean record**, ${lean(CLEAN_MOOD)} [[morale]] for everyone until the next spill.`,
-      "**Clean-up sprint**: every vibe coder off until they arrive; every spill mopped at once.",
-      `**Pay the fine**: ${secs(FINE_SECONDS)} of income, and they leave.`,
+      "**Clean-up sprint**: every spill mopped at once.",
       `**Let them close it** (default): the worst office closes for **${secs(CLOSED_SECONDS)}**, and they return in ${time(REINSPECT_MS)}. A second closure comes with a fine.`,
     ],
   },
@@ -234,8 +228,7 @@ const EXTRA: Record<EventKind, Extra> = {
     prices: { pay: `${pct(STRIKE_PAY)} of the site's remaining load costs` },
     outcome: [
       `For **${time(STRIKE_MS)}** the yard sends nothing.`,
-      "**Pay the strikers**: no strike.",
-      "**Wait it out**: no loads; the site stalls when it runs out.",
+      "**Pay the strikers**: no strike. **Wait it out**: no loads; the site stalls when it runs out.",
       `**Truck from the map's edge** (default): loads cost ${times(EDGE_LOADS)} and take the long way.`,
     ],
   },
@@ -248,7 +241,6 @@ const EXTRA: Record<EventKind, Extra> = {
       `The junction is closed for **${time(WORKS_MS)}**: commuters go round or can't reach work.`,
       `**Pay for overtime**: closed for only ${time(OVERTIME_MS)}.`,
       "**Build a bypass**: roads are free while the works last, and they stay.",
-      "**Put up with it** (default).",
     ],
   },
   poaching: {
@@ -264,9 +256,8 @@ const EXTRA: Record<EventKind, Extra> = {
       counter: `the rival's people replace them · valuation ${times(COUNTER_VALUE)} until the next diligence`,
     },
     outcome: [
-      "**Match the offer**: they stay.",
-      "**Let them go** (default): they leave, freeing their beds.",
-      `**Counter-poach**: they go and the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
+      "**Match the offer**: they stay. **Let them go** (default): they leave, freeing their beds.",
+      `**Counter-poach**: the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
     ],
   },
   viral: {
@@ -277,7 +268,7 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "1 + half the number of cards slotted.",
     notes: { lean: `the card's rank-3 rule for ${time(VIRAL_MS)} · then ${lean(-VIRAL_MORALE)} morale for a day` },
     outcome: [
-      `**Lean in**: the card's rank-3 rule applies until ${time(VIRAL_MS)} after the warning; then everyone's tired: **${lean(-VIRAL_MORALE)}** morale for a day.`,
+      `**Lean in**: the card's rank-3 rule applies until ${time(VIRAL_MS)} after the warning; then **${lean(-VIRAL_MORALE)}** morale for a day.`,
       "**Bank it** (default): a culture point for the deck.",
     ],
   },
@@ -289,7 +280,7 @@ const EXTRA: Record<EventKind, Extra> = {
     warning: "The unhappy homes on this street have stopped paying.",
     prices: { cafe: "a café's usual price" },
     outcome: [
-      "**Build them a café**: one goes up on their street at once and they're back. With no room for it, they work to rule as if ignored.",
+      "**Build them a café**: one goes up on their street at once and they're back; with no room, they work to rule as if ignored.",
       `**Freeze the rent**: their work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but they're pleased: **${lean(FREEZE_MORALE)}** morale for a day.`,
       `**Ignore it** (default): they work to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)} and get **${lean(-IGNORE_MORALE)}** morale for a day.`,
     ],
@@ -314,9 +305,9 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { hose: "no water main reaches it" },
     ai: "Hose it if a main reaches it; otherwise the fire brigade",
     outcome: [
-      `**Hose it from the hydrants**: out in ${time(HOSE_OUT_MS)}, but the mains go on the fire: every tank is emptied and none refilled until it's out.`,
+      `**Hose it from the hydrants**: out in ${time(HOSE_OUT_MS)}, but every tank is emptied and none refilled until it's out.`,
       `**Call the fire brigade**: out in ${time(BRIGADE_OUT_MS)}.`,
-      `**Let it burn** (default): it burns for ${time(FIRE_MS)}, is burnt out (the [[damage|repair crew's]] longest job, ${secs(FIRE_REPAIR_SECONDS)}), and spreads to up to ${FIRE_SPREAD} neighbours without water.`,
+      `**Let it burn** (default): it burns for ${time(FIRE_MS)}, is burnt out (${secs(FIRE_REPAIR_SECONDS)} for the [[damage|repair crew]]), and spreads to up to ${FIRE_SPREAD} neighbours without water.`,
       "Once out, it stays overheated until the crew has been.",
     ],
   },
@@ -327,7 +318,7 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "1.",
     outcome: [
       "Nothing beyond the burst gets water until it's mended.",
-      `**Dig it up**: every intern off until it's mended, in ${time(MEND_MS)}.`,
+      `**Dig it up**: mended in ${time(MEND_MS)}.`,
       `**Pay a contractor**: mended in ${secs(CONTRACT_MS / 1000)}.`,
       `**Let it pour** (default): the water company comes in ${time(BURST_MS)}.`,
     ],
@@ -340,10 +331,10 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "1.",
     outcome: [
       "Everything draining to the manhole comes up there, beside nearby homes.",
-      `**Rod it out**: half the vibe coders off until it's clear, in ${time(ROD_MS)}.`,
+      `**Rod it out**: clear in ${time(ROD_MS)}.`,
       `**Have it pumped**: clear in ${secs(PUMP_OUT_MS / 1000)}.`,
       `**Leave it** (default): slop in the street for ${time(BACKUP_MS)}.`,
-      "The slop still needs mopping afterwards: see [[spills]].",
+      "The slop still needs [[spills|mopping]] afterwards.",
     ],
     more: () => [{ note: "Only that sewer chokes: a second trunk keeps the drains running.", tone: "tip" }],
   },
@@ -356,8 +347,7 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { shed: "no agents are running" },
     outcome: [
       `Every building in the area shuts and its people stop work for ${time(EVENT_DEFS.blackout.activeMs)}.`,
-      "**Hire generators**: nothing shuts.",
-      "**Shed the agents' load**: no [[agents]] run while it lasts, and the area keeps power.",
+      "**Hire generators**: nothing shuts. **Shed the agents' load**: no [[agents]] run while it lasts, and the area keeps power.",
       "**Sit it out** (default): the buildings shut until the power returns.",
     ],
   },
@@ -368,7 +358,7 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: `${round(QUAKE_WEIGHT)}: rare.`,
     outcome: [
       "**Brace the buildings**: nothing damaged.",
-      `**Strap down the racks**: every vibe coder off from warning to end; the AI's buildings are spared, so the ${QUAKE_DAMAGED} nearest other buildings are damaged instead.`,
+      `**Strap down the racks**: the AI's buildings are spared; the ${QUAKE_DAMAGED} nearest others are damaged instead.`,
       `**Carry on** (default): the ${QUAKE_DAMAGED} buildings nearest the HQ (not the HQ itself) are [[damage|quake damaged]].`,
     ],
   },
@@ -380,8 +370,7 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "0.3 + 2 × dryness.",
     outcome: [
       `**Call the fire brigade**: it spreads no further and is out in ${time(WILDFIRE_BRIGADE_MS)}.`,
-      `**Let it burn** (default): it runs through the woods for up to ${time(WILDFIRE_MS)}, until fuel runs out or rain puts it out. Buildings beside it burn out: ${secs(FIRE_REPAIR_SECONDS)} each for the [[damage|repair crew]].`,
-      "Burnt ground grasses over in about a year.",
+      `**Let it burn** (default): it runs through the woods for up to ${time(WILDFIRE_MS)}, until fuel or rain ends it. Buildings beside it burn out (${secs(FIRE_REPAIR_SECONDS)} each for the [[damage|repair crew]]). Burnt ground grasses over in about a year.`,
       `It also follows a [[event-drought|drought]] or [[event-heatwave|heatwave]] ${pct(WILDFIRE_AFTER)} of the time, ${time(WILDFIRE_AFTER_MS)} later, if something can catch.`,
     ],
   },
@@ -424,17 +413,14 @@ function eventPage(kind: EventKind): Page {
           ["Lasts", `**${time(d.activeMs)}**${d.activeFor ? ", less with some choices" : ""}`],
           ["Default", `**${labelOf(d, d.default)}**`],
           ["AI picks", `**${aiPick(d, x)}**`],
+          ["Needs", x.needs],
+          ["Weight", OPPORTUNITIES.includes(kind) ? `${x.weight.replace(/\.$/, "")}; ${times(HUSTLER_EVENTS)} with the [[founder-hustler|Hustler]].` : x.weight],
         ] },
         { p: warning ? `Warning: *${warning}* Then: *${d.active.text}*` : `When it strikes: *${d.active.text}*` },
-        { h: "When it comes" },
-        { list: [`**Needs**: ${x.needs}`, `**Weight**: ${x.weight}`, ...(OPPORTUNITIES.includes(kind) ? [`A stroke of luck: the [[founder-hustler|Hustler]] draws it ${times(HUSTLER_EVENTS)} as often.`] : [])] },
         { h: "Choices" },
         { table: { head: ["Choice", "Price", "Off work", "Also"], rows: d.choices.map((c) => choiceRow(d, c, x, income)) } },
-        ...(d.choices.some((c) => c.crew) ? [{ p: "A choice that sends people off isn't offered if you have none of that kind." } as Block] : []),
-        { h: "Outcomes" },
         { list: x.outcome },
         ...(x.more?.() ?? []),
-        { note: `Left unanswered, it goes with **${labelOf(d, d.default)}**. In [[ai-mode|AI mode]] the AI answers at once with **${aiPick(d, x)}** if it can, otherwise the default.` },
       ];
     },
   };
@@ -464,7 +450,7 @@ export const EVENT_PAGES: Page[] = [
       const live = safe(() => useWorldStore.getState().events.filter((e) => e.phase !== "over"), []);
       const off = safe(() => useSessionStore.getState().mapEventsOff, false);
       return [
-        { p: "Once your company is big enough, things start happening to the town. Each event is **warned of** in advance, with a countdown and a place on the map, and offers **choices**, each with a price. Disruption, but the bad kind." },
+        { p: "Once the company is big enough, things happen to the town. Each event is **warned of** with a countdown and a place on the map, and offers **choices**, each with a price. Disruption, but the bad kind." },
         { stats: [
           ["Starts at", `**${EVENT_HEADCOUNT}** staff`],
           ["First event", `**${secs(FIRST_GAP)}** later`],
@@ -475,27 +461,27 @@ export const EVENT_PAGES: Page[] = [
         ] },
         { h: "The director" },
         { list: [
-          `When one starts, the next is due in **${secs(GAP[0])}–${secs(GAP[1])}** of play. The clock only runs while you're playing, and is saved with the company.`,
-          "**One at a time**: an event that comes due while another is on waits until it ends.",
-          `Events are drawn by **weight** from those possible now; most weigh 1. The last event weighs **${times(AGAIN)}** next time, so repeats are rare.`,
+          `When one starts, the next is due in **${secs(GAP[0])}–${secs(GAP[1])}** of play (the clock runs only while you play, and is saved).`,
+          "**One at a time**: one that comes due while another is on waits.",
+          `Drawn by **weight** from those possible now; most weigh 1. The last event weighs **${times(AGAIN)}** next time, so repeats are rare.`,
           `Strokes of luck (${and(OPPORTUNITIES.map(link))}) weigh ${times(HUSTLER_EVENTS)} with the [[founder-hustler|Hustler]] as founder.`,
-          "An event needs something to happen to: no river, no flood; no port, no convoy. If that thing goes, the event is called off.",
+          "Each needs something to happen to: no river, no flood. If that goes, the event is called off.",
         ] },
         { h: "Follow-ups" },
         { p: `Some events bring another, outside the director's clock: a [[event-fire|fire]] ${time(FIRE_AFTER_MS)} after a [[event-heatwave|heatwave]] ridden out with something still overheated; the [[event-inspector|health inspector]] back ${time(REINSPECT_MS)} after closing an office; and a [[event-wildfire|wildfire]] ${pct(WILDFIRE_AFTER)} of the time, ${time(WILDFIRE_AFTER_MS)} after a drought or heatwave, if a wood is dry enough.` },
         { h: "Warning, on, over" },
         { list: [
-          "**Warning**: the card shows a countdown and choices. You pay as you choose, and some choices act at once (a levee goes up, spills are mopped).",
-          "**Unanswered**: the **default** is taken for you. It's never the worst choice, but rarely the best.",
-          "**On**: it strikes and runs its course. Some choices stop it striking at all: a hackathon not hosted, a strike paid off, a viral post banked.",
+          "**Warning**: a countdown and choices. You pay as you choose; some choices act at once (a levee goes up, spills are mopped).",
+          "**Unanswered**: the **default** is taken: never the worst choice, rarely the best. In [[ai-mode|AI mode]] the AI answers at once with its own pick if it can afford it, otherwise the default.",
+          "**On**: it strikes and runs its course, unless a choice stopped it (a hackathon not hosted, a strike paid off, a viral post banked).",
           `**Over**: the result stays on the card for ${time(OVER_SHOWN_MS)}, then moves to the comms log.`,
         ] },
         { h: "People off work" },
-        { p: `Morale "for a day" lasts **${day}**, one [[night|day and night]].` },
-        { p: "Many choices cost people rather than money, so the price keeps pace with the company. People off work earn nothing." },
+        { list: [
+          "Many choices cost people rather than money, so the price keeps pace with the company. People off work earn nothing; a choice isn't offered if you have none of that kind.",
+          `Morale "for a day" lasts **${day}**, one [[night|day and night]].`,
+        ] },
         { table: { head: ["Choice", "Share off"], rows: (Object.entries(CREW_SHARE) as [string, number][]).map(([k, v]) => [k, pct(v)]) } },
-        { h: "In AI mode" },
-        { p: "In [[ai-mode|AI mode]] the AI answers each event at once with its own pick if it can afford it, otherwise the default." },
         { h: "Every event" },
         { table: { head: ["Event", "Warning", "Lasts", "Weight", "Default", "AI picks"], rows: KINDS.map((k) => {
           const d = EVENT_DEFS[k];
@@ -523,12 +509,7 @@ export const EVENT_PAGES: Page[] = [
         `**${DAMAGE_NAME[c]}**`, DAMAGE_WHY[c],
         c === "closed" ? `its own timer (${secs(CLOSED_SECONDS)}), no crew` : c === "fire" ? `the crew, ${secs(FIRE_REPAIR_SECONDS)}` : c === "power" ? "the power returning" : `the crew, ${secs(REPAIR_SECONDS)}`,
       ]) } },
-      { h: "Faster repairs" },
-      { list: [
-        `The [[project-climatelab|Climate Lab]]: the crew works ${times(CLIMATE_REPAIRS)} as fast.`,
-        "A [[skill-tree|skill tree]] node doubles the crew's pace.",
-        "Better still, prevent it: [[flood-walls]] by the river, water for cooling in a heatwave, the brigade for a fire.",
-      ] },
+      { p: "A [[skill-tree|skill tree]] node doubles the crew's pace. Better still, prevent it: [[flood-walls]] by the river, water for cooling in a heatwave, the brigade for a fire." },
       { note: "Hover over a damaged building to see how long it has left, queue included.", tone: "tip" },
     ],
   },
@@ -541,7 +522,7 @@ export const EVENT_PAGES: Page[] = [
       const wall = safe(() => buildCost("levee")?.toNumber() ?? 0, 0);
       const walls = safe(() => [...useWorldStore.getState().grid.structures.values()].filter((s) => s.def === "levee").length, 0);
       return [
-        { p: "A flood wall is one tile of wall on dry ground beside the river (a wall in the river is a dam). Walls stop a [[event-river-flood|flood]] where they stand, and they're permanent." },
+        { p: "A flood wall is one tile of wall on dry ground beside the river (in the river it's a dam). Walls stop a [[event-river-flood|flood]] where they stand, for good." },
         { stats: [
           ["Wall", `**${money(wall)}** at your income now`],
           ["Levee", `**${times(LEVEE_RUSH)}** a wall's price`],
@@ -549,17 +530,18 @@ export const EVENT_PAGES: Page[] = [
           ["Your walls", `**${walls}**`],
         ] },
         { h: "The flood line" },
-        { p: `Every map with a river has a flood line: where a flood would reach, judged from the ground alone. Water spreads out from the river, losing ${round(REACH_DECAY)} half steps a tile, rising up to ${REACH_SLACK} half steps above the flood along valleys, and never more than ${REACH_MOST} tiles from the river. Walls keep it out; houses in its path are **at risk**.` },
+        { p: `Where a flood would reach, judged from the ground alone: water spreads from the river losing ${round(REACH_DECAY)} half steps a tile, rising up to ${REACH_SLACK} half steps above the flood along valleys, never more than ${REACH_MOST} tiles out.` },
         { list: [
-          `A home inside the flood line with no wall between it and the river is **at risk**: **${lean(MOOD.floodRisk)}** [[home-mood|mood]], all the time.`,
+          `A home inside it with no wall between it and the river is **at risk**: **${lean(MOOD.floodRisk)}** [[home-mood|mood]], all the time.`,
           `A home under water in a flood: **${lean(MOOD.flooded)}** while it lasts.`,
           "Ports at risk close while a flood surrounds them.",
         ] },
-        { h: "Raising a levee" },
-        { p: `**Raise a levee** is one answer to a coming flood. Walls go up on every stretch of bank the water would cross to reach a home or port, nearest the river's head first, up to the limit. It costs ${times(LEVEE_RUSH)} the usual price, and the walls stay for every later flood. Once the bank is walled, it isn't offered.` },
-        { h: "By hand" },
-        { p: "Build walls with the Build tool by dragging along a bank. Look at one with the Look tool to see the whole run and what it protects." },
-        { note: `Floods are up to ${times(floodOdds({ snow: 0, wet: 1, melt: 0, frost: 0 }))} likelier after wet weather, so get your walls up before a wet autumn. See [[weather]].`, tone: "tip" },
+        { h: "Building them" },
+        { list: [
+          "**By hand**: drag along a bank with the Build tool. Look at one to see the whole run and what it protects.",
+          `**Raise a levee**, an answer to a coming flood: walls go up on every stretch of bank the water would cross to reach a home or port, nearest the river's head first, up to the limit, at ${times(LEVEE_RUSH)} the price. Not offered once the bank is walled.`,
+        ] },
+        { note: `Floods are up to ${times(floodOdds({ snow: 0, wet: 1, melt: 0, frost: 0 }))} likelier after wet weather: wall up before a wet autumn. See [[weather]].`, tone: "tip" },
       ];
     },
   },

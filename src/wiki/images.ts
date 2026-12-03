@@ -8,17 +8,18 @@
  *    listed by the bake scripts in `baked-*.json`. @see dev/bake-wiki.ts, dev/shoot-wiki.ts, dev/loop-wiki.ts
  */
 import { PROJECTS } from "../game/projects";
-import { AI_BUILDINGS, LAB, LEVEE, PROCESSOR_DEFS, PUMP, RACK, SEAPORT, structureDef, FARM_DEF } from "../world/structures/def";
+import { AI_BUILDINGS, LEVEE, PROCESSOR_DEFS, PUMP, RACK, SEAPORT, structureDef, FARM_DEF } from "../world/structures/def";
 import bakedBuildings from "./baked-buildings.json";
 import bakedLoops from "./baked-loops.json";
 import bakedModels from "./baked-models.json";
 import bakedScenes from "./baked-scenes.json";
+import { FOLDED_NAME } from "./folded";
 import type { Page } from "./model";
 import { buildingsOn, shortName } from "./pages/buildings";
 
 export type Pic =
   | { founder: string; caption?: string }
-  /** A baked picture in `public/wiki/`, by file name. */
+  /** A baked picture in `public/wiki-art/`, by file name. */
   | { baked: string; caption?: string };
 
 type Baked = Record<string, readonly { file: string; caption?: string }[]>;
@@ -49,14 +50,13 @@ const set = (ids: string[]): Pic[] => [
 /** Pages that show buildings that are not their own. */
 const SHOWS: Record<string, () => Pic[]> = {
   seaports: () => own(SEAPORT.id),
-  labs: () => own(LAB.id),
   racks: () => drawn(RACK.id),
   "flood-walls": () => drawn(LEVEE.id),
   farms: () => own(FARM_DEF.id),
   pumps: () => own(PUMP.id),
   processors: () => PROCESSOR_DEFS.flatMap((d) => drawn(d.id, d.name)),
   "ai-buildings": () => AI_BUILDINGS.flatMap((d) => drawn(d.id, d.name)),
-  wonders: () => PROJECTS.filter((p) => p.bonus).flatMap((p) => drawn(p.structure, p.name)),
+  landmarks: () => PROJECTS.filter((p) => p.bonus).flatMap((p) => drawn(p.structure, p.name)),
 };
 
 /** Every picture a page shows, first the one it leads with. */
@@ -66,11 +66,13 @@ export function picturesOf(p: Page): Pic[] {
   const tail = rest.join("-");
   if (head === "building") { const ids = buildingsOn(p.id); out.push(...(ids.length > 1 ? set(ids) : own(tail))); }
   if (head === "project") { const pr = PROJECTS.find((x) => x.id === tail); if (pr) out.push(...own(pr.structure)); }
-  if (head === "service" && structureDef(tail)) out.push(...own(tail));
   if (head === "founder") out.push({ founder: tail });
   out.push(...(SHOWS[p.id]?.() ?? []));
   for (const b of BAKED[p.id] ?? []) out.push({ baked: b.file, caption: b.caption });
-  return out;
+  // A page merged into this one brings its baked pictures (a ship's model, a scene), captioned with its name.
+  for (const id of p.also ?? []) for (const b of BAKED[id] ?? []) out.push({ baked: b.file, caption: b.caption ?? FOLDED_NAME.get(id) });
+  const seen = new Set<string>();
+  return out.filter((x) => { const k = "baked" in x ? x.baked : `founder:${x.founder}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** Every baked picture any page asks for, for the test that each was baked. */

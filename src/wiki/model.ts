@@ -4,6 +4,7 @@
  * definitions — so a cost, a rate or a rule changed in the game is changed
  * here with it, never copied. @see pages/, WikiOverlay
  */
+import { FOLDED_NAME } from "./folded";
 
 /** The wiki's sections, in the order its contents lists them. */
 export const SECTIONS = [
@@ -68,3 +69,23 @@ export type Page = {
 
 /** A page, its id defaulted from its title. */
 export const page = (p: Page): Page => p;
+
+/**
+ * A page with others merged into it: their ids still open it, their handles in the game find it, and their titles
+ * find it in search. Whatever of theirs is worth keeping the page must say itself. @see Page.also
+ */
+export function merged(p: Page, into: readonly Page[]): Page {
+  for (const q of into) FOLDED_NAME.set(q.id, q.title);
+  const gone = new Set(into.map((q) => q.id));
+  return {
+    ...p,
+    also: [...(p.also ?? []), ...into.flatMap((q) => [q.id, ...(q.also ?? [])])],
+    hints: [...new Set([...(p.hints ?? []), ...into.flatMap((q) => q.hints ?? [])])],
+    aliases: [...new Set([...(p.aliases ?? []), ...into.flatMap((q) => [q.title, ...(q.aliases ?? [])])])],
+    see: p.see?.filter((s) => !gone.has(s)),
+  };
+}
+
+/** A link's words, from the title of the page it goes to: "The skill tree" after "spend it in the" is "skill tree". */
+export const linkWords = (title: string, before: string): string =>
+  /\b(the|a|an|its)\s$/i.test(before) ? title.replace(/^The /, "") : title;

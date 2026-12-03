@@ -17,8 +17,8 @@ import {
   PUMP_FLOOR, PUMP_SECONDS, RACK_FLOOR, RACK_SECONDS, RACK_STEP, ROAD_FLOOR, ROAD_INCOME_SECONDS, roadCost, safeIncome, upgradeCost,
 } from "../../game/build-cost";
 import { bedsOf, CAMPUS_BEDS, hasLots, housedBy } from "../../game/housing";
-import { projectCost, projectForStructure, PROJECTS, type FeatureId, type ProjectDef } from "../../game/projects";
-import { BOOTSTRAP_BUILD } from "../../game/founders.catalog";
+import { labBonus, projectCost, projectDef, projectForStructure, projectReading, PROJECTS, type FeatureId, type ProjectDef } from "../../game/projects";
+import { BOOTSTRAP_BUILD, HACKER_LABS } from "../../game/founders.catalog";
 import { CARDS } from "../../game/culture";
 import { FUSIONS } from "../../game/fusion";
 import {
@@ -28,7 +28,7 @@ import { DRINKERS, PUMP_HEAD } from "../../game/cooling";
 import { PROCESS_RATE, PROCESSORS, processorKind, COMPOST_MOST } from "../../game/processors";
 import { LATTICE_AGENTS, LATTICE_SECONDS } from "../../world/ai/lattice";
 import { LATTICE_AT } from "../../state/ai-singularity.store";
-import { LAB_REACH, LAB_SHARE } from "../../world/projects/labs";
+import { HUBS, LAB_REACH, LAB_SHARE } from "../../world/projects/labs";
 import { FARM_REACH } from "../../world/vegetation/fields";
 import { ALONGSIDE } from "../../world/boats/classes";
 import { razeSeconds } from "../../world/lines/jobs";
@@ -45,7 +45,7 @@ import { RANGE, tierOf, TIERS } from "../../world/agents/services";
 import { CAFE_BOOST, CAFE_REACH } from "../../world/agents/desk-perks";
 import { kindLink, kindName } from "./people";
 import { TIER_NAME } from "./town";
-import type { Block, Page } from "../model";
+import { merged, type Block, type Page } from "../model";
 import { and, cap, money, pct, round, safe, secs, time, times } from "../fmt";
 
 const KINDS = GENERATOR_TYPES.map((g) => g.id as GeneratorId);
@@ -133,53 +133,50 @@ function doesBlocks(def: StructureDef): Block[] {
       out.push({ p: `Home to **${safe(() => bedsOf(def.id), h.slots)}** ${kindLink(h.id, true)}, ${HOUSE_FLOORS[def.id.slice(4)] ?? "?"} floors tall.${hasLots(h.id) ? "" : ` Lots for ${kindName(h.id, true)} are no longer sold: they live on the [[project-campus|Campus]].`}` });
       if (t === "t0" && hasLots(h.id)) out.push({ p: `The only tier for sale. Costs **${pct(BED_SHARE)}** of the next ${kindName(h.id)}'s hire price per bed, at least **${money(LOT_FLOOR)}**. See [[build-costs]].` });
       out.push({ list: [
-        next ? `Grows into ${linkTo(`kit:${h.id}.${next}`)} when full, with its needs met and mood high enough: see [[house-growth]].` : "The top tier.",
+        next ? `[[house-growth|Grows]] into ${linkTo(`kit:${h.id}.${next}`)}.` : "The top tier.",
         ...(prev ? [`Declines into ${linkTo(`kit:${h.id}.${prev}`)} if its mood falls well below what it grew on.`] : []),
-        `Its people take the nearest free [[desks]] at ${and(WORKPLACES[h.id].map(linkTo))}; the walk is their [[commute]].`,
-        "Its [[home-mood|mood]] feeds their [[morale]].",
+        `Its people work at ${and(WORKPLACES[h.id].map(linkTo))}; its [[home-mood|mood]] feeds their [[morale]].`,
       ] });
       break;
     }
     case "office": {
       const who = workplaceKind(def.id)!, o = OFFICE_FOR[def.id];
-      out.push({ p: `**${desks}** more desks for ${kindLink(who, true)}, wherever you put it, and a shorter [[commute]] for nearby homes.` });
-      if (o) out.push({ p: `Costs **${OFFICE_HIRES}** times the next ${kindName(who)}'s hire price, at least **${money(o.floor)}**.` });
-      out.push({ p: `A café or kombucha bar within **${CAFE_REACH}** tiles gives its desks **+${pct(CAFE_BOOST)}**: see [[desks]].` });
+      out.push({ p: `**${desks}** more desks for ${kindLink(who, true)}, and a shorter [[commute]] for nearby homes.${o ? ` Costs **${OFFICE_HIRES}** times the next ${kindName(who)}'s hire price, at least **${money(o.floor)}**.` : ""} A café or kombucha bar within **${CAFE_REACH}** tiles gives its desks **+${pct(CAFE_BOOST)}**.` });
       break;
     }
     case "project": {
       const p = projectForStructure(def.id)!;
-      out.push({ p: `${p.pitch} Built by your own people as the [[project-${p.id}|${p.name}]] project, not bought. See [[building-sites]].` });
-      out.push({ stats: [
-        ["Work", `**${round(p.work)}** builder-seconds`],
-        ["Materials", `**${money(safe(() => projectCost(p, income()), p.floor))}** now (**${p.incomeSeconds} s** of income, at least **${money(p.floor)}**), in **${p.deliveries}** deliver${p.deliveries === 1 ? "y" : "ies"}`],
-        ["Built by", p.founderBuilds ? "the founder alone" : and(p.builders.map((b) => kindLink(b, true)))],
-        ...(p.unlocks ? [["Opens", `hiring ${kindLink(p.unlocks, true)}`] as const] : []),
-        ...(p.bonus ? [["Wonder", and(Object.entries(p.bonus).map(([k, v]) => `${k} ${times(v!)}`))] as const] : []),
-      ] });
+      out.push({ p: `${p.pitch} Raised by your people as the [[project-${p.id}|${p.name}]] project, not bought: its page has the gate, price and build.` });
       const extra: string[] = [];
-      if (desks) extra.push(`**${desks}** desks for ${kindLink(workplaceKind(def.id)!, true)}.`);
+      // (Its desks are in the figures above.)
       const beds = housedBy(def.id);
       if (beds) extra.push(`Houses ${beds.slots === Infinity || CAMPUS_BEDS === Infinity ? "**every**" : `**${beds.slots}**`} ${kindLink(beds.id)} hired.`);
-      if (p.bonus) extra.push(`Homes within **${WONDER_REACH}** tiles get **+${MOOD.wonder}** mood.`);
-      if (["campus", "agency", "datacentre"].includes(def.id)) extra.push(`[[labs|R&D labs]] within **${LAB_REACH}** tiles count double.`);
+      if (p.bonus) extra.push(`A wonder: ${and(Object.entries(p.bonus).map(([k, v]) => `${k} ${times(v!)}`))}. Homes within **${WONDER_REACH}** tiles get **+${MOOD.wonder}** mood.`);
+      if (HUBS.has(def.id)) extra.push(`[[building-lab|R&D labs]] within **${LAB_REACH}** tiles count double.`);
       if (def.id === "datacentre") extra.push(`[[racks|AI racks]] within **${RACK_RANGE}** tiles run at full power. Needs [[cooling]] water.`);
       if (extra.length) out.push({ list: extra });
       break;
     }
     case "lab": {
-      out.push({ p: `Adds **+${pct(LAB_SHARE)}** to every kind's [[innovation]], or **+${pct(2 * LAB_SHARE)}** within **${LAB_REACH}** tiles of the [[project-campus|Campus]], Talent Agency or [[project-datacentre|Data Centre]]. Each one makes the next **${times(LAB_STEP)}** dearer. See [[labs]].` });
+      const hubs = [...HUBS].map((id) => { const q = projectDef(id); return q ? `[[project-${id}|${q.name}]]` : id; });
+      out.push({ list: [
+        `Adds **+${pct(LAB_SHARE)}** to [[innovation]], or **+${pct(2 * LAB_SHARE)}** within **${LAB_REACH}** tiles of ${and(hubs).replace(/ and ([^,]*)$/, " or $1")}: **${Math.ceil(1 / (2 * LAB_SHARE))}** labs by a hub double it.`,
+        `Each one makes the next **${times(LAB_STEP)}** dearer.`,
+        `The [[founder-hacker|Hacker]]'s labs count **${times(HACKER_LABS)}**.`,
+      ] });
+      const r = safe(() => projectReading()?.labs ?? null, null);
+      if (r) out.push({ h: "In your company now" }, { stats: [["Labs", `**${r.count}**`], ["Innovation", `**${times(safe(() => labBonus(), 1))}**`]] });
       break;
     }
     case "processor": {
       const k = processorKind(def.id)!, p = PROCESSOR_PRICE[def.id], g = granter(k);
-      out.push({ p: `Takes up to **${PROCESS_RATE}** [[slop]] a second from [[sewers]] at its inlets: ${PROCESSORS[k].says}. Output scales with how busy it is. The first comes from the ${projectLink(g)} project; later ones are in Build's Slop row. See [[processors]].` });
+      out.push({ p: `Takes up to **${PROCESS_RATE}** [[slop]] a second from [[sewers]] at its inlets: ${PROCESSORS[k].says}. Output scales with how busy it is. The first comes from the ${projectLink(g)} project; more are in Build's Slop row. See [[processors]].` });
       if (p) out.push({ p: `Costs **${p.seconds} s** of income, at least **${money(p.floor)}**, and **${times(PROCESSOR_STEP)}** dearer for each of its kind standing.` });
       break;
     }
     case "service": {
       const sv = serviceDef(def.id)!, who = NEED_KIND[sv.need];
-      out.push({ p: `Opened by the town, not you. Meets the need for ${sv.need} of ${kindLink(who)} homes within **${RANGE}** road tiles, once you employ ${UNLOCK_AT[sv.id]} ${kindName(who, true)}. See [[service-${sv.id}|${sv.name}]] and [[services]].` });
+      out.push({ p: `Opened by the [[services|town]], not you, once you employ ${UNLOCK_AT[sv.id]} ${kindName(who, true)}. Meets the need for ${sv.need} of ${kindLink(who)} homes within **${RANGE}** road tiles.` });
       break;
     }
     case "seaport": {
@@ -191,7 +188,7 @@ function doesBlocks(def: StructureDef): Block[] {
         ["Turnover", `about **${round(callsAMinute(port), 1)}** boats a minute`],
         ["Fee", `**${CALL_SECONDS[tier]} s** of income, at least **${money(CALL_FLOOR[tier])}**; now **${money(safe(() => portCallFee(def.id) ?? 0, 0))}**`],
       ] });
-      out.push({ p: `Boats come down the river to call. Priced at **${PORT_INCOME_SECONDS_PER_CALL} s** of income per boat a minute it handles, at least **${money(PORT_PER_CALL_A_MINUTE)}** per boat a minute. Opened by the ${projectLink(granter("ports"))}. See [[seaports]], [[boats]] and [[trade]].` });
+      out.push({ p: `Boats come down the river to call. Priced at **${PORT_INCOME_SECONDS_PER_CALL} s** of income per boat a minute it handles, at least **${money(PORT_PER_CALL_A_MINUTE)}** per boat a minute. See [[seaports]] and [[trade]].` });
       if (def.upgradesTo) {
         const to = allStructureDefs().find((d) => d.id === def.upgradesTo);
         if (to) out.push({ p: `Click it with Build to upgrade to ${buildingLink(to)}, on a longer quay, for the difference: **${money(safe(() => upgradeCost(def.id, to.id) ?? 0, 0))}** now.` });
@@ -199,11 +196,11 @@ function doesBlocks(def: StructureDef): Block[] {
       break;
     }
     case "levee": {
-      out.push({ p: `A tile of concrete wall, dragged along a bank to keep a [[event-river-flood|flood]] out. Homes behind it lose their **${round(MOOD.floodRisk)}** "floods here" mood. Costs **${LEVEE_SECONDS} s** of income a tile, at least **${money(LEVEE_FLOOR)}**. Opened by the ${projectLink(granter("floodwalls"))}, on maps with a river. See [[flood-walls]].` });
+      out.push({ p: `A tile of concrete wall, dragged along a bank to keep a [[event-river-flood|flood]] out. Homes behind it lose their **${round(MOOD.floodRisk)}** "floods here" mood. Costs **${LEVEE_SECONDS} s** of income a tile, at least **${money(LEVEE_FLOOR)}**. See [[flood-walls]].` });
       break;
     }
     case "farm": {
-      out.push({ p: `A farmhouse, barn and silo. Open ground within **${FARM_REACH}** tiles is its fields, cut each summer for a [[harvest]] that pays and makes [[oat-milk|oat milk]] for cafés. Homes beside the fields get fresh food. Pipe a sewer to its yard and it takes slop as compost: up to **+${pct(COMPOST_MOST)}** on harvests and oat milk. Opened by the ${projectLink(granter("farms"))}, on maps with smooth ground. See [[farms]] and [[crops]].` });
+      out.push({ p: `A farmhouse, barn and silo. Open ground within **${FARM_REACH}** tiles is its fields, cut each summer for a [[harvest]] that pays and makes [[oat-milk|oat milk]] for cafés. Homes beside the fields get fresh food. Pipe a sewer to its yard and it takes slop as compost: up to **+${pct(COMPOST_MOST)}** on harvests and oat milk. Needs smooth ground. See [[farms]].` });
       out.push({ p: `Costs **${FARM_SECONDS} s** of income, at least **${money(FARM_FLOOR)}**, and **${times(FARM_STEP)}** dearer for each farm standing.` });
       break;
     }
@@ -212,7 +209,7 @@ function doesBlocks(def: StructureDef): Block[] {
       break;
     }
     case "rack": {
-      out.push({ p: `Runs **${AGENTS_A_RACK}** AI [[agents]] (more with cards, modules and training): full power within **${RACK_RANGE}** tiles of the [[project-datacentre|Data Centre]], **${pct(UNPOWERED_SHARE)}** further away. Each agent at full power adds **+${pct(AGENT_BOOST)}** to income. Costs **${RACK_SECONDS} s** of income, at least **${money(RACK_FLOOR)}**, and **${times(RACK_STEP)}** dearer for each standing. See [[racks]].` });
+      out.push({ p: `Runs **${AGENTS_A_RACK}** AI [[agents]] (more with cards, modules and training): full power within **${RACK_RANGE}** tiles of the [[project-datacentre|Data Centre]], **${pct(UNPOWERED_SHARE)}** further away. Each agent at full power adds **+${pct(AGENT_BOOST)}** to income. Each costs **${times(RACK_STEP)}** the last. See [[racks]].` });
       break;
     }
     case "pump": {
@@ -279,7 +276,7 @@ function buildingPage(def: StructureDef): Page {
     ...(f === "processor" ? ["processors", "slop"] : []),
     ...(f === "ai" ? ["ai-buildings", "takeover"] : []),
     ...(f === "rack" ? ["racks", "agents"] : []),
-    ...(f === "lab" ? ["labs"] : []),
+    ...(f === "lab" ? ["innovation", "project-campus", "project-datacentre"] : []),
     ...(f === "farm" ? ["farms", "harvest"] : []),
     ...(f === "levee" ? ["flood-walls"] : []),
     ...(f === "pump" ? ["pumps", "water-mains"] : []),
@@ -293,7 +290,7 @@ function buildingPage(def: StructureDef): Page {
       case "processor": return "Turns sewer slop into something useful.";
       case "service": return `A ${svc?.name.toLowerCase()} the town opens itself.`;
       case "seaport": return `A quay with ${def.port!.berths} berth${def.port!.berths > 1 ? "s" : ""}: boats call, and pay.`;
-      case "lab": return "Innovation, doubled near the Campus.";
+      case "lab": return "Each lab adds innovation, twice as much near the Campus or Data Centre.";
       case "levee": return "A tile of flood wall, dragged along a bank.";
       case "farm": return "Fields, a summer harvest and oat milk.";
       case "derelict": return "An old building that sours nearby homes and costs to clear.";
@@ -319,7 +316,6 @@ function buildingPage(def: StructureDef): Page {
           ["Price", `**${priceText(def)}**`],
           ...(beds !== null && h ? [["Beds", `**${Number.isFinite(beds) ? beds : "every one hired"}** for ${kindLink(h.id, true)}`] as const] : []),
           ...(DESKS[def.id] ? [["Desks", `**${DESKS[def.id]}** for ${kindLink(workplaceKind(def.id)!, true)}`] as const] : []),
-          ["Category", categoryOf(def)],
           ["Demolition", `**${secs(razeSeconds(def.footprint.w * def.footprint.h))}**`],
         ] },
         { h: "What it does" },
@@ -368,7 +364,6 @@ function groupBody(g: Group): Block[] {
   const first = g.members[0], f = familyOf(first);
   const out: Block[] = [{ stats: [
     ["Footprint", and([...new Set(g.members.map((d) => `**${size(d)}**`))]) + " tiles"],
-    ["Category", categoryOf(first)],
     ["Demolition", and([...new Set(g.members.map((d) => `**${secs(razeSeconds(d.footprint.w * d.footprint.h))}**`))])],
   ] }];
   if (f === "lot") {
@@ -379,21 +374,20 @@ function groupBody(g: Group): Block[] {
     if (hasLots(h.id)) out.push({ p: `Only tier I is sold, at **${pct(BED_SHARE)}** of the next ${kindName(h.id)}'s hire price per bed, at least **${money(LOT_FLOOR)}**. See [[build-costs]].` });
     else out.push({ p: `No longer sold: ${kindName(h.id, true)} live on the [[project-campus|Campus]].` });
     out.push({ list: [
-      "A full home grows a tier when its needs are met and its mood is high enough, and declines if its mood falls well below that. See [[house-growth]].",
-      `Its people take the nearest free [[desks]] at ${and(WORKPLACES[h.id].map(linkTo))}; the walk is their [[commute]].`,
-      "Its [[home-mood|mood]] feeds their [[morale]].",
+      "A full home with its needs met and mood high enough [[house-growth|grows]] a tier, and declines if its mood falls well below that.",
+      `Its people work at ${and(WORKPLACES[h.id].map(linkTo))}; its [[home-mood|mood]] feeds their [[morale]].`,
     ] });
   } else if (f === "seaport") {
     out.push({ table: { head: ["Tier", "Size", "Berths", "A call", "Boats a minute", "Fee now", "Price now"], rows: g.members.map((d) => {
       const port = d.port!;
       return [`**${shortName(d)}**`, size(d), `**${port.berths}**`, secs(port.dockSeconds), round(callsAMinute(port), 1), money(safe(() => portCallFee(d.id) ?? 0, 0)), priceText(d)];
     }) } });
-    out.push({ p: `Boats come down the river to call, and pay a fee each. Click a seaport with Build to upgrade it a tier, on a longer quay, for the difference. See [[seaports]], [[boats]] and [[trade]].` });
+    out.push({ p: `Boats call and pay a fee each. Click a seaport with Build to upgrade it a tier, on a longer quay, for the difference. See [[seaports]] and [[trade]].` });
   } else if (f === "office") {
     out.push({ table: { head: ["Office", "For", "Desks", "Price now"], rows: g.members.map((d) => [
       `**${buildingName(d)}**`, kindLink(workplaceKind(d.id)!, true), `**${DESKS[d.id] ?? 0}**`, priceText(d),
     ]) } });
-    out.push({ p: `More desks for their kind wherever you put them, and a shorter [[commute]] for nearby homes. Each costs **${OFFICE_HIRES}** times the next hire's price, with a floor. A café or kombucha bar within **${CAFE_REACH}** tiles gives its desks **+${pct(CAFE_BOOST)}**: see [[desks]].` });
+    out.push({ p: `More desks wherever you put them, and a shorter [[commute]] for nearby homes. Each costs **${OFFICE_HIRES}** times the next hire's price, with a floor. A café or kombucha bar within **${CAFE_REACH}** tiles gives its desks **+${pct(CAFE_BOOST)}**.` });
   }
   const gates = [...new Set(g.members.map(gateText).filter((x): x is string => !!x))];
   for (const gate of gates) out.push({ note: gate });
@@ -437,6 +431,9 @@ function formulaRows(): string[][] {
   ];
 }
 
+/** The R&D labs' old page, folded into the lab's own. */
+const LABS: Page = { id: "labs", title: "R&D labs", section: "buildings", summary: "", aliases: ["lab", "r&d", "research"], body: () => [] };
+
 export const BUILDING_PAGES: Page[] = [
   {
     id: "buildings", title: "Buildings", section: "buildings",
@@ -446,8 +443,7 @@ export const BUILDING_PAGES: Page[] = [
     see: ["build-costs", "tool-placeStructure", "housing", "landmarks", "services"],
     body: () => {
       const out: Block[] = [
-        { p: "Buy buildings with [[tool-placeStructure|Build]] (**B**); new rows open as you go. Your people raise landmarks as [[landmarks|projects]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it." },
-        { p: `Placed something by mistake? Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
+        { p: `Buy buildings with [[tool-placeStructure|Build]] (**B**); new rows open as you go. Your people raise [[landmarks]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it. Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
       ];
       for (const c of CATEGORIES) {
         const defs = DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder);
@@ -468,11 +464,11 @@ export const BUILDING_PAGES: Page[] = [
     aliases: ["price", "prices", "cost", "costs", "road cost", "how much"],
     see: ["buildings", "money", "founders", "culture", "tool-paintRoad", "tool-pipe", "tool-dredge"],
     body: () => [
-      { p: "Prices follow the economy, so they are never a wall early on or trivial later. Most are the higher of a **floor** and a share of the economy: of hire prices for homes and offices, and of your **income a second** for everything else." },
+      { p: "Most prices are the higher of a **floor** and a share of the economy: of hire prices for homes and offices, of your **income a second** for everything else." },
       { stats: [["Your income", `**${money(income())}** a second`]] },
       { h: "Buildings" },
       { table: { head: ["Building", "Price", "Now"], rows: formulaRows() } },
-      { p: "Landmarks are paid in materials, a delivery at a time: seconds of income with a floor, fixed when you choose the site. See [[building-sites]]. Upgrading a seaport costs the difference, so building up a tier at a time costs the same as the top tier outright." },
+      { p: "Landmarks are paid in materials, a load at a time: seconds of income with a floor, fixed when you pick the site (see [[building-sites]]). Upgrading a seaport costs the difference, so tier by tier costs the same as the top tier outright." },
       { h: "Ground work" },
       { table: { head: ["Work", "Price a tile", "Now"], rows: [
         ["[[tool-paintRoad|Road]]", `the higher of **${money(ROAD_FLOOR)}** and **${ROAD_INCOME_SECONDS} s** of income`, money(safe(() => roadCost(1), new Decimal(0)))],
@@ -489,12 +485,14 @@ export const BUILDING_PAGES: Page[] = [
         "What the [[ai]] builds for itself is free. With the Machine's Hard Takeoff, so is everything it builds for you ([[machine]]).",
         "Lots and offices follow hire prices, so [[upgrades]] that cut hire prices cut these too.",
       ] },
-      { note: "Prices that follow income are cheapest early: buy the lots and offices you'll need before a big jump in earnings.", tone: "tip" },
+      { note: "Prices that follow the economy are cheapest early: buy what you'll need before a big jump in earnings.", tone: "tip" },
     ],
   },
   // Filed by category; a set of the same kind on one page, where its first would be.
   ...CATEGORIES.flatMap((c) => DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder).flatMap((d) => {
     const g = GROUP_OF.get(d.id);
-    return !g ? [buildingPage(d)] : g.members[0] === d ? [groupPage(g)] : [];
+    if (g) return g.members[0] === d ? [groupPage(g)] : [];
+    const p = buildingPage(d);
+    return [d.id === "lab" ? merged(p, [LABS]) : p];
   })),
 ];

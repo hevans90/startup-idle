@@ -19,7 +19,7 @@ import { HELPER, Page, kill, launch, up } from "./shoot-wiki.ts";
 
 const ORIGIN = "http://127.0.0.1:5174";
 const ROOT = join(import.meta.dir, "..");
-const OUT = join(ROOT, "public/wiki");
+const OUT = join(ROOT, "public/wiki-art");
 const MANIFEST = join(ROOT, "src/wiki/baked-loops.json");
 const TMP = join(tmpdir(), "loop-wiki");
 /** The building's width on the screen, px, when it is framed: at work, and going up (with room for its crane). */
@@ -146,8 +146,11 @@ const RECORDER = `(() => {
   /** The frames cropped to what any of them covers (and a little round it), as PNGs. */
   L.out = (pad) => {
     let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    // (And how much of it touches the frame's edge: cut off there, the frame was too small.)
+    L.edge = 0;
     for (const f of L.frames) for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
       if (f.px[(y * f.w + x) * 4 + 3] < 8) continue;
+      if (x === 0 || y === 0 || x === f.w - 1 || y === f.h - 1) L.edge++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     if (x1 < 0) return [];
@@ -187,12 +190,13 @@ async function recordRaze(page: Page): Promise<{ pngs: string[]; first: number; 
     const s = __L.site(), v = __S.vp(), c = __S.canvas();
     const wide = Math.min(${RAZE.wide}, ${RAZE.perTile} * (s.w + s.h)), D = wide / 2;
     v.setZoom(wide / ((s.w + s.h) * 66), true);
-    v.moveCenter((s.x + (s.w - 1) / 2 - (s.y + (s.h - 1) / 2)) * 66, (s.x + (s.w - 1) / 2 + s.y + (s.h - 1) / 2) * 33);
+    // (The plot low on the screen: a tower, and the dust it throws up, have the height of the screen above it.)
+    const low = 0.25 * c.h;
+    v.moveCenter((s.x + (s.w - 1) / 2 - (s.y + (s.h - 1) / 2)) * 66, (s.x + (s.w - 1) / 2 + s.y + (s.h - 1) / 2) * 33 - low / v.scale.y);
     await __S.pump(4);
-    const cx = c.w / 2, cy = c.h / 2, x = Math.max(0, cx - 2 * D), y = Math.max(0, cy - 3.6 * D);
-    __L.zone = { x: Math.floor(x), y: Math.floor(y), w: Math.floor(Math.min(c.w - x, 4 * D)), h: Math.floor(Math.min(c.h - y, cy + 1.3 * D - y)) };
+    const cx = c.w / 2, cy = c.h / 2 + low, x = Math.max(0, cx - 2 * D), y = Math.max(0, cy - 7 * D);
     // (The plot itself, for what is kept: a little round its diamond, and up to the sky.)
-    __L.zone = { ...__L.zone, x: cx - 1.4 * D, w: 2.8 * D, y: 0, h: cy + 1.1 * D };
+    __L.zone = { x: cx - 1.4 * D, w: 2.8 * D, y: 0, h: cy + 1.1 * D };
     return { x: Math.floor(x), y: Math.floor(y), w: Math.floor(Math.min(c.w - x, 4 * D)), h: Math.floor(Math.min(c.h - y, cy + 1.3 * D - y)) };
   })()`);
   const r = JSON.stringify(rect);
@@ -237,7 +241,8 @@ async function record(page: Page, l: Loop): Promise<{ pngs: string[]; first?: nu
   await page.eval(`(async () => { __S.hideUi(); window.__dayPhase = 0.45; await __S.pump(30); __L.frameUp(${l.on ? 230 : WIDE[l.kind]}); await __S.pump(4); })()`);
   const rect = await page.eval<{ x: number; y: number; w: number; h: number }>(`(() => {
     const b = __L.body(), c = __S.canvas();
-    const side = ${l.kind === "build" ? 0.9 : l.on ? 0.9 : 0.3}, up = ${l.kind === "build" ? 1.1 : 0.15};
+    // (Room above: for a crane's jib; for a port's cranes, which stand far above its quay, the frame's own body.)
+    const side = ${l.kind === "build" ? 0.9 : l.on ? 0.9 : 0.3}, up = ${l.kind === "build" ? 1.1 : l.on ? 3 : 0.15};
     const x = Math.max(0, b.x - b.w * side), y = Math.max(0, b.y - b.h * up);
     return { x: Math.floor(x), y: Math.floor(y), w: Math.floor(Math.min(c.w - x, b.w * (1 + 2 * side))), h: Math.floor(Math.min(c.h - y, b.h * (1.45 + up))) };
   })()`);
@@ -310,6 +315,8 @@ async function main(): Promise<void> {
           if (!page) { if (!borrowed) await launch(); page = new Page(); await page.open(); }
           const { pngs, first, last } = await record(page, l);
           if (pngs.length < 2) throw new Error("nothing drawn");
+          const edge = await page.eval<number>("__L.edge");
+          if (edge > 0) console.warn(`${l.name}: CUT OFF — ${edge} pixels touch the frame's edge; give it more room`);
           const bytes = await encode(l.name, pngs, last, l.on ? 100 : l.kind === "work" ? 66 : l.kind === "raze" ? 80 : 60, first);
           total += bytes;
           console.log(`l-${l.name}.webp  ${pngs.length} frames  ${(bytes / 1024).toFixed(0)} KB`);

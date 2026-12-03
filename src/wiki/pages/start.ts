@@ -28,7 +28,7 @@ function opensWords(p: ProjectDef): string {
   const parts: string[] = [];
   if (p.unlocks) parts.push(`hiring ${kindLink(p.unlocks, true)}`);
   const grants: Record<string, string> = {
-    managers: "[[managers]] and the [[culture|culture deck]]", mandates: "board [[mandates]]", ports: "[[seaports]]", leaders: "[[leaders]]",
+    managers: "[[managers]] and the [[culture|culture deck]]", mandates: "[[mandates|board mandates]]", ports: "[[seaports]]", leaders: "[[leaders]]",
     refinery: "Slop Refineries", dataplant: "Training Data Plants", contentfarm: "Content Farms", farms: "[[farms]]", floodwalls: "[[flood-walls]]",
   };
   if (p.grants) parts.push(grants[p.grants] ?? p.grants);
@@ -46,27 +46,26 @@ export const START_PAGES: Page[] = [
     aliases: ["help", "guide", "tutorial", "how", "basics", "loop", "beginner"],
     see: ["founding", "map", "hiring", "housing", "landmarks", "selling", "ai"],
     body: (): Block[] => [
-      { p: "You run a startup. Your staff make [[money]] and [[innovation]]; you spend both on more staff and the town they live in. When it's worth enough, [[selling|sell it]] and start again, a little stronger. Meanwhile its [[ai|AI]] quietly plots a takeover." },
+      { p: "You run a startup. Your staff make [[money]] and [[innovation]]; you spend both on more staff and the town they live in. When it's worth enough, [[selling|sell it]] and start again, a little stronger. Meanwhile its [[ai|AI]] plots a takeover." },
       { h: "The first few minutes" },
       { list: [
         "**[[founding|Found a company]]**: pick a founder, the land and a term sheet.",
-        `**Build the ${projectLink(garage)}.** Your founder builds it alone. Then you can hire ${kindLink(firstKind.id as GeneratorId, true)}.`,
+        `**Build the ${projectLink(garage)}**, alone, to hire ${kindLink(firstKind.id as GeneratorId, true)}.`,
         `**Zone [[housing|lots]]** along a [[tool-paintRoad|road]] with the [[tool-placeStructure|Build]] tool. Nobody is hired without a bed.`,
-        "**Hire** from the Employees tab. See [[hiring]].",
+        "**[[hiring|Hire]]** from the Employees tab.",
         "**Buy [[upgrades]]** as they appear. Some open the next [[landmarks|landmark]].",
       ] },
       { h: "The loop" },
       { list: [
-        "**Hire and house** them: beds cap hiring. See [[housing]] and [[arrivals]].",
+        "**Hire and house** them: beds cap hiring ([[housing]], [[arrivals]]).",
         "**Seat** them: offices give [[desks]], and a short [[commute]] keeps output up.",
         "**Keep them happy**: [[services]] meet the town's [[town-needs|needs]], and [[home-mood|mood at home]] feeds [[morale]], which scales output from ×0.5 to ×2.",
-        "**Build landmarks** to open new kinds of employee, managers, the board and more. See [[landmarks]] and [[building-sites]].",
+        "**Build [[landmarks]]** to open new kinds of employee, managers, the board and more.",
         "**Clear up the mess**: vibe coders make [[slop]] that needs [[sewers]], the Data Centre needs [[cooling]], rivers [[water|flood]] and [[ice|freeze]], and [[events]] make you choose.",
-        "**Grow [[valuation]]** and spend it on board [[mandates]], which last for good.",
-        "**Sell** for [[equity]], spend it in the [[skill-tree]], and found again. See [[selling]].",
+        "**Grow [[valuation]]** and spend it on [[mandates|board mandates]], which last for good.",
+        "**[[selling|Sell]]** for [[equity]], spend it in the [[skill-tree]], and found again.",
       ] },
       { h: "The landmarks, in order" },
-      { p: "Start each one from the Landmarks panel on the map." },
       { table: { head: ["Landmark", "Needs", "Opens"], rows: PROJECTS.map((p) => [projectLink(p), gateWords(p), opensWords(p)]) } },
       { h: "Later" },
       { list: [
@@ -84,21 +83,19 @@ export const START_PAGES: Page[] = [
     hints: ["found-founder", "found-land", "found-terms"],
     see: ["founders", "term-sheets", "investors", "map", "start"],
     body: (): Block[] => [
-      { p: "Every company starts with three screens." },
       { h: "1. Founder" },
-      { p: "Each [[founders|founder]] has their own starting cash and a bonus that grows with every company they sell. Some have a rule of their own. Selling companies opens more founders." },
+      { p: "Each [[founders|founder]] has their own starting cash and a bonus that grows with every company they sell; some have a rule of their own." },
       { table: { head: ["Founder", "Starting cash", "Unlocked"], rows: FOUNDERS.map((f) => [`[[founder-${f.id}|${f.name}]]`, money(f.startingCash), f.unlockCondition?.label ?? "from the start"]) } },
       { h: "2. Land" },
-      { p: "Set the size, hills, rivers, lakes and woods, or roll the die for a new seed. All settings holds the rest." },
+      { p: "Set the size, hills, rivers, lakes and woods, or roll the die for a new seed; the same seed and settings always give the same land. All settings holds the rest." },
       { list: [
-        "**Seed**: the same seed and settings always give the same land.",
         "**Rivers** bring [[seaports]] and [[trade]], but also [[water|floods]] and [[ice]].",
         `**Water** in view of a house adds **+${WATER_VIEW}** to its desirability. See [[home-mood]].`,
         "**Hills**: each ramp on the way to work counts double towards a [[commute]].",
         "**Woods** can be felled to build, or kept for [[beauty]] at the risk of [[vegetation|wildfire]].",
       ] },
       { h: "3. Terms" },
-      { p: "Each investor sends a [[term-sheets|term sheet]] with a **goal** for the run; meet it and a sale pays a bonus on top of the [[equity]]. Haggle clause by clause, and the button shows whether they'll sign. An Exit buys a look at other [[investors]]." },
+      { p: "Each investor sends a [[term-sheets|term sheet]] with a **goal** for the run; meet it and a sale pays extra [[equity]]. Haggle clause by clause; the button shows whether they'll sign. An Exit rerolls the [[investors]]." },
       { table: { head: ["Clause", "Options"], rows: CLAUSES.map((c) => [c.title, and(c.options.map((o) => `**${o.label}** (${o.says})`))]) } },
       { p: "Sign, and your founder drives in to build the [[project-garage|garage]]." },
     ],
@@ -119,11 +116,10 @@ export const START_PAGES: Page[] = [
         ["Look it up", "**F1** over it, or **Alt-click** (Option-click)."],
       ] } },
       { h: "The dock" },
-      { p: "The bar along the bottom. On the left, a figure for each kind of employee: staff against beds, the deskless, and arrivals. Hover one for details. Then come the tools and the views." },
+      { p: "The bar along the bottom: a figure for each kind of employee (staff against beds, the deskless, arrivals; hover for details), then the tools and the views." },
       { table: { head: ["Key", "Does"], rows: [
         ["**1**…**8**", "Picks a tool, as numbered in the dock."],
         ["**Esc**", "Shuts the build picker; press again to go back to Look."],
-        ["**Arrows**", "Pan."],
         ["**F1**", "Opens the wiki on whatever is under the pointer."],
       ] } },
       { list: [

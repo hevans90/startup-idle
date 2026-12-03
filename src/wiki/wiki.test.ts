@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SECTIONS } from "./model";
+import { SECTIONS, linkWords } from "./model";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,9 +32,31 @@ describe("the wiki", () => {
     expect(broken).toEqual([]);
   });
 
+  test("no markup is left to show as written, and no word doubled: every line reads clean once its links and bold are drawn", () => {
+    // As the overlay's Inline draws a line: a link its words, bold its text drawn the same way again.
+    const RE = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|\*\*([^*]+)\*\*/g;
+    const drawn = (t: string): string => t.replace(RE, (_, id?: string, w?: string, b?: string, at?: number) =>
+      (id ? (w ?? linkWords(pageById(id)?.title ?? id, t.slice(0, at))) : drawn(b!)));
+    // (…and no word said twice over, as a link's title after the same word can: "the The skill tree", "board Board mandates".)
+    const MARK = /\[\[|\]\]|\*\*|\b(\w{3,}) \1\b|\b(the|a|an) (the|a|an)\b/i;
+    const left: string[] = [];
+    for (const p of pages()) {
+      // Never drawn as markup: the title, the summary (hovers, search), headings, figures' labels, tables' heads.
+      for (const s of [p.title, p.summary]) if (MARK.test(s)) left.push(`${p.id}: ${s}`);
+      for (const b of p.body()) {
+        const lines = "p" in b ? [b.p] : "note" in b ? [b.note] : "list" in b ? b.list
+          : "stats" in b ? b.stats.map(([, v]) => v) : "table" in b ? b.table.rows.flat() : [];
+        const plain = "h" in b ? [b.h] : "stats" in b ? b.stats.map(([l]) => l) : "table" in b ? b.table.head : [];
+        for (const l of lines) if (MARK.test(drawn(l))) left.push(`${p.id}: ${l}`);
+        for (const l of plain) if (MARK.test(l)) left.push(`${p.id}: ${l}`);
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
   test("a handle in the game finds its page", () => {
     expect(pageForHint("hire-intern")).toBe("kind-intern");
-    expect(pageForHint("upgrade-intern_upgrade_1")).toBe("upgrade-intern_upgrade_1");
+    expect(pageById(pageForHint("upgrade-intern_upgrade_1")!)?.id).toBe("upgrades");
   });
 
   test("no handle in the game is claimed by two pages", () => {
@@ -48,7 +70,7 @@ describe("the wiki", () => {
   });
 
   test("every baked picture is for a real page, and was baked", () => {
-    const bad = bakedFiles().filter((b) => !pageById(b.page) || !existsSync(join(import.meta.dir, "../../public/wiki", b.file)));
+    const bad = bakedFiles().filter((b) => !pageById(b.page) || !existsSync(join(import.meta.dir, "../../public/wiki-art", b.file)));
     expect(bad).toEqual([]);
   });
 

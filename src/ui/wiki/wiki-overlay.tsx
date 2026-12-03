@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 import { IconArrowLeft, IconBook2, IconSearch, IconX } from "@tabler/icons-react";
 
-import { SECTIONS, type Block, type Line, type Page } from "../../wiki/model";
+import { SECTIONS, linkWords, type Block, type Line, type Page } from "../../wiki/model";
 import { childrenOf, pageById, pagesIn, parentOf, search } from "../../wiki/registry";
 import { picturesOf, type Pic } from "../../wiki/images";
 import { FOUNDERS } from "../../game/founders.catalog";
@@ -22,6 +22,8 @@ import { KindWords } from "../tutorial/kind-words";
 /** A line's words: its links, its bold, and the kinds in their colours. */
 export function Inline({ text }: { text: Line }) {
   const go = useWikiStore((s) => s.go);
+  // (A link to the page open — one merged into it, say — is just its words.)
+  const here = useWikiStore((s) => (s.page ? pageById(s.page)?.id : undefined));
   const parts: ReactNode[] = [];
   const re = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|\*\*([^*]+)\*\*/g;
   let last = 0, k = 0;
@@ -29,12 +31,12 @@ export function Inline({ text }: { text: Line }) {
     if (m.index! > last) parts.push(<KindWords key={k++} text={text.slice(last, m.index)} />);
     if (m[1]) {
       const to = pageById(m[1]);
-      const words = m[2] ?? to?.title ?? m[1];
-      parts.push(to
+      const words = m[2] ?? linkWords(to?.title ?? m[1], text.slice(0, m.index));
+      parts.push(to && to.id !== here
         ? <button key={k++} type="button" onClick={() => go(to.id)} title={to.summary}
             className={twMerge("cursor-pointer text-console underline decoration-console/40 underline-offset-2 hover:decoration-console", FOCUS)}><KindWords text={words} /></button>
         : <span key={k++}>{words}</span>);
-    } else parts.push(<b key={k++} className="font-bold text-fg tabular-nums">{m[3]}</b>);
+    } else parts.push(<b key={k++} className="font-bold text-fg tabular-nums"><Inline text={m[3]} /></b>);
     last = m.index! + m[0].length;
   }
   if (last < text.length) parts.push(<KindWords key={k++} text={text.slice(last)} />);
@@ -79,7 +81,7 @@ function Picture({ pic, big }: { pic: Pic; big?: boolean }) {
     <figure className="flex flex-col items-center gap-1">
       <div className={twMerge("flex items-center justify-center overflow-hidden border border-line-quiet bg-surface-2/40", !shot && "p-2", big ? "h-52 w-full" : "h-36 w-full")}>
         {f && <f.icon size={big ? 120 : 72} stroke={1.2} className="text-console" aria-hidden />}
-        {"baked" in pic && <img src={`${import.meta.env.BASE_URL}wiki/${pic.baked}`} alt={pic.caption ?? ""} loading="lazy" draggable={false}
+        {"baked" in pic && <img src={`${import.meta.env.BASE_URL}wiki-art/${pic.baked}`} alt={pic.caption ?? ""} loading="lazy" draggable={false}
           className={shot ? "h-full w-full object-cover" : "max-h-full max-w-full object-contain"} />}
       </div>
       {pic.caption && <figcaption className="text-center text-[11px] text-fg-muted"><KindWords text={pic.caption} /></figcaption>}

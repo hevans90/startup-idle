@@ -28,7 +28,7 @@ import { HEAL, WEAR } from "../../world/vegetation/wear";
 import { CATCHES, SPREAD, burnTime, fuelOf } from "../../world/vegetation/wildfire";
 import { WILDFIRE_AFTER, WILDFIRE_AFTER_MS } from "../../world/events/defs/wildfire";
 import { MORALE_SECONDS } from "../../game/morale";
-import type { Block, Page } from "../model";
+import { merged, type Block, type Page } from "../model";
 import { and, money, pct, round, safe, secs, time, times } from "../fmt";
 
 // ─── The year, sampled ─────────────────────────────────────────────────────
@@ -122,90 +122,61 @@ const fuel = (cover: number, density = 0) => safe(() => fuelOf({ veg: { cover: U
 // ─── The pages ────────────────────────────────────────────────────────────
 
 export const WORLD_PAGES: Page[] = [
-  {
+  merged({
     id: "seasons", title: "Seasons", section: "world",
     summary: "A year an hour: spring flowers, summer storms, autumn rain, winter snow and ice.",
     aliases: ["season", "spring", "summer", "autumn", "winter", "year", "temperature", "warmth"],
     hints: ["season"],
-    see: ["calendar", "weather", "ice", "night", "vegetation", "crops"],
+    see: ["weather", "ice", "night", "vegetation", "farms", "offline"],
     body: () => {
       const st = yearStats();
       const t = calendarNow();
-      const blocks: Block[] = [
-        { p: `A year on the map takes **${secs(YEAR_SECONDS)}** of play, so each season lasts **${secs(SEASON_SECONDS)}**. Your quarterly results have never been this literal.` },
+      const w = t === null ? null : safe(() => weatherAt(t), null);
+      return [
+        { p: `The season chip, top right, shows the date ("Spring 12"); hover for the year. The calendar runs on play time.` },
         { stats: [
-          ["Year", `**${secs(YEAR_SECONDS)}**`],
+          ["Year", `**${secs(YEAR_SECONDS)}**, ${PER_YEAR} days`],
           ["Season", `**${secs(SEASON_SECONDS)}**, ${DAYS_PER_SEASON} days`],
           ["Calendar day", `**${secs(CAL_DAY)}**`],
           ["Seasons", seasonsOn() ? "**On**" : "**Off**: the year is paused"],
-        ] },
-      ];
-      if (t !== null) {
-        const w = safe(() => weatherAt(t), null);
-        blocks.push({ h: "On your map now" }, { stats: [
-          ["Date", `**${SEASON_NAME[seasonOf(t)]} ${dayOf(t)}**, year ${yearOf(t)}`],
+          ...(t !== null ? [["Today", `**${SEASON_NAME[seasonOf(t)]} ${dayOf(t)}**, year ${yearOf(t)}`] as const] : []),
           ...(w ? [["Temperature", `**${deg(w.temp)}**${w.temp < 0 ? ", freezing" : ""}`] as const, ["Weather", `**${KIND_NAME[w.kind]}**`] as const] : []),
-        ] });
-      }
-      blocks.push(
+        ] },
+        { list: [
+          `A calendar day is shorter than a turn of [[night|day and night]] (**${secs(DAY_SECONDS)}**), so the sun goes round **${round(YEAR_SECONDS / DAY_SECONDS)}** times a year. An event "for a day" means a day and night: **${secs(MORALE_SECONDS)}**.`,
+          "When you return, the calendar catches up by the time your [[offline|offline earnings]] cover, up to the same cap. Weather, snow and [[ice]] catch up with it.",
+        ] },
         { h: "Each season" },
-        { p: `Sampled from the game's weather over the first ${SAMPLE_YEARS} years. Each year differs, but a given date always has the same weather.` },
+        { p: `Sampled from the game's weather over the first ${SAMPLE_YEARS} years. Years differ, but a given date always has the same weather.` },
         { table: { head: ["Season", "Starts", "Temperature", "Weather", "Snow lying"], rows: SEASONS.map((s, i) => [
           `**${SEASON_NAME[s]}**`, `${secs(i * SEASON_SECONDS)} in`,
           `${deg(st[s].temp.mean)} (${deg(st[s].temp.low)} to ${deg(st[s].temp.high)})`,
           and(commonest(st[s].kinds)), pct(st[s].snowLying),
         ]) } },
-        { h: "On the map" },
         { list: [
-          "**Spring**: fresh green, wild flowers and quick showers. Trees come into leaf.",
-          "**Summer**: the warmest season. Grass dries to straw, rain comes as thunderstorms, and woods far from water can dry out enough for a [[event-wildfire|wildfire]].",
-          "**Autumn**: the wettest season, with long rain and morning fog. Leaves turn and fall.",
+          "**Spring**: fresh green, wild flowers and quick showers.",
+          "**Summer**: the warmest. Grass dries to straw, rain comes as thunderstorms, and woods far from water can dry out enough for a [[event-wildfire|wildfire]].",
+          "**Autumn**: the wettest, with long rain and morning fog. Leaves turn and fall.",
           `**Winter**: snow often lies all season. Still water [[ice|freezes]], exposed pipes can freeze shut and roads lose [[weather|grip]].`,
         ] },
         { h: "Effects on play" },
         { list: [
-          `[[home-mood|Home mood]]: **${signed(MOOD.grimWeather)}** in storms or sodden weather, **+${MOOD.fairWeather}** on a fine mild day, **+${MOOD.firstSnow}** for the first snow. See [[weather]].`,
-          `[[cooling]]: the AI's machines need ${times(st.winter.thirst.low)} their usual water in winter and up to ${times(st.summer.thirst.high)} on the hottest summer days.`,
+          `[[home-mood|Home mood]]: **${signed(MOOD.grimWeather)}** in storms or sodden weather, **+${MOOD.fairWeather}** on a fine mild day, **+${MOOD.firstSnow}** for the first snow.`,
+          `[[cooling]]: the AI's machines need ${times(st.winter.thirst.low)} their usual water in winter, up to ${times(st.summer.thirst.high)} on the hottest summer days.`,
           `[[traffic]]: snow and heavy rain slow the roads, down to ${times(Math.min(...SEASONS.map((s) => st[s].grip.low)))} speed.`,
           "[[event-river-flood|Floods]] are likelier after wet spells, mostly in autumn and early winter.",
-          `[[crops]] are harvested ${and(HARVEST_AT.map((h, i) => `in ${SEASON_NAME[SEASONS[i]].toLowerCase()} (${pct(h)} through the year)`))}.`,
-          "[[ice]]: lakes, ponds and slow rivers freeze in winter, closing them to [[boats]], and thaw in spring.",
+          `[[farms|Crops]] are harvested ${and(HARVEST_AT.map((h, i) => `in ${SEASON_NAME[SEASONS[i]].toLowerCase()} (${pct(h)} through the year)`))}.`,
+          "[[ice]] closes lakes, ponds and slow rivers to [[boats]] in winter, until the spring thaw.",
         ] },
-        { note: "The **Seasons** switch in Settings pauses the year: no weather, freezing, thawing or growth until you turn it back on.", tone: "tip" },
-      );
-      return blocks;
-    },
-  },
-  {
-    id: "calendar", title: "The calendar", section: "world",
-    summary: "The map's own clock: a year an hour, 30 days a season. It catches up while you're away.",
-    aliases: ["date", "day", "year", "clock", "time"],
-    see: ["seasons", "night", "offline", "settings"],
-    body: () => {
-      const t = calendarNow();
-      return [
-        { p: `The season chip at the top right shows the date ("Spring 12"); hover over it for the year. The calendar runs on play time.` },
-        { stats: [
-          ["Year", `**${secs(YEAR_SECONDS)}**`],
-          ["Seasons", and(SEASONS.map((s) => SEASON_NAME[s]))],
-          ["Days a season", `**${DAYS_PER_SEASON}**`],
-          ["Days a year", `**${PER_YEAR}**`],
-          ...(t !== null ? [["Today", `**${SEASON_NAME[seasonOf(t)]} ${dayOf(t)}**, year ${yearOf(t)}`] as const] : []),
-        ] },
-        { h: "Calendar days and daylight" },
-        { p: `A calendar day (${secs(CAL_DAY)}) is shorter than a turn of [[night|day and night]] (**${secs(DAY_SECONDS)}**), so the sun goes round **${round(YEAR_SECONDS / DAY_SECONDS)}** times a year. When an event says "for a day", it means a day and night: **${secs(MORALE_SECONDS)}**.` },
-        { h: "Time away" },
-        { p: "When you return, the calendar catches up by the time your [[offline|offline earnings]] cover, up to the same cap. Weather, snow and [[ice]] catch up with it." },
-        { h: "Pausing the year" },
-        { p: "The **Seasons** switch in [[settings]] pauses the calendar, and with it the weather, snow, ice, growth and harvests." },
+        { note: "The **Seasons** switch in [[settings]] pauses the year: no weather, freezing, thawing, growth or harvests until you turn it back on.", tone: "tip" },
       ];
     },
-  },
+  }, [{ id: "calendar", title: "The calendar", section: "world", summary: "", aliases: ["date", "day", "clock", "time"], body: () => [] }]),
   {
     id: "weather", title: "Weather", section: "world",
     summary: "Dry spells, showers, rain, storms, frost and snow: they affect mood, roads, cooling and floods.",
     aliases: ["rain", "storm", "snow", "frost", "showers", "dry", "wind", "fog", "grip", "thirst"],
-    see: ["seasons", "ice", "home-mood", "traffic", "cooling", "event-river-flood", "storm-drains", "vegetation"],
+    see: ["seasons", "ice", "home-mood", "traffic", "cooling", "event-river-flood", "sewers", "vegetation"],
     body: () => {
       const st = yearStats();
       const t = calendarNow();
@@ -213,8 +184,7 @@ export const WORLD_PAGES: Page[] = [
       const wetSpell = YEAR_SECONDS / SPELLS;
       const front = (100 / FRONT_SPEED) * YEAR_SECONDS;
       return [
-        { p: `Wet spells come about **${SPELLS}** times a year, roughly one every **${secs(wetSpell)}**. Summer is drier, with its rain in storms; autumn and early winter are wettest; winter brings snow.` },
-        { h: "Kinds of weather" },
+        { p: `Wet spells come about **${SPELLS}** times a year, one every **${secs(wetSpell)}** or so. Summer rain comes in storms; autumn and early winter are wettest.` },
         { table: { head: ["Kind", "What it is", ...SEASONS.map((s) => SEASON_NAME[s])], rows: [
           ["**Dry**", "Nothing falling, above freezing", ...SEASONS.map((s) => pct(st[s].kinds.dry))],
           ["**Showers**", "Light rain", ...SEASONS.map((s) => pct(st[s].kinds.showers))],
@@ -232,11 +202,11 @@ export const WORLD_PAGES: Page[] = [
           ["Flood odds", `**${times(now.flood)}**`],
         ] as const } as Block] : []),
         { h: "Effects on the town" },
-        { p: "Weather only has an effect while the season chip is showing, top right." },
+        { p: "Weather only has an effect while the season chip shows, top right." },
         { table: { head: ["Effect", "Cause", "Range"], rows: [
           ["[[home-mood|Home mood]]", `Grim (a storm, or rain on sodden ground): **${signed(MOOD.grimWeather)}**. Fine (dry, mild, no snow): **+${MOOD.fairWeather}**. First snow: **+${MOOD.firstSnow}**.`, `${signed(MOOD.grimWeather)} to +${MOOD.firstSnow}`],
-          ["[[traffic|Road grip]]", "Snow, hard rain and storms slow all road traffic.", `${times(Math.min(...SEASONS.map((s) => st[s].grip.low)))} to ${times(1)}`],
-          ["[[cooling|The AI's thirst]]", "Machines need less water in the cold, more in the heat.", `${times(Math.min(...SEASONS.map((s) => st[s].thirst.low)))} to ${times(Math.max(...SEASONS.map((s) => st[s].thirst.high)))}`],
+          ["[[traffic|Road grip]]", "Snow, hard rain and storms slow road traffic.", `${times(Math.min(...SEASONS.map((s) => st[s].grip.low)))} to ${times(1)}`],
+          ["[[cooling|The AI's thirst]]", "Less water in the cold, more in the heat.", `${times(Math.min(...SEASONS.map((s) => st[s].thirst.low)))} to ${times(Math.max(...SEASONS.map((s) => st[s].thirst.high)))}`],
           ["[[event-river-flood|Flood odds]]", "The wetter the ground, the likelier a flood.", `${times(floodOdds({ snow: 0, wet: 0, melt: 0, frost: 0 }))} to ${times(floodOdds({ snow: 0, wet: 1, melt: 0, frost: 0 }))}`],
           ["[[vegetation|Woods]]", "Hot dry summer days stress woods far from water; rain puts out a [[event-wildfire|wildfire]].", "—"],
         ] } },
@@ -245,12 +215,12 @@ export const WORLD_PAGES: Page[] = [
           SEASON_NAME[s], pct(st[s].mood.grim), pct(st[s].mood.fair), pct(st[s].mood.firstSnow), times(st[s].grip.mean),
           `${times(st[s].thirst.low)}–${times(st[s].thirst.high)}`, pct(st[s].wet),
         ]) } },
-        { h: "Snow on the ground" },
-        { p: "Snow builds up while it falls in the cold and melts as it warms, faster in rain. Rain and melt wet the ground, which dries faster when it's warm." },
-        { h: "Rain into the water" },
-        { p: `Rain and meltwater run off into the [[water]] simulation, more from wet ground and in storms. Standing water evaporates on warm dry days. Runoff is up to **${RAIN_DEPTH}** half steps a tile a year; evaporation up to **${EVAPORATE}**. A street that floods in storms needs [[storm-drains]].` },
-        { h: "Wind and fronts" },
-        { p: `Weather blows in from the upwind edge and crosses a hundred tiles in about **${secs(front)}**. The wind is stronger in storms, autumn and winter, and drives a [[event-wildfire|wildfire]].` },
+        { h: "Snow, rain and wind" },
+        { list: [
+          "Snow builds up while it falls in the cold and melts as it warms, faster in rain. Rain and melt wet the ground, which dries faster when warm.",
+          `Rain and meltwater run off into the [[water]], more from wet ground and in storms: up to **${RAIN_DEPTH}** half steps a tile a year. Standing water evaporates on warm dry days, up to **${EVAPORATE}**. A street that floods in storms needs [[storm-drains]].`,
+          `Weather blows in from the upwind edge, crossing a hundred tiles in about **${secs(front)}**. Wind is stronger in storms, autumn and winter, and drives a [[event-wildfire|wildfire]].`,
+        ] },
       ];
     },
   },
@@ -268,11 +238,10 @@ export const WORLD_PAGES: Page[] = [
       const t = calendarNow();
       const tempNow = t === null ? null : safe(() => weatherAt(t).temp, null);
       return [
-        { p: "Water freezes where it stands and thaws back into water. The colder and stiller it is, the faster it freezes." },
         ...(tempNow !== null ? [{ stats: [["Temperature now", `**${deg(tempNow)}**${tempNow < 0 ? ", freezing" : ", thawing"}`]] as const } as Block] : []),
         { h: "Freezing" },
         { list: [
-          "Only **below 0°C**, and twice as fast at twice the cold.",
+          "Water freezes where it stands, only **below 0°C**, twice as fast at twice the cold.",
           `**Still water freezes first.** Water moving at ${round(V_STILL)} freezes at half a pond's rate, and the speed that can still freeze doubles every ${COLD_STILLS}°C of frost. Ponds freeze early, the middle of a river only in deep winter, and fast water never.`,
           `**Thick ice insulates.** At ${round(INSULATE)} thick it grows at half the rate, so lakes skin over while shallows freeze to the bed.`,
           `**Snow and frozen ground** freeze shallow water up to ${times(FILM_COLD)} as fast as open water.`,
@@ -283,7 +252,7 @@ export const WORLD_PAGES: Page[] = [
           ["Stops boats", round(ICE_SHIP), ft(ICE_SHIP, cold), ft(ICE_SHIP, hard)],
           [`Stops boats, slow river (${round(V_STILL)})`, round(ICE_SHIP), ft(ICE_SHIP, cold, V_STILL), ft(ICE_SHIP, hard, V_STILL)],
         ] } },
-        { p: "Times are from open, still water, at this game's average and coldest winter temperatures." },
+        { p: "Times for open, still water at the average and coldest winter temperatures." },
         { h: "Sheets and floes" },
         { list: [
           `Ice thinner than **${round(LOCK)}** drifts as floes and piles up against sheets. Thicker ice is a fixed sheet.`,
@@ -291,17 +260,16 @@ export const WORLD_PAGES: Page[] = [
           `Water poured onto thin ice breaks it: each part of water opens **${ICE_BREAK}** parts of ice. A steady waterfall wears through even a sheet (${pct(ICE_WEAR)} of what lands); rain and pipe outflow don't.`,
         ] },
         { h: "Thawing" },
-        { p: `Above 0°C ice thaws, faster when warmer or with water running beneath. Ice that stops boats goes in about **${secs(thawCold)}** at ${deg(1)}, or **${secs(thawSecs)}** on a mild spring day (${deg(mild)}): far quicker than freezing. The thaw is patchy (${pct(0.4)} to ${pct(1.6)} of the pace), so sheets rot into spreading holes. About ${pct(POND_SHARE)} of the melt pools on top. Still water thaws ${round(MELT / 1e-3)}×10⁻³ of ice a second per degree.` },
+        { p: `Above 0°C ice thaws, faster when warmer or with water running beneath: ${round(MELT / 1e-3)}×10⁻³ a second per degree for still water. Ice that stops boats goes in about **${secs(thawCold)}** at ${deg(1)}, or **${secs(thawSecs)}** on a mild spring day (${deg(mild)}). The thaw is patchy (${pct(0.4)} to ${pct(1.6)} of the pace), so sheets rot into spreading holes; about ${pct(POND_SHARE)} of the melt pools on top.` },
         { h: "What ice does" },
         { list: [
           `**[[boats|Boats]]**: more than **${round(ICE_SHIP)}** of ice closes a tile to boats and traps any boat there until the thaw. A frozen river can cut a [[seaports|port]] off all winter.`,
-          `**[[water-mains|Water mains]]**: mains are above ground, so still water in them freezes and narrows the pipe; at **${pct(PIPE_SHUT)}** of the bore it is frozen shut. Steady flow keeps a main clear, but one feeding full tanks stands still and ices up. Wide mains flow slower and freeze sooner. Empty pipes can't freeze.`,
-          "**[[sewers|Sewers]]**: buried sewers are safe. Exposed runs (spans, lift stations) can freeze, backing up slop until the thaw.",
-          "**Season chip**: shows the temperature in your accent colour below freezing.",
+          `**[[water-mains|Water mains]]**: still water in them freezes and narrows the pipe, frozen shut at **${pct(PIPE_SHUT)}** of the bore. Steady flow keeps a main clear; one feeding full tanks, or a wide one, ices up. Empty pipes can't freeze.`,
+          "**[[sewers|Sewers]]**: buried ones are safe; exposed spans and lift stations can freeze, backing up slop until the thaw.",
+          "**Season chip**: the temperature shows in your accent colour below freezing.",
         ] },
-        { h: "While you're away" },
-        { p: `Ice is saved with the map. When you return, it catches up on the weather you missed (up to **${secs(AWAY_LOOK)}**), and so does ice in mains and sewers.` },
-        { note: "If a main freezes every winter, give it a steady draw or add a second main. A thaw clears it.", tone: "tip" },
+        { p: `Ice is saved with the map. When you return, it and the ice in mains and sewers catch up on the weather you missed (up to **${secs(AWAY_LOOK)}**).` },
+        { note: "If a main freezes every winter, give it a steady draw or add a second main.", tone: "tip" },
       ];
     },
   },
@@ -309,7 +277,7 @@ export const WORLD_PAGES: Page[] = [
     id: "night", title: "Day and night", section: "world",
     summary: "The sun goes round every ten minutes; lamps come on at night and roads fill at rush hour.",
     aliases: ["night", "day", "dark", "daylight", "rush hour", "dawn", "dusk", "lights"],
-    see: ["calendar", "seasons", "traffic", "commute", "settings"],
+    see: ["seasons", "traffic", "commute", "settings"],
     body: () => {
       const dawnAt = (y: number) => 0.25 + DAY_SWING * Math.cos(2 * Math.PI * (y - 0.875));
       const lightShare = (y: number) => 1 - 2 * dawnAt(y);
@@ -327,8 +295,7 @@ export const WORLD_PAGES: Page[] = [
           ["Day and night", on ? "**On**" : "**Off**: always noon"],
           ...(phaseNow !== null && on ? [["Now", `**${isDaytime(Date.now()) ? "Day" : "Night"}**, ${pct(darkness(phaseNow) / NIGHT_DARK)} of midnight's dark`] as const] : []),
         ] },
-        { h: "Long winter nights" },
-        { p: `The [[seasons]] shift dawn and dusk by up to ${pct(DAY_SWING)} of the day: shorter days in winter, longer in summer.` },
+        { p: `The [[seasons]] shift dawn and dusk by up to ${pct(DAY_SWING)} of the day: short days in winter, long in summer.` },
         { h: "Rush hour" },
         { p: "Roads are busiest at the morning and evening rush, when more trips are commutes, and quietest at night." },
         { table: { head: ["Time", "Traffic", "Commutes"], rows: [
@@ -336,8 +303,7 @@ export const WORLD_PAGES: Page[] = [
           ["Noon", times(noon.traffic), pct(noon.commute)],
           ["Midnight", times(mid.traffic), pct(mid.commute)],
         ] } },
-        { h: "Days and other clocks" },
-        { p: `Morale "for a day" lasts one of these days: **${secs(MORALE_SECONDS)}**. A [[calendar]] day is much shorter (${secs(CAL_DAY)}); there are ${round(YEAR_SECONDS / DAY_SECONDS)} days and nights in a year.` },
+        { p: `Morale "for a day" lasts one of these days: **${secs(MORALE_SECONDS)}**. A [[seasons|calendar]] day is much shorter (${secs(CAL_DAY)}).` },
         { note: "Turn **Day and night** off in [[settings]] for permanent noon and steady traffic.", tone: "tip" },
       ];
     },
@@ -346,7 +312,7 @@ export const WORLD_PAGES: Page[] = [
     id: "vegetation", title: "Trees and woods", section: "world",
     summary: "Woods grow, spread, sicken and burn. You can fell them or plant your own.",
     aliases: ["trees", "woods", "forest", "plant", "planting", "fell", "felling", "timber", "hedge", "reeds", "scrub", "wildfire risk", "greenery", "desire path"],
-    see: ["tool-plant", "event-wildfire", "home-mood", "farms", "crops", "seasons", "pollution"],
+    see: ["tool-plant", "event-wildfire", "home-mood", "farms", "seasons"],
     body: () => {
       const grow = secs(GROW_YEARS * YEAR_SECONDS);
       const step = secs(VEG_DT * YEAR_SECONDS);
@@ -356,11 +322,11 @@ export const WORLD_PAGES: Page[] = [
         ["Hedge or row", fuel(COVER.hedge)], ["Crop field", fuel(COVER.field)], ["Flower bed", fuel(COVER.bed)], ["Grass, roads, water", fuel(COVER.grass)],
       ];
       return [
-        { p: `Woods, scrub, heath, meadow, reeds and your own planting are all alive. They change with the [[calendar]], a step every ${step}, and catch up while you're away.` },
+        { p: `Woods, scrub, heath, meadow, reeds and your own planting are all alive. They change with the [[seasons]], a step every ${step}, and catch up while you're away.` },
         { h: "Growth" },
         { list: [
           `A sapling is fully grown in **${GROW_YEARS} years** (**${grow}**).`,
-          `Grown woods seed the open ground beside them, a cell every ${yr(SEED)}. Grass turns to scrub, scrub to young wood (${yr(SCRUB_UP)}), and woods thicken by a tree every ${yr(THICKEN)}.`,
+          `Grown woods seed open ground beside them, a cell every ${yr(SEED)}. Grass turns to scrub, scrub to young wood (${yr(SCRUB_UP)}); woods thicken by a tree every ${yr(THICKEN)}.`,
           "Nothing seeds beside roads or buildings, on built or flooded ground, or in open meadows.",
           "Reeds spread along the water's edge and retreat when it drops.",
           `Burnt ground grasses over in about ${yr(BURNT)}; stumps rot in ${yr(ROT)}.`,
@@ -378,24 +344,21 @@ export const WORLD_PAGES: Page[] = [
         { table: { head: ["Cover", "Fuel"], rows: cov.map(([n, f]) => [n, round(f, 2)]) } },
         { p: `Fire spreads up to ${round(SPREAD)} cells a second, faster downwind. Each cell burns for ${secs(burnTime(0.25))} to ${secs(burnTime(0.95))}. Roads, paving, water and bare grass stop it, rain puts it out, and buildings beside it burn out (see [[damage]]).` },
         { h: "Felling and planting" },
-        { p: `The [[tool-plant|Plant]] tool plants on open ground; fell trees first. Prices scale with your income, with a minimum, and are shown at your income now.` },
+        { p: `The [[tool-plant|Plant]] tool plants on open ground; fell trees first. Prices scale with income, with a minimum.` },
         { table: { head: ["Planting", "Per cell", "Becomes"], rows: PLANTINGS.map((p) => [
           PLANT_NAME[p], plantPrice(p),
           p === "woods" ? `a wood that thickens and spreads, grown in ${grow}` : p === "row" ? "one tree a cell, grown in " + grow : p === "hedge" ? "a hedge" : "flowers",
         ]) } },
         { list: [
           `Felling a tree costs **${safe(() => money(fellCost(1)), "—")}**; a grown tree's timber sells for up to **${safe(() => money(timberValue(1)), "—")}**, a young one's for less. Scrub and hedges earn nothing.`,
-          "Building or laying road on a wood fells it for good.",
-          "Felled ground stays as stumps for about a year.",
+          "Building or laying road on a wood fells it for good. Felled ground stays as stumps for about a year.",
         ] },
         { h: "Greenery and homes" },
         { p: `A home with **${GREEN_AT}** or more cells of trees, hedges or flowers within **${GREEN_REACH}** tiles gets **+${MOOD.green}** [[home-mood|mood]] and counts as quiet, like a park.` },
-        { h: "Farms" },
-        { p: `Open ground within ${FARM_REACH} tiles of a [[farms|farm]] is its fields, harvested in each crop's season (see [[crops]] and [[harvest]]). Cleared or burnt ground there goes back to field.` },
+        { p: `Open ground within ${FARM_REACH} tiles of a [[farms|farm]] is its fields; cleared or burnt ground there goes back to field.` },
         { h: "Worn ground" },
         { p: `Grass wears to earth beside busy roads (${WEAR.wheel} a wheel, ${WEAR.heavy} a heavy vehicle) and along desire paths (${WEAR.across} a crossing). Left alone, it heals ${times(HEAL)} its full wear a year.` },
-        { note: `The [[project-climatelab|Climate Lab]] makes repairs ${times(CLIMATE_REPAIRS)} faster, which helps after a fire. See [[damage]].`, tone: "tip" },
-        { note: "Woods near water feel a drought a quarter as much: plant by the river.", tone: "tip" },
+        { note: `Plant by the river: woods near water feel a drought a quarter as much. The [[project-climatelab|Climate Lab]] makes repairs after a fire ${times(CLIMATE_REPAIRS)} faster.`, tone: "tip" },
       ];
     },
   },

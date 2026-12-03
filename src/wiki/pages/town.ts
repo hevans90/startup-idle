@@ -19,7 +19,7 @@ import { fusionNow } from "../../game/fusion";
 import { MAYOR_TOWN } from "../../game/natures";
 import { NEED_KIND, NEEDS, NEEDS_FOR, SERVICE_DEFS, SERVICES_FOR, type NeedId, type ServiceId } from "../../world/agents/needs";
 import { UNLOCK_AT, UNLOCK_GAP, unlockedOf } from "../../world/agents/unlocks";
-import { CONCIERGE_REACH, DECLINE_AFTER, GROW_AFTER, RANGE, serviceIn, TIERS, type Tier } from "../../world/agents/services";
+import { CONCIERGE_REACH, DECLINE_AFTER, GROW_AFTER, RANGE, TIERS, type Tier } from "../../world/agents/services";
 import {
   DECLINE_MARGIN, DERELICT_REACH, FRESH_AT, FRESH_REACH, GREEN_AT, GREEN_REACH, GROW_AT, MOOD, MOOD_LIMIT, MOVE_OUT_AT,
   MOVE_OUT_EVERY, NEED_MOOD, NEED_WHY, WATER_REACH, WATER_VIEW, WHY, WONDER_REACH,
@@ -45,7 +45,7 @@ import { PER_GROWN, PER_SERVICE } from "../../world/projects/town-worth";
 import { HOUSE_FLOORS } from "../../world/houses/kits";
 import { structureDef } from "../../world/structures/def";
 import { kindLink, kindName } from "./people";
-import type { Block, Page } from "../model";
+import { merged, type Block, type Page } from "../model";
 import { and, cap, pct, round, safe, secs, times } from "../fmt";
 
 const KINDS = GENERATOR_TYPES.map((g) => g.id as GeneratorId);
@@ -104,12 +104,12 @@ const workLinks = (who: GeneratorId) => and(WORKPLACES[who].map((d) => `[[buildi
 
 function serviceTable(): Block {
   return { table: {
-    head: ["Service", "Need", "For", "Unlocks at", "Opens in"],
+    head: ["Service", "Need", "Unlocks at", "Opens in"],
     rows: SERVICE_DEFS.map((d) => {
       const who = NEED_KIND[d.need], def = structureDef(d.id);
       return [
-        serviceLink(d.id), NEED_NAME[d.need], kindLink(who, true), `${UNLOCK_AT[d.id]} ${kindName(who, UNLOCK_AT[d.id] !== 1)}`,
-        d.shop ? "a house's ground floor" : `its own [[building-${d.id}|building]]${def ? `, ${def.footprint.w}×${def.footprint.h}` : ""}`,
+        d.shop ? `**${d.name}**` : `[[building-${d.id}|${d.name}]]`, NEED_NAME[d.need], `${UNLOCK_AT[d.id]} ${kindLink(who, UNLOCK_AT[d.id] !== 1)}`,
+        d.shop ? "ground floor" : `own building${def ? `, ${def.footprint.w}×${def.footprint.h}` : ""}`,
       ];
     }),
   } };
@@ -118,87 +118,78 @@ function serviceTable(): Block {
 /** The services the map in play has unlocked, if there is one. */
 const openNow = () => live((g) => unlockedOf(g));
 
-function servicePage(id: ServiceId): Page {
+/** A service, folded into [[services]]: its id still lands there, its name still finds it. */
+const serviceStub = (id: ServiceId): Page => {
   const d = SERVICE_DEFS.find((s) => s.id === id)!;
-  const who = NEED_KIND[d.need];
-  const def = structureDef(id);
-  const others = SERVICES_FOR[d.need].filter((s) => s !== id);
   return {
-    id: `service-${id}`, title: d.name, section: "town",
-    summary: `A ${d.shop ? "shop" : "building"} the town opens for ${kindName(who, true)} who want ${NEED_NAME[d.need].toLowerCase()} near home.`,
-    aliases: [d.name, id, d.need, "service", d.shop ? "shop" : "amenity"],
-    see: ["services", "town-needs", `kind-${who}`, "home-mood", ...(d.shop ? [] : [`building-${id}`])],
-    body: () => {
-      const reach = RANGE + safe(() => fusionNow().serviceReach, 0);
-      const open = openNow();
-      const standing = live((g) => [...g.structures.values()].filter((s) => !s.build && serviceIn(s) === id).length);
-      const out: Block[] = [
-        { stats: [
-          ["Meets", `**${NEED_NAME[d.need]}** for ${kindLink(who, true)}`],
-          ["Unlocks at", `**${UNLOCK_AT[id]}** ${kindName(who, UNLOCK_AT[id] !== 1)} hired`],
-          ["Reach", `**${reach}** road tiles${id === "park" ? `, or ${reach} tiles over grass with no road` : ""}`],
-          ["Opens in", d.shop ? "a house's ground floor" : `its own building${def ? `, **${def.footprint.w}×${def.footprint.h}**` : ""}`],
-          ["Mood", `**${pts(NEED_MOOD[who])}** a home`],
-          ...(open ? [["Unlocked", open.includes(id) ? "**Yes**" : "Not yet"] as const] : []),
-          ...(standing !== undefined ? [["In your town", `**${standing}**`] as const] : []),
-        ] },
-        { h: "How it works" },
-        { p: `The [[services|town opens it]] once it is unlocked and at least **${MIN_DEMAND}** ${kindName(who, true)} in one neighbourhood lack ${NEED_NAME[d.need].toLowerCase()}. ${d.shop ? "It takes the ground floor of the [[housing|lot]] that reaches most of them." : "It goes up on a free plot near the homes that need it."}` },
-        { p: `It meets the [[town-needs|need]] of every ${kindName(who)} home within **${reach}** road tiles: **${pts(NEED_MOOD[who])}** [[home-mood|mood]], a step towards [[house-growth|growing]], and towards **${pct(NEEDS_SPEED)}** faster work once all their needs are met.` },
-        { p: `It closes if no lived-in ${kindName(who)} home is within ${RANGE} tiles for **${secs(CLOSE_AFTER)}**.` },
-      ];
-      if (others.length) out.push({ p: `Also met by ${and(others.map(serviceLink))}. One is enough.` });
-      if (d.need === "coffee") out.push({ note: `Coffee helps work too: a workplace within **${CAFE_REACH}** tiles of a café or kombucha bar gets **+${pct(CAFE_BOOST)}** at its [[desks]], or **+${pct(OAT_BOOST)}** within ${OAT_REACH} tiles of one with [[oat-milk|oat milk]].`, tone: "tip" });
-      if (id === "park") out.push({ note: `A park also stops tall houses feeling [[home-mood|crowded]] (**${pts(MOOD.crowded)}**). Woods nearby do the same: see [[vegetation]].`, tone: "tip" });
-      return out;
-    },
+    id: `service-${id}`, title: d.name, section: "town", summary: "",
+    aliases: [id, d.need, d.shop ? "shop" : "amenity"], body: () => [],
   };
-}
+};
+
+const ARRIVALS: Page = {
+  id: "arrivals", title: "Arrivals", section: "town", summary: "",
+  aliases: ["arrive", "bus", "moving in", "waiting", "new hires", "limo", "limousine"], body: () => [],
+};
+const TOWN_PROBLEMS: Page = {
+  id: "town-problems", title: "Town problems", section: "town", summary: "",
+  aliases: ["problem", "problems", "badges", "unhappy houses"], hints: ["problem"], body: () => [],
+};
+const BEAUTY: Page = {
+  id: "beauty", title: "Fine streets", section: "town", summary: "",
+  aliases: ["beauty", "street", "streets", "lamps", "trees", "bunting", "fine street"], body: () => [],
+};
 
 export const TOWN_PAGES: Page[] = [
-  {
+  merged({
     id: "housing", title: "Housing", section: "town",
     summary: "Every hire needs a bed. Buy lots for each kind; they grow as people move in.",
     aliases: ["beds", "lot", "lots", "houses", "homes", "zoning", "capacity"],
-    see: ["house-growth", "arrivals", "home-mood", "commute", "desks", "build-costs"],
+    see: ["house-growth", "home-mood", "commute", "desks", "traffic", "build-costs"],
     body: () => {
       const out: Block[] = [
-        { p: "Every employee needs a bed, so beds cap hiring: when they run out, so does Max. Buy **lots** from [[tool-placeStructure|Build]], one kind to a lot." },
-        { h: "Beds by tier" },
-        { p: "Lots are bought at tier I and [[house-growth|grow]] in place, for free, when enough of their kind's needs are met nearby." },
+        { p: "Every employee needs a bed, so beds cap hiring. Buy **lots** from [[tool-placeStructure|Build]], one kind to a lot. Lots are bought at tier I and [[house-growth|grow]] in place, free, as their kind's needs are met nearby." },
         { table: { head: ["Tier", "Beds", "Floors (intern / vibe)", "For sale"], rows: TIERS.map((t) => [
           `[[building-kit:intern.${t}|${cap(TIER_NAME[t])}]]`,
           `**${safe(() => bedsOf(`kit:intern.${t}`), SLOTS_BY_TIER[t])}**`,
           `${HOUSE_FLOORS[`intern.${t}`] ?? "?"} / ${HOUSE_FLOORS[`vibe_coder.${t}`] ?? "?"}`,
           t === "t0" ? "Yes" : "Grown only",
         ]) } },
-        { p: `The [[culture|culture deck]] changes beds per house with ${cardsWith("beds")}.` },
+        { p: `Beds per house change with ${cardsWith("beds")}.` },
         { h: "Who lives where" },
-        { list: KINDS.map((k) => hasLots(k)
-          ? `${kindLink(k, true)}: their own lots.${STARTER_REMOTE_BEDS[k] ? ` A new company starts with **${STARTER_REMOTE_BEDS[k]}** beds for them off the map.` : ""}`
-          : `${kindLink(k, true)}: the [[project-campus|Campus]] (later the [[project-agency|Talent Agency]]) houses ${CAMPUS_BEDS === Infinity ? "**every one hired**" : `**${CAMPUS_BEDS}**`}. No lots are sold for them.`) },
-        { p: "Staff hired before you founded the map live off it and work remotely, with no commute." },
-        { h: "Moving in and out" },
-        { p: `New hires must [[arrivals|arrive]] at a lot of their kind with a free bed, and earn nothing until they do. A house at or below **${round(MOVE_OUT_AT)}** [[home-mood|mood]] loses a resident every **${secs(MOVE_OUT_EVERY)}** and takes nobody new. They stay hired.` },
-        { p: "Demolish below your headcount and nobody is fired, but you can't hire until there are beds again." },
+        { list: [
+          ...KINDS.map((k) => hasLots(k)
+            ? `${kindLink(k, true)}: their own lots.${STARTER_REMOTE_BEDS[k] ? ` A new company starts with **${STARTER_REMOTE_BEDS[k]}** beds for them off the map.` : ""}`
+            : `${kindLink(k, true)}: the [[project-campus|Campus]] (later the [[project-agency|Talent Agency]]) houses ${CAMPUS_BEDS === Infinity ? "**every one hired**" : `**${CAMPUS_BEDS}**`}. No lots are sold for them.`),
+          "Staff hired before you founded the map live off it and work remotely, with no commute.",
+        ] },
+        { h: "Arriving" },
+        { p: "A new hire must travel from the map's edge to a free bed of their kind, and earns nothing until they arrive." },
+        { table: { head: ["Kind", "Comes by", "How"], rows: KINDS.map((k) => [kindLink(k, true), VEHICLE[k], VEHICLE[k] === "bus"
+          ? `Waits at the edge for **${BUS_SEATS}** passengers or **${secs(BUS_WAIT)}**, then drops them at part-full lots first.`
+          : `One ${VEHICLE[k] === "car" ? "car" : "limousine"} each, **${round(VEHICLE[k] === "car" ? CAR_GAP : LIMO_GAP)} s** apart.`]) } },
+        { p: "The beds bar says why hires wait: **no lot** (no free bed of their kind, counting those on the way), **unhappy** (every free lot at or below the move-out mood) or **no road** (from the edge to a lot with room)." },
+        { list: [
+          `Running [[ferries]] bring them up to **${times(FERRY_SPEED)}** as fast.`,
+          "Anyone still on the road when you quit moves straight in on the next load.",
+        ] },
+        { h: "Moving out" },
+        { p: `A house at or below **${round(MOVE_OUT_AT)}** [[home-mood|mood]] loses a resident every **${secs(MOVE_OUT_EVERY)}** and takes nobody new; they stay hired. Demolish below your headcount and nobody is fired, but you can't hire until there are beds again.` },
         { note: "Put lots near workplaces with free [[desks]] for a short [[commute]], and near [[services]] so they grow.", tone: "tip" },
       ];
-      const now = live((g) => {
-        const rows = KINDS.map((k) => {
-          let houses = 0, beds = 0, people = 0;
-          for (const s of g.structures.values()) {
-            const h = housedBy(s.def);
-            if (!h || h.id !== k || s.build) continue;
-            houses++; beds += h.slots; people += residentsIn(s);
-          }
-          return [kindLink(k, true), String(houses), Number.isFinite(beds) ? String(beds) : "all", String(people)];
-        });
-        return rows;
-      });
+      const now = live((g) => KINDS.map((k) => {
+        let houses = 0, beds = 0, people = 0;
+        for (const s of g.structures.values()) {
+          const h = housedBy(s.def);
+          if (!h || h.id !== k || s.build) continue;
+          houses++; beds += h.slots; people += residentsIn(s);
+        }
+        return [kindLink(k, true), String(houses), Number.isFinite(beds) ? String(beds) : "all", String(people)];
+      }));
       if (now) out.push({ h: "In your town now" }, { table: { head: ["Kind", "Homes", "Beds", "Residents"], rows: now } });
       return out;
     },
-  },
+  }, [ARRIVALS]),
   {
     id: "house-growth", title: "House growth", section: "town",
     summary: "A full, happy lot with its needs met grows a tier in place: more beds, free.",
@@ -216,14 +207,7 @@ export const TOWN_PAGES: Page[] = [
         ];
       });
       return [
-        { p: "A lot grows into the next tier where it stands, for free. Its **desirability** is its [[home-mood|mood]]." },
-        { h: "What it takes" },
-        { list: [
-          "**Full**: every bed taken.",
-          "**Needs met**: enough of its kind's [[town-needs|needs]] served nearby; a tower needs them all.",
-          "**Desirable**: mood at or above the next tier's threshold.",
-          `All three for **${secs(GROW_AFTER)}** in a row.`,
-        ] },
+        { p: `A lot grows a tier in place, free, once for **${secs(GROW_AFTER)}** in a row it is **full**, has enough of its kind's [[town-needs|needs]] met (a tower needs them all) and its [[home-mood|mood]] (its **desirability**) is at or above the next tier's threshold.` },
         { table: { head: ["Growth", "Mood", "Needs met", "Beds", "Declines below"], rows } },
         { p: `Kinds that need quiet are judged with the **${pts(MOOD.crowded)}** crowding they would face at the next tier, so they don't grow only to shrink.` },
         { h: "Declining" },
@@ -245,13 +229,12 @@ export const TOWN_PAGES: Page[] = [
     see: ["commute", "housing", "building-office-intern", "leaders", "culture"],
     body: () => {
       const out: Block[] = [
-        { p: "People work at a desk in a workplace of their kind: the building that unlocked them, or an **office** bought from [[tool-placeStructure|Build]]. A growing company needs desks as well as beds." },
+        { p: "People work at a desk in a workplace of their kind: the building that unlocked them, or an **office** bought from [[tool-placeStructure|Build]]." },
         { table: { head: ["Workplace", "For", "Desks"], rows: KINDS.flatMap((k) => WORKPLACES[k].map((d) => [
           `[[building-${d}|${structureDef(d)?.name ?? d}]]`, kindLink(k, true), `**${DESKS[d] ?? 0}**`,
         ])) } },
-        { h: "Who sits where" },
-        { p: "People take the nearest free desk by road. When the nearest workplace is full, the rest go on to the next, and a house's [[commute]] counts each trip." },
-        { p: `When every desk is taken, the rest work **deskless** at **${pct(DESKLESS)}** of their output, or **${pct(NIGHT_SHIFT)}** with the Machine's Night Shift ([[machine]]). A workplace under construction seats nobody.` },
+        { p: "People take the nearest free desk by road; when it is full, they go on to the next, and the [[commute]] counts each trip." },
+        { p: `With every desk taken, the rest work **deskless** at **${pct(DESKLESS)}** of their output, or **${pct(NIGHT_SHIFT)}** with the Machine's Night Shift ([[machine]]). A workplace under construction seats nobody.` },
         { h: "Desk perks" },
         { list: [
           `**Coffee**: a café or kombucha bar within **${CAFE_REACH}** tiles gives **+${pct(CAFE_BOOST)}** to everyone working there. Only one counts.`,
@@ -295,94 +278,96 @@ export const TOWN_PAGES: Page[] = [
         { p: "A house's commute is the road distance from its door to its people's workplace." },
         { list: KINDS.map((k) => `${kindLink(k, true)} work at ${workLinks(k)}.`) },
         { h: "The formula" },
-        { p: `Work done = **1 − (tiles − ${FREE}) × ${round(PER_TILE, 5)}**, between **${pct(WORST)}** and **${pct(1)}**. The first **${FREE}** tiles are free, each tile after costs **${pct(PER_TILE)}**, and it bottoms out at **${round(worstAt)}** tiles. A house with **no road** to a workplace is **stranded**: **${pct(STRANDED)}**.` },
+        { p: `Work done = **1 − (tiles − ${FREE}) × ${round(PER_TILE, 5)}**, between **${pct(WORST)}** and **${pct(1)}**: the first **${FREE}** tiles are free and it bottoms out at **${round(worstAt)}** tiles. A house with **no road** to a workplace is **stranded**: **${pct(STRANDED)}**.` },
         { table: { head: ["Tiles", "Work done", "Mood"], rows: [
           ...samples.map((t) => [String(t), pct(effAt(t)), pts(commuteMood(effAt(t)))]),
           ["no road", pct(STRANDED), pts(MOOD.stranded)],
           ["no desk", pct(DESKLESS), pts(commuteMood(DESKLESS))],
         ] } },
         { list: [
-          `A ramp step counts as **${CLIMB}** tiles, so hill towns walk further.`,
-          `A [[ferries|ferry]] crossing counts as **${FERRY_TILES}** tiles.`,
+          `A ramp step counts as **${CLIMB}** tiles; a [[ferries|ferry]] crossing as **${FERRY_TILES}**.`,
           "Road works block a junction; the walk goes round.",
         ] },
         { h: "What it costs" },
-        { p: `Each kind's **attendance** is the share of its people at a desk (not [[building-sites|building]] or [[arrivals|arriving]]) times the average work their commutes leave. It multiplies everything they make. Commutes also cost [[home-mood|mood]]: **${round(MOOD.perTenthLost)}** per tenth of the day lost, **${round(MOOD.stranded)}** if stranded.` },
+        { p: `Each kind's **attendance** is the share of its people at a desk (not [[building-sites|building]] or arriving) times the average work their commutes leave. It multiplies everything they make. Commutes also cost [[home-mood|mood]], as in the table.` },
         { p: `Extra free tiles come from ${cardsWith("freeCommute")};${keystoneWith("noStranded")} gets stranded houses to work anyway.` },
         { note: "Build offices where the houses are, not houses where the office is: a sprawling town with one office works at half speed.", tone: "tip" },
       ];
     },
   },
-  {
+  merged({
     id: "town-needs", title: "Town needs", section: "town",
     summary: "What each kind wants near home: food, nightlife, coffee, a scene, health, fitness and quiet.",
     aliases: ["needs", "need", "amenities", "wants"],
     hints: [],
-    see: ["services", "home-mood", "house-growth", "beauty"],
+    see: ["services", "home-mood", "house-growth"],
     body: () => [
-      { p: "A need is **met** when a service for it reaches the house by road. Met needs make houses happier, let them grow and speed up work." },
+      { p: "A need is **met** when a service for it reaches the house by road." },
       { table: { head: ["Kind", "Needs", "Each met", "Met by"], rows: KINDS.map((k) => [
         kindLink(k, true), and(NEEDS[k].map((n) => NEED_NAME[n])), `**${pts(NEED_MOOD[k])}** mood`,
         NEEDS[k].map((n) => `${NEED_NAME[n]}: ${needServices(n)}`).join("; "),
       ]) } },
       { h: "What met needs do" },
       { list: [
-        `**Mood**: each met need adds the points above. With **none** met, once any service for the kind is unlocked, a house gets **${pts(MOOD.unmet)}** for "${WHY.unmet}".`,
-        `**Growth**: a house needs ${NEEDS_FOR.t1} met to reach II, ${NEEDS_FOR.t2} for III, and all of them for a tower. See [[house-growth]].`,
+        `**Mood**: the points above. With **none** met, once any service for the kind is unlocked, a house gets **${pts(MOOD.unmet)}** for "${WHY.unmet}".`,
+        `**Growth**: ${NEEDS_FOR.t1} met to reach II, ${NEEDS_FOR.t2} for III, all for a tower. See [[house-growth]].`,
         `**Work**: output × **1 + ${round(NEEDS_SPEED)} × the share of people with every need met**, up to **${times(1 + NEEDS_SPEED)}**.`,
-        "**Fine streets**: streets where most homes have every need met get trees, lamps and café tables, and a little more mood. See [[beauty]].",
       ] },
       { p: `A workplace lunch from ${cardsWith("lunch")} meets food and coffee for nearby homes; ${keystoneWith("lunchAll")} makes it meet every need.` },
-      { p: "You don't build services: the [[services|town opens them]] where enough people lack a need, once your headcount unlocks them." },
+      { h: "Fine streets" },
+      { p: `Each street has a level from 0 to 3, set by the share of its lived-in homes with **every** need met. Shown on a house as "${WHY.street}".` },
+      { table: { head: ["Level", "Fully served", "Mood", "Looks"], rows: BEAUTY_MOOD.map((m, k) => [
+        String(k), k === 0 ? `under ${pct(BEAUTY_AT[0])}` : `${pct(BEAUTY_AT[k - 1])} or more`, pts(m),
+        ["plain", "trees", "lamps and benches", "café tables and bunting"][k] ?? "",
+      ]) } },
     ],
-  },
-  {
+  }, [BEAUTY]),
+  merged({
     id: "services", title: "Services", section: "town",
     summary: "Shops and amenities the town opens itself where needed, unlocked by headcount.",
     aliases: ["service", "shops", "amenities", "unlock ladder", "neighbourhood"],
-    see: ["town-needs", "home-mood", "house-growth", ...SERVICE_DEFS.map((d) => `service-${d.id}`)],
+    see: ["town-needs", "home-mood", "house-growth"],
     body: () => {
       const open = openNow();
       const ladder = [...SERVICE_DEFS].sort((a, b) => Object.keys(UNLOCK_AT).indexOf(a.id) - Object.keys(UNLOCK_AT).indexOf(b.id));
       return [
-        { p: "Nobody places a bakery. The town opens its own services: small ones in a house's ground floor, big ones on a free plot. Each meets one [[town-needs|need]] for the homes it reaches." },
+        { p: "You don't place services: the town opens them, small ones in a house's ground floor, big ones on a free plot. Each meets one [[town-needs|need]] for the homes it reaches; where two meet the same need, one is enough." },
         serviceTable(),
         { h: "Unlocking" },
-        { p: `Each service unlocks when its kind's headcount reaches the number above, one at a time and at least **${secs(UNLOCK_GAP)}** apart. A new company starts with none. In order: ${and(ladder.map((d) => serviceLink(d.id)))}.` },
-        ...(open ? [{ note: `Unlocked here: ${open.length ? and(open.map(serviceLink)) : "none yet"}.` } as Block] : []),
+        { p: `Each unlocks when its kind's headcount reaches the number above, one at a time, at least **${secs(UNLOCK_GAP)}** apart. A new company starts with none. In order: ${and(ladder.map((d) => serviceName(d.id)))}.` },
+        ...(open ? [{ note: `Unlocked here: ${open.length ? and(open.map(serviceName)) : "none yet"}.` } as Block] : []),
         { h: "Where they open" },
         { list: [
           `Homes are grouped into **neighbourhoods** of up to **${NEIGHBOURHOOD_HOMES}** homes on connected streets.`,
-          `Every **${secs(CHECK_EVERY)}** the town opens a service where at least **${MIN_DEMAND}** people in a neighbourhood lack the same need, neediest first.`,
+          `Every **${secs(CHECK_EVERY)}** the town opens a service where at least **${MIN_DEMAND}** people in a neighbourhood lack the same need, neediest first, preferring one the neighbourhood doesn't have yet.`,
           "A **shop** takes the ground floor of the lot that reaches most of them; a **building** goes up on the free plot nearest their middle.",
           `Then that neighbourhood waits **${secs(OPEN_GAP)}**, and the whole town **${secs(OPEN_EVERY)}**.`,
-          "It prefers a service the neighbourhood doesn't have yet.",
         ] },
         { h: "Reach and closing" },
-        { p: `A service reaches every home within **${RANGE}** road tiles of its door. A [[service-park|park]] with no road beside it reaches ${RANGE} tiles in a straight line. A service with no lived-in home of its kind in reach for **${secs(CLOSE_AFTER)}** closes.` },
+        { p: `A service reaches every home of its kind within **${RANGE}** road tiles of its door; a park with no road beside it, ${RANGE} tiles in a straight line. With no lived-in home of its kind in reach for **${secs(CLOSE_AFTER)}**, it closes. You can demolish one; the town may open it again.` },
         { list: [
           `An Aesthete fused into your [[founders|founder]] adds reach to every service (now **+${safe(() => fusionNow().serviceReach, 0)}**).`,
           `The Machine's Holo-Concierge: **${CONCIERGE_REACH}** more tiles of reach in the AI's district ([[machine]]).`,
           `[[nature-mayor|The Mayor]]: every service open from the start, opened ${and(MAYOR_TOWN.slice(1).map((m) => times(m)))} as fast by level.`,
         ] },
-        { p: "You can't place a service, but you can demolish one. The town may open it again." },
+        { note: `Coffee helps work too: a workplace within **${CAFE_REACH}** tiles of a café or kombucha bar gets **+${pct(CAFE_BOOST)}** at its [[desks]], or **+${pct(OAT_BOOST)}** within ${OAT_REACH} tiles of one with [[oat-milk|oat milk]].`, tone: "tip" },
+        { note: `A park also stops tall houses feeling [[home-mood|crowded]] (**${pts(MOOD.crowded)}**). Woods nearby do the same: see [[vegetation]].`, tone: "tip" },
       ];
     },
-  },
-  ...SERVICE_DEFS.map((d) => servicePage(d.id)),
-  {
+  }, SERVICE_DEFS.map((d) => serviceStub(d.id))),
+  merged({
     id: "home-mood", title: "Home mood", section: "town",
     summary: "How happy each house is: the sum of everything around it. It drives home morale.",
     aliases: ["mood", "happiness", "house mood", "desirability", "unhappy", "move out", "miserable"],
     hints: [],
-    see: ["morale", "town-needs", "commute", "house-growth", "beauty", "view-mood", "town-problems"],
+    see: ["morale", "town-needs", "commute", "house-growth", "view-mood", "comms"],
     body: () => {
       const hazards = and(["polluted water", "sludge", "flooded", "floods here"].map((w) => `"${w}"`));
       const wonders = PROJECTS.filter((p) => p.bonus).map((p) => `[[project-${p.id}|${p.name}]]`);
       const waterView = safe(() => fusionNow().waterView, WATER_VIEW);
       const deskless = commuteMood(DESKLESS);
       const out: Block[] = [
-        { p: `Every house has a **mood** within **±${MOOD_LIMIT}**: the sum of everything it lives with. Click a house to see the breakdown; the [[view-mood|mood view]] shades the town by it.` },
+        { p: `Every house has a **mood** within **±${MOOD_LIMIT}**: the sum of everything it lives with. Click a house for the breakdown; the [[view-mood|mood view]] shades the town by it.` },
         { h: "Causes" },
         { table: { head: ["Shown as", "Points", "When"], rows: [
           [WHY.stranded, pts(MOOD.stranded), "No road to any workplace of its kind."],
@@ -391,12 +376,12 @@ export const TOWN_PAGES: Page[] = [
           [WHY.unmet, pts(MOOD.unmet), "No needs met, once any service for its kind is unlocked."],
           ...KINDS.map((k) => [and(NEEDS[k].map((n) => NEED_WHY[n])), pts(NEED_MOOD[k]), `Each need met for ${an(kindName(k))} home. See [[town-needs]].`]),
           [WHY.crowded, pts(MOOD.crowded), "A tier III or tower house of a kind that needs quiet, with no park or greenery near."],
-          [WHY.green, pts(MOOD.green), `At least **${GREEN_AT}** tree cells within **${GREEN_REACH}** tiles. Counts as quiet, like a park. See [[vegetation]].`],
+          [WHY.green, pts(MOOD.green), `At least **${GREEN_AT}** tree cells within **${GREEN_REACH}** tiles. Counts as quiet. See [[vegetation]].`],
           [WHY.waterView, pts(waterView), `Water within **${WATER_REACH}** tiles.`],
           [WHY.polluted, pts(MOOD.polluted), "Replaces the water view when [[slop]] has fouled the water."],
           [WHY.wonder, pts(MOOD.wonder), `Within **${WONDER_REACH}** tiles of a [[wonders|wonder]]: ${and(wonders)}.`],
           [WHY.derelict, pts(MOOD.derelict), `Within **${DERELICT_REACH}** tiles of a [[building-derelict|derelict building]].`],
-          [WHY.street, and(BEAUTY_MOOD.slice(1).map(pts)), "On a finer street, by level. See [[beauty]]."],
+          [WHY.street, and(BEAUTY_MOOD.slice(1).map(pts)), "On a [[beauty|finer street]], by level."],
           [WHY.sludge, pts(MOOD.sludge), "Sludge from a full slop tank on its doorstep. See [[spills]]."],
           [WHY.flooded, pts(MOOD.flooded), "Flooded, with nothing to keep it dry. See [[event-river-flood]]."],
           [WHY.floodRisk, pts(MOOD.floodRisk), "Inside the flood line with no wall to the river. See [[flood-walls]]."],
@@ -415,8 +400,9 @@ export const TOWN_PAGES: Page[] = [
           "**Morale**: each kind's *home* [[morale]] is the average mood of its houses, by residents; hires waiting for a bed count as nought.",
           "**Growth**: mood is desirability, which decides whether a house [[house-growth|grows or declines]].",
           `**Leaving**: at or below **${round(MOVE_OUT_AT)}**, a resident leaves every **${secs(MOVE_OUT_EVERY)}** (still hired) and nobody moves in. ${cap(keystoneWith("noMoveOut"))} stops this.`,
-          "**Town problems**: when most of a kind's houses share a trouble, comms tells you once. See [[town-problems]].",
         ] },
+        { h: "Town problems" },
+        { p: `An unhappy house (below nought) has a **chief trouble**: its worst cause. Once a kind has **${TOWN_FROM}** lived-in houses and **${pct(MOST)}** or more of them share one, comms says so once, and their roof badges go quiet except on houses **${WORSE_BY}** mood below their street's average. Fix it and the card goes.` },
       ];
       const now = live((g, net) => {
         const m = moodOffsets(g, liveMoods(g, net));
@@ -425,37 +411,15 @@ export const TOWN_PAGES: Page[] = [
       if (now?.length) out.push({ h: "In your town now" }, { table: { head: ["Kind", "Home mood", ""], rows: now } });
       return out;
     },
-  },
-  {
-    id: "arrivals", title: "Arrivals", section: "town",
-    summary: "Hires have to get here: interns by bus, vibe coders by car, 10x devs by limousine.",
-    aliases: ["arrive", "bus", "moving in", "waiting", "new hires", "limo", "limousine"],
-    see: ["housing", "hiring", "traffic", "ferries"],
-    body: () => [
-      { p: "A new hire must **get here**, from the map's edge to a free bed of their kind. Until then they earn nothing." },
-      { table: { head: ["Kind", "Comes by", "How"], rows: KINDS.map((k) => [kindLink(k, true), VEHICLE[k], VEHICLE[k] === "bus"
-        ? `A bus waits at the map's edge for **${BUS_SEATS}** passengers or **${secs(BUS_WAIT)}**, drops them at part-full lots first, then leaves.`
-        : `One ${VEHICLE[k] === "car" ? "car" : "limousine"} each, **${round(VEHICLE[k] === "car" ? CAR_GAP : LIMO_GAP)} s** apart.`]) } },
-      { h: "Why they wait" },
-      { p: "The beds bar shows the reason:" },
-      { list: [
-        "**No lot**: no free bed of their kind, counting those already on the way.",
-        "**Unhappy**: every free lot is at or below the move-out mood. See [[home-mood]].",
-        "**No road**: no road from the map's edge to a lot with room.",
-      ] },
-      { p: `Running [[ferries|ferries]] bring them up to **${times(FERRY_SPEED)}** as fast.` },
-      { p: "Anyone still on the road when you quit moves straight in on the next load." },
-    ],
-  },
+  }, [TOWN_PROBLEMS]),
   {
     id: "traffic", title: "Traffic", section: "town",
     summary: "Cars, buses, walkers and blue lights: the town going about its day.",
     aliases: ["cars", "buses", "bus routes", "parking", "walkers", "pedestrians", "emergency", "ambulance", "fire engine"],
-    see: ["commute", "arrivals", "map"],
+    see: ["commute", "housing", "map"],
     body: () => [
-      { p: "Everyone on the road is on a trip, door to door or off the map, by the cheapest route. Cars keep to their lane, queue and take turns at junctions; walkers keep to the pavement." },
+      { p: "Everyone on the road is on a trip by the cheapest route. Cars keep to their lane, queue and take turns at junctions; walkers keep to the pavement." },
       { note: "Traffic is scenery: jams don't lengthen a [[commute]].", tone: "tip" },
-      { h: "How busy" },
       { list: [
         `About one car per **${RESIDENTS_PER_CAR}** residents, plus through traffic where two roads leave the map; at most **${MAX_CARS}** cars and **${MAX_PEOPLE}** people at once.`,
         `Residents take **${pct(RESIDENT_SHARE)}** of the kerbside bays; visitors park within **${PARK_REACH}** tiles and walk.`,
@@ -464,37 +428,7 @@ export const TOWN_PAGES: Page[] = [
       { h: "Buses" },
       { p: `A town with **${MIN_DOORS}** or more doors gets bus routes on its busiest streets, about one per **${DOORS_A_ROUTE}** buildings, up to **${MAX_ROUTES}**. Trips of **${BUS_TRIP}** tiles or more go by bus **${pct(BUS_TAKE)}** of the time when a route serves them, walking up to **${WALK_TO_STOP}** tiles to and from stops.` },
       { h: "Emergency services" },
-      { p: `When [[damage|disasters]] strike, emergency vehicles come from the map's edge, traffic pulls over, and they stay **${secs(AT_SCENE)}** at the scene: ${and(Object.entries(CALLS).map(([cause, who]) => `${and(who!)} to ${cause === "fire" ? "a fire" : `a building ${cause === "heat" ? "the heat" : `a ${cause}`} has hit`}`))}. They're for show; [[damage]] covers repairs.` },
-    ],
-  },
-  {
-    id: "town-problems", title: "Town problems", section: "town",
-    summary: "When most of a kind's houses are unhappy for the same reason, comms tells you once.",
-    aliases: ["problem", "problems", "badges", "unhappy houses"],
-    hints: ["problem"],
-    see: ["home-mood", "comms", "view-mood"],
-    body: () => [
-      { p: "An unhappy house (mood below nought) has a **chief trouble**: its worst part. When most of a kind's houses share one, comms says so once — \"Interns unhappy at home: 214 houses, no services\" — and their roof badges go quiet, except on the worst off." },
-      { stats: [
-        ["From", `**${TOWN_FROM}** lived-in houses of a kind`],
-        ["Shared by", `**${pct(MOST)}** or more of them`],
-        ["Badge kept", `**${WORSE_BY}** mood below its street's average`],
-      ] },
-      { p: "Fix the trouble and the card goes. Causes and points are on [[home-mood]]." },
-    ],
-  },
-  {
-    id: "beauty", title: "Fine streets", section: "town",
-    summary: "Streets with every need met get trees, lamps and café tables, and happier homes.",
-    aliases: ["beauty", "street", "streets", "lamps", "trees", "bunting", "fine street"],
-    see: ["town-needs", "home-mood", "services"],
-    body: () => [
-      { p: "Each street has a level from 0 to 3, set by the share of its lived-in homes with **every** need met." },
-      { table: { head: ["Level", "Fully served", "Mood", "Looks"], rows: BEAUTY_MOOD.map((m, k) => [
-        String(k), k === 0 ? `under ${pct(BEAUTY_AT[0])}` : `${pct(BEAUTY_AT[k - 1])} or more`, pts(m),
-        ["plain", "trees", "lamps and benches", "café tables and bunting"][k] ?? "",
-      ]) } },
-      { p: `Shown on a house as "${WHY.street}". It needs every need met, so it comes after the [[services]].` },
+      { p: `In [[damage|disasters]], emergency vehicles come from the map's edge, traffic pulls over, and they stay **${secs(AT_SCENE)}**: ${and(Object.entries(CALLS).map(([cause, who]) => `${and(who!)} to ${cause === "fire" ? "a fire" : `a building ${cause === "heat" ? "the heat" : `a ${cause}`} has hit`}`))}. They're for show; [[damage]] covers repairs.` },
     ],
   },
 ];

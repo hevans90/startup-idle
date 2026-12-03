@@ -4,7 +4,7 @@
  *
  *     bun run bake:wiki
  *
- * Writes `public/wiki/m-<name>.webp` (lossy, alpha kept, cut to what is drawn) and lists them by page in
+ * Writes `public/wiki-art/m-<name>.webp` (lossy, alpha kept, cut to what is drawn) and lists them by page in
  * `src/wiki/baked-models.json`. Only `m-` files are its own there. @see src/wiki/images.ts, bake-people.ts
  */
 import { execFileSync } from "node:child_process";
@@ -28,7 +28,7 @@ import { leafColour } from "../src/world/calendar.ts";
 import { HH, HW } from "../src/world/iso.ts";
 import { encodePng, type Image } from "./png-min.ts";
 
-const OUT_DIR = "public/wiki";
+const OUT_DIR = "public/wiki-art";
 const MANIFEST = "src/wiki/baked-models.json";
 /** The long side a picture is drawn to, px, and a group's. */
 const ONE = 300, GROUP = 400;

@@ -10,7 +10,7 @@ const SHOTS: Record<string, string> = shots;
 /** A structure's picture as an image URL, or null if it has none. */
 export function landmarkPicture(defId: string): string | null {
   const file = SHOTS[defId];
-  return file ? `${import.meta.env.BASE_URL}wiki/${file}` : null;
+  return file ? `${import.meta.env.BASE_URL}wiki-art/${file}` : null;
 }
 
 /** The same, for a component. */

@@ -1,7 +1,7 @@
 /**
  * THE PEOPLE: each kind of employee — what they cost, earn and make, what
  * houses them, what opens them, what their morale does — and the upgrades,
- * each its own page. Read from GENERATOR_TYPES and UPGRADES, and the costs
+ * on one page. Read from GENERATOR_TYPES and UPGRADES, and the costs
  * now from the game's own cost function. @see generators.store, upgrades.store
  */
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "../../state/generators.store";
@@ -12,7 +12,7 @@ import { hasLots, NO_HOUSING } from "../../game/housing";
 import {
   INTERN_INNOVATION_SWING,
 } from "../../game/satisfaction";
-import type { Block, Page } from "../model";
+import { merged, type Block, type Page } from "../model";
 import { and, cap, money, round, safe, secs, times } from "../fmt";
 
 /** A kind's name, as the game writes it, plural or not. */
@@ -60,11 +60,9 @@ function kindPage(id: GeneratorId, kind: string, intro: string, extra: () => Blo
         ...(st ? [{ h: "In your company now" } as Block, { stats: [
           ["Employed", `**${st.amount}**`],
           ["Next hire", `**${money(safe(() => getGeneratorCost(id, 1), 0 as never))}**`],
-          ["Ten more", `**${money(safe(() => getGeneratorCost(id, 10), 0 as never))}**`],
           ["Upgrades", `**${times(st.multiplier)}**`],
         ] as const } as Block] : []),
-        { h: "Hiring cost" },
-        { p: `Hire number n costs ${money(g.cost)} × ${round(g.costExponent)}ⁿ. [[upgrades|Upgrades]], your [[founders|founder]], the [[culture|culture deck]], [[leaders]] and [[skill-tree|the Model's]] imprints can change that. See [[hiring]].` },
+        { p: `Hire *n* costs ${money(g.cost)} × ${round(g.costExponent)}ⁿ, changed by [[upgrades]], your [[founders|founder]], [[culture]] cards, [[leaders]] and [[skill-tree|the Model's]] imprints. See [[hiring]].` },
         ...extra(),
         { h: "Upgrades" },
         { table: { head: ["Upgrade", "At", "Cost", "Does"], rows: ups.map((u) => [
@@ -76,18 +74,24 @@ function kindPage(id: GeneratorId, kind: string, intro: string, extra: () => Blo
   };
 }
 
+/** One stub an upgrade, folded into the upgrades page so its id and in-game handle still open there. */
+const UPGRADE_PAGES: Page[] = UPGRADES.map((u) => ({
+  id: `upgrade-${u.id}`, title: u.name, section: "people",
+  summary: u.description, aliases: u.abbreviation ? [u.abbreviation] : [], hints: [`upgrade-${u.id}`], body: () => [],
+}));
+
 export const PEOPLE_PAGES: Page[] = [
   kindPage("intern", "intern", "Your first employees: cheap, cheerful, and paid in exposure.", () => [
     { h: "Their morale" },
-    { p: `Interns' [[morale]] moves innovation too: up to **${round(INTERN_INNOVATION_SWING * 100)}%** more when happy, that much less when miserable.` },
+    { p: `Interns' [[morale]] moves company innovation by up to **${round(INTERN_INNOVATION_SWING * 100)}%** either way.` },
   ]),
   kindPage("vibe_coder", "vibe", "They don't read the code, they feel it. Five interns' output, ten interns' confidence.", () => [
     { h: "Their slop" },
-    { p: "Vibe coders ship fast and leave [[slop]] behind. Drain it with [[sewers]], or pipe it to a [[project-refinery|Slop Refinery]], [[project-dataplant|Training Data Plant]] or [[project-contentfarm|Content Farm]] and put it to use. Unhappy vibe coders make more." },
+    { p: "Vibe coders leave [[slop]] behind, more when unhappy. Drain it with [[sewers]], or pipe it to a [[project-refinery|Slop Refinery]], [[project-dataplant|Training Data Plant]] or [[project-contentfarm|Content Farm]]." },
   ]),
   kindPage("10x_dev", "10x", "Ten times the output, a hundred times the ego. They live on the Campus.", () => [
     { h: "Their price" },
-    { p: "Their price grows fastest of all. Once [[managers]] are open, happy 10x devs slow that growth and unhappy ones speed it up. See [[morale]]." },
+    { p: "Their price grows fastest. Once [[managers]] are open, their [[morale]] bends it: happy slows it, unhappy speeds it." },
   ]),
   {
     id: "hiring", title: "Hiring", section: "people",
@@ -97,42 +101,24 @@ export const PEOPLE_PAGES: Page[] = [
     body: () => [
       { p: "Hire **1**, **10** or **Max** from the Employees tab. Each hire costs more than the last." },
       { table: { head: ["Kind", "First", "Growth", "Earns /s", "Innovation /s"], rows: GENERATOR_TYPES.map((g) => [kindLink(g.id as GeneratorId, true), money(g.cost), times(g.costExponent), money(g.baseProduction), round(g.innovationProduction)]) } },
-      { h: "Beds" },
-      { p: "Nobody is hired without a bed. Zone [[housing|lots]] for interns and vibe coders; 10x devs live on the [[project-campus|Campus]]." },
-      { h: "Where they work" },
-      { p: `Too few [[desks]] or a long [[commute]] costs output. Pay comes every ${secs(GENERATOR_TYPES[0].interval / 1000)}, multiplied by [[upgrades]], [[morale]], [[town-needs|needs met at home]], [[leaders]], [[wonders]] and more. Hover the Money counter to see them all.` },
+      { list: [
+        "**Beds**: nobody is hired without one. Zone [[housing|lots]] for interns and vibe coders; 10x devs live on the [[project-campus|Campus]].",
+        `**Work**: too few [[desks]] or a long [[commute]] costs output. Pay comes every ${secs(GENERATOR_TYPES[0].interval / 1000)}, times every [[multipliers|multiplier]].`,
+        "**Prices**: changed by [[upgrades]], [[culture]] cards, the [[skill-tree]], HR fused into the founder, the term sheet's option pool, the [[vape-shop]] and the kind's [[leaders|leader]]. Price growth is bent by cards, [[founders]] and 10x devs' [[morale]].",
+      ] },
     ],
   },
-  {
+  merged({
     id: "upgrades", title: "Upgrades", section: "people",
     summary: "One-off buys that boost a kind's output or cut its price.",
     aliases: ["upgrade", "multiplier"], hints: ["upgrades"],
     see: ["kind-intern", "kind-vibe_coder", "kind-10x_dev", "landmarks"],
     body: () => [
-      { p: `There are **${UPGRADES.length}** upgrades. Each appears once you employ enough of a kind, and lasts until you [[selling|sell]]. Those with a small building in the corner open a [[landmarks|landmark]].` },
+      { p: `**${UPGRADES.length}** upgrades, each shown once you employ enough of a kind and kept until you [[selling|sell]]. A small building in the corner means it opens a [[landmarks|landmark]].` },
       { table: { head: ["Upgrade", "Appears at", "Cost", "Does"], rows: UPGRADES.map((u) => [
         `[[upgrade-${u.id}|${u.name}]]${bought(u.id) ? " ✓" : ""}`, and(needsText(u)), money(u.cost),
         and(u.effects.flatMap((e) => e.changes.map((c) => effectText(e.genId, c)))) + (opensProjects(u).length ? `; opens ${and(opensProjects(u).map((p) => `[[project-${p.id}|${p.name}]]`))}` : ""),
       ]) } },
     ],
-  },
-  ...UPGRADES.map((u): Page => ({
-    id: `upgrade-${u.id}`, title: u.name, section: "people",
-    summary: u.description,
-    aliases: [u.abbreviation ?? "", "upgrade"],
-    hints: [`upgrade-${u.id}`],
-    see: ["upgrades", ...new Set(u.effects.map((e) => `kind-${e.genId}`))],
-    kind: u.effects[0]?.genId === "vibe_coder" ? "vibe" : u.effects[0]?.genId === "10x_dev" ? "10x" : undefined,
-    body: () => [
-      { stats: [
-        ["Cost", `**${money(u.cost)}**`],
-        ["Appears at", and(needsText(u))],
-        ["Bought", bought(u.id) ? "**Yes**" : "Not yet"],
-        ...(u.abbreviation ? [["Code", u.abbreviation] as const] : []),
-      ] },
-      { h: "Does" },
-      { list: u.effects.flatMap((e) => e.changes.map((c) => effectText(e.genId, c))) },
-      ...(opensProjects(u).length ? [{ note: `Opens ${and(opensProjects(u).map((p) => `[[project-${p.id}|${p.name}]]`))}.`, tone: "tip" } as Block] : []),
-    ],
-  })),
+  }, UPGRADE_PAGES),
 ];
