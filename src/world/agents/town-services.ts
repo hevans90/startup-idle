@@ -249,6 +249,24 @@ function openShop(g: Grid, n: Neighbourhood, lacking: readonly Structure[], door
   return best.id;
 }
 
+/**
+ * A SHOP GIVEN, not asked for: in the ground floor of the lot nearest `near` that has none yet, among `among` if
+ * given (a street's homes), lived in first. A founding gift, an event's answer. @see foundCafe, the tenants' strike
+ */
+export function giftShop(g: Grid, sv: ServiceId, near: { x: number; y: number }, among?: readonly number[]): number | null {
+  const pool = among ? among.map((id) => g.structures.get(id)) : [...g.structures.values()];
+  let best: Structure | null = null, bestD = Infinity;
+  for (const s of pool) {
+    if (!s || s.build || s.shop || !isLot(s.def)) continue;
+    const d = Math.abs(s.x - near.x) + Math.abs(s.y - near.y) + (residentsIn(s) > 0 ? 0 : 1000);
+    if (d < bestD || (d === bestD && best && s.id < best.id)) { best = s; bestD = d; }
+  }
+  if (!best) return null;
+  best.shop = sv;
+  townChanged();
+  return best.id;
+}
+
 /** A building of its own on the free lot nearest the middle of those lacking it, within reach of most of them. */
 function openBuilding(g: Grid, lacking: readonly Structure[], doors: ReadonlyMap<number, number>, sv: ServiceId, hands: TownHands): number | null {
   const cx = lacking.reduce((n, s) => n + s.x, 0) / lacking.length, cy = lacking.reduce((n, s) => n + s.y, 0) / lacking.length;

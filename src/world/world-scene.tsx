@@ -3719,7 +3719,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               unhappy: worstHome && street.length >= STRIKE_HOMES ? {
                 x: worstHome.x, y: worstHome.y, homes: street.map((s) => s.id), who: housedBy(worstHome.def)!.id,
                 cafe: buildCost("cafe")?.toNumber() ?? 0,
-                gift: () => useWorldStore.getState().giftAt("cafe", { x: worstHome.x, y: worstHome.y }),
+                gift: () => useWorldStore.getState().giftShop("cafe", { x: worstHome.x, y: worstHome.y }, street.map((s) => s.id)),
               } : null,
               datacentre: dcBuilt && useAgentsStore.getState().agents > 0 ? { x: dcBuilt.x, y: dcBuilt.y, policy: deckOpen && aiCardsLeft } : null,
               site: waiting?.build ? {

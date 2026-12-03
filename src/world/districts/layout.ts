@@ -17,6 +17,7 @@
 import type { GeneratorId } from "../../state/generators.store";
 import { housedBy } from "../../game/housing";
 import { DESKS, workplaceKind } from "../agents/commute";
+import { serviceDef } from "../agents/needs";
 import { cloneGrid } from "../ai/masterplan/town-model";
 import { idx, inBounds, type Grid } from "../grid";
 import { structureDef } from "../structures/def";
@@ -42,11 +43,12 @@ export type DistrictSpec = {
   desks?: boolean;
   /** A building in the middle: a landmark, a park. */
   centre?: string;
-  /** Services spread over the district. */
+  /** Services spread over the district: a shop (a café) in a house's ground floor, the rest on lots of their own. */
   services?: readonly string[];
 };
 
-export type Planned = { def: string; x: number; y: number };
+/** A building planned on a lot; a house may have a shop in its ground floor. */
+export type Planned = { def: string; x: number; y: number; shop?: string };
 
 export type DistrictPlan = {
   /** The district's corner and size, its ring included. */
@@ -169,9 +171,10 @@ export function layoutDistrict(g: Grid, x0: number, y0: number, spec: DistrictSp
     return null;
   };
   // Services spread out: a slot every so often, not the first few.
-  if (spec.services?.length) {
-    const stride = Math.max(1, Math.floor(slots.length / (spec.services.length + 1)));
-    spec.services.forEach((def, k) => {
+  const own = spec.services?.filter((s) => !serviceDef(s)?.shop) ?? [];
+  if (own.length) {
+    const stride = Math.max(1, Math.floor(slots.length / (own.length + 1)));
+    own.forEach((def, k) => {
       for (let t = (k + 1) * stride; t < slots.length; t++) {
         const c = slots[t];
         if (fits(def, c.x, c.y)) { take(def, c.x, c.y); services.push({ def, x: c.x, y: c.y }); break; }
@@ -204,7 +207,11 @@ export function layoutDistrict(g: Grid, x0: number, y0: number, spec: DistrictSp
     offices.push({ def, x: c.x, y: c.y });
     lotsFor();
   }
-  return { x0, y0, w, h, roads, runs, buildings: [...centre, ...offices, ...services, ...houses.values()], open };
+  // SHOPS in houses' ground floors, spread over the district.
+  const shops = spec.services?.filter((s) => serviceDef(s)?.shop) ?? [];
+  const homes = [...houses.values()];
+  shops.forEach((sv, k) => { const h = homes[Math.floor(((k + 1) * homes.length) / (shops.length + 1))]; if (h) h.shop = sv; });
+  return { x0, y0, w, h, roads, runs, buildings: [...centre, ...offices, ...services, ...homes], open };
 }
 
 /**

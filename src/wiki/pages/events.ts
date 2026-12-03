@@ -280,7 +280,7 @@ const EXTRA: Record<EventKind, Extra> = {
     warning: "The unhappy homes on this street have stopped paying.",
     prices: { cafe: "a café's usual price" },
     outcome: [
-      "**Build them a café**: one goes up on their street at once and they're back; with no room, they work to rule as if ignored.",
+      "**Build them a café**: one opens in a ground floor on their street at once and they're back; with none free, they work to rule as if ignored.",
       `**Freeze the rent**: their work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but they're pleased: **${lean(FREEZE_MORALE)}** morale for a day.`,
       `**Ignore it** (default): they work to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)} and get **${lean(-IGNORE_MORALE)}** morale for a day.`,
     ],

@@ -354,7 +354,9 @@ export const TOWN_PAGES: Page[] = [
         { note: `A park also stops tall houses feeling [[home-mood|crowded]] (**${pts(MOOD.crowded)}**). Woods nearby do the same: see [[vegetation]].`, tone: "tip" },
       ];
     },
-  }, SERVICE_DEFS.map((d) => serviceStub(d.id))),
+  }, [...SERVICE_DEFS.map((d) => serviceStub(d.id)),
+    // (The café that stood on its own, from before shops: a café is a shop now.)
+    { id: "building-cafe", title: "Café", section: "town", summary: "", body: () => [] }]),
   merged({
     id: "home-mood", title: "Home mood", section: "town",
     summary: "How happy each house is: the sum of everything around it. It drives home morale.",

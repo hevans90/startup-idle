@@ -55,11 +55,13 @@ describe("foundHeadStarts", () => {
     const before = interns();
     foundHeadStarts();
     const houses = [...s().grid.structures.values()].filter((b) => b.def === "kit:intern.t1");
-    expect(houses.length).toBe(30);
-    expect(interns() - before).toBe(150);
+    expect(houses.length).toBe(32);
+    // Its café, a shop in one of them.
+    expect(houses.filter((b) => b.shop === "cafe").length).toBe(1);
+    expect(interns() - before).toBe(160);
     // Settled as the game settles a map: everyone the district houses stays in it.
     settleHousing(s().grid, { intern: interns() }, useSessionStore.getState().remoteBeds ?? {});
-    expect(houses.reduce((n, b) => n + residentsIn(b), 0)).toBeGreaterThanOrEqual(150 - 2);
+    expect(houses.reduce((n, b) => n + residentsIn(b), 0)).toBeGreaterThanOrEqual(160 - 2);
     useGenerationStore.setState({ machine: [] });
   });
 });

@@ -6,6 +6,7 @@
  * Free only while the company is not yet playing: at its founding. @see layoutDistrict
  */
 import { useWorldStore } from "../../state/world.store";
+import { townChanged } from "../agents/services";
 import { paveRoad } from "../play/build-actions";
 import type { DistrictPlan } from "./layout";
 import { runsOf, type Cell } from "./route";
@@ -20,8 +21,11 @@ export function placeDistrictNow(plan: DistrictPlan, connector: readonly Cell[] 
   const refused: string[] = [];
   for (const b of plan.buildings) {
     const id = st.townPlace(b.def, b.x, b.y);
-    if (id === null) refused.push(`${b.def}@${b.x},${b.y}`);
-    else ids.push(id);
+    if (id === null) { refused.push(`${b.def}@${b.x},${b.y}`); continue; }
+    ids.push(id);
+    // Its shop, in the ground floor. @see Planned
+    const s = b.shop ? useWorldStore.getState().grid.structures.get(id) : undefined;
+    if (s) { s.shop = b.shop; townChanged(); }
   }
   useWorldStore.getState().forgetHistory();
   return { roads, ids, refused };

@@ -328,8 +328,8 @@ function buildingPage(def: StructureDef): Page {
   };
 }
 
-/** Every structure with a page. */
-const DEFS = allStructureDefs();
+/** Every structure with a page: not a café standing on its own, kept only for old saves (a café is a shop now). */
+const DEFS = allStructureDefs().filter((d) => !serviceDef(d.id)?.shop);
 /** Lots by kind, then tier; anything else as registered. */
 const lotOrder = (a: StructureDef, b: StructureDef) => {
   const ha = housedBy(a.id), hb = housedBy(b.id), ta = tierOf(a.id), tb = tierOf(b.id);

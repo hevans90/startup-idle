@@ -9,7 +9,7 @@ import { placeCommand, validatePlacement } from "../structures/place";
 import { placesOf } from "./roads";
 import { coverageOf } from "./services";
 import {
-  CHECK_EVERY, CLOSE_AFTER, MIN_DEMAND, OPEN_EVERY, OPEN_GAP, createTownServices, neighbourhoodsOf, stepTown, type TownHands,
+  CHECK_EVERY, CLOSE_AFTER, MIN_DEMAND, OPEN_EVERY, OPEN_GAP, createTownServices, giftShop, neighbourhoodsOf, stepTown, type TownHands,
 } from "./town-services";
 
 /** A road along row 5, 40 long; things on its north side; each house two people. */
@@ -45,6 +45,19 @@ const step = (t: ReturnType<typeof createTownServices>, g: Grid, dt: number, h: 
 };
 
 describe("the town's own services", () => {
+  test("a café given goes in the ground floor of the lot nearest, among those asked, not on a plot of its own", () => {
+    const { g, ids } = street(lots("intern", [4, 10, 16]));
+    g.structures.get(ids[1])!.shop = "takeaway";
+    const before = g.structures.size;
+    // Nearest x 10, but that one has a shop: the next nearest of the street's homes.
+    const at = giftShop(g, "cafe", { x: 10, y: 4 }, ids.slice(1));
+    expect(at).toBe(ids[2]);
+    expect(g.structures.get(ids[2])!.shop).toBe("cafe");
+    expect(g.structures.size).toBe(before);
+    // None left without a shop among them: no café.
+    expect(giftShop(g, "cafe", { x: 10, y: 4 }, ids.slice(1))).toBeNull();
+  });
+
   test("a street with enough people lacking a need opens a shop for it in one of their houses", () => {
     const { g } = street(lots("intern", [8, 10, 12]));
     const t = createTownServices(), h = hands(g);

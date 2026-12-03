@@ -84,7 +84,9 @@ describe("layoutDistrict", () => {
       expect(k.desks).toBeGreaterThanOrEqual(k.beds);
       expect(k.desks - k.beds).toBeLessThan(40);
     }
-    expect(plan.buildings.filter((b) => b.def === "cafe").length).toBe(1);
+    // The café a shop in a house's ground floor, not a building of its own.
+    expect(plan.buildings.filter((b) => b.def === "cafe").length).toBe(0);
+    expect(plan.buildings.filter((b) => b.shop === "cafe" && b.def.startsWith("kit:")).length).toBe(1);
   });
   test("a centre in the middle, the street under it cut", () => {
     const p = layoutDistrict(g, 4, 4, { ...SUBURB, centre: "studio" });

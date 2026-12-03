@@ -25,7 +25,8 @@ import { createExports, type Exports } from "../world/boats/exports";
 import { createTown, type Town } from "../world/agents/town";
 import { createArrivals, settleHousing, type Arrivals } from "../world/agents/arrivals";
 import { createEvolution, serviceOf, type Evolution } from "../world/agents/services";
-import { createTownServices, type TownServices } from "../world/agents/town-services";
+import { createTownServices, giftShop, type TownServices } from "../world/agents/town-services";
+import type { ServiceId } from "../world/agents/needs";
 import { ladderOf, startLadder } from "../world/agents/unlocks";
 import type { GameEvent } from "../world/events/events";
 import { housedBy } from "../game/housing";
@@ -652,7 +653,9 @@ type WorldState = {
    */
   mapHidden: boolean;
   setMapHidden: (hidden: boolean) => void;
-  /** A café by the road, free: a founding gift. @see foundingCafe */
+  /** A shop given in a house's ground floor near a cell, among some homes if given. @see giftShop */
+  giftShop: (sv: ServiceId, near: Cell, among?: readonly number[]) => boolean;
+  /** A café to begin with: open on the map from the start, and in a ground floor at once if a house stands. @see foundingCafe */
   foundCafe: () => void;
   /** Forget the undo history: what was just built is the company's from the start, not the player's to take back. @see placeDistrictNow */
   forgetHistory: () => void;
@@ -1197,7 +1200,17 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   mapHidden: false,
   setMapHidden: (mapHidden) => set({ mapHidden }),
   forgetHistory: () => { history = createHistory(); set({ ...historyMeta(), lastBuild: null }); },
-  foundCafe: () => { get().giftAt("cafe", { x: get().grid.w / 2, y: get().grid.h / 2 }); },
+  foundCafe: () => {
+    const g = get().grid;
+    (ladderOf(g) ?? startLadder(g)).open.add("cafe");
+    get().giftShop("cafe", { x: g.w / 2, y: g.h / 2 });
+  },
+  giftShop: (sv, near, among) => {
+    const st = get();
+    if (giftShop(st.grid, sv, near, among) === null) return false;
+    set({ revision: st.revision + 1 });
+    return true;
+  },
   giftAt: (defId, near) => {
     const st = get();
     const def = structureDef(defId);
