@@ -19,7 +19,7 @@ import { agentTrade, useAgentsStore } from "../state/agents.store";
 import { PROCESSOR_STEP, buildCost, pipeCost } from "../game/build-cost";
 import { CAMPUS_BEDS, hasLots, roomFor, setHousingReader } from "../game/housing";
 import {
-  PROJECTS, buildersFor, projectCost, setProjectReader, type ProjectDef, type ProjectId,
+  PROJECTS, buildersFor, landmarkOf, projectCost, setProjectReader, type ProjectDef, type ProjectId,
 } from "../game/projects";
 import { useFounderStore } from "../state/founder.store";
 import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
@@ -40,7 +40,11 @@ import { sewerFlow } from "../game/mains";
 import { MOOD, MOOD_LIMIT, NEED_MOOD } from "../world/agents/mood";
 import { setTownMoodReader } from "../game/town-mood";
 import { PER_GROWN, PER_SERVICE, PER_WONDER } from "../world/projects/town-worth";
-import { TOWN_BONUS_CAP, pendingEquity } from "../game/acquisition";
+import { ACQUISITION_THRESHOLD, EQUITY_BASE, EQUITY_EXP, TOWN_BONUS_CAP, pendingEquity, townBonusNow } from "../game/acquisition";
+import { computeEquityMultipliers } from "../game/modifiers";
+import { dealEffects, termSaleMult, type Clauses } from "../game/term-deal";
+import { setTermReader, termBonusNow, termNow, termStatus, type TermNow } from "../game/term-sheets";
+import { useSessionStore } from "../state/session.store";
 import { syncUnlockedGenerators } from "../state/generators.store";
 import { advanceGameplayOneSecond } from "./run-sim";
 import { resetAllGameStores } from "./reset-game-stores";
@@ -77,6 +81,32 @@ export type MapRunOptions = {
   slop?: "refine" | "farm" | "sewer" | "spill";
   /** Map events, on the director's clock and left to their defaults (the default); false for none. @see eventDraw */
   events?: boolean;
+  /** A TERM SHEET signed at founding, as the game signs it: the session's sheet and clauses set, the investment paid in. @see FounderSelect */
+  term?: { investor: string; clauses: Clauses };
+  /**
+   * SALES TO PRICE, in seconds after the first moment one is possible: the
+   * Equity each would pay, read as the sale reads it. The run ends at the last
+   * of them — or, with a term sheet whose goal is not met by then, once it is,
+   * or `until` after the first sale, whichever is sooner. @see MapRunReport.sales
+   */
+  sales?: { after: readonly number[]; until?: number };
+};
+
+/** A SALE PRICED: when, what it would pay (the game's floored Equity and the figure before the floor), and the term sheet's goal then. */
+export type SalePoint = {
+  /** "+N" for N seconds after the first possible sale; "goal" for the first sale with the goal met, if that came later. */
+  label: string;
+  at: number;
+  equity: number;
+  exact: number;
+  /** The goal met then; null with no term sheet. */
+  met: boolean | null;
+  /** The kicker it adds, as a share. */
+  bonus: number;
+  /** Where the goal stands, as the term sheet reads it. */
+  progress: string | null;
+  /** Everything a goal reads, then. @see termNow */
+  reading: TermNow;
 };
 
 export type MapRunReport = {
@@ -143,7 +173,28 @@ export type MapRunReport = {
   racks: number;
   /** When the first agent was spun up. */
   firstAgent: number | null;
+  /** The sales asked for in `options.sales`, priced. */
+  sales: SalePoint[];
+  /** The term sheet's goal, read every minute: first and last met, and first met once a sale was possible; null with no term sheet. */
+  goal: { firstMet: number | null; lastMet: number | null; metForSale: number | null } | null;
+  /** The investment paid in at founding. */
+  termCash: number;
 };
+
+/**
+ * THE EQUITY A SALE NOW WOULD PAY, before its floor: `equityForAccrued`'s
+ * formula term for term, so a deal's share shows finer than a whole point.
+ * @see equityForAccrued (src/game/acquisition.ts)
+ */
+export function equityExact(): number {
+  const accrued = useValuationStore.getState().accruedThisRun;
+  if (accrued.lt(ACQUISITION_THRESHOLD)) return 0;
+  const ratio = Math.min(accrued.div(ACQUISITION_THRESHOLD).toNumber(), 1e200);
+  const eq = computeEquityMultipliers();
+  const boost = useValuationStore.getState().getEconomyMultipliers().equityBoost;
+  return EQUITY_BASE * Math.pow(ratio, EQUITY_EXP) * eq.prestige * (1 + eq.juice) * boost
+    * (1 + townBonusNow()) * (1 + termBonusNow()) * termSaleMult() * (useSessionStore.getState().diligence ?? 1);
+}
 
 /**
  * THE LONGEST STRETCH WITH NOTHING NEW, seconds, from the start to `until`:
@@ -303,9 +354,37 @@ export function simulateMapRun(
     return out;
   };
   const stopMood = setTownMoodReader(moodNow);
+  /**
+   * WHAT THE TERM SHEET READS OF THE MAP: lived-in houses — each kind's
+   * lots, as far as those of it on the map and arrived go, one a lot (a lot
+   * is bought for want of a bed, so its first hire moves straight in, and
+   * stays when the street grows a tier) — the wonders standing, and the
+   * projects, a landmark's tiers one building and each slop processor one
+   * more. @see termReading (world/play-wiring)
+   */
+  const stopTerm = setTermReader(() => {
+    let houses = 0;
+    for (const [id, list] of Object.entries(streets) as [GeneratorId, { lots: number }[]][]) {
+      const arrived = onMap(id) - pending.filter((h) => h.id === id).length;
+      houses += Math.max(0, Math.min(arrived, list.reduce((n, st) => n + st.lots, 0)));
+    }
+    const landmarks = new Set([...built].map((id) => landmarkOf(id).id));
+    return {
+      houses,
+      wonders: PROJECTS.filter((p) => p.bonus && built.has(p.id)).length,
+      projects: landmarks.size + report.refineries,
+    };
+  });
   // The roster as the gates now see it: no interns before the garage.
   syncUnlockedGenerators();
   useMoneyStore.getState().increaseMoney(getGeneratorCost("intern", 1).toNumber() || 5);
+  // THE TERM SHEET, signed as the game signs it: its investment on top of the founder's own cash. @see FounderSelect
+  const termCash = options.term ? dealEffects(options.term.clauses).cash : 0;
+  if (options.term) {
+    useSessionStore.getState().setTermSheet(options.term.investor);
+    useSessionStore.getState().setTermClauses(options.term.clauses);
+    if (termCash > 0) useMoneyStore.getState().increaseMoney(termCash);
+  }
 
   const slopMode = options.slop ?? "refine";
   setProcessorUse({ refinery: 0, dataplant: 0, contentfarm: 0 });
@@ -313,6 +392,23 @@ export function simulateMapRun(
     totalSeconds: 0, opened: {}, firstHire: {}, tenth: {},
     spentOnLots: 0, spentOnProjects: 0, spentOnHires: 0, services: 0, unlocks: [], stalledSeconds: 0, lots: 0,
     coreAt: null, offices: 0, spentOnOffices: 0, labs: 0, spentOnLabs: 0, mood: {}, townBonus: 0, income: 0, headcount: [], slopAt: null, seweredAt: null, refineryAt: null, refineries: 0, sewers: 0, spentOnSlop: 0, peakSlop: 0, peakMopping: 0, saleAt: null, milestones: [], endedAt: 0, events: [], agents: 0, racks: 0, firstAgent: null,
+    sales: [], goal: options.term ? { firstMet: null, lastMet: null, metForSale: null } : null, termCash,
+  };
+  /** A sale priced now. */
+  const priceSale = (label: string) => {
+    const s = options.term ? termStatus() : null;
+    report.sales.push({
+      label, at: t, equity: pendingEquity().toNumber(), exact: equityExact(),
+      met: s ? s.progress.met : null, bonus: termBonusNow(), progress: s ? s.progress.text : null, reading: termNow(),
+    });
+  };
+  const salesAfter = [...(options.sales?.after ?? [])].sort((a, b) => a - b);
+  let salesTaken = 0;
+  /** The sales asked for, all priced, and the goal met or given up on. */
+  const salesDone = () => {
+    if (!options.sales || report.saleAt === null || salesTaken < salesAfter.length) return false;
+    if (!report.goal || report.goal.metForSale !== null) return true;
+    return t >= report.saleAt + (options.sales.until ?? 0);
   };
   const money = () => useMoneyStore.getState().money.toNumber();
   const spend = (n: number) => { useMoneyStore.getState().spendMoney(n); };
@@ -387,6 +483,19 @@ export function simulateMapRun(
     mopping = Math.ceil(CLEANERS_PER_TILE * (spilling * SPILL_DEPTH) / (CLEANERS_PER_TILE * CLEAN_RATE + DRY_RATE));
     report.peakMopping = Math.max(report.peakMopping, mopping);
     if (report.saleAt === null && t % 60 === 0 && pendingEquity().toNumber() > 0) report.saleAt = t;
+    // THE GOAL, read a minute at a time; and the sales asked for, priced as they come. @see MapRunOptions.sales
+    if (report.goal && t % 60 === 0 && termStatus()?.progress.met) {
+      report.goal.firstMet ??= t;
+      report.goal.lastMet = t;
+      if (report.saleAt !== null && report.goal.metForSale === null) {
+        report.goal.metForSale = t;
+        if (options.sales && t > report.saleAt) priceSale("goal");
+      }
+    }
+    while (report.saleAt !== null && salesTaken < salesAfter.length && t >= report.saleAt + salesAfter[salesTaken]) {
+      priceSale(`+${salesAfter[salesTaken] / 60}m`);
+      salesTaken++;
+    }
     // The upgrades bought: what a gate is met by. @see Gate
     const unlocked = new Set(useUpgradeStore.getState().unlockedUpgradeIds);
     // ONE PROJECT AT A TIME, as in the game: the first ready, in order. @see projectUnderWay
@@ -498,7 +607,8 @@ export function simulateMapRun(
     while (t < maxSim) {
       // THE CORE DONE, and then as long again as the late game is asked for.
       if (report.coreAt === null && coreComplete()) report.coreAt = t;
-      if (report.coreAt !== null && t >= report.coreAt + afterCore) break;
+      // With sales to price, the run is as long as they need instead.
+      if (options.sales ? salesDone() : report.coreAt !== null && t >= report.coreAt + afterCore) break;
       if (t >= report.headcount.length * 1800) {
         const o = owned(), income = Math.max(1e-9, useGeneratorStore.getState().getMoneyPerSecond());
         // And what the next of each costs, in seconds of income.
@@ -576,6 +686,7 @@ export function simulateMapRun(
     stopBeds();
     stopProjects();
     stopMood();
+    stopTerm();
     setProcessorUse({ refinery: 0, dataplant: 0, contentfarm: 0 });
   }
   // The core run's length, as it always was; the late game is extra.

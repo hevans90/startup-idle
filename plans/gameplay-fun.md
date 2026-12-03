@@ -25,8 +25,12 @@ holds what was left of `events-overhaul.md` (merged 2026-12-01).
 
 ## Open
 
-- **Term sheets are not in the map sim.** `simulate-map-run.ts` never picks one, so nothing
-  measures whether they change strategy, not just scale.
+- **Term sheets in the map sim** (`term-balance.test.ts`, 2026-12-03): the sim's greedy player
+  never steers for a goal, so goals that need steering (90 houses, 650 employees, 10 10x devs)
+  read as missed (−4% to −20%), and ceilings and promises (no agents, ≤60 staff) are broken in
+  minutes. Pricing those needs a constrained player. Morale tops out near +3 in the sim, so
+  Wellbeing (6) and Hustle (≤ −12) are never met there; managers, mandates, leaders and ports
+  are not modelled at all.
 - **Founders whose rule is about the map play as the NEET in the sim.** The Bootstrapper
   (builds ×0.65) and the Hacker (labs ×2) land within a few percent of the NEET's shape.
   The Agentic Delusionist and The Model are not in `run-spread.test.ts` at all.

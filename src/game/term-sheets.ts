@@ -54,7 +54,8 @@ const amount = (n: number, money?: boolean) => (money ? formatCurrency(n) : n.to
 
 /** A count asked for at a scale: harder asks more (never under one, a meter never over 99, leaders never over the three there can be). */
 const more = (base: number, k: number, metric: Metric) => {
-  const n = Math.max(1, Math.round(base * k));
+  // (A rate under one — innovation a second — kept to two figures, not rounded up to one.)
+  const n = base < 1 ? Number((base * k).toPrecision(2)) : Math.max(1, Math.round(base * k));
   if (metric === "leaders") return Math.min(3, n);
   return metric === "singularity" || metric === "morale" ? Math.min(99, n) : n;
 };

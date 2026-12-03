@@ -45,11 +45,11 @@ describe("term sheets", () => {
 
   test("pay their bonus only when the goal is met", () => {
     useSessionStore.getState().setTermSheet("town");
-    const stop = setTermReader(() => ({ houses: 39, wonders: 0 }));
+    const stop = setTermReader(() => ({ houses: 89, wonders: 0 }));
     expect(termBonusNow()).toBe(0);
-    expect(termStatus()!.progress.text).toBe("39/40 lived-in houses");
+    expect(termStatus()!.progress.text).toBe("89/90 lived-in houses");
     stop();
-    const stop2 = setTermReader(() => ({ houses: 40, wonders: 0 }));
+    const stop2 = setTermReader(() => ({ houses: 90, wonders: 0 }));
     expect(termBonusNow()).toBe(termSheet("town")!.bonus);
     stop2();
   });
@@ -81,7 +81,7 @@ describe("term sheets", () => {
     useAiSingularityStore.setState({ value: 10 });
     expect(termStatus()!.progress.met).toBe(true);
     useSessionStore.getState().setTermSheet("interns");
-    hire("intern", 80);
+    hire("intern", 450);
     expect(termStatus()!.progress.met).toBe(true);
     hire("intern", 0);
   });

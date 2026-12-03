@@ -50,8 +50,8 @@ describe("the term sheet, negotiated", () => {
   test("a deal's effects combine; no deal changes nothing", () => {
     expect(dealEffects(null)).toEqual(NO_EFFECTS);
     const e = dealEffects({ investment: "seed", board: "investor", pool: "twenty", milestone: "stretch", exclusivity: "noshop" });
-    expect(e.cash).toBe(600);
-    expect(e.dilution).toBeCloseTo(0.2);
+    expect(e.cash).toBe(2500);
+    expect(e.dilution).toBeCloseTo(0.1);
     expect(e.saleMult).toBeCloseTo(0.9 * 0.9);
     expect(e.hireCostMult).toBeCloseTo(0.8);
     expect(e.mandateCostMult).toBeCloseTo(0.75);
@@ -64,19 +64,19 @@ describe("the term sheet, negotiated", () => {
     useSessionStore.getState().setTermSheet("town");
     expect(termEffects()).toEqual(NO_EFFECTS);
     expect(termSaleMult()).toBe(1);
-    expect(termStatus()!.goal).toBe("40 lived-in houses when you sell");
+    expect(termStatus()!.goal).toBe("90 lived-in houses when you sell");
   });
 
   test("the milestone scales the goal and its kicker", () => {
     sign("town", { ...openingDeal("town"), milestone: "moonshot" });
-    const stop = setTermReader(() => ({ houses: 60, wonders: 0 }));
+    const stop = setTermReader(() => ({ houses: 120, wonders: 0 }));
     const t = termStatus()!;
-    expect(t.goal).toBe("80 lived-in houses when you sell");
+    expect(t.goal).toBe("180 lived-in houses when you sell");
     expect(t.progress.met).toBe(false);
     expect(t.bonus).toBeCloseTo(0.25 * 2.2);
     stop();
     sign("town", { ...openingDeal("town"), milestone: "comfortable" });
-    const stop2 = setTermReader(() => ({ houses: 30, wonders: 0 }));
+    const stop2 = setTermReader(() => ({ houses: 70, wonders: 0 }));
     expect(termStatus()!.progress.met).toBe(true);
     expect(termBonusNow()).toBeCloseTo(0.25 * 0.6);
     stop2();
@@ -97,8 +97,8 @@ describe("the term sheet, negotiated", () => {
   test("the sale, hiring and the board read the deal", () => {
     const before = computeHireCostMultipliers(1, 1).prestige;
     sign("agents", { investment: "seed", board: "shared", pool: "twenty", milestone: "standard", exclusivity: "open" });
-    // Seed: 20% stake; a 20% pool takes 10% more of the sale and makes hiring 20% cheaper.
-    expect(termSaleMult()).toBeCloseTo(0.8 * 0.9);
+    // Seed: 10% stake; a 20% pool takes 10% more of the sale and makes hiring 20% cheaper.
+    expect(termSaleMult()).toBeCloseTo(0.9 * 0.9);
     expect(computeHireCostMultipliers(1, 1).prestige).toBeCloseTo(before * 0.8);
   });
 
