@@ -52,7 +52,7 @@ export const COMPUTE_JOBS: ReadonlySet<string> = new Set(["node", "farm", "spire
 export const NATURES: Record<NatureId, { name: string; corner?: { autonomy: 1 | -1; machine: 1 | -1 }; gives: (l: number) => string; costs: (l: number) => string }> = {
   swarm: {
     name: "The Swarm", corner: { autonomy: 1, machine: 1 },
-    gives: (l) => `Raises an AI node free every ${SWARM_BUILD_S[l] / 60} min, ${SWARM_NODES[l]} at most`,
+    gives: (l) => `Raises an AI node free every ${+(SWARM_BUILD_S[l] / 60).toFixed(1)} min, ${SWARM_NODES[l]} at most`,
     costs: (l) => `Marks one of your buildings to take every ${Math.round(SWARM_TAKE_S[l] / 60)} min`,
   },
   caretaker: {
