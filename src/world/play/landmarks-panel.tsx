@@ -1,6 +1,6 @@
 /**
- * World v2 — THE LANDMARKS, on the map: every one on offer — what is going up
- * or can be built now first, then what comes next in the game. Each the same
+ * World v2 — THE LANDMARKS, on the map: what is going up or can be built now,
+ * and the one tier nearest to opening after them. Each the same
  * shape whatever its state: its building's picture; its tier, name and what
  * it does; and under them, its price and a button, how far it has got, or
  * what it waits on. @see LANDMARKS
@@ -13,7 +13,7 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import {
-  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, projectCost, projectDef, type Priority, type ProjectDef,
+  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, gateParts, projectCost, projectDef, type Priority, type ProjectDef,
 } from "../../game/projects";
 import { SLOP_FROM } from "../../game/slop";
 import { useTicking } from "../../hooks/use-ticking";
@@ -39,6 +39,13 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
 
 /** "45 seconds", "2 minutes". */
 const formatDuration = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
+
+/** How near a tier's gate is to open, nought to one: each part met, or for a headcount, how much of it is hired. */
+function nearness(p: ProjectDef, owned: Record<string, number>, unlocked: ReadonlySet<string>): number {
+  const parts = gateParts(p.gate, owned, unlocked);
+  if (!parts.length) return 1;
+  return parts.reduce((n, g) => n + (g.met ? 1 : g.kind === "staff" ? Math.min(1, g.have / g.need) : 0), 0) / parts.length;
+}
 
 /** Each landmark's next tier, and each wing not built: what this company could build, now or later. */
 function nextUp(built: ReadonlySet<string>, offered: (p: ProjectDef) => boolean): ProjectDef[] {
@@ -77,10 +84,12 @@ export function LandmarksPanel({ className }: { className?: string }) {
   const going = PROJECTS.filter((p) => siteOf(grid, p));
   const busy = going.length > 0;
   const ready = busy ? [] : next.filter((p) => p.ready(owned, unlocked));
-  // Waiting, in the game's order; not what waits on a building not yet standing, two steps off.
+  // WAITING, ONE: the tier nearest to opening (the game's order between equals); not what waits on a building not yet standing, two steps off.
   const waiting = next
     .filter((p) => !ready.includes(p) && !going.includes(p) && !(p.gate.after && !built.has(p.gate.after)))
-    .sort((a, b) => PROJECTS.indexOf(a) - PROJECTS.indexOf(b));
+    .map((p) => ({ p, near: nearness(p, owned, unlocked) }))
+    .sort((a, b) => b.near - a.near || PROJECTS.indexOf(a.p) - PROJECTS.indexOf(b.p))
+    .slice(0, 1).map((w) => w.p);
   const shown: { p: ProjectDef; state: "going" | "ready" | "waiting" }[] = [
     ...going.map((p) => ({ p, state: "going" as const })),
     ...ready.map((p) => ({ p, state: "ready" as const })),
