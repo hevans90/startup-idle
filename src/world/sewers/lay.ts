@@ -296,3 +296,16 @@ export function planLateral(g: Grid, route: readonly Cell[], wet: (x: number, y:
   const fresh = plan.cells.filter((c) => !hasMain(g, idx(g, c.x, c.y))).length;
   return { cells: plan.cells, fresh, node: at(node), sources: [...new Set(port.map((p) => p.building))], exit: solveSewers(g).drains[at(node)] === 1 };
 }
+
+/**
+ * A DROP: a workplace's slop straight down into a manhole on the tile in front of its port — its connection with
+ * no tube to it. For a port with no open ground beside it for a connection to lie on: roads, buildings or water
+ * all round. Null without a manhole there, or with a connection already. @see trunkOffPorts
+ */
+export function planDrop(g: Grid, c: Cell): LateralPlan | null {
+  if (!inBounds(g, c.x, c.y)) return null;
+  const i = idx(g, c.x, c.y);
+  const port = portsAt(g, i, "slop", "out");
+  if (!port.length || g.sewerFit[i] !== SEWER_FIT.node || hasMain(g, i)) return null;
+  return { cells: [{ x: c.x, y: c.y, join: 0, end: MAIN_END.drain }], fresh: 1, node: i, sources: [...new Set(port.map((p) => p.building))], exit: solveSewers(g).drains[i] === 1 };
+}

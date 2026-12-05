@@ -869,8 +869,10 @@ export function planMain(
       end = sewer
         ? portsAt(g, i, "slop", "out").length ? MAIN_END.drain : portsAt(g, i, "slop", "in").length ? MAIN_END.outlet : atWater ? MAIN_END.outfall : MAIN_END.cap
         : outletBuilding(g, i) >= 0 ? MAIN_END.outlet : atWater ? (pump ? MAIN_END.pump : MAIN_END.intake) : MAIN_END.cap;
-      // AGAINST A WALL with no port there: a pipe joins a building at its ports only.
-      const wall = end === MAIN_END.cap ? (sewer ? wallAt(g, i, (b) => !b.build, "slop") : wallAt(g, i, drinker)) : null;
+      // AGAINST A WALL with no port there: a pipe joins a building at its ports only. A connection into a manhole
+      // beside a wall is not joining the building, though: it ends in the trunk below. @see planLateral
+      const manhole = sewer && g.sewerFit[i] === SEWER_FIT.node;
+      const wall = end === MAIN_END.cap && !manhole ? (sewer ? wallAt(g, i, (b) => !b.build, "slop") : wallAt(g, i, drinker)) : null;
       if (wall) return { refused: `Join the ${wall.def === "lattice" ? "Lattice" : structureDef(wall.def)?.name ?? "building"} at ${sewer ? "its slop port" : "one of its inlets"}` };
     }
     out.push({ x: c.x, y: c.y, join, end });

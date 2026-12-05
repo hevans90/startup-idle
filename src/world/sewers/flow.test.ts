@@ -213,6 +213,83 @@ describe("the Sewer tool works out what it is laying", () => {
     expect(solveSewers(laid).nets.some((n) => n.exits.length > 0)).toBe(true);
   });
 
+  test("a workplace whose port has no open ground beside it — roads and buildings all round — drops its slop into a manhole on the port", () => {
+    const { g, a } = street();
+    const wet = wetOf(g);
+    // Roads on three sides of the port at (12, 4); the office on the fourth.
+    for (const [x, y] of [[12, 3], [13, 4], [12, 5]]) g.paved[idx(g, x, y)] = 1;
+    g.rev++;
+    // A connection has nowhere to lie: the trunk ends on the port, its manhole there, and the drop is laid with it.
+    const plan = sewerStrokePlan(g, { tool: "sewer", brush: "line", anchor: { x: 3, y: 4 }, head: { x: 12, y: 4 } }, wet);
+    if (!plan || "refused" in plan) throw new Error(plan ? plan.refused : "no plan");
+    expect(plan.problem).toBeNull();
+    expect(plan.staged.sewerFit[idx(g, 12, 4)]).toBe(SEWER_FIT.node);
+    expect(plan.connect?.cells.map((c) => [c.x, c.y])).toEqual([[12, 4]]);
+    const s = () => useWorldStore.getState();
+    s().loadGrid(g);
+    s().setTool("sewer");
+    s().beginStroke({ x: 3, y: 4 });
+    s().updateStroke({ x: 12, y: 4 });
+    s().endStroke();
+    expect(lateralsOf(s().grid).some((l) => l.sources.includes(a.id) && l.node === idx(g, 12, 4))).toBe(true);
+  });
+
+  test("from a boxed-in port to a manhole in the road beside it: a trunk under the road onto the port, and its drop", () => {
+    const { g, a } = street();
+    for (const [x, y] of [[12, 3], [13, 4], [12, 5], [14, 4]]) g.paved[idx(g, x, y)] = 1;
+    // A trunk from the lake along the road, its manhole at (13, 4), in the road beside the port.
+    const route = routeSewer(g, { x: 3, y: 8 }, { x: 13, y: 4 }, wetOf(g))!;
+    const p = planSewer(g, route, wetOf(g), { unit: 1, liftPrice: 1 });
+    if ("refused" in p) throw new Error(p.refused);
+    for (const c of p.cells) { const i = idx(g, c.x, c.y); g.sewer[i] = p.staged.sewer[i]; g.sewerFit[i] = p.staged.sewerFit[i]; }
+    g.rev++;
+    expect(g.sewerFit[idx(g, 13, 4)]).toBe(SEWER_FIT.node);
+    // A manhole in a road takes no connection: not one, but a trunk.
+    expect(laysConnection(g, { x: 12, y: 4 }, { x: 13, y: 4 })).toBe(false);
+    const s = () => useWorldStore.getState();
+    s().loadGrid(g);
+    s().setPlaying(false);
+    useWorldStore.setState({ notice: null });
+    s().setTool("sewer");
+    s().beginStroke({ x: 12, y: 4 });
+    s().updateStroke({ x: 13, y: 4 });
+    s().endStroke();
+    expect(s().notice).toBeFalsy();
+    expect(lateralsOf(s().grid).some((l) => l.sources.includes(a.id) && l.node === idx(g, 12, 4))).toBe(true);
+    expect(solveSewers(s().grid).drains[idx(g, 12, 4)]).toBe(1);
+  });
+
+  test("a trunk laid onto a port before: a click there drops the workplace's slop into it", () => {
+    const { g, a } = street();
+    const route = routeSewer(g, { x: 3, y: 4 }, { x: 12, y: 4 }, wetOf(g))!;
+    const p = planSewer(g, route, wetOf(g), { unit: 1, liftPrice: 1 });
+    if ("refused" in p) throw new Error(p.refused);
+    for (const c of p.cells) { const i = idx(g, c.x, c.y); g.sewer[i] = p.staged.sewer[i]; g.sewerFit[i] = p.staged.sewerFit[i]; }
+    g.rev++;
+    expect(g.sewerFit[idx(g, 12, 4)]).toBe(SEWER_FIT.node);
+    const s = () => useWorldStore.getState();
+    s().loadGrid(g);
+    s().setTool("sewer");
+    s().beginStroke({ x: 12, y: 4 });
+    s().endStroke();
+    expect(lateralsOf(s().grid).some((l) => l.sources.includes(a.id))).toBe(true);
+  });
+
+  test("a connection into a manhole beside the workplace's wall, not in front of its port", () => {
+    const g = createGrid(24, 14);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) setHeight(g, x, y, x <= 3 ? -2 : 2);
+    for (let y = 0; y < 14; y++) for (let x = 0; x <= 3; x++) g.pool[idx(g, x, y)] = 4;
+    // A studio, four by four: its port at (14, 4), the tiles above and below it against its wall.
+    commit(g, createHistory(), placeCommand(g, { ...structureDef("studio")!, placement: undefined }, 10, 3)!);
+    const route = routeSewer(g, { x: 14, y: 13 }, { x: 14, y: 5 }, wetOf(g))!;
+    const p = planSewer(g, route, wetOf(g), { unit: 1, liftPrice: 1 });
+    if ("refused" in p) throw new Error(p.refused);
+    for (const c of p.cells) { const i = idx(g, c.x, c.y); g.sewer[i] = p.staged.sewer[i]; g.sewerFit[i] = p.staged.sewerFit[i]; }
+    g.rev++;
+    expect(planLateral(g, [{ x: 14, y: 4 }, { x: 14, y: 5 }], wetOf(g))).not.toHaveProperty("refused");
+  });
+
   test("a trunk dragged to a workplace that has a sewer by it already: just the trunk, no second connection", () => {
     const { g } = street();
     trunk(g);

@@ -10,7 +10,8 @@ import { hasSewer } from "./solve";
 import { portsAt } from "../water/ports";
 import { routeMain } from "../water/mains";
 import { strokeKey, strokeRoute } from "../pipes/stroke-route";
-import { planLateral, planSewer, type LateralPlan, type SewerPlan } from "./lay";
+import { planDrop, planLateral, planSewer, type LateralPlan, type SewerPlan } from "./lay";
+import { lateralGround } from "./reach";
 
 type Cell = { x: number; y: number };
 
@@ -29,7 +30,8 @@ export function laysConnection(g: Grid, a: Cell, b: Cell): boolean {
     const i = idx(g, c.x, c.y);
     return (g.main[i] & MAIN_SEWER) !== 0 || slopPortAt(g, c);
   };
-  const node = (c: Cell) => inBounds(g, c.x, c.y) && g.sewerFit[idx(g, c.x, c.y)] === SEWER_FIT.node;
+  // A manhole in a road takes no connection: from a port to one, a trunk is laid under the road to the port. @see trunkOffPorts
+  const node = (c: Cell) => inBounds(g, c.x, c.y) && g.sewerFit[idx(g, c.x, c.y)] === SEWER_FIT.node && g.paved[idx(g, c.x, c.y)] === VOID;
   if (a.x === b.x && a.y === b.y) return link(a);
   return (link(a) && (node(b) || link(b))) || (link(b) && node(a));
 }
@@ -39,12 +41,16 @@ export const slopPortAt = (g: Grid, c: Cell) => inBounds(g, c.x, c.y) && portsAt
 
 /**
  * A TRUNK'S ROUTE, its ends off any workplace's slop port: a trunk dragged to a workplace stops a tile short of
- * it, where its end's manhole is what the workplace connects to — a manhole on the port itself drains nothing.
+ * it, where its end's manhole is what the workplace connects to. Unless that tile is no ground for a connection —
+ * a road, say: then it ends on the port itself, and the workplace drops its slop straight into the manhole there.
+ * @see planDrop
  */
 export function trunkOffPorts(g: Grid, route: Cell[]): Cell[] {
+  const off = (port: Cell, next: Cell) =>
+    slopPortAt(g, port) && !hasSewer(g, idx(g, port.x, port.y)) && lateralGround(g, idx(g, next.x, next.y));
   let r = route;
-  if (r.length > 2 && slopPortAt(g, r[r.length - 1]) && !hasSewer(g, idx(g, r[r.length - 1].x, r[r.length - 1].y))) r = r.slice(0, -1);
-  if (r.length > 2 && slopPortAt(g, r[0]) && !hasSewer(g, idx(g, r[0].x, r[0].y))) r = r.slice(1);
+  if (r.length > 2 && off(r[r.length - 1], r[r.length - 2])) r = r.slice(0, -1);
+  if (r.length > 2 && off(r[0], r[1])) r = r.slice(1);
   return r;
 }
 
@@ -65,11 +71,13 @@ export function sewerStrokePlan(g: Grid, s: Stroke, wet: (x: number, y: number) 
     ? planSewer(g, route, wet, { unit, liftPrice, ai })
     : { refused: "No way through for a sewer: round buildings" };
   // DRAGGED TO A WORKPLACE: its connection too, from the port into the manhole at the trunk's end, laid with it and paid with it.
-  if (routed && route && !("refused" in plan) && route.length < routed.length) {
+  if (routed && route && !("refused" in plan)) {
     const staged = plan.staged;
     const connect = [routed[0], routed[routed.length - 1]].flatMap((port) => {
       // (Connected already: not twice.)
       if (!slopPortAt(g, port) || (g.main[idx(g, port.x, port.y)] & MAIN_SEWER) !== 0) return [];
+      // Ended on the port, its manhole there: a drop. @see trunkOffPorts
+      if (route.some((c) => c.x === port.x && c.y === port.y)) { const drop = planDrop(staged, port); return drop ? [drop] : []; }
       const end = Math.abs(port.x - route[0].x) + Math.abs(port.y - route[0].y) === 1 ? route[0] : route[route.length - 1];
       const lat = planLateral(staged, [port, end], wet);
       return "refused" in lat ? [] : [lat];
@@ -84,7 +92,11 @@ let lastLateral: { g: Grid; rev: number; key: string; route: Cell[] | null; plan
 
 /** What a Lateral stroke would lay — its route, and the plan or why not; null for a click. */
 export function lateralStrokePlan(g: Grid, s: Stroke, wet: (x: number, y: number) => boolean): { route: Cell[] | null; plan: LateralPlan | { refused: string } } | null {
-  if (s.anchor.x === s.head.x && s.anchor.y === s.head.y && !s.path && !((s.pins?.length ?? 0) > 1)) return null;
+  if (s.anchor.x === s.head.x && s.anchor.y === s.head.y && !s.path && !((s.pins?.length ?? 0) > 1)) {
+    // A CLICK on a port with a manhole on it: its drop. @see planDrop
+    const drop = planDrop(g, s.anchor);
+    return drop ? { route: [s.anchor], plan: drop } : null;
+  }
   const key = strokeKey(s);
   if (lastLateral && lastLateral.g === g && lastLateral.rev === g.rev && lastLateral.key === key && !s.path) return lastLateral;
   const route = strokeRoute(g, s, wet, "connection");
