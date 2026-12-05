@@ -19,7 +19,9 @@ import { formatCurrency } from "../../utils/money-utils";
 export type EventKind =
   | "river-flood" | "convoy" | "diligence" | "hackathon" | "offer" | "heatwave" | "drought" | "inspector" | "strike"
   | "road-works" | "poaching" | "viral" | "tenants" | "agents" | "fire"
-  | "burst-main" | "sewer-backup" | "blackout" | "earthquake" | "wildfire";
+  | "burst-main" | "sewer-backup" | "blackout" | "earthquake" | "wildfire"
+  // The sponsors' own. @see sponsor-events
+  | "demo-day" | "agm" | "job-fair" | "model-drop" | "wellness-day" | "tall-ship" | "grant-deadline" | "street-fair";
 
 type Spot = { x: number; y: number };
 

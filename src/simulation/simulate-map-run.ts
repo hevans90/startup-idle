@@ -42,7 +42,7 @@ import { setTownMoodReader } from "../game/town-mood";
 import { PER_GROWN, PER_SERVICE, PER_WONDER } from "../world/projects/town-worth";
 import { ACQUISITION_THRESHOLD, EQUITY_BASE, EQUITY_EXP, TOWN_BONUS_CAP, pendingEquity, townBonusNow } from "../game/acquisition";
 import { computeEquityMultipliers } from "../game/modifiers";
-import { dealEffects, termSaleMult, type Clauses } from "../game/term-deal";
+import { sponsorOf, sponsorSaleMult } from "../game/sponsors";
 import { setTermReader, termBonusNow, termNow, termStatus, type TermNow } from "../game/term-sheets";
 import { useSessionStore } from "../state/session.store";
 import { syncUnlockedGenerators } from "../state/generators.store";
@@ -81,8 +81,8 @@ export type MapRunOptions = {
   slop?: "refine" | "farm" | "sewer" | "spill";
   /** Map events, on the director's clock and left to their defaults (the default); false for none. @see eventDraw */
   events?: boolean;
-  /** A TERM SHEET signed at founding, as the game signs it: the session's sheet and clauses set, the investment paid in. @see FounderSelect */
-  term?: { investor: string; clauses: Clauses };
+  /** A SPONSOR signed at founding, as the game signs it: the session's sponsor and stake set, their cheque paid in. Their house rule holds; their own events are not drawn (the sim's events are the modelled ones). @see FounderSelect */
+  term?: { sponsor: string };
   /**
    * SALES TO PRICE, in seconds after the first moment one is possible: the
    * Equity each would pay, read as the sale reads it. The run ends at the last
@@ -193,7 +193,7 @@ export function equityExact(): number {
   const eq = computeEquityMultipliers();
   const boost = useValuationStore.getState().getEconomyMultipliers().equityBoost;
   return EQUITY_BASE * Math.pow(ratio, EQUITY_EXP) * eq.prestige * (1 + eq.juice) * boost
-    * (1 + townBonusNow()) * (1 + termBonusNow()) * termSaleMult() * (useSessionStore.getState().diligence ?? 1);
+    * (1 + townBonusNow()) * (1 + termBonusNow()) * sponsorSaleMult() * (useSessionStore.getState().diligence ?? 1);
 }
 
 /**
@@ -379,10 +379,10 @@ export function simulateMapRun(
   syncUnlockedGenerators();
   useMoneyStore.getState().increaseMoney(getGeneratorCost("intern", 1).toNumber() || 5);
   // THE TERM SHEET, signed as the game signs it: its investment on top of the founder's own cash. @see FounderSelect
-  const termCash = options.term ? dealEffects(options.term.clauses).cash : 0;
+  const termCash = options.term ? sponsorOf(options.term.sponsor)!.cash : 0;
   if (options.term) {
-    useSessionStore.getState().setTermSheet(options.term.investor);
-    useSessionStore.getState().setTermClauses(options.term.clauses);
+    useSessionStore.getState().setTermSheet(options.term.sponsor);
+    useSessionStore.getState().setTermStake(sponsorOf(options.term.sponsor)!.stake);
     if (termCash > 0) useMoneyStore.getState().increaseMoney(termCash);
   }
 

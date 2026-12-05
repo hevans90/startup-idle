@@ -20,6 +20,7 @@ import { STRIKE } from "./strike";
 import { TENANTS } from "./tenants";
 import { VIRAL } from "./viral";
 import { WILDFIRE } from "./wildfire";
+import { SPONSOR_EVENTS } from "./sponsor-events";
 
 export const EVENT_DEFS: Readonly<Record<EventKind, EventDef>> = {
   "river-flood": FLOOD,
@@ -42,4 +43,5 @@ export const EVENT_DEFS: Readonly<Record<EventKind, EventDef>> = {
   blackout: BLACKOUT,
   earthquake: EARTHQUAKE,
   wildfire: WILDFIRE,
+  ...SPONSOR_EVENTS,
 };

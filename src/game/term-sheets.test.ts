@@ -1,29 +1,32 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { useAgentsStore } from "../state/agents.store";
-import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { useExitsStore } from "../state/exits.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useSessionStore } from "../state/session.store";
-import { INVESTORS } from "./term-investors";
+import { EVENT_DEFS } from "../world/events/defs";
+import { cultureNow } from "./culture-now";
+import { moralePartsNow } from "./morale-parts";
+import { SPONSORS, SWEETENER, sponsorSaleMult, sponsorWeight, stakeOffered } from "./sponsors";
 import { QUICK_SALE, TERM_SHEETS, setTermReader, termBonusNow, termSheet, termSheetsFor, termStatus } from "./term-sheets";
 
 afterEach(() => {
   useSessionStore.getState().reset();
   useAgentsStore.getState().reset();
-  useAiSingularityStore.setState({ value: 0 });
+  useExitsStore.getState().setSweetener(false);
 });
 
-const hire = (id: string, amount: number) =>
-  useGeneratorStore.setState((s) => ({ generators: s.generators.map((g) => (g.id === id ? { ...g, amount } : g)) }));
-
-describe("term sheets", () => {
-  test("thirty-odd investors, none about the slop pit, each a goal that reads", () => {
-    expect(TERM_SHEETS.length).toBeGreaterThanOrEqual(34);
-    expect(new Set(TERM_SHEETS.map((t) => t.id)).size).toBe(TERM_SHEETS.length);
-    for (const t of TERM_SHEETS) {
-      expect(t.goal.toLowerCase()).not.toContain("slop");
-      expect(t.goalAt(1.5)).toBeTruthy();
-      expect(t.bonus).toBeGreaterThan(0);
+describe("sponsors", () => {
+  test("eight, each with a house rule both ways, an event of their own and a goal that reads", () => {
+    expect(SPONSORS).toHaveLength(8);
+    expect(new Set(SPONSORS.map((s) => s.id)).size).toBe(8);
+    expect(new Set(SPONSORS.map((s) => s.event)).size).toBe(8);
+    for (const s of SPONSORS) {
+      expect(s.rule.up && s.rule.down).toBeTruthy();
+      expect(EVENT_DEFS[s.event]).toBeDefined();
+      expect(termSheet(s.id)!.goal).toBeTruthy();
+      expect(s.kicker).toBeGreaterThan(0);
+      expect(s.stake).toBeGreaterThan(0);
     }
   });
 
@@ -34,16 +37,52 @@ describe("term sheets", () => {
     expect(termSheetsFor(1234, 4, 1).map((t) => t.id)).not.toEqual(a);
     expect(termSheetsFor(1234, 5)).toHaveLength(5);
     const seen = new Set<string>();
-    for (let seed = 1; seed < 200; seed++) for (const t of termSheetsFor(seed)) seen.add(t.id);
+    for (let seed = 1; seed < 50; seed++) for (const t of termSheetsFor(seed)) seen.add(t.id);
     expect(seen.size).toBe(TERM_SHEETS.length);
   });
 
-  test("with none signed there is no bonus", () => {
+  test("their own event comes only while they back you", () => {
+    const v = { door: { x: 1, y: 1 } } as never;
+    expect(EVENT_DEFS["demo-day"].where(v)).toBeNull();
+    useSessionStore.getState().setTermSheet("quick");
+    expect(EVENT_DEFS["demo-day"].where(v)).toEqual({ x: 1, y: 1 });
+    expect(EVENT_DEFS["job-fair"].where(v)).toBeNull();
+  });
+
+  test("the house rule holds all run, on the map and on the payroll", () => {
+    const before = cultureNow().buildSpeed, price = useGeneratorStore.getState().getEmployeeCostMult("intern");
+    useSessionStore.getState().setTermSheet("quick");
+    expect(cultureNow().buildSpeed).toBeCloseTo(before * 1.5);
+    expect(useGeneratorStore.getState().getEmployeeCostMult("intern")).toBeCloseTo(price * 0.85);
+    expect(moralePartsNow({}).intern.events).toBe(-6);
+    useSessionStore.getState().setTermSheet(null);
+    expect(cultureNow().buildSpeed).toBeCloseTo(before);
+  });
+
+  test("their weights make other events likelier", () => {
+    expect(sponsorWeight("river-flood")).toBe(1);
+    useSessionStore.getState().setTermSheet("harbour");
+    expect(sponsorWeight("river-flood")).toBe(2);
+    expect(sponsorWeight("convoy")).toBe(2);
+  });
+
+  test("their stake comes off the sale; a sweetener halves it", () => {
+    const s = SPONSORS[0];
+    expect(stakeOffered(s)).toBe(s.stake);
+    useExitsStore.getState().setSweetener(true);
+    expect(stakeOffered(s)).toBe(s.stake * SWEETENER);
+    useSessionStore.setState({ termSheet: s.id, termStake: stakeOffered(s) });
+    expect(sponsorSaleMult()).toBeCloseTo(1 - s.stake * SWEETENER);
+  });
+});
+
+describe("goals", () => {
+  test("with none signed there is no kicker", () => {
     expect(termStatus()).toBeNull();
     expect(termBonusNow()).toBe(0);
   });
 
-  test("pay their bonus only when the goal is met", () => {
+  test("pay their kicker only when the goal is met", () => {
     useSessionStore.getState().setTermSheet("town");
     const stop = setTermReader(() => ({ houses: 89, wonders: 0 }));
     expect(termBonusNow()).toBe(0);
@@ -54,50 +93,27 @@ describe("term sheets", () => {
     stop2();
   });
 
-  test("a quick sale runs out; a patient one has to wait; a window opens and closes", () => {
-    useSessionStore.setState({ termSheet: "quick", incorporatedAt: Date.now() - (QUICK_SALE + 60) * 1000 });
+  test("a quick sale runs out; a patient one has to wait", () => {
+    useSessionStore.setState({ termSheet: "quick", incorporatedAt: Date.now() - (2 * 3600 + 60) * 1000 });
     expect(termStatus()!.progress).toMatchObject({ met: false, text: "Too late" });
     useSessionStore.setState({ termSheet: "patient", incorporatedAt: Date.now() - 3600 * 1000 });
     expect(termStatus()!.progress.met).toBe(false);
-    useSessionStore.setState({ incorporatedAt: Date.now() - 4 * 3600 * 1000 });
+    useSessionStore.setState({ incorporatedAt: Date.now() - 3 * 3600 * 1000 });
     expect(termStatus()!.progress.met).toBe(true);
-    useSessionStore.setState({ termSheet: "clockwork", incorporatedAt: Date.now() - 30 * 60 * 1000 });
-    expect(termStatus()!.progress.met).toBe(false);
-    useSessionStore.setState({ incorporatedAt: Date.now() - 90 * 60 * 1000 });
-    expect(termStatus()!.progress.met).toBe(true);
+    expect(QUICK_SALE).toBeGreaterThan(0);
   });
 
-  test("more, fewer and none read the company", () => {
+  test("a count reads the company", () => {
     useSessionStore.getState().setTermSheet("agents");
-    useAgentsStore.setState({ agents: 12 });
+    useAgentsStore.setState({ agents: 16 });
     expect(termStatus()!.progress.met).toBe(true);
-    useSessionStore.getState().setTermSheet("noAgents");
-    expect(termStatus()!.progress.met).toBe(false);
     useAgentsStore.getState().reset();
-    expect(termStatus()!.progress.met).toBe(true);
-    useSessionStore.getState().setTermSheet("luddite");
-    useAiSingularityStore.setState({ value: 30 });
     expect(termStatus()!.progress.met).toBe(false);
-    useAiSingularityStore.setState({ value: 10 });
-    expect(termStatus()!.progress.met).toBe(true);
-    useSessionStore.getState().setTermSheet("interns");
-    hire("intern", 450);
-    expect(termStatus()!.progress.met).toBe(true);
-    hire("intern", 0);
   });
 
-  test("an investor no longer offered pays nothing: a run signed with them keeps no kicker", () => {
-    useSessionStore.getState().setTermSheet("clean");
+  test("a sponsor no longer offered pays nothing: a run signed with them keeps no kicker or rule", () => {
+    useSessionStore.getState().setTermSheet("luddite");
     expect(termStatus()).toBeNull();
-    expect(INVESTORS.some((i) => i.id === "clean")).toBe(false);
-  });
-});
-
-describe("the talent scouts", () => {
-  test("ask for leaders placed, never more than the three there can be", async () => {
-    const { termSheet } = await import("./term-sheets");
-    const t = termSheet("talent")!;
-    expect(t.goal).toBe("3 leaders placed when you sell");
-    expect(t.goalAt(2.2)).toBe("3 leaders placed when you sell");
+    expect(sponsorSaleMult()).toBe(1);
   });
 });

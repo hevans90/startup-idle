@@ -10,7 +10,7 @@ import { isMachine, machineGraph } from "./machine";
 import { CARDS, says as cardSays } from "./culture";
 import { PROCESSORS } from "./processors";
 import { nodeEffectRows, SKILL_TREE } from "./skill-tree";
-import { CLAUSES } from "./term-deal";
+import { SPONSORS } from "./sponsors";
 import { DATASETS } from "./training";
 import { MANDATES } from "../state/valuation.store";
 import { effectProblems } from "./wording";
@@ -45,7 +45,7 @@ export const CATALOGUES: Record<CatalogueId, () => Line[]> = {
   founders: () => FOUNDERS.flatMap((f) => [
     ...new Set([...f.perks(0), ...f.perks(3)]),
   ].map((line) => ({ name: f.name, line })).concat(f.rule ? [{ name: `${f.name} (rule)`, line: f.rule }] : [])),
-  terms: () => CLAUSES.flatMap((c) => c.options.map((o) => ({ name: `${c.title}: ${o.label}`, line: o.says }))),
+  terms: () => SPONSORS.flatMap((s) => [{ name: `${s.name} (up)`, line: s.rule.up }, { name: `${s.name} (down)`, line: s.rule.down }]),
   processors: () => Object.values(PROCESSORS).map((p) => ({ name: p.name, line: p.says })),
   // Its root, notables and keystones: the effect lines, not their detail.
   machine: () => machineGraph().nodes.filter((n) => n.kind !== "minor").map((n) => ({ name: n.title, line: n.effect })),

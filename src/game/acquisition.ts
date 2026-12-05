@@ -12,7 +12,7 @@ import { usePrestigeStore } from "../state/prestige.store";
 import { useSessionStore } from "../state/session.store";
 import { useValuationStore } from "../state/valuation.store";
 import { computeEquityMultipliers } from "./modifiers";
-import { termEffects, termSaleMult } from "./term-deal";
+import { sponsorSaleMult } from "./sponsors";
 import { termBonusNow } from "./term-sheets";
 
 /** WHAT THE LAST DUE DILIGENCE MADE OF THE COMPANY, on a sale's Equity: 1 before any. @see world/events/defs/diligence */
@@ -66,8 +66,8 @@ export function equityForAccrued(accrued: Decimal): Decimal {
   const eq = computeEquityMultipliers();
   const mandateEquityBoost = useValuationStore.getState().getEconomyMultipliers().equityBoost;
   return new Decimal(
-    // The term sheet's share and terms come off the top. @see termSaleMult
-    Math.floor(EQUITY_BASE * Math.pow(ratio, EQUITY_EXP) * eq.prestige * (1 + eq.juice) * mandateEquityBoost * (1 + townBonusNow()) * (1 + termBonusNow()) * termSaleMult() * diligenceNow()),
+    // The sponsor's stake comes off the top. @see sponsorSaleMult
+    Math.floor(EQUITY_BASE * Math.pow(ratio, EQUITY_EXP) * eq.prestige * (1 + eq.juice) * mandateEquityBoost * (1 + townBonusNow()) * (1 + termBonusNow()) * sponsorSaleMult() * diligenceNow()),
   );
 }
 
@@ -80,7 +80,7 @@ export function accruedForEquity(targetEquity: number): Decimal {
   if (targetEquity <= 0) return new Decimal(0);
   const eq = computeEquityMultipliers();
   const ratio = Math.pow(
-    targetEquity / (EQUITY_BASE * eq.prestige * (1 + eq.juice) * (1 + townBonusNow()) * (1 + termBonusNow()) * termSaleMult() * diligenceNow()),
+    targetEquity / (EQUITY_BASE * eq.prestige * (1 + eq.juice) * (1 + townBonusNow()) * (1 + termBonusNow()) * sponsorSaleMult() * diligenceNow()),
     1 / EQUITY_EXP,
   );
   return new Decimal(ACQUISITION_THRESHOLD * ratio);
@@ -162,11 +162,7 @@ export function failShutdown(): Decimal {
  */
 export const OFFER_PREMIUM = 1.25;
 /** The premium the next acquirer offers. */
-export const offerPremium = () => {
-  const p = OFFER_PREMIUM;
-  // A RIGHT OF FIRST REFUSAL in the term sheet: an acquirer bids knowing the investor may match, and offers half the premium. @see term-deal
-  return termEffects().offers === "halved" ? 1 + (p - 1) / 2 : p;
-};
+export const offerPremium = () => OFFER_PREMIUM;
 let premium: { mult: number; until: number } | null = null;
 export function setOfferPremium(mult: number, until: number): void { premium = { mult, until }; }
 export function clearOfferPremium(): void { premium = null; }

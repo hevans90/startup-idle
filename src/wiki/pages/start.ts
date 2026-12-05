@@ -5,7 +5,7 @@
  */
 import { PROJECTS, type ProjectDef } from "../../game/projects";
 import { FOUNDERS } from "../../game/founders.catalog";
-import { CLAUSES } from "../../game/term-deal";
+import { SPONSORS } from "../../game/sponsors";
 import { WATER_VIEW } from "../../world/agents/mood-rules";
 import { GENERATOR_TYPES, type GeneratorId } from "../../state/generators.store";
 import { UPGRADES } from "../../state/upgrades.store";
@@ -78,10 +78,10 @@ export const START_PAGES: Page[] = [
   },
   {
     id: "founding", title: "Founding a company", section: "start",
-    summary: "Pick a founder, pick the land, sign a term sheet.",
+    summary: "Pick a founder, pick the land, sign with a sponsor.",
     aliases: ["new game", "found", "founder select", "land", "terms", "seed", "map setup", "new company"],
     hints: ["found-founder", "found-land", "found-terms"],
-    see: ["founders", "term-sheets", "investors", "map", "start"],
+    see: ["founders", "term-sheets", "map", "start"],
     body: (): Block[] => [
       { h: "1. Founder" },
       { p: "Each [[founders|founder]] has their own starting cash and a bonus that grows with every company they sell; some have a rule of their own." },
@@ -95,8 +95,8 @@ export const START_PAGES: Page[] = [
         "**Woods** can be felled to build, or kept for [[beauty]] at the risk of [[vegetation|wildfire]].",
       ] },
       { h: "3. Terms" },
-      { p: "Each investor sends a [[term-sheets|term sheet]] with a **goal** for the run; meet it and a sale pays extra [[equity]]. Haggle clause by clause; the button shows whether they'll sign. An Exit rerolls the [[investors]]." },
-      { table: { head: ["Clause", "Options"], rows: CLAUSES.map((c) => [c.title, and(c.options.map((o) => `**${o.label}** (${o.says})`))]) } },
+      { p: "Pick a [[term-sheets|sponsor]]. Each brings a cheque, a house rule for the run, an event of their own and a **goal**; meet it and a sale pays extra [[equity]]. They take a stake of the sale. An Exit rerolls them." },
+      { table: { head: ["Sponsor", "House rule"], rows: SPONSORS.map((s) => [s.name, `▲ ${s.rule.up}; ▼ ${s.rule.down}`]) } },
       { p: "Sign, and your founder drives in to build the [[project-garage|garage]]." },
     ],
   },

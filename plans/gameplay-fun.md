@@ -25,12 +25,12 @@ holds what was left of `events-overhaul.md` (merged 2026-12-01).
 
 ## Open
 
-- **Term sheets in the map sim** (`term-balance.test.ts`, 2026-12-03): the sim's greedy player
-  never steers for a goal, so goals that need steering (90 houses, 650 employees, 10 10x devs)
-  read as missed (−4% to −20%), and ceilings and promises (no agents, ≤60 staff) are broken in
-  minutes. Pricing those needs a constrained player. Morale tops out near +3 in the sim, so
-  Wellbeing (6) and Hustle (≤ −12) are never met there; managers, mandates, leaders and ports
-  are not modelled at all.
+- **Sponsors in the map sim** (`term-balance.test.ts`, 2026-12-05): eight sponsors replaced
+  the 37 investors and their clauses. The sim holds a sponsor's house rule but never draws
+  their own events, so Wellbeing (morale 8 of 10 on the rule alone), Main Street (77 of 90
+  houses) and the Harbour Masters (no ports) read as missed there; Blitz, Glacier, Legion,
+  the Seed and Moonshot are met with +8% to +35%. Pricing the events needs them in
+  `event-model.ts`.
 - **Founders whose rule is about the map play as the NEET in the sim.** The Bootstrapper
   (builds ×0.65) and the Hacker (labs ×2) land within a few percent of the NEET's shape.
   The Agentic Delusionist and The Model are not in `run-spread.test.ts` at all.

@@ -7,6 +7,7 @@
  * @see convoyPays, ROUTE_BONUS, CONVOY_LOADS
  */
 import { notable } from "../../../game/machine";
+import { sponsorIs } from "../../../game/sponsors";
 import { useSessionStore } from "../../../state/session.store";
 import { CONVOY_LOADS, ROUTE_LOADS } from "../convoy";
 import { CREW_SHARE, minutes, money, type EventDef, type GameEvent } from "../events";
@@ -22,6 +23,13 @@ export const MAX_ROUTES = 5;
 export const routeWon = (e: GameEvent, calls: number) => e.kind === "convoy" && e.chosen === "hands" && calls > 0;
 const pct = (k: number) => `+${Math.round(k * 100)}%`;
 const off = (k: number) => `−${Math.round(k * 100)}%`;
+
+/**
+ * THE HARBOUR MASTERS' DEAL brings the convoys their goal counts: one served
+ * sends the next `HARBOUR_NEXT_MS` after it leaves (and their weights make
+ * them likelier to begin with). @see game/sponsors "harbour"
+ */
+export const HARBOUR_NEXT_MS = 10 * 60_000;
 
 /** How long a convoy is in, ms. */
 export const CONVOY_MS = 300_000;
@@ -53,6 +61,7 @@ export const CONVOY: EventDef = {
     return {
       text: `${calls} calls while it was in, for ${money(earned)}.${won ? ` It will be back: a regular route, ${pct(ROUTE_BONUS * (v.routes + 1))} on every call and ${off(ROUTE_LOADS * (v.routes + 1))} on loads.` : ""}`,
       then: won ? () => useSessionStore.getState().addRoute(MAX_ROUTES) : undefined,
+      next: won && sponsorIs("harbour") ? { kind: "convoy", inMs: HARBOUR_NEXT_MS } : undefined,
     };
   },
 };

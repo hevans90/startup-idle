@@ -9,7 +9,7 @@ import { HudButton, HudFigure } from "./founding-shell";
 import { EquityFigure } from "./permanent-bonuses";
 import { FoundingShell } from "./founding-shell";
 import { TermSheetSelect } from "./term-sheet-select";
-import { dealEffects } from "../game/term-deal";
+import { sponsorOf, stakeOffered } from "../game/sponsors";
 import { useMoneyStore } from "../state/money.store";
 import { formatCurrency } from "../utils/money-utils";
 import { fusedInto } from "../game/fusion";
@@ -63,7 +63,7 @@ export const FounderSelect = () => {
   const [land, setLand] = useState<{ seed: number; params: Record<string, number> } | null>(null);
   const setMapChoice = useSessionStore((s) => s.setMapChoice);
   const setTermSheet = useSessionStore((s) => s.setTermSheet);
-  const setTermClauses = useSessionStore((s) => s.setTermClauses);
+  const setTermStake = useSessionStore((s) => s.setTermStake);
   const announce = useGenerationStore((s) => s.announce);
   const generation = useGenerationStore((s) => s.generation);
 
@@ -103,19 +103,20 @@ export const FounderSelect = () => {
   if (step === "terms" && pick && land) {
     return (
       <TermSheetSelect seed={land.seed} founder={FOUNDERS.find((f) => f.id === pick)?.name ?? "The founder"} onBack={() => setStep("land")}
-        onSign={(id, clauses) => {
+        onSign={(id) => {
+          const sponsor = sponsorOf(id)!;
           // The land first, so the company's map is made from it when it mounts.
           setMapChoice(land);
           setTermSheet(id);
-          setTermClauses(clauses);
+          // Their stake as offered: a sweetener halves it. @see stakeOffered
+          setTermStake(stakeOffered(sponsor));
           // A SWEETENER is spent on the deal it sweetened. @see SWEETENER
           useExitsStore.getState().setSweetener(false);
           // Announced; a new company is under way.
           useGenerationStore.setState({ announce: null });
           chooseFounder(pick);
-          // THE INVESTMENT, wired in at signing, on top of the founder's own cash. @see term-deal
-          const cash = dealEffects(clauses).cash;
-          if (cash > 0) useMoneyStore.getState().increaseMoney(cash);
+          // THEIR CHEQUE, wired in at signing, on top of the founder's own cash. @see game/sponsors
+          if (sponsor.cash > 0) useMoneyStore.getState().increaseMoney(sponsor.cash);
         }} />
     );
   }

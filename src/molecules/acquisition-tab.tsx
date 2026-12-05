@@ -11,7 +11,7 @@ import {
   performAcquisition,
 } from "../game/acquisition";
 import { termStatus } from "../game/term-sheets";
-import { termSaleMult } from "../game/term-deal";
+import { sponsorSaleMult } from "../game/sponsors";
 import { useTicking } from "../hooks/use-ticking";
 import { SKILL_TREE } from "../game/skill-tree";
 import { useShallow } from "zustand/shallow";
@@ -303,11 +303,11 @@ export const AcquisitionTab = () => {
               for {formatDuration(Math.max(0, premiumUntil - Date.now()))} more
             </p>
           )}
-          {/* THE INVESTOR'S SHARE AND TERMS, off the top of the sale. @see termSaleMult */}
-          {termSaleMult() < 1 && (
+          {/* THE SPONSOR'S STAKE, off the top of the sale. @see sponsorSaleMult */}
+          {sponsorSaleMult() < 1 && (
             <p className="text-[11px] tabular-nums text-warn"
-              title="The term sheet's stake, its liquidation preference and the board, as the deal was signed.">
-              After the investor's terms you keep {Math.round(termSaleMult() * 100)}%
+              title="The sponsor's stake, as the deal was signed.">
+              After the sponsor's stake you keep {Math.round(sponsorSaleMult() * 100)}%
             </p>
           )}
           {townBonusNow() > 0 && (

@@ -17,6 +17,8 @@ import { moralePartsNow } from "../game/morale-parts";
 import * as culture from "../game/culture";
 import { setDeckReader } from "../game/culture-now";
 import { cultureEffects, emptyDeck, readDeck, workMorale, type CardId, type CultureEffects, type Deck, type Track } from "../game/culture";
+import { conditionEffects } from "../game/conditions";
+import { sponsorEffects } from "../game/sponsors";
 import { cultureNow } from "../game/culture-now";
 import { useGenerationStore } from "./generation.store";
 import { fusionNow } from "../game/fusion";
@@ -501,7 +503,8 @@ export const useGeneratorStore = create<GeneratorState>()(
         employeeManagement: defaultEmployeeManagement(),
         satisfactionScores: defaultSatisfactionScores(),
 
-        getCultureEffects: (id) => cultureEffects(get().employeeManagement.deck, id),
+        // The cards, and under them what events left and the sponsor's house rule. @see conditionEffects, sponsorEffects
+        getCultureEffects: (id) => cultureEffects(get().employeeManagement.deck, id, [...conditionEffects(id), ...sponsorEffects(id)]),
 
         getDeckPoints: () => culture.pointsLeft(get().employeeManagement.deck, deckTiers()),
 

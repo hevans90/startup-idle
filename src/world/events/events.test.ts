@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { EVENT_DEFS } from "./defs";
-import { CONVOY_MS, MAX_ROUTES, ROUTE_BONUS, routeWon } from "./defs/convoy";
+import { CONVOY_MS, HARBOUR_NEXT_MS, MAX_ROUTES, ROUTE_BONUS, routeWon } from "./defs/convoy";
+import { CHARTER_CONVOY_MS, SPONSOR_EVERY_MS } from "./defs/sponsor-events";
+import { useSessionStore } from "../../state/session.store";
 import { FLOOD_MS, FLOOD_WARN_MS } from "./defs/flood";
 import { HACKATHON_MS, HACKATHON_SLOP, HACKATHON_SNUB } from "./defs/hackathon";
 import { DILIGENCE_MULT, TIDY_MOOD } from "./defs/diligence";
@@ -108,6 +110,26 @@ describe("a convoy", () => {
     expect(over.ended[0].outcome.then).toBeDefined();
     expect(start("convoy", at(0, 0, 0, MAX_ROUTES))[0].choices[0].cost).not.toContain("regular route");
   });
+
+  test("under the Harbour Masters, one served sends the next, and a tall ship chartered sends one", () => {
+    const served = () => {
+      const evs = step(start("convoy", at(0)).map((e) => ({ ...e, chosen: "hands" })), at(30_000)).events;
+      return step(evs, at(30_000 + CONVOY_MS, 4, 50)).ended[0].outcome.next;
+    };
+    const was = useSessionStore.getState().termSheet;
+    try {
+      useSessionStore.setState({ termSheet: null });
+      expect(served()).toBeUndefined();
+      expect(EVENT_DEFS["tall-ship"].where(at(0))).toBeNull();
+      useSessionStore.setState({ termSheet: "harbour" });
+      expect(served()).toEqual({ kind: "convoy", inMs: HARBOUR_NEXT_MS });
+      const ship = (chosen: string) => step(start("tall-ship", at(0)).map((e) => ({ ...e, chosen })), at(45_000)).ended[0].outcome.next;
+      expect(ship("charter")).toEqual({ kind: "convoy", inMs: CHARTER_CONVOY_MS });
+      expect(ship("wave")).toEqual({ kind: "tall-ship", inMs: SPONSOR_EVERY_MS });
+    } finally {
+      useSessionStore.setState({ termSheet: was });
+    }
+  });
 });
 
 describe("due diligence", () => {
@@ -123,7 +145,7 @@ describe("due diligence", () => {
   test("values the company by how many of its three checks pass", () => {
     const all = run({ mood: 20, spills: 0, watered: 1 });
     expect(all.outcome.text).toMatch(new RegExp(`^Homes pass, spills pass, water pass: the company is valued ×${DILIGENCE_MULT[3].toFixed(2)}`));
-    expect(all.outcome.text).toContain("ask 1 less");
+    expect(all.outcome.text).toContain("take 50% of their usual stake");
     const none = run({ mood: -20, spills: 3, watered: 0.2 });
     expect(none.outcome.text).toContain(`×${DILIGENCE_MULT[0].toFixed(2)}`);
     expect(none.outcome.text).not.toContain("ask");

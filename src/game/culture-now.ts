@@ -9,6 +9,7 @@
 import type { GeneratorId } from "../state/generators.store";
 import { cultureEffects, emptyDeck, type CardEffects, type CultureEffects, type Deck } from "./culture";
 import { conditionEffects, conditionsVersion } from "./conditions";
+import { sponsorEffects, sponsorNow } from "./sponsors";
 
 /** No cards: the one empty deck, so it reads as unchanged. */
 const NONE = emptyDeck();
@@ -30,6 +31,8 @@ let readTown: () => readonly CardEffects[] = () => NO_TOWN;
 let lastTown: readonly CardEffects[] = NO_TOWN;
 /** The conditions events left, as they stood at the last look. @see game/conditions */
 let lastConditions = -1;
+/** The sponsor whose house rule holds, at the last look. @see game/sponsors */
+let lastSponsor: string | null | undefined;
 
 /** The prestige store's town effects, for the rest to read. Returns the undo. @see PrestigeModifiers.town */
 export function setTownReader(r: () => readonly CardEffects[]): () => void {
@@ -39,22 +42,23 @@ export function setTownReader(r: () => readonly CardEffects[]): () => void {
 }
 
 function sync(): void {
-  const d = read(), town = readTown(), c = conditionsVersion();
-  if (d === last && town === lastTown && c === lastConditions) return;
+  const d = read(), town = readTown(), c = conditionsVersion(), sponsor = sponsorNow()?.id ?? null;
+  if (d === last && town === lastTown && c === lastConditions && sponsor === lastSponsor) return;
   last = d;
   lastTown = town;
   lastConditions = c;
+  lastSponsor = sponsor;
   version++;
   kept.clear();
 }
 
-/** What the cards, and the tree's town nodes and events' conditions under them, do to a kind now — or, with none, to the whole company. */
+/** What the cards, and the tree's town nodes, events' conditions and the sponsor's house rule under them, do to a kind now — or, with none, to the whole company. */
 export function cultureNow(kind?: GeneratorId): CultureEffects {
   sync();
   const key = kind ?? "all";
   let e = kept.get(key);
   if (!e) {
-    const held = conditionEffects(kind);
+    const held = [...conditionEffects(kind), ...sponsorEffects(kind)];
     kept.set(key, (e = cultureEffects(last!, kind, held.length ? [...lastTown, ...held] : lastTown)));
   }
   return e;

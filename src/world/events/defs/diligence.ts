@@ -9,7 +9,7 @@
  * for the visit, or the interns mopping up every spill before it. Their
  * reading is the scene's. @see TownView.diligence, DILIGENCE_MULT, SWEETENER
  */
-import { SWEETENER } from "../../../game/term-deal";
+import { SWEETENER } from "../../../game/sponsors";
 import { useExitsStore } from "../../../state/exits.store";
 import { useSessionStore } from "../../../state/session.store";
 import { CREW_SHARE, type EventDef, type TownView } from "../events";
@@ -71,7 +71,7 @@ export const DILIGENCE: EventDef = {
     const k = DILIGENCE_MULT[passed];
     const all = passed === CHECKS.length;
     return {
-      text: `${Said(r)}: the company is valued ${mult(k)} until the next diligence.${all ? ` They will tell the next company's investors, who will ask ${SWEETENER} less.` : ""}`,
+      text: `${Said(r)}: the company is valued ${mult(k)} until the next diligence.${all ? ` They will tell the next company's sponsors, who will take ${Math.round(SWEETENER * 100)}% of their usual stake.` : ""}`,
       then: () => {
         useSessionStore.getState().setDiligence(k);
         if (all) useExitsStore.getState().setSweetener(true);

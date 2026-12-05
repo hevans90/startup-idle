@@ -25,7 +25,12 @@ import { EVENT_DEFS } from "../../world/events/defs";
 import { INCIDENT_METER, ROLLBACK_SECONDS, RUN_SECONDS } from "../../world/events/defs/agents";
 import { BLACKOUT_RADIUS } from "../../world/events/defs/blackout";
 import { CONTRACT_MS, MEND_MS, BURST_MS } from "../../world/events/defs/burst-main";
-import { CONVOY_MS, MAX_ROUTES, ROUTE_BONUS } from "../../world/events/defs/convoy";
+import { CONVOY_MS, HARBOUR_NEXT_MS, MAX_ROUTES, ROUTE_BONUS } from "../../world/events/defs/convoy";
+import {
+  AGM_MAX, AGM_OUTPUT, AGM_PAYOUT_SECONDS, CHARTER_CONVOY_MS, DEMO_DAY_OUTPUT, DEMO_DAY_SECONDS, DROP_METER, DROP_METER_SECONDS, DROP_OUTPUT,
+  DROP_SECONDS, FAIR_MOOD, FAIR_SECONDS, GRANT_SECONDS, GRANT_SLOP, JOB_FAIR_MIN, JOB_FAIR_SHARE, SPONSOR_DRAW, SPONSOR_EVERY_MS, WELLNESS_MORALE,
+  WELLNESS_MS, WELLNESS_SNUB,
+} from "../../world/events/defs/sponsor-events";
 import { CHECKS, DILIGENCE_MOOD, DILIGENCE_MULT, DILIGENCE_WATERED, TIDY_MOOD } from "../../world/events/defs/diligence";
 import { DIG_SECONDS, DROUGHT_MS, RATION_MORALE, TRUCK_SECONDS } from "../../world/events/defs/drought";
 import { QUAKE_DAMAGED, QUAKE_WEIGHT } from "../../world/events/defs/earthquake";
@@ -132,8 +137,8 @@ const EXTRA: Record<EventKind, Extra> = {
     title: "Supply convoy", summary: "A convoy comes down the river: port calls pay double and building loads come cheap.",
     aliases: ["convoy", "route", "regular route", "quays"], see: ["seaports", "boats", "trade", "building-sites"],
     needs: "A port.",
-    short: "1; ×2 with Market Maker",
-    weight: "1, or 2 with the [[machine|Machine's]] Market Maker.",
+    short: "1; ×2 with Market Maker; ×2 with Harbour Masters",
+    weight: `1, or 2 with the [[machine|Machine's]] Market Maker; twice that with the Harbour Masters as [[term-sheets|sponsor]], where each convoy served also sends the next ${time(HARBOUR_NEXT_MS)} after it leaves.`,
     outcome: [
       `For **${time(CONVOY_MS)}** port calls pay ${times(CONVOY_PAYS)} (${times(NEAR_CONFERENCE_PAYS)} within ${CONFERENCE_REACH} tiles of the [[project-conference|Conference Centre]]), and [[building-sites|building site]] loads cost ${times(CONVOY_LOADS)}.`,
       `**Extra hands at the quays**: boats turn round twice as fast. If any boat called, the convoy becomes a **regular route**: **+${pct(ROUTE_BONUS)}** on every port call and **${pct(ROUTE_LOADS)}** off building loads, for good (up to ${MAX_ROUTES} routes, stacking).`,
@@ -372,6 +377,78 @@ const EXTRA: Record<EventKind, Extra> = {
       `**Call the fire brigade**: it spreads no further and is out in ${time(WILDFIRE_BRIGADE_MS)}.`,
       `**Let it burn** (default): it runs through the woods for up to ${time(WILDFIRE_MS)}, until fuel or rain ends it. Buildings beside it burn out (${secs(FIRE_REPAIR_SECONDS)} each for the [[damage|repair crew]]). Burnt ground grasses over in about a year.`,
       `It also follows a [[event-drought|drought]] or [[event-heatwave|heatwave]] ${pct(WILDFIRE_AFTER)} of the time, ${time(WILDFIRE_AFTER_MS)} later, if something can catch.`,
+    ],
+  },
+  "demo-day": {
+    title: "Demo day", summary: "Blitz Capital books you a slot on stage: pitch, and income rises for a while.",
+    aliases: ["demo day", "pitch", "stage", "blitz"], see: ["term-sheets", "kind-vibe_coder"],
+    needs: "Only while [[term-sheets|Blitz Capital]] sponsor you.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Pitch on stage**: then income **${times(DEMO_DAY_OUTPUT)}** for ${time(DEMO_DAY_SECONDS * 1000)}.`,
+      "**Send a video** (default): nothing.",
+    ],
+  },
+  agm: {
+    title: "Annual general meeting", summary: "Glacier Holdings asks what to do with the dividend: reinvest it for good, or take it now.",
+    aliases: ["agm", "dividend", "reinvest", "glacier"], see: ["term-sheets"],
+    needs: "Only while [[term-sheets|Glacier Holdings]] sponsor you.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Reinvest it**: income **${times(AGM_OUTPUT)}** for the rest of the run, stacking, up to ${AGM_MAX} times.`,
+      `**Pay it out** (default): ${secs(AGM_PAYOUT_SECONDS)} of income now.`,
+    ],
+  },
+  "job-fair": {
+    title: "Job fair", summary: "Legion Ventures has a stand for you: staff it and interns sign up on the spot.",
+    aliases: ["job fair", "recruit", "stand", "legion"], see: ["term-sheets", "kind-intern"],
+    needs: "Only while [[term-sheets|Legion Ventures]] sponsor you.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Staff the stand**: then ${pct(JOB_FAIR_SHARE)} more interns join free (at least ${JOB_FAIR_MIN}), if there are beds.`,
+      "**Skip it** (default): nothing.",
+    ],
+  },
+  "model-drop": {
+    title: "Model drop", summary: "Singularity Seed wants a model shipped tonight: money now, the meter faster.",
+    aliases: ["model drop", "ship", "red team", "singularity seed"], see: ["term-sheets", "ai-meter", "agents"],
+    needs: "Only while [[term-sheets|Singularity Seed]] sponsor you, with the [[project-datacentre|Data Centre]] built.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Ship it tonight**: income **${times(DROP_OUTPUT)}** for ${time(DROP_SECONDS * 1000)}, and the [[ai-meter|AI meter]] rises ${times(DROP_METER)} as fast for ${time(DROP_METER_SECONDS * 1000)}.`,
+      "**Red-team it first** (default): nothing ships, nothing breaks.",
+    ],
+  },
+  "wellness-day": {
+    title: "Wellness day", summary: "Wellbeing Ventures suggests a day off: shut an office, and everyone is happier for a day.",
+    aliases: ["wellness", "day off", "wellbeing"], see: ["term-sheets", "morale"],
+    needs: "Only while [[term-sheets|Wellbeing Ventures]] sponsor you, with an office.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Close the office**: shut for ${time(WELLNESS_MS)}, then **${lean(WELLNESS_MORALE)}** morale for everyone for a day.`,
+      `**Business as usual** (default): **${lean(-WELLNESS_SNUB)}** morale for everyone for a day.`,
+    ],
+  },
+  "tall-ship": {
+    title: "Tall ship", summary: "The Harbour Masters will charter you a tall ship as a convoy.",
+    aliases: ["tall ship", "charter", "harbour masters"], see: ["term-sheets", "event-convoy", "seaports"],
+    needs: "Only while [[term-sheets|the Harbour Masters]] sponsor you, with a port.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Charter it**: a [[event-convoy|convoy]] comes ${time(CHARTER_CONVOY_MS)} later.`,
+      "**Wave it past** (default): nothing.",
+    ],
+  },
+  "grant-deadline": {
+    title: "Grant deadline", summary: "Moonshot Labs found a grant: every vibe coder on it overnight, and innovation in a lump.",
+    aliases: ["grant", "all-nighter", "moonshot"], see: ["term-sheets", "innovation", "slop"],
+    needs: "Only while [[term-sheets|Moonshot Labs]] sponsor you, with a vibe coders' studio.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Pull an all-nighter**: then ${secs(GRANT_SECONDS)} of [[innovation]] at once; the studio's slop tank fills by ${pct(GRANT_SLOP)}.`,
+      "**Let it pass** (default): nothing.",
+    ],
+  },
+  "street-fair": {
+    title: "Street fair", summary: "Main Street Partners want a fair on your busiest street: every home happier for a while.",
+    aliases: ["fair", "street fair", "main street"], see: ["term-sheets", "home-mood"],
+    needs: "Only while [[term-sheets|Main Street Partners]] sponsor you.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
+    outcome: [
+      `**Close the street**: then homes **+${FAIR_MOOD}** [[home-mood|mood]] for ${time(FAIR_SECONDS * 1000)}.`,
+      "**Not this year** (default): nothing.",
     ],
   },
 };

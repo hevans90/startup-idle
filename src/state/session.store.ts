@@ -56,15 +56,12 @@ type SessionState = {
   /** Regular routes won by serving convoys: each adds to every port call. @see ROUTE_BONUS */
   routes: number;
   addRoute: (max: number) => void;
-  /** The investors' term sheet chosen at founding, by id. @see game/term-sheets */
+  /** The sponsor signed at founding, by id. @see game/sponsors */
   termSheet: string | null;
   setTermSheet: (id: string | null) => void;
-  /**
-   * The clauses negotiated into it, clause by clause; null for a run founded
-   * before there were clauses, which keeps the old terms exactly. @see game/term-deal
-   */
-  termClauses: Record<string, string> | null;
-  setTermClauses: (clauses: Record<string, string> | null) => void;
+  /** The stake they took, as signed (a sweetener halves it); null for a run signed before stakes were kept. @see stakeNow */
+  termStake: number | null;
+  setTermStake: (stake: number | null) => void;
   /** Whether the slop pit has overflowed this run. */
   overflowed: boolean;
   markOverflowed: () => void;
@@ -149,8 +146,8 @@ export const useSessionStore = create<SessionState>()(
       addRoute: (max) => set((s) => ({ routes: Math.min(max, (s.routes ?? 0) + 1) })),
       termSheet: null,
       setTermSheet: (termSheet) => set({ termSheet }),
-      termClauses: null,
-      setTermClauses: (termClauses) => set({ termClauses }),
+      termStake: null,
+      setTermStake: (termStake) => set({ termStake }),
       overflowed: false,
       markOverflowed: () => set((s) => (s.overflowed ? s : { overflowed: true })),
       diligence: 1,
@@ -187,7 +184,7 @@ export const useSessionStore = create<SessionState>()(
       incorporate: () => set({ incorporatedAt: Date.now() }),
       reset: () => set({
         lastSeenAt: Date.now(), incorporatedAt: Date.now(), remoteBeds: null, mapChoice: null, seenProjects: [],
-        portIncomePerSecond: 0, eventDirector: null, conditions: [], routes: 0, termSheet: null, termClauses: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
+        portIncomePerSecond: 0, eventDirector: null, conditions: [], routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
     {
@@ -206,7 +203,7 @@ export const useSessionStore = create<SessionState>()(
         conditions: s.conditions,
         routes: s.routes,
         termSheet: s.termSheet,
-        termClauses: s.termClauses,
+        termStake: s.termStake,
         overflowed: s.overflowed,
         diligence: s.diligence,
         aiAt: s.aiAt,

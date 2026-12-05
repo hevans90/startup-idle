@@ -1,9 +1,9 @@
 /**
  * SELLING AND THE DEAL: what a sale pays and why — the Equity formula, the
  * town's bonus, an acquirer's premium, the fire sale, what Equity buys — and the
- * term sheet signed at founding: its clauses, its investors and how they negotiate.
- * Read from game/acquisition, game/term-*, and the counter's store.
- * @see game/acquisition, game/term-deal, game/term-sheets, game/term-investors
+ * sponsor signed at founding: their rule, their event, their goal.
+ * Read from game/acquisition, game/sponsors, game/term-sheets, and the counter's store.
+ * @see game/acquisition, game/sponsors, game/term-sheets
  */
 import Decimal from "break_infinity.js";
 
@@ -11,9 +11,8 @@ import {
   ACQUISITION_THRESHOLD, EQUITY_BASE, EQUITY_EXP, FIRE_SALE, OFFER_PREMIUM, TOWN_BONUS_CAP,
   accruedForEquity, canAcquire, offerPremium, offerPremiumNow, pendingEquity, townBonusNow,
 } from "../../game/acquisition";
-import { CLAUSES, SWEETENER, clauseAppetite, dealLines, demandOf, termSaleMult, type ClauseId } from "../../game/term-deal";
-import { INVESTORS } from "../../game/term-investors";
-import { QUICK_SALE, TERM_SHEETS, termBonusNow, termStatus } from "../../game/term-sheets";
+import { SPONSORS, SWEETENER, sponsorNow, sponsorSaleMult } from "../../game/sponsors";
+import { TERM_SHEETS, termBonusNow, termStatus } from "../../game/term-sheets";
 import { COST_BASE, COST_GROWTH, nodeCost, NEUTRAL_PRESTIGE_MODIFIERS } from "../../game/skill-tree";
 import { ROGUE_FROM } from "../../game/natures";
 import { COUNTER_SHARE, COUNTER_SHARE_MOST, COUNTER_WAIT } from "../../state/counter.store";
@@ -33,9 +32,6 @@ const worth = (n: number | Decimal) => formatCurrency(n, { showDollarSign: false
 /** Equity before any multiplier, for so much valuation accrued. */
 const rawEquity = (accrued: number) => (accrued < ACQUISITION_THRESHOLD ? 0 : Math.floor(EQUITY_BASE * Math.pow(accrued / ACQUISITION_THRESHOLD, EQUITY_EXP)));
 /** A count with its sign: +2, −1, 0. */
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
-const clauseOf = (id: ClauseId) => CLAUSES.find((c) => c.id === id)!;
-const optionLabel = (id: ClauseId, opt: string) => clauseOf(id).options.find((o) => o.id === opt)?.label ?? opt;
 const acquihire = MANDATES.find((m) => m.id === "acquihire_premium");
 const diligenceNow = () => safe(() => useSessionStore.getState().diligence ?? 1, 1);
 
@@ -54,7 +50,7 @@ function saleNow(): Block[] {
       ...(next ? [["Next point at", `**${worth(next)}**`] as const] : []),
       ["Town bonus", `**+${pct(safe(() => townBonusNow(), 0))}**`],
       ["Kicker", `**+${pct(safe(() => termBonusNow(), 0))}**`],
-      ["Your share", `**${pct(safe(() => termSaleMult(), 1))}**`],
+      ["Your share", `**${pct(safe(() => sponsorSaleMult(), 1))}**`],
       ["Due diligence", `**${times(diligenceNow())}**`],
       ["Acquirer's premium", safe(() => offerPremiumNow(), 1) > 1 ? `**${times(offerPremiumNow())}** while the offer stands` : "none"],
       ...(st ? [
@@ -110,7 +106,7 @@ const SELLING: Page = {
       ["[[wonders|wonder]] standing", `**+${pct(PER_WONDER)}**`, String(Math.ceil(TOWN_BONUS_CAP / PER_WONDER))],
     ] } },
     { h: "An acquirer at the door" },
-    { p: `Once the company can be sold, an [[event-offer|acquirer may come knocking]]: accept within **${secs(OFFER_MS / 1000)}** to sell with a **${times(OFFER_PREMIUM)}** premium. A term sheet's **first refusal** halves the premium (to ${times(1 + (OFFER_PREMIUM - 1) / 2)}); a **no-shop** means no acquirers at all. Your next offer's premium: **${times(safe(() => offerPremium(), OFFER_PREMIUM))}**.` },
+    { p: `Once the company can be sold, an [[event-offer|acquirer may come knocking]]: accept within **${secs(OFFER_MS / 1000)}** to sell with a **${times(OFFER_PREMIUM)}** premium. Your next offer's premium: **${times(safe(() => offerPremium(), OFFER_PREMIUM))}**.` },
     { h: "Fire sale" },
     { p: `Fail to [[shutdown|shut the AI down]] and it sells the company itself, for **${pct(FIRE_SALE)}** of a sale's Equity, with no premium, even if the company wasn't yet for sale. It counts as a sale (an Exit, and one for the founder). The AI meter is set to **${ROGUE_FROM}%** and the next company's AI is the [[nature-rogue|Rogue]].` },
     { h: "Spending Equity" },
@@ -119,88 +115,60 @@ const SELLING: Page = {
     { h: "What a sale keeps" },
     { list: [
       "**Kept**: Equity and Exits, the [[skill-tree]], [[mandates|board mandate]] levels, the [[vape-shop|vape shop]] (achievements and juice), each founder's exits, the [[machine|Machine]] and its Weights, the [[generations|generation]], and your [[leaders]] as [[linkedout|LinkedOut]] connections.",
-      "**Wiped**: money, staff, [[upgrades]], [[innovation]], [[valuation]], the founder, the term sheet and the map. The [[ai-meter|AI meter]] restarts at the floor set by the generation's sales.",
+      "**Wiped**: money, staff, [[upgrades]], [[innovation]], [[valuation]], the founder, the sponsor and the map. The [[ai-meter|AI meter]] restarts at the floor set by the generation's sales.",
       "**Given back**: the [[module-seed-round|Seed Round]] module's money, and the Permanent Acqui-hire keystone's interns.",
     ] },
     { h: "Exits" },
-    { p: `Exits unlock [[founders]] and can be spent: one buys **${RESPECS_PER_EXIT}** [[skill-tree]] respec points, or rerolls the investors at founding. Each founder's own exits grow their perks.` },
+    { p: `Exits unlock [[founders]] and can be spent: one buys **${RESPECS_PER_EXIT}** [[skill-tree]] respec points, or rerolls the sponsors at founding. Each founder's own exits grow their perks.` },
     { note: "An [[ascension|Ascension]] pays the same Equity as a sale but isn't one: no Exit, and nothing for the founder.", tone: "tip" },
   ],
 };
 
 export const EXIT_PAGES: Page[] = [
   merged(SELLING, FOLDED),
-  {
-    id: "term-sheets", title: "Term sheets", section: "exit",
-    summary: "The deal signed at founding: an investor's money, a goal for the run, and the clauses.",
-    aliases: ["term sheet", "investor goal", "kicker", "milestone", "deal", "clauses", "reroll"],
-    see: ["investors", "counter-offers", "selling", "founding"],
+  merged({
+    id: "term-sheets", title: "Sponsors", section: "exit",
+    summary: "Who backs the company at founding: a house rule for the run, an event of their own, and a goal with a kicker.",
+    aliases: ["sponsor", "term sheet", "investor", "investors", "vc", "backer", "fund", "kicker", "goal", "stake", "reroll", "house rule"],
+    see: ["founding", "selling", "event-diligence"],
     body: () => {
       const t = safe(() => termStatus(), null);
-      const lines = safe(() => dealLines(useSessionStore.getState().termClauses as never), []);
+      const now = safe(() => sponsorNow(), null);
+      const sweet = safe(() => useExitsStore.getState().sweetener, false);
+      const goal = (id: string) => TERM_SHEETS.find((x) => x.id === id)?.goal ?? "";
       return [
-        { p: `The last step of [[founding]] is signing a term sheet. **${NEUTRAL_PRESTIGE_MODIFIERS.termSheets}** [[investors]] send drafts (five with the [[skill-tree]]'s Founder Worship node), drawn from **${TERM_SHEETS.length}** for your land. An Exit rerolls them.` },
-        { p: "Each investor sets a **goal**: something to have or avoid when you sell, or a deadline. Meet it and its **kicker** adds to the sale's Equity; miss it and you only lose the kicker. The five **clauses** apply either way." },
-        { h: "The clauses" },
-        ...CLAUSES.map((c): Block => ({ table: { head: [`${c.number}. ${c.title}`, "Does", "Appetite"], rows: c.options.map((o) => [
-          `**${o.label}**`, o.says, c.id === "investment" ? "theirs to judge: see [[counter-offers]]" : signed(o.appetite),
-        ]) } })),
+        { p: `The last step of [[founding]] is signing with a sponsor. **${NEUTRAL_PRESTIGE_MODIFIERS.termSheets}** of the **${SPONSORS.length}** offer (five with the [[skill-tree]]'s Founder Worship node), the same ones for the same land. An Exit rerolls them.` },
         { list: [
-          "**Investment**: money at founding for a stake, their share of the sale's Equity.",
-          "**Board**: an investor board makes [[mandates]] cheaper and the sale smaller.",
-          "**Option pool**: cheaper hires, a smaller sale.",
-          "**Milestone**: a harder goal for a bigger kicker. Counts never go below one; the AI meter and morale never above 99; leaders never above three.",
-          "**Exclusivity**: first refusal halves an [[event-offer|acquirer's premium]]; a no-shop means no acquirers.",
+          "**Cheque**: money at founding.",
+          "**Stake**: their share of the sale's Equity.",
+          "**House rule**: an upside and a downside, all run.",
+          "**Their event**: comes only while they back you, and comes back 15 minutes after each one ends.",
+          "**Goal**: meet it when you sell and the **kicker** adds to the sale's Equity.",
         ] },
-        { p: `Your share of a sale is (1 − stake) × the board's cut × the pool's cut. The tightest deadline is ${secs(QUICK_SALE)}.` },
-        ...(t ? [{ h: "This company's deal" } as Block, { stats: [
-          ["Investor", `**${t.sheet.investor}**`],
+        ...(sweet ? [{ note: `Your last [[event-diligence|due diligence]] passed every check: this time sponsors take ${pct(SWEETENER)} of their usual stake.`, tone: "tip" } as Block] : []),
+        { table: { head: ["Sponsor", "House rule", "Event", "Goal", "Kicker", "Cheque · stake"], rows: SPONSORS.map((sp) => [
+          `**${sp.name}**${sp.id === now?.id ? " ✓" : ""}`, `▲ ${sp.rule.up}; ▼ ${sp.rule.down}`, `[[event-${sp.event}]]`, goal(sp.id),
+          `+${pct(sp.kicker)}`, `${formatCurrency(sp.cash)} · ${pct(sp.stake)}`,
+        ]) } },
+        ...(t ? [{ h: "This company's sponsor" } as Block, { stats: [
+          ["Sponsor", `**${t.sheet.investor}**`],
           ["Goal", t.goal],
           ["Kicker", `**+${pct(t.bonus)}** Equity`],
           ["Progress", `${t.progress.text}${t.progress.met ? " · **met**" : ""}`],
-          ...lines.map((l) => [l.title, `${l.label}: ${l.says}`] as const),
+          ["Your share", `**${pct(safe(() => sponsorSaleMult(), 1))}**`],
         ] as const } as Block] : []),
       ];
     },
-  },
+  }, [
+    { id: "investors", title: "Investors", section: "exit", summary: "", aliases: [], body: () => [] },
+  ]),
   {
-    id: "counter-offers", title: "Counter-offers", section: "exit",
-    summary: "Redlining a term sheet: anything you take back, you pay for with something else.",
-    aliases: ["redline", "negotiate", "appetite", "demand", "counter offer", "sweetener", "negotiation"],
-    see: ["term-sheets", "investors", "takeover"],
-    body: () => {
-      const sample = INVESTORS[0];
-      return [
-        { p: "Change any clause of a draft and send it back. Each option adds or costs **appetite** (▲ ▼); a deal's appetite is the sum of its five clauses, with the one the investor **cares** about counted twice. They sign if it reaches their **demand**: well above, they're keen; below, they refuse." },
-        { list: [
-          "Founder-friendly options (a founder board, no pool, an easy milestone, an open market) cost appetite; investor-friendly ones earn it. See [[term-sheets]] for each option's figure.",
-          `**Investment** is theirs to judge: their planned cheque pleases them, other sizes cost, none costs most. For ${sample.investor} (cheque: ${optionLabel("investment", sample.cheque)}): ${and(clauseOf("investment").options.map((o) => `${o.label} ${signed(clauseAppetite(sample.id, "investment", o.id))}`))}.`,
-          "Their opening draft starts from their cheque and plain terms, then pushes the clause they care about their way, then the others, until it meets their demand.",
-          `A [[event-diligence|due diligence]] that passes every check makes the next company's investors ask **${SWEETENER}** less.`,
-        ] },
-        { table: { head: ["Investor", "Demand", "Cares about"], rows: INVESTORS.map((i) => [`**${i.investor}**`, String(safe(() => demandOf(i.id), i.demand)), clauseOf(i.cares).title]) } },
-        { h: "The AI's counter" },
-        { p: `Refuse an [[takeover|AI takeover]] and the AI counters: another building, a bigger allowance, or neither. It waits **${secs(COUNTER_WAIT)}**, then takes neither. Each allowance it wins takes **${pct(COUNTER_SHARE)}** more of income, up to **${pct(COUNTER_SHARE_MOST)}**.` },
-      ];
-    },
-  },
-  {
-    id: "investors", title: "Investors", section: "exit",
-    summary: "Who might back a company: a goal for the run, a kicker for meeting it, a bargaining style.",
-    aliases: ["investor", "vc", "backer", "fund"],
-    see: ["term-sheets", "counter-offers", "selling"],
-    body: () => {
-      const sheet = (id: string) => TERM_SHEETS.find((t) => t.id === id);
-      const current = safe(() => useSessionStore.getState().termSheet, null);
-      const sweet = safe(() => useExitsStore.getState().sweetener, false);
-      return [
-        { p: `**${INVESTORS.length}** investors; ${NEUTRAL_PRESTIGE_MODIFIERS.termSheets} are drawn for each land (the same ones for the same land), and an Exit rerolls them. Their goals push different play: quick or patient, a big town or a small one, many hires or few, the AI or none of it.` },
-        ...(sweet ? [{ note: `Your last due diligence passed every check: investors ask ${SWEETENER} less this time.`, tone: "tip" } as Block] : []),
-        { table: { head: ["Investor", "Goal", "Kicker", "Cheque", "Cares about"], rows: INVESTORS.map((i) => [
-          `**${i.investor}**${i.id === current ? " ✓" : ""}`, sheet(i.id)?.goal ?? "", `+${pct(i.bonus)}`, optionLabel("investment", i.cheque), clauseOf(i.cares).title,
-        ]) } },
-        { p: "Kickers are at plan: an easier milestone lowers it, a stretch or moonshot raises it." },
-      ];
-    },
+    id: "counter-offers", title: "The AI's counter", section: "exit",
+    summary: "Refuse an AI takeover and it counters: another building, a bigger allowance, or neither.",
+    aliases: ["counter offer", "counter"],
+    see: ["takeover"],
+    body: () => [
+      { p: `Refuse an [[takeover|AI takeover]] and the AI counters: another building, a bigger allowance, or neither. It waits **${secs(COUNTER_WAIT)}**, then takes neither. Each allowance it wins takes **${pct(COUNTER_SHARE)}** more of income, up to **${pct(COUNTER_SHARE_MOST)}**.` },
+    ],
   },
 ];

@@ -2,8 +2,7 @@ import { useRef } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
 import { FOUNDERS } from "../game/founders.catalog";
 import { termStatus } from "../game/term-sheets";
-import { dealLines } from "../game/term-deal";
-import { useSessionStore } from "../state/session.store";
+import { sponsorNow } from "../game/sponsors";
 import { FusedTraits } from "./fused-traits";
 import { useTicking } from "../hooks/use-ticking";
 import { useExitsStore } from "../state/exits.store";
@@ -22,7 +21,7 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
   // Ticking, so the term sheet's clock moves while the popover is open.
   useTicking(1000);
   const term = termStatus();
-  const clauses = useSessionStore((s) => s.termClauses);
+  const sponsor = sponsorNow();
   // THE MODEL, playing: never quite still in the toolbar. @see useGlitch
   const self = useRef<HTMLSpanElement>(null);
   useGlitch(self, { active: founderId === "model", strength: 0.7, every: 4 });
@@ -68,10 +67,11 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
               <PopRow wrap label={<span className={term.progress.met ? "text-good" : undefined}>{term.progress.text}</span>} />
             </PopGroup>
           )}
-          {/* THE DEAL SIGNED, a clause a row. @see term-deal */}
-          {clauses && (
-            <PopGroup label="Signed terms">
-              {dealLines(clauses).map((l) => <PopRow key={l.title} label={l.title} value={l.label} valueClass="text-fg" />)}
+          {/* THE SPONSOR'S HOUSE RULE, all run. @see game/sponsors */}
+          {sponsor && (
+            <PopGroup label="House rule">
+              <PopRow wrap label={<span className="text-good">▲ {sponsor.rule.up}</span>} />
+              <PopRow wrap label={<span className="text-bad">▼ {sponsor.rule.down}</span>} />
             </PopGroup>
           )}
         </PopCard>

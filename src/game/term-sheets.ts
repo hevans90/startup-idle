@@ -1,12 +1,9 @@
 /**
- * TERM SHEETS — what an investor wants of this company, chosen at founding:
- * one goal for the run, paying a share on top of the Equity the sale pays if
- * it is met when the company is sold. Each investor pushes a different way to
- * play — a quick sale or a patient one, a big town or a small one, an army of
- * hires or a skeleton crew, the machine or none of it — and four of them are
- * offered, a different four for different land, rerolled for an Exit.
- * The goals are measured here; who the investors are, in term-investors; the
- * clauses, in term-deal. @see termBonusNow, TermSheetSelect
+ * TERM SHEETS — the sponsor's goal for this company, chosen at founding,
+ * paying a kicker on top of the Equity the sale pays if it is met when the
+ * company is sold. Four sponsors are offered, a different four for different
+ * land, rerolled for an Exit. The goals are measured here; who the sponsors
+ * are and what they do to the run, in sponsors. @see termBonusNow, TermSheetSelect
  */
 import { runningAgents } from "../state/agents.store";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
@@ -18,8 +15,7 @@ import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
 import { useUpgradeStore } from "../state/upgrades.store";
 import { useValuationStore } from "../state/valuation.store";
 import { formatCurrency } from "../utils/money-utils";
-import { termEffects } from "./term-deal";
-import { INVESTORS, type GoalSpec, type Investor, type Metric } from "./term-investors";
+import { SPONSORS, sponsorNow, type GoalSpec, type Metric, type Sponsor } from "./sponsors";
 
 /** What the map says, for the goals that are about it. @see setTermReader */
 export type TermReading = { houses: number; wonders: number; projects?: number };
@@ -31,13 +27,11 @@ export type TermSheet = {
   id: string;
   /** Who is offering it. */
   investor: string;
-  /** The goal, as the investors put it, at their plan. */
+  /** The goal, as the sponsor puts it. */
   goal: string;
-  /** The goal at a milestone's scale: harder, or easier. @see TermEffects.goalScale */
-  goalAt: (scale: number) => string;
-  /** What meeting it adds to the sale's Equity, as a share, at their plan. */
+  /** What meeting it adds to the sale's Equity, as a share. */
   bonus: number;
-  progress: (now: TermNow, scale?: number) => TermProgress;
+  progress: (now: TermNow) => TermProgress;
 };
 
 /** Everything a goal is read from, at the sale. */
@@ -63,7 +57,7 @@ const more = (base: number, k: number, metric: Metric) => {
 const fewer = (base: number, k: number) => (base >= 0 ? Math.floor(base / k) : Math.round(base * k));
 
 /** A GOAL, from its spec: what it says at a scale, and where the company stands against it. */
-function goalOf(g: GoalSpec): Pick<TermSheet, "goalAt" | "progress"> {
+function goalOf(g: GoalSpec): { goalAt: (k: number) => string; progress: (n: TermNow, k?: number) => TermProgress } {
   switch (g.kind) {
     case "more": return {
       goalAt: (k) => `${amount(more(g.base, k, g.metric), g.money)} ${g.unit} when you sell`,
@@ -113,12 +107,12 @@ function goalOf(g: GoalSpec): Pick<TermSheet, "goalAt" | "progress"> {
   }
 }
 
-const sheetOf = (i: Investor): TermSheet => {
-  const g = goalOf(i.goal);
-  return { id: i.id, investor: i.investor, goal: g.goalAt(1), goalAt: g.goalAt, bonus: i.bonus, progress: g.progress };
+const sheetOf = (s: Sponsor): TermSheet => {
+  const g = goalOf(s.goal);
+  return { id: s.id, investor: s.name, goal: g.goalAt(1), bonus: s.kicker, progress: (n) => g.progress(n) };
 };
 
-export const TERM_SHEETS: readonly TermSheet[] = INVESTORS.map(sheetOf);
+export const TERM_SHEETS: readonly TermSheet[] = SPONSORS.map(sheetOf);
 
 export const termSheet = (id: string | null | undefined): TermSheet | null => TERM_SHEETS.find((t) => t.id === id) ?? null;
 
@@ -187,14 +181,12 @@ export function termNow(): TermNow {
 
 /**
  * This run's term sheet and where it stands, or null with none: its goal and
- * its bonus at the milestone the deal set. A run signed with an investor who
- * is no longer offered has none. @see term-deal
+ * its kicker. A run signed with a sponsor who is no longer offered has none.
  */
 export function termStatus(): { sheet: TermSheet; progress: TermProgress; goal: string; bonus: number } | null {
-  const sheet = termSheet(useSessionStore.getState().termSheet);
+  const sheet = termSheet(sponsorNow()?.id);
   if (!sheet) return null;
-  const e = termEffects();
-  return { sheet, progress: sheet.progress(termNow(), e.goalScale), goal: sheet.goalAt(e.goalScale), bonus: sheet.bonus * e.bonusMult };
+  return { sheet, progress: sheet.progress(termNow()), goal: sheet.goal, bonus: sheet.bonus };
 }
 
 /** What the term sheet adds to a sale now: its bonus if met, else nothing. */

@@ -6,7 +6,7 @@ It runs in the browser (React, with the map drawn by PixiJS on WebGPU) and as a 
 
 ## How a run plays
 
-1. **Found a company.** Pick a founder (more unlock as you sell companies). Each founder's bonus grows with the companies they have sold, but each sale adds less than the last, up to a cap, pick the land the map is generated from, and sign a term sheet with an investor: a small stake of the sale for a kicker if you meet their goal for the run. You negotiate it clause by clause in the contract itself, and they sign only a deal that pleases them enough.
+1. **Found a company.** Pick a founder (more unlock as you sell companies). Each founder's bonus grows with the companies they have sold, but each sale adds less than the last, up to a cap, pick the land the map is generated from, and sign with one of eight sponsors. Each plays differently: a cheque at founding and a stake of the sale, a house rule for the run with an upside and a downside, an event of their own that comes back every 15 minutes (Blitz's demo days, Glacier's dividends, Legion's job fairs and so on), and a goal whose kicker adds to the sale.
 2. **Build the Garage.** Everything on the map is built by trucks and crews, not bought outright, and pulled down the same way: a digger brings a building down, then clears the plot, rubble, yard and all, into a lorry. Once the Garage stands you can hire interns.
 3. **Grow the town.** Hires need beds: you place housing lots along roads and they grow into houses. They also need desks in offices, a short commute, and shops and services nearby, which the town opens by itself. A café is always a shop in a house's ground floor, including the ones a founding perk, a head-start district or a tenants' strike gives you; a café standing on its own is left only in old saves. All of that adds up to their mood, and mood scales how much they earn.
 4. **Climb the landmarks.** Upgrades open new buildings: the Vibe Coder Studio, Company HQ, Campus (for 10x devs), Harbour Office, and the wonders: Data Centre, Conference Centre or Hackerspace, and the IPO Tower.
@@ -125,7 +125,7 @@ BALANCE=1 bun test src/simulation/map-balance.test.ts
 | `run-spread` | That founders play differently |
 | `placement-gap` | That building in the right place pays |
 | `event-stakes` | That each event's choices matter |
-| `term-balance` | What each investor's deal is worth against no deal, and when its goal is met |
+| `term-balance` | What each sponsor's deal is worth against no sponsor, and when its goal is met |
 | `pilot-run` | AI mode playing a whole company |
 
 ## Other docs

@@ -5,7 +5,7 @@
  *  - WORK: the culture deck's cards they are run by;
  *  - LEADERS: their leader's personality and perks, in full for their team and
  *    half for the rest, and every leader's Culture Carrier;
- *  - EVENTS: hackathons, floods, the AI's memos, felt for a day;
+ *  - EVENTS: hackathons, floods, the AI's memos, felt for a day; and the sponsor's house rule, all run;
  *  - FOUNDER: traits fused into the founder, a lean on everyone.
  * @see game/satisfaction, tickSatisfaction, MoralePanel
  */
@@ -13,6 +13,7 @@ import type { GeneratorId } from "../state/generators.store";
 import { fusionNow } from "./fusion";
 import { questMorale } from "./quests/effects";
 import { moraleOffsets } from "./morale";
+import { sponsorMorale } from "./sponsors";
 import { clampScore, satisfactionTargetForRole } from "./satisfaction";
 import type { leadersNow } from "./leader-economy";
 import { townMoodOffsets } from "./town-mood";
@@ -36,8 +37,8 @@ export function moralePartsNow(
       home: home[id] ?? 0,
       work: satisfactionTargetForRole(work[id] ?? 0),
       leaders: (led.of[id]?.morale ?? 0) + led.everyone,
-      // And the arc's: a union recognised, or broken. @see questMorale
-      events: (events[id] ?? 0) + questMorale(),
+      // And the arc's: a union recognised, or broken; and the sponsor's house rule, Blitz's crunch or Wellbeing's care. @see questMorale, sponsorMorale
+      events: (events[id] ?? 0) + questMorale() + sponsorMorale(id),
       founder,
     };
   }
