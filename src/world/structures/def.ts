@@ -332,6 +332,15 @@ export const PUMP: StructureDef = {
 };
 
 /**
+ * WINTER: a BOILER HOUSE, warming what stands near it while it freezes, for money a second; a GRITTING DEPOT,
+ * whose lorries keep the roads round it clear of snow. @see world/winter
+ */
+export const WINTER_DEFS: readonly StructureDef[] = [
+  { id: "boiler", name: "Boiler house", footprint: { w: 2, h: 2 }, render: { kind: "custom", rendererId: "project" } },
+  { id: "depot", name: "Gritting depot", footprint: { w: 2, h: 2 }, render: { kind: "custom", rendererId: "project" } },
+];
+
+/**
  * THE AI'S OWN BUILDINGS: never for sale, put up by the company's AI for
  * itself as it takes the town over. @see world/ai/planner
  *  - a NODE, a house it took: agents and no people;
@@ -358,7 +367,7 @@ export const LATTICE_RUIN: StructureDef = {
 export const isAiBuilding = (defId: string) => AI_BUILDINGS.some((d) => d.id === defId);
 
 const DEFS = new Map<string, StructureDef>(
-  [...kitDefs(), ...SEAPORTS, ...PROJECT_BUILDINGS, ...OFFICES, ...SERVICES, ...PROCESSOR_DEFS, LEVEE, FARM_DEF, LAB, DERELICT, RACK, PUMP, ...AI_BUILDINGS, LATTICE_RUIN].map((d) => [d.id, d]),
+  [...kitDefs(), ...SEAPORTS, ...PROJECT_BUILDINGS, ...OFFICES, ...SERVICES, ...PROCESSOR_DEFS, LEVEE, FARM_DEF, LAB, DERELICT, RACK, PUMP, ...WINTER_DEFS, ...AI_BUILDINGS, LATTICE_RUIN].map((d) => [d.id, d]),
 );
 
 export const structureDef = (id: string): StructureDef | null => DEFS.get(id) ?? null;

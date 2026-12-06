@@ -55,6 +55,8 @@ export type PavedLayer = {
   dress: Uint8Array | undefined;
   /** Where the parking bays are, per cell, as the lanes have them: set by the scene. @see agents/lanes/graph bayMarksOf */
   bays?: (grid: Grid) => Uint16Array | undefined;
+  /** The road cells a gritting depot keeps clear, 1 a cell: a slush of snow on them at most. @see ploughPaved */
+  clear?: Uint8Array | null;
   /** Whether tiles are still waiting to be painted with the snow as it is now. @see snowPaved */
   snowing?: boolean;
   /** Each cell's level of detail, as its sprite draws it now. @see lodPaved */
@@ -192,11 +194,27 @@ function paintOf(looks: readonly (Look | null)[], grid: Grid, x: number, y: numb
 export function snowPaved(pl: PavedLayer, grid: Grid, step: number): void {
   if (step === pl.snow || !pl.painter) return;
   pl.snow = step;
+  resnow(pl, grid);
+}
+
+/** A cleared road's snow, in steps: a slush at most. @see world/winter */
+const CLEARED = 1;
+/** The snow painted on a cell: what lies, or a slush where a depot clears the road. */
+const snowAt = (pl: PavedLayer, i: number) => (pl.clear?.[i] ? Math.min(pl.snow, CLEARED) : pl.snow);
+
+/** THE ROADS A DEPOT CLEARS: painted again, a few a frame, when what it clears has changed. @see ploughedCells */
+export function ploughPaved(pl: PavedLayer, grid: Grid, clear: Uint8Array | null): void {
+  if ((pl.clear ?? null) === clear) return;
+  pl.clear = clear;
+  if (pl.snow > CLEARED && pl.painter) resnow(pl, grid);
+}
+
+function resnow(pl: PavedLayer, grid: Grid): void {
   pl.snowing = true;
   if (pl.looks.length !== grid.w * grid.h) refreshLooks(pl, grid);
   for (let i = 0; i < pl.sprites.length; i++) {
     if (!pl.sprites[i]) continue;
-    pl.frames[i] = paintOf(pl.looks, grid, i % grid.w, (i / grid.w) | 0, step)?.key ?? null;
+    pl.frames[i] = paintOf(pl.looks, grid, i % grid.w, (i / grid.w) | 0, snowAt(pl, i))?.key ?? null;
   }
 }
 
@@ -225,7 +243,7 @@ export function syncPaved(
 
   if (!pl.painter) return;
   if (pl.looks.length !== grid.w * grid.h) refreshLooks(pl, grid);
-  const paint = paintOf(pl.looks, grid, x, y, pl.snow);
+  const paint = paintOf(pl.looks, grid, x, y, snowAt(pl, i));
   if (!paint) return;
   const { wx, wy } = cellToWorld(x, y, baseOf(grid, x, y), pl.scale);
   const sy = spriteY(wy, GROUND_FRAME_H, pl.scale);
@@ -297,7 +315,7 @@ export function lodPaved(pl: PavedLayer, grid: Grid, want: number, view: View, b
       // The map's own level is cheap and always wanted; a closer one waits its turn — and so does a tile the snow
       // has changed, which keeps what it has (the whole map's, all at once, was a hitch).
       if ((lod > 0 || pl.snowing) && performance.now() - t0 > budgetMs) { done = false; continue; }
-      const paint = paintOf(pl.looks, grid, i % grid.w, (i / grid.w) | 0, pl.snow);
+      const paint = paintOf(pl.looks, grid, i % grid.w, (i / grid.w) | 0, snowAt(pl, i));
       if (!paint) continue;
       tex = P.textureFor(paint.key, paint.cells, paint.ramp, lod, paint.snow);
     }

@@ -99,8 +99,8 @@ export const SettingsPopover = ({
         </Group>
         <Group title="Progress">
           {/* The tutorial's tips, off with Skip, back on here: what was shown stays shown. @see TutorialTip */}
-          <Field label="Tutorial" hint="A tip, the game paused, the first time you meet each system">
-            <Toggle label="Tutorial tips" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
+          <Field label="Tutorial" hint="A short tutorial as you unlock each system">
+            <Toggle label="Tutorials" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
           </Field>
           <Button variant="danger" confirm="Press again: wipe everything" className="w-full"
             onClick={() => {

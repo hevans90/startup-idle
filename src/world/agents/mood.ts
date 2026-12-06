@@ -38,6 +38,7 @@ import {
 } from "./mood-rules";
 import { isFresh, isGreen, liveDesireMaps, seesWater } from "./desirability";
 import { floodReachOf } from "../events/flood-reach";
+import { isCold, winterKey } from "../winter";
 import { BEAUTY_MOOD, liveBeauty } from "./beauty";
 
 /** Tiles between two footprints, the nearer edges, along either axis. */
@@ -65,6 +66,8 @@ export function moodsOf(
   /** Houses with a farm's fields round them. @see isFresh */
   fresh: (s: Structure) => boolean = () => false,
   weather: WeatherMood = null,
+  /** Homes freezing with no heat. @see world/winter isCold */
+  cold: (s: Structure) => boolean = () => false,
 ): Map<number, MoodParts> {
   const wonders: Structure[] = [], derelicts: Structure[] = [];
   // Kinds with somewhere to work: with none at all, there is no commute to
@@ -116,6 +119,7 @@ export function moodsOf(
     if (weather === "grim") parts.push({ why: WHY.grimWeather, points: MOOD.grimWeather });
     else if (weather === "fair") parts.push({ why: WHY.fairWeather, points: MOOD.fairWeather });
     else if (weather === "firstSnow") parts.push({ why: WHY.firstSnow, points: MOOD.firstSnow });
+    if (cold(s)) parts.push({ why: WHY.cold, points: MOOD.cold });
     // And what the cards do to the homes of the kind. @see CARDS
     const culture = cultureNow(housedBy(s.def)!.id).houseMood;
     if (culture) parts.push({ why: WHY.culture, points: culture });
@@ -179,13 +183,13 @@ export function liveMoods(g: Grid, net: Network): Map<number, MoodParts> {
   for (const s of g.structures.values()) if (s.build) sites++;
   // A Zoner fused into the founder. @see game/fusion
   const planning = fusionNow().houseDesire;
-  const sludge = townRevNow() + "|" + [...sludged].sort((a, b) => a - b).join(",") + "|" + [...flooded].sort((a, b) => a - b).join(",") + "|" + [...fouled].sort((a, b) => a - b).join(",") + "|" + planning + "|" + cultureVersion() + "|" + g.veg.rev + "|" + weatherNow;
+  const sludge = townRevNow() + "|" + [...sludged].sort((a, b) => a - b).join(",") + "|" + [...flooded].sort((a, b) => a - b).join(",") + "|" + [...fouled].sort((a, b) => a - b).join(",") + "|" + planning + "|" + cultureVersion() + "|" + g.veg.rev + "|" + weatherNow + "|" + winterKey();
   if (memo.g !== g || memo.rev !== g.rev || memo.sites !== sites || memo.sludge !== sludge) {
     const maps = liveDesireMaps(g, net);
     memo = {
       g, rev: g.rev, sites, sludge,
       value: moodsOf(g, liveCommutes(g, net), liveCoverage(g, net), sludged, flooded, (s) => seesWater(maps, g, s), planning, fouled, liveBeauty(g, net).home, (s) => isGreen(maps, g, s),
-        floodReachOf(g).risk, (s) => isFresh(maps, g, s), weatherNow),
+        floodReachOf(g).risk, (s) => isFresh(maps, g, s), weatherNow, (s) => isCold(g, s)),
     };
   }
   return memo.value;

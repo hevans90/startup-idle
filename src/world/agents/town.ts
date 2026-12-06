@@ -65,7 +65,7 @@ export type Mover = {
    * job are not the town's trips: they are counted apart, reported when they
    * arrive, and a builder at work stands where it is. @see world/projects
    */
-  job?: { site: number; role: "road-load" | "line-load" | "plant" | "road-plant" | "line-plant" | "site-plant" | "builder" | "home" | "working" | "truck" | "arrive" | "leave" | "moving-in" | "haul" | "haul-back" | "clean-go" | "clean" | "cleaning" | "clean-back" | "leader" | "emergency" | "emergency-back" | "freight" | "oat-milk" };
+  job?: { site: number; role: "road-load" | "line-load" | "plant" | "road-plant" | "line-plant" | "site-plant" | "builder" | "home" | "working" | "truck" | "arrive" | "leave" | "moving-in" | "haul" | "haul-back" | "clean-go" | "clean" | "cleaning" | "clean-back" | "leader" | "emergency" | "emergency-back" | "freight" | "oat-milk" | "gritter" | "gritter-back" };
   /**
    * Seconds to stand where it is before going on: a bus at a stop, letting
    * its passengers off. @see world/agents/arrivals
@@ -210,6 +210,8 @@ export type Town = {
   strollers?: number;
   /** How well the roads grip, 1 dry down to about a half in snow: everything on them goes that much slower. @see world/weather roadGrip */
   grip?: number;
+  /** The roads a gritting depot keeps clear, 1 a cell, and how well those grip. Set by the scene. @see world/winter */
+  plough?: { w: number; cells: Uint8Array; grip: number };
   /** What each road cell wears, a zebra in bit 4: where walkers have the right of way. Set by the scene. @see roadDressOf */
   dress?: Uint8Array;
   /** The benches' seats, by the cell they are on. Set by the scene. @see seatsByCell */
@@ -1508,6 +1510,12 @@ function wishOf(m: Mover): number {
   return Math.max(0.2, v);
 }
 
+/** How well the road under a mover grips: cleared where a depot's lorries go. @see Town.plough */
+function gripUnder(t: Town, m: Mover): number {
+  const p = t.plough;
+  return p && p.cells[Math.round(m.y) * p.w + Math.round(m.x)] ? p.grip : t.grip ?? 1;
+}
+
 /** A driver's speed after a step: IDM toward what it would like, never past what it can stop short of. */
 function drive(m: Mover, A: Ahead, h: number, grip = 1) {
   const v = m.speed, v0 = wishOf(m) * grip;
@@ -1652,7 +1660,7 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
         if ((m.side ?? 0) > KERB_CLEAR) A.cap = Math.min(A.cap, PULL_OUT_SPEED);
         else m.leaving = undefined;
       }
-      drive(m, A, h, t.grip ?? 1);
+      drive(m, A, h, gripUnder(t, m));
     } else {
       // (On foot the weather slows less.)
       let limit = lineLimit(m) * (0.7 + 0.3 * (t.grip ?? 1));

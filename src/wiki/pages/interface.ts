@@ -18,7 +18,7 @@ import { UNDO_WINDOW_MS, clearingPrice } from "../../state/world.store";
 import { LOG_MOST, NOTICE_MS, REPORT_MS } from "../../state/comms.store";
 import { DOCK_MOST } from "../../ui/comms/comms-dock";
 import { MIN_OFFLINE_MS, OFFLINE_CAP_MS, WELCOME_BACK_MS } from "../../game/offline-progress";
-import { TIPS } from "../../game/tutorial/tips";
+import { TIPS, seenTip } from "../../game/tutorial/tips";
 import { useTutorialStore } from "../../state/tutorial.store";
 import { MOOD_LIMIT, MOVE_OUT_AT } from "../../world/agents/mood-rules";
 import { moodWord } from "../../world/agents/mood";
@@ -225,22 +225,21 @@ export const INTERFACE_PAGES: Page[] = [
   },
   {
     id: "tutorial", title: "Tutorial", section: "interface",
-    summary: "The first time you meet each system, the game pauses to show you it.",
+    summary: "When you unlock a system, the game pauses to show you it.",
     aliases: ["tips", "hints", "help", "ghost hand", "skip tutorial"],
     see: ["start", "settings", "wiki"],
     body: () => {
-      const seen = safe(() => useTutorialStore.getState().seen.length, 0);
+      const seen = safe(() => { const ids = new Set(useTutorialStore.getState().seen); return TIPS.filter((t) => seenTip(t, ids)).length; }, 0);
       const off = safe(() => useTutorialStore.getState().off, false);
       return [
-        { p: "The first time you meet a screen, tab, tool, landmark, event or AI stage, the game pauses and spotlights it until you press **Got it** (or Enter)." },
+        { p: "When you unlock part of the game, its tutorial starts: a few stages in order. A stage to read pauses the game; press **Next** (or Enter). A stage to do leaves the game running, its target glowing, and moves on once you have done it." },
         { list: [
-          "Each tip shows **once, ever**; only a full reset brings them back.",
-          "A tip that asks you to do something keeps its target glowing until you do. Many show how with a ghost hand.",
-          "**Wiki** opens the tip's page. **Skip tutorial** turns tips off; [[settings|Settings]] turns them back on.",
+          "Each tutorial shows **once, ever**; only a full reset brings them back.",
+          "**Skip** ends one tutorial. **Skip tutorial** turns them all off; [[settings|Settings]] turns them back on.",
         ] },
-        { stats: [["Tips", `**${seen}** of **${TIPS.length}** seen`], ["Tutorial", off ? "**off**" : "**on**"]] },
-        { h: "Every tip" },
-        { p: TIPS.map((t) => t.title).join(" · ") },
+        { stats: [["Tutorials", `**${seen}** of **${TIPS.length}** seen`], ["Tutorial", off ? "**off**" : "**on**"]] },
+        { h: "Every stage" },
+        { p: TIPS.flatMap((t) => t.cards.map((c) => c.title)).join(" · ") },
       ];
     },
   },

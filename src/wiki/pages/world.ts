@@ -4,6 +4,7 @@
  * and the vegetation modules, and the figures sampled from the weather itself, so a retuned winter retunes these.
  * @see world/calendar, world/weather, world/daylight, fluid/ice, world/vegetation
  */
+import { BOILER_UPKEEP, BOILER_UPKEEP_FLOOR, COLD_WORK, HEAT_REACH, PLOUGH_REACH, SNOW_SLOW } from "../../world/winter";
 import { CLIMATE_REPAIRS, fellCost, plantCost, timberValue } from "../../game/vegetation-cost";
 import { useCalendarStore } from "../../state/calendar.store";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
@@ -157,7 +158,7 @@ export const WORLD_PAGES: Page[] = [
           "**Spring**: fresh green, wild flowers and quick showers.",
           "**Summer**: the warmest. Grass dries to straw, rain comes as thunderstorms, and woods far from water can dry out enough for a [[event-wildfire|wildfire]].",
           "**Autumn**: the wettest, with long rain and morning fog. Leaves turn and fall.",
-          `**Winter**: snow often lies all season. Still water [[ice|freezes]], exposed pipes can freeze shut and roads lose [[weather|grip]].`,
+          `**Winter**: snow often lies all season. Still water [[ice|freezes]], exposed pipes can freeze shut, roads lose [[weather|grip]] and buildings need [[heating]].`,
         ] },
         { h: "Effects on play" },
         { list: [
@@ -167,6 +168,8 @@ export const WORLD_PAGES: Page[] = [
           "[[event-river-flood|Floods]] are likelier after wet spells, mostly in autumn and early winter.",
           `[[farms|Crops]] are harvested ${and(HARVEST_AT.map((h, i) => `in ${SEASON_NAME[SEASONS[i]].toLowerCase()} (${pct(h)} through the year)`))}.`,
           "[[ice]] closes lakes, ponds and slow rivers to [[boats]] in winter, until the spring thaw.",
+          `[[heating|Heating]]: below freezing, homes without a boiler house nearby lose **${-MOOD.cold}** mood and cold workplaces lose **${pct(COLD_WORK)}** of their staff.`,
+          `[[heating|Snow on roads]] slows commutes by up to **${pct(SNOW_SLOW)}**, except near a gritting depot.`,
         ] },
         { note: "The **Seasons** switch in [[settings]] pauses the year: no weather, freezing, thawing, growth or harvests until you turn it back on.", tone: "tip" },
       ];
@@ -208,6 +211,8 @@ export const WORLD_PAGES: Page[] = [
           ["[[traffic|Road grip]]", "Snow, hard rain and storms slow road traffic.", `${times(Math.min(...SEASONS.map((s) => st[s].grip.low)))} to ${times(1)}`],
           ["[[cooling|The AI's thirst]]", "Less water in the cold, more in the heat.", `${times(Math.min(...SEASONS.map((s) => st[s].thirst.low)))} to ${times(Math.max(...SEASONS.map((s) => st[s].thirst.high)))}`],
           ["[[event-river-flood|Flood odds]]", "The wetter the ground, the likelier a flood.", `${times(floodOdds({ snow: 0, wet: 0, melt: 0, frost: 0 }))} to ${times(floodOdds({ snow: 0, wet: 1, melt: 0, frost: 0 }))}`],
+          ["[[heating|Heating]]", "Below freezing, buildings away from a boiler house go cold.", `${signed(MOOD.cold)} mood, ${pct(COLD_WORK)} off work`],
+          ["[[heating|Snowy roads]]", "Lying snow slows commutes, except near a gritting depot.", `up to ${pct(SNOW_SLOW)} slower`],
           ["[[vegetation|Woods]]", "Hot dry summer days stress woods far from water; rain puts out a [[event-wildfire|wildfire]].", "—"],
         ] } },
         { h: "By season" },
@@ -223,6 +228,27 @@ export const WORLD_PAGES: Page[] = [
         ] },
       ];
     },
+  },
+  {
+    id: "heating", title: "Heating and gritting", section: "world",
+    summary: "Below freezing, buildings need a boiler house nearby. Snow slows the roads except near a gritting depot.",
+    aliases: ["boiler", "boiler house", "cold", "no heating", "depot", "gritting depot", "gritter", "plough", "snow on roads", "winter"],
+    see: ["seasons", "weather", "home-mood", "traffic"],
+    body: () => [
+      { p: "Both are in the **Winter** row of the build menu, on maps with weather." },
+      { h: "Boiler houses" },
+      { list: [
+        `Below **0°C**, every home and workplace more than **${HEAT_REACH}** tiles from a boiler house is cold. It stays freezing until it is over 1°C.`,
+        `A cold home loses **${-MOOD.cold}** [[home-mood|mood]]. A cold workplace loses **${pct(COLD_WORK)}** of the people at its desks.`,
+        `A boiler house burns **${pct(BOILER_UPKEEP)}** of income a second (at least ${BOILER_UPKEEP_FLOOR}) while it freezes, and nothing otherwise. If you can't pay, every boiler goes out.`,
+      ] },
+      { h: "Gritting depots" },
+      { list: [
+        `Lying snow slows every commute by up to **${pct(SNOW_SLOW)}**, and cars by the [[weather|road grip]].`,
+        `Roads within **${PLOUGH_REACH}** tiles of a depot stay clear: homes there commute at full speed, and traffic there keeps its grip.`,
+        "While snow lies, each depot sends a gritter round its roads.",
+      ] },
+    ],
   },
   {
     id: "ice", title: "Ice", section: "world",

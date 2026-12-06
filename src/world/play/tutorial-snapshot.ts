@@ -15,6 +15,7 @@ import { useGenerationStore } from "../../state/generation.store";
 import { useGeneratorStore } from "../../state/generators.store";
 import { useQuestStore } from "../../state/quest.store";
 import { useSessionStore } from "../../state/session.store";
+import { useUpgradeStore } from "../../state/upgrades.store";
 import { getNetwork, useWorldStore } from "../../state/world.store";
 import { liveCommutes, workplaceKind } from "../agents/commute";
 import { liveMoods } from "../agents/mood";
@@ -27,6 +28,7 @@ import { builtProjects, ruledOut, sitesOf } from "../projects/works";
 import { structureDef } from "../structures/def";
 import { weatherAt } from "../weather";
 import { gateUnlocksNow } from "./gates";
+import { lateralsOf } from "../sewers/flow";
 
 /** Whether an element can be seen: laid out, some of it inside the window. */
 export function visible(el: Element): boolean {
@@ -90,6 +92,7 @@ export function tutorialSnapshot(): TipState {
     map: run && w.playing && !w.mapHidden,
     tool: w.tool,
     owned, built, sites, ready, lots, services, offices, worstCommute,
+    upgrades: useUpgradeStore.getState().availableUpgrades.length,
     residents: residents.intern + residents.vibe_coder + residents["10x_dev"],
     awaiting: Object.values(away).reduce((n, v) => n + (v ?? 0), 0),
     worstMood, moodShown: w.moodOverlay,
@@ -111,5 +114,7 @@ export function tutorialSnapshot(): TipState {
     overflowed: session.overflowed,
     nature: useGenerationStore.getState().nature?.id ?? null,
     canSell: run && canAcquire(),
+    trunks: run ? grid.sewer.reduce((n, v) => n + (v ? 1 : 0), 0) : 0,
+    sewered: run ? new Set(lateralsOf(grid).filter((l) => l.node !== null).flatMap((l) => l.sources)).size : 0,
   };
 }

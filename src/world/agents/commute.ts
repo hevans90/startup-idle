@@ -22,6 +22,7 @@
  *
  * People living off the map work remotely, and lose nothing.
  */
+import { snowCommute } from "../winter";
 import { bedsOf, housedBy, residentsIn } from "../../game/housing";
 import { NEIGHBOUR } from "../../iso/dir";
 import type { GeneratorId } from "../../state/generators.store";
@@ -352,7 +353,8 @@ export function commuteFactor(
       const n = residentsIn(s);
       people += n;
       // On a tenants' strike, at a share. @see setHouseWork
-      work += n * (commutes.get(s.id)?.eff ?? 1) * houseWork(s.id);
+      // Through the snow, on roads no depot clears. @see world/winter
+      work += n * (commutes.get(s.id)?.eff ?? 1) * houseWork(s.id) * snowCommute(g, s);
     }
     out[who] = people > 0 ? work / people : 1;
   }

@@ -136,6 +136,7 @@ export function playDemo(steps: readonly Step[], draw: (h: Hand) => void): () =>
     tab: useGlobalSettingsStore.getState().sidebarTab as SidebarTab,
     landmarks: useSessionStore.getState().projectsOpen,
   };
+  const opensTab = steps.some((s) => s.do === "tab"), opensLog = steps.some((s) => s.do === "landmarks");
   const putBack = (camera: boolean) => {
     const w = useWorldStore.getState();
     if (w.moodOverlay !== was.mood) w.setMoodOverlay(was.mood);
@@ -143,8 +144,9 @@ export function playDemo(steps: readonly Step[], draw: (h: Hand) => void): () =>
     if (w.waterOverlay !== was.water) w.setWaterOverlay(was.water);
     if (w.sewerView !== was.sewer) w.setSewerView(was.sewer);
     if (w.labels !== was.labels) w.setLabels(was.labels);
-    if (useGlobalSettingsStore.getState().sidebarTab !== was.tab) useGlobalSettingsStore.getState().setSidebarTab(was.tab);
-    if (useSessionStore.getState().projectsOpen !== was.landmarks) useSessionStore.getState().setProjectsOpen(was.landmarks);
+    // The tab and the log only if it changed them: a lesson's card may have opened them, and puts them back itself.
+    if (opensTab && useGlobalSettingsStore.getState().sidebarTab !== was.tab) useGlobalSettingsStore.getState().setSidebarTab(was.tab);
+    if (opensLog && useSessionStore.getState().projectsOpen !== was.landmarks) useSessionStore.getState().setProjectsOpen(was.landmarks);
     const v = vp();
     if (camera && v && was.shot && !v.destroyed) frame(v, was.shot);
   };

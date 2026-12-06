@@ -6,6 +6,7 @@
  * the same ones with no canvas at all. @see WorldCanvas, wirePlayedMap,
  * plans/ai-mode-rebuild.md
  */
+import { coldDesksAway } from "./winter";
 import { landOpened } from "./landmarks/late-land";
 import { processorKind, type ProcessorKind } from "../game/processors";
 import { eventCrew } from "./events/events";
@@ -163,6 +164,10 @@ export function projectReader() {
     if (seating) {
       for (const [id, n] of Object.entries(damagedDesksAway(st.grid, seating, workplaceKind))) {
         away[id as GeneratorId] = Math.min(ownedNow()[id as GeneratorId] ?? 0, (away[id as GeneratorId] ?? 0) + n);
+      }
+      // AND A SHARE OF WHO SITS IN A COLD ONE, while it freezes. @see world/winter
+      for (const [id, n] of Object.entries(coldDesksAway(st.grid, seating, workplaceKind))) {
+        away[id as GeneratorId] = Math.min(ownedNow()[id as GeneratorId] ?? 0, (away[id as GeneratorId] ?? 0) + (n as number));
       }
     }
     const desks = net && seating ? deskShare(

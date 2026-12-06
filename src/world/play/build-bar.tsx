@@ -18,6 +18,7 @@
  *    when they arrive — and only for people the company can hire: no lots for
  *    vibe coders before the studio opens. @see world/agents/arrivals
  */
+import { BOILER, DEPOT, HEAT_REACH, PLOUGH_REACH } from "../winter";
 import { DOCK_TOOLS, PLANT_NAMES } from "./dock-tools";
 import { PROCESS_RATE, processorKind } from "../../game/processors";
 import { SLOP_FROM } from "../../game/slop";
@@ -163,6 +164,9 @@ function sections(hireable: ReadonlySet<string>, river: boolean): Section[] {
   // FARMS, once the Agritech Lab has opened them, where the ground is one surface and fields can be. @see vegetation/tend
   const farms = all.filter((d) => d.def.id === FARM);
   if (groundMode() === "smooth" && farms.length && featureGateOpen("farms")) out.push({ title: "Land", colour: 0x8a9a3a, items: farms });
+  // WINTER'S: a boiler house and a gritting depot, where the weather comes. @see world/winter
+  const winter = all.filter((d) => d.def.id === BOILER || d.def.id === DEPOT);
+  if (groundMode() === "smooth" && winter.length) out.push({ title: "Winter", colour: 0x8fb8d8, items: winter });
   // FLOOD WALLS, once the Climate Lab has opened them, on a map with a river to flood. @see LEVEE
   const walls = all.filter((d) => d.def.id === "levee");
   if (river && walls.length && featureGateOpen("floodwalls")) out.push({ title: "Defences", colour: 0x8a8475, items: walls });
@@ -171,7 +175,7 @@ function sections(hireable: ReadonlySet<string>, river: boolean): Section[] {
 
 /** A tile's name in its row, which already says whose: "Lot", "Office", "Seaport II". */
 const tileName = (def: StructureDef) =>
-  housedBy(def.id) ? "Lot" : workplaceKind(def.id) ? "Office" : def.id === "lab" ? "Lab" : def.id === "rack" ? "Rack" : def.id === "pump" ? "Pump"
+  housedBy(def.id) ? "Lot" : workplaceKind(def.id) ? "Office" : def.id === "lab" ? "Lab" : def.id === "rack" ? "Rack" : def.id === "pump" ? "Pump" : def.id === BOILER ? "Boiler" : def.id === DEPOT ? "Depot"
     : def.port ? saleName(def).replace(/^Seaport/, "Port") : saleName(def);
 
 /** What a tile is, in a few words. */
@@ -184,6 +188,8 @@ function tileNote(def: StructureDef): string {
   if (def.id === FARM) return "fields around it";
   if (def.id === "lab") return `innovation +${LAB_SHARE * 100}%`;
   if (def.id === "rack") return `${AGENTS_A_RACK} agents · near the Data Centre`;
+  if (def.id === BOILER) return `heats ${HEAT_REACH} tiles round · burns in frost`;
+  if (def.id === DEPOT) return `clears snow ${PLOUGH_REACH} tiles round`;
   if (def.id === "pump") return `lifts water ${PUMP_HEAD / 2} slabs · by the water`;
   if (processorKind(def.id)) return `takes ${PROCESS_RATE} slop a second · by sewer`;
   return "";

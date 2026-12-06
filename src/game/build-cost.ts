@@ -80,6 +80,9 @@ function listPrice(defId: string): Decimal | null {
   // A FARM: a minute and a half of income, never under a floor, a fifth dearer for each standing; it pays back at
   // harvest. @see game/vegetation-cost
   if (defId === "farm") return Decimal.max(new Decimal(FARM_FLOOR), new Decimal(safeIncome()).times(FARM_SECONDS)).times(FARM_STEP ** landFarmsBuilt()).round();
+  // WINTER'S: a boiler house, a gritting depot — seconds of income, never under a floor. @see world/winter
+  const winter = WINTER_PRICE[defId];
+  if (winter) return Decimal.max(new Decimal(winter.floor), new Decimal(safeIncome()).times(winter.seconds)).round();
   if (defId === "levee") return Decimal.max(new Decimal(LEVEE_FLOOR), new Decimal(safeIncome()).times(LEVEE_SECONDS)).round();
   // AN OFFICE: so many hires' worth of the people who will work there.
   const office = OFFICE_FOR[defId];
@@ -124,6 +127,11 @@ export const PROCESSOR_PRICE: Record<string, { seconds: number; floor: number }>
   contentfarm: { seconds: 45, floor: 15_000 },
 };
 export const PROCESSOR_STEP = 1.25;
+/** Winter's buildings: seconds of income, never under a floor. @see world/winter */
+export const WINTER_PRICE: Record<string, { seconds: number; floor: number }> = {
+  boiler: { seconds: 30, floor: 120 },
+  depot: { seconds: 45, floor: 250 },
+};
 /** A pump house: seconds of income, never under a floor. */
 export const PUMP_SECONDS = 15;
 export const PUMP_FLOOR = 25_000;

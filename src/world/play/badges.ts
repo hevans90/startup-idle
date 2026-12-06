@@ -20,9 +20,10 @@ import { workplaceKind } from "../agents/commute";
 import { tankFor } from "../projects/cooling";
 import { processorBusy, slopTankOf } from "../slop/tanks";
 import type { InfoContext } from "./building-info";
+import { BOILER } from "../winter";
 
 export type BadgeTone = "bad" | "warn" | "ok" | "info";
-export type BadgeIcon = "spill" | "slop" | "mood" | "stalled" | "paused" | "damage" | "cool" | "power" | "desk" | "idle" | "road" | "busy" | "bed";
+export type BadgeIcon = "spill" | "slop" | "mood" | "stalled" | "paused" | "damage" | "cool" | "power" | "desk" | "idle" | "road" | "busy" | "bed" | "cold" | "fuel";
 export type Badge = { icon: BadgeIcon; text: string; tone: BadgeTone };
 export type BadgeView = "rest" | "water" | "mood" | "build";
 
@@ -86,6 +87,9 @@ export function problemOf(s: Structure, ctx: BadgeContext): Badge | null {
   const cool = tankFor(s.id);
   if (cool && cool.share < COOLED) return { icon: "cool", text: `${pct(cool.share)} cooled`, tone: cool.share < COOLED_BADLY ? "bad" : "warn" };
   if (s.def === "rack" && ctx.racksPowered && !ctx.racksPowered.has(s.id)) return { icon: "power", text: "Half power", tone: "warn" };
+  // WINTER: a boiler house out for want of money; a workplace with no heat. @see world/winter
+  if (s.def === BOILER && ctx.winter?.cold && !ctx.winter.lit) return { icon: "fuel", text: "No fuel", tone: "bad" };
+  if (workplaceKind(s.def) && ctx.cold?.(s)) return { icon: "cold", text: "No heating", tone: "warn" };
   // A PROCESSOR with nothing coming in.
   if (processorKind(s.def) && processorBusy(s.id) < 0.02) return { icon: "idle", text: "Idle", tone: "warn" };
   // DESKS FULL, while people of its kind have none. @see seat

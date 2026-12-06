@@ -1944,6 +1944,93 @@ export function pump(f: Footprint): Building {
   };
 }
 
+/** BOILER HOUSE: a soot-dark brick hall, tall arched windows lit orange from the fire, a banded stack and its steam, and the oil tank beside it. @see world/winter */
+export function boiler(f: Footprint): Building {
+  const WALL = 0x8c4a3a;
+  const m: Mass = {
+    ...inside(f, [0.14, 0.18, 0.78, 0.3], PLINTH.h, PLINTH.h + 1.9), wall: WALL, storey: 1.9,
+    facade: { kind: "windows", glass: 0xe89a4a, frame: 0x5a2e24, w: 0.14, gap: 0.2, sill: 0.45, head: 0.35 },
+    roof: { kind: "parapet", deck: 0x3e3a38, rim: 0x6a3428, h: 0.12 },
+    base: { colour: 0x4e4440, h: 0.22 },
+    piers: { colour: tone(WALL, 0.82), every: 0.38, w: 0.05 },
+  };
+  const su = 1.5, sv = 0.42, sr = 0.13, top = 4.3;
+  return {
+    plinth: { inset: 0.04, h: 0.14, colour: 0x8f8a80, top: 0xa49d8f }, masses: [m], crane: "none",
+    grounds: (p) => {
+      p.flat(0.03, 0.03, f.w - 0.03, f.h - 0.03, 0.004, 0xa49d8f);
+      // Coal dust by the door.
+      p.flat(m.u0 + 0.2, m.v1 + 0.02, m.u0 + 0.62, m.v1 + 0.2, 0.006, 0x3e3a38, 0.4);
+    },
+    details: (p) => {
+      door(p, m, m.u0 + 0.4, 0.3, 0.95, 0x2b2420, 0x5a2e24);
+      // The fire's glow out of the open door.
+      p.onV(m.v1 + 0.002, m.u0 + 0.27, m.u0 + 0.53, m.z0, m.z0 + 0.5, 0xffb060, 0.35);
+      // THE STACK: brick, hooped in iron, a white band near its top, and its steam.
+      p.box(su - sr, sv - sr, su + sr, sv + sr, 0.14, top, 0x7c3e30);
+      for (const z of [1.2, 2.1, 3.0]) p.box(su - sr - 0.01, sv - sr - 0.01, su + sr + 0.01, sv + sr + 0.01, z, z + 0.05, 0x3a3532, { noTop: true });
+      p.box(su - sr - 0.012, sv - sr - 0.012, su + sr + 0.012, sv + sr + 0.012, top - 0.45, top - 0.3, 0xe6e0d6, { noTop: true });
+      p.box(su - sr - 0.03, sv - sr - 0.03, su + sr + 0.03, sv + sr + 0.03, top, top + 0.08, 0x3a3532);
+      p.dot(su + 0.04, sv, top + 0.3, 0.2, 0xe9e6e1, 0.85);
+      p.dot(su + 0.2, sv - 0.06, top + 0.6, 0.16, 0xf0eeea, 0.65);
+      p.dot(su + 0.38, sv - 0.1, top + 0.85, 0.12, 0xf4f2ef, 0.45);
+      // A flue from the hall's roof to the stack.
+      p.box(m.u1 - 0.02, sv - 0.05, su - sr, sv + 0.05, m.z1 - 0.3, m.z1 - 0.2, 0x5b5552);
+      // THE OIL TANK, banded, on its own tile, and the pipe to the hall.
+      drum(p, 1.55, 1.5, 0.26, 0.14, 0.95, 0xb8b2a6);
+      drum(p, 1.55, 1.5, 0.265, 0.6, 0.66, 0xd8743a, { noTop: true });
+      p.box(m.u1, 1.12, 1.32, 1.18, 0.3, 0.36, 0x5b5552);
+      // Pipes along the front, lagged white: the heat out to the town.
+      p.box(m.u0 + 0.7, m.v1 + 0.04, f.w - 0.05, m.v1 + 0.1, 0.2, 0.28, 0xe6e0d6);
+    },
+  };
+}
+
+/** GRITTING DEPOT: a green steel shed of two roller doors, a dome of salt beside it, and a yellow gritter in the yard, its beacon turning. @see world/winter */
+export function depot(f: Footprint): Building {
+  const WALL = 0x5e7a5a;
+  const m: Mass = {
+    ...inside(f, [0.12, 0.14, 0.72, 0.9], 0.14, 1.55), wall: WALL, storey: 1.55,
+    facade: { kind: "plain", lines: tone(WALL, 0.88), every: 0.12 },
+    roof: { kind: "parapet", deck: 0x7d8a80, rim: tone(WALL, 0.8), h: 0.08 },
+    base: { colour: 0x6f7a86, h: 0.15 },
+  };
+  const gu = 0.62, gv = 1.55;
+  const live = turning([], [{ u: gu + 0.17, v: gv, z: 0.66, colour: 0xffa020, period: 1.2 }]);
+  const SALT = 0xd9d0bd;
+  return {
+    plinth: { inset: 0.03, h: 0.14, colour: 0x8f949a, top: 0xa3a8ad }, masses: [m], crane: "none", live,
+    grounds: (p) => {
+      p.flat(0.03, 0.03, f.w - 0.03, f.h - 0.03, 0.004, 0x9ea3a8);
+      // Salt spilled across the yard, grey with grit.
+      p.flat(1.1, 1.05, 1.95, 1.95, 0.006, SALT, 0.5);
+    },
+    details: (p) => {
+      // Two roller doors, one up, a gritter's tail showing in it.
+      for (const [a, up] of [[m.u0 + 0.32, true], [m.u0 + 0.82, false]] as const) {
+        p.onV(m.v1, a - 0.2, a + 0.2, m.z0, m.z0 + 1.1, 0x8a9198);
+        if (up) {
+          p.onV(m.v1 + 0.001, a - 0.17, a + 0.17, m.z0, m.z0 + 0.8, 0x2b2f36);
+          p.onV(m.v1 + 0.002, a - 0.12, a + 0.12, m.z0 + 0.1, m.z0 + 0.45, 0xe8c228);
+        } else for (let z = m.z0 + 0.1; z < m.z0 + 1.05; z += 0.12) p.onV(m.v1 + 0.001, a - 0.2, a + 0.2, z, z + 0.03, 0x6f767d);
+      }
+      // A yellow and black band along the top, as gritters wear.
+      p.box(m.u0, m.v1, m.u1, m.v1 + 0.02, m.z1 - 0.22, m.z1 - 0.12, 0xe8c228, { noTop: true });
+      // THE SALT DOME, on its own tile.
+      for (const [r, z0, z1] of [[0.42, 0.14, 0.35], [0.36, 0.35, 0.55], [0.27, 0.55, 0.72], [0.15, 0.72, 0.84]] as const) drum(p, 1.5, 1.45, r, z0, z1, SALT);
+      // THE GRITTER: a yellow lorry, its plough blade, its hopper of salt.
+      p.flat(gu - 0.38, gv - 0.14, gu + 0.42, gv + 0.16, 0.146, 0x000000, 0.18);
+      p.box(gu - 0.32, gv - 0.12, gu + 0.08, gv + 0.12, 0.2, 0.5, 0xe8c228, { top: 0xb8b2a6 });
+      p.box(gu + 0.08, gv - 0.12, gu + 0.3, gv + 0.12, 0.2, 0.56, 0xf0cf3a);
+      p.onU(gu + 0.302, gv - 0.1, gv + 0.1, 0.38, 0.52, tone(0x8fb7cf, RIGHT));
+      p.box(gu + 0.32, gv - 0.18, gu + 0.38, gv + 0.18, 0.15, 0.32, 0xe07a20);
+      for (const k of [-0.22, 0.18]) p.onV(gv + 0.122, gu + k - 0.06, gu + k + 0.06, 0.15, 0.27, 0x1c1f23);
+      p.dot(gu + 0.17, gv, 0.6, 0.03, 0xffa020);
+      drawLiveBase(p, live);
+    },
+  };
+}
+
 // ─── THE AI'S OWN ───────────────────────────────────────────────────────────
 // What the company's AI puts up for itself: black glass, violet light, and no
 // door anyone would use — and, on each that drinks, coolant panels on its
@@ -2426,7 +2513,7 @@ export const LOOKS: Record<string, (f: Footprint) => Building> = {
   garage: yarded(garage), studio, hq: yarded(hq), boardroom: yarded(boardroom), campus, agency, townhall, harbour, datacentre, conference, hackerspace, ipo: yarded(ipo),
   // Offices, drawn as the buildings that first opened their kind of work.
   "office-intern": garage, "office-vibe": studio, "office-10x": hq,
-  cafe, park, gym, lab, levee, farm, agritech, climatelab, derelict, rack, pump,
+  cafe, park, gym, lab, levee, farm, agritech, climatelab, derelict, rack, pump, boiler, depot,
   // The town's own services.
   club, coworking, cinema, doctor, climbing,
   // The slop processors. @see game/processors

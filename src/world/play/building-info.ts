@@ -6,6 +6,7 @@
  * tested from plain numbers: everything it needs from the live game comes in
  * through `InfoContext`.
  */
+import { BOILER, COLD_WORK, DEPOT, HEAT_REACH, PLOUGH_REACH } from "../winter";
 import { processorBusy, slopTankOf } from "../slop/tanks";
 import { CONTENTFARM_VALUATION, DATAPLANT_SPEED, REFINERY_INNOVATION, processorKind } from "../../game/processors";
 import { tankFor } from "../projects/cooling";
@@ -91,6 +92,10 @@ export type InfoContext = {
   wall?: (s: Structure) => { run: readonly number[]; safe: readonly number[] };
   /** A farm's fields, its next harvest and its last. @see farmInfo */
   farm?: (s: Structure) => FarmInfo;
+  /** Whether a building is freezing with no heat. @see world/winter isCold */
+  cold?: (s: Structure) => boolean;
+  /** Whether it freezes, how much snow lies, and whether the boilers are lit. @see world/winter */
+  winter?: { cold: boolean; snow: number; lit: boolean };
 };
 
 export type InfoLine = { text: string; tone?: "good" | "warn" | "dim" };
@@ -273,6 +278,7 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
     }
     const desks = workplaceKind(s.def) ? deskLine(s.id, ctx) : null;
     if (desks) lines.push(desks);
+    if (desks && ctx.cold?.(s)) lines.push({ text: `No heating: ${Math.round(COLD_WORK * 100)}% off work`, tone: "warn" });
     const slop = slopLine(s.id);
     if (slop) lines.push(slop);
     const proc = processorLine(s);
@@ -302,6 +308,29 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
   if (ai) {
     const c = coolingLine(s.id);
     return { title: def.name, accent: aiLight(), lines: [...ai.lines(), ...(c ? [c] : [])], leaks: ai.leaks };
+  }
+
+  // WINTER'S: a boiler house, whether it burns; a gritting depot, whether its lorries are out. @see world/winter
+  if (s.def === BOILER) {
+    const w = ctx.winter;
+    return {
+      title: def.name, accent: 0xd8743a,
+      lines: [
+        { text: `Heats what stands within ${HEAT_REACH} tiles` },
+        !w?.cold ? { text: "Idle till it freezes", tone: "dim" }
+          : w.lit ? { text: "Burning · costs money a second", tone: "good" }
+          : { text: "Out: no money for fuel", tone: "warn" },
+      ],
+    };
+  }
+  if (s.def === DEPOT) {
+    return {
+      title: def.name, accent: 0x8fb8d8,
+      lines: [
+        { text: `Clears snow from roads within ${PLOUGH_REACH} tiles` },
+        ctx.winter?.snow ? { text: "Ploughing", tone: "good" } : { text: "Idle till it snows", tone: "dim" },
+      ],
+    };
   }
 
   // A PUMP HOUSE: how far it lifts, and what it costs to run. @see PUMP
@@ -351,7 +380,10 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
   if (office) {
     return {
       title: def.name, accent: KIND_COLOUR[office],
-      lines: [deskLine(s.id, ctx) ?? { text: `${KIND_NAME[office][1]} work here` }, ...[slopLine(s.id)].filter((l): l is InfoLine => !!l), ...perkLines(s.id, ctx)],
+      lines: [
+        deskLine(s.id, ctx) ?? { text: `${KIND_NAME[office][1]} work here` }, ...[slopLine(s.id)].filter((l): l is InfoLine => !!l), ...perkLines(s.id, ctx),
+        ...(ctx.cold?.(s) ? [{ text: `No heating: ${Math.round(COLD_WORK * 100)}% off work`, tone: "warn" } as const] : []),
+      ],
     };
   }
 

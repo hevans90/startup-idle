@@ -28,6 +28,8 @@ export const MOOD = {
   grimWeather: -3,
   fairWeather: 2,
   firstSnow: 3,
+  /** Freezing, and no boiler house near enough to warm it. @see world/winter */
+  cold: -10,
 } as const;
 /**
  * What each need met adds, by the kind it is met for: about what a café, a
@@ -83,6 +85,7 @@ export const WHY = {
   grimWeather: "grim weather",
   fairWeather: "fine weather",
   firstSnow: "first snow",
+  cold: "no heating",
 } as const;
 export type Why = (typeof WHY)[keyof typeof WHY];
 

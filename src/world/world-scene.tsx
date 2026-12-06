@@ -5,6 +5,7 @@
  * reconciled directly, with React only mounting the container. Same pattern as
  * v1's `GroundRoadLayer`, but the state it draws from is mutable.
  */
+import { ploughedCells, setWinter } from "./winter";
 import { loadFrameDrawn, loadWaterReady } from "./load-progress";
 import { hookUniforms } from "./render/frame-uniforms";
 import { adoptSheets, shedSheetCopies } from "./render/sheet-copies";
@@ -109,7 +110,7 @@ import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded,
 import { useCalendarStore } from "../state/calendar.store";
 import { CLIFF, SURFACE_FINE, drawnSampler, withCorners } from "./render/drawn";
 import { groundMode } from "./render/ground-mode";
-import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, syncPaved, type PavedLayer } from "./render/paved";
+import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, ploughPaved, syncPaved, type PavedLayer } from "./render/paved";
 import { lodFor } from "./render/road-paint";
 import { lookDirtyCells } from "./roads/looks";
 import {
@@ -3671,6 +3672,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const weathered = groundMode() === "smooth", lyingNow = rainRef.current.lying;
             setMoodWeather(weathered ? weatherMood(tCal, lyingNow) : null);
             getTown().grip = weathered ? roadGrip(tCal, lyingNow) : 1;
+            // WINTER: who freezes without a boiler near, and the roads a depot clears. @see world/winter
+            setWinter(weathered ? weatherAt(tCal).temp : null, weathered ? lyingNow.snow : 0);
+            const cleared = weathered ? ploughedCells(st.grid) : null;
+            getTown().plough = cleared ? { w: st.grid.w, cells: cleared, grip: roadGrip(tCal, { ...lyingNow, snow: 0 }) } : undefined;
             const view: TownView = {
               now: Date.now(),
               soaked: weathered ? floodOdds(lyingNow) : 1,
@@ -4405,7 +4410,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         setSnowLying(smooth ? L.snow : 0);
         // (And on the ice. @see water-gpu waterLook)
         setWaterSnow(smooth ? L.snow : 0);
-        if (plRef.current) snowPaved(plRef.current, useWorldStore.getState().grid, snowStep());
+        if (plRef.current) {
+          const g = useWorldStore.getState().grid;
+          ploughPaved(plRef.current, g, smooth ? ploughedCells(g) : null);
+          snowPaved(plRef.current, g, snowStep());
+        }
         seasonGround(tlRef.current.ground, smooth ? { ...gs, dry: Math.min(2, gs.dry + scorch), snow: L.snow } : null, yearPart(tCal), smooth ? L.wet : 0, smooth ? L.frost : 0, useCalendarStore.getState().held !== null, smooth ? rainRef.current.front ?? null : null);
       }
       if (signalsRef.current) {

@@ -11,6 +11,8 @@
  * (the scene has a device to solve it on), the boats, the events and what
  * they do to the map, repairs and cooling.
  */
+import { stepHeat } from "./winter";
+import { stepGritters } from "./agents/gritters";
 import { dairy, stepDairy } from "./farms/oat-milk";
 import { farmsOf } from "./vegetation/tend";
 import { stepBuildDrones } from "./drones/build-drones";
@@ -84,6 +86,12 @@ export const PAID_PUMPS = {
     return true;
   },
 };
+/** A cost run up on the same bill, if the company has the money for it. @see stepHeat */
+export function payOnBill(cost: number): boolean {
+  if (useMoneyStore.getState().money.lt(bill.owed + cost)) return false;
+  bill.owed += cost;
+  return true;
+}
 export function settleBill(dt: number): void {
   if ((bill.since += dt) < BILL_EVERY) return;
   const money = useMoneyStore.getState();
@@ -113,6 +121,8 @@ export function stepPlumbing(g: Grid, field: WaterField, dt: number, playing: bo
     pumps: playing ? PAID_PUMPS : undefined,
     slop: desks ? { desks, perCoder: slopRate() } : null,
   });
+  // THE BOILERS, while it freezes. @see world/winter
+  stepHeat(g, dt, playing ? payOnBill : null, useGeneratorStore.getState().getMoneyPerSecond());
   settleBill(dt);
   e(); e = section("plumbing: pollution");
   stepPollution(field, dt);
@@ -129,6 +139,8 @@ export function stepPeople(g: Grid, net: Network, revision: number, dt: number, 
   { const e = section("tick: stepTown"); stepTown(getTown(), g, net, revision, dt); e(); }
   // THE EMERGENCY SERVICES, to what the disasters have damaged. @see world/agents/emergency
   { const town = getTown(); stepEmergency(town.emergency ??= createEmergency(), town, g, damagedNow(), dt); }
+  // GRITTERS, out from their depots while snow lies. @see world/agents/gritters
+  if (playing) stepGritters(getTown(), g, dt);
   // NEW HIRES ARRIVING, in the game: by bus, car or limousine from the edge of
   // the map to a lot with room, and moving in. Before the works, which clears
   // who arrived. @see world/agents/arrivals

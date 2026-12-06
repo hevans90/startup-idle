@@ -23,13 +23,14 @@
  *  - where they are, every frame, from points kept in the WORLD, so a pan
  *    moves them without measuring a building again.
  */
+import { isCold, winterNow } from "../winter";
 import { farmInfo } from "../farms/ledger";
 import { wallRunInfo } from "../events/flood-reach";
 import { berthsAlong, steadyRivers } from "../boats/quay";
 import { useEffect, useRef, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import {
-  IconAlertTriangle, IconBarrierBlock, IconBed, IconBoltOff, IconBuildingFactory2, IconDesk, IconDroplet,
+  IconAlertTriangle, IconBarrierBlock, IconBed, IconSnowflake, IconFlameOff, IconBoltOff, IconBuildingFactory2, IconDesk, IconDroplet,
   IconHomeExclamation, IconMoodSad, IconMoodSmile, IconPlayerPause, IconRecycle, IconRoadOff, IconZzz,
 } from "@tabler/icons-react";
 
@@ -152,7 +153,7 @@ function gather(): BadgeContext {
     const wet = berthsAlong(steadyRivers(st.grid), s, s.facing, berths).length;
     if (wet < berths) shortBerths.set(s.id, wet);
   }
-  return { quiet: liveTownProblems().quiet, deskless, perks, nearConference, perHead, arriving, alongside, queued, shortBerths, stalled, earning, residents, commutes, coverage, needOpen: (n) => needOpen(st.grid, n), moods, labsNear, racksPowered, desks, repairedIn, damagedAs, routeBonus: ROUTE_BONUS * (useSessionStore.getState().routes ?? 0), money: (n) => formatCurrency(n), wall: (s) => wallRunInfo(st.grid, s), farm: (s) => farmInfo(st.grid, s) };
+  return { quiet: liveTownProblems().quiet, deskless, perks, nearConference, perHead, arriving, alongside, queued, shortBerths, stalled, earning, residents, commutes, coverage, needOpen: (n) => needOpen(st.grid, n), moods, labsNear, racksPowered, desks, repairedIn, damagedAs, routeBonus: ROUTE_BONUS * (useSessionStore.getState().routes ?? 0), money: (n) => formatCurrency(n), wall: (s) => wallRunInfo(st.grid, s), farm: (s) => farmInfo(st.grid, s), cold: (s) => isCold(st.grid, s), winter: winterNow() };
 }
 
 /**
@@ -182,7 +183,7 @@ function topOf(sl: StructureLayer, s: Structure, vp: Viewport): { x: number; y: 
 const ICON: Record<BadgeIcon, typeof IconDroplet> = {
   spill: IconAlertTriangle, slop: IconRecycle, mood: IconMoodSad, stalled: IconBarrierBlock, paused: IconPlayerPause,
   damage: IconHomeExclamation, cool: IconDroplet, power: IconBoltOff, desk: IconDesk, idle: IconZzz, road: IconRoadOff,
-  busy: IconBuildingFactory2, bed: IconBed,
+  busy: IconBuildingFactory2, bed: IconBed, cold: IconSnowflake, fuel: IconFlameOff,
 };
 const TONE_CLASS: Record<Badge["tone"], string> = {
   bad: "border-bad-line bg-bad-soft text-bad",
