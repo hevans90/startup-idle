@@ -143,9 +143,14 @@ export const lineSeconds = (j: Pick<LineJob, "kind" | "cells">) => (j.cells.leng
 export const lineDone = (j: LineJob) => lineRaw(j, LINE_STAGES[j.kind] - 1) >= j.cells.length - 1e-9;
 /** A load's price. */
 export const lineLoadPrice = (j: Pick<LineJob, "cost" | "deliveries">) => j.cost / j.deliveries;
+/**
+ * How far along the line the loads it has had reach, tiles: the pipe begins at its first cell's middle, so a load's
+ * three halves of a tile take it to two tiles — and the lorry that brought them is emptied there. @see lineTripsDone
+ */
+const loadsReach = (j: Pick<LineJob, "cells" | "delivered">) => Math.min(j.cells.length, j.delivered * LINE_LOAD + 0.5);
 /** How long it may be worked on the loads it has had: until the pipe comes to the first tile there is none for. Without end once every load is in. */
 export const lineAllowed = (j: LineJob) =>
-  j.delivered >= j.deliveries ? Infinity : (Math.min(j.cells.length, j.delivered * LINE_LOAD) + LINE_LAYS[j.kind] * LINE_GAPS[j.kind]) * LINE_PACE[j.kind];
+  j.delivered >= j.deliveries ? Infinity : (loadsReach(j) + LINE_LAYS[j.kind] * LINE_GAPS[j.kind]) * LINE_PACE[j.kind];
 
 /**
  * A step of a job: loads sent for — `spend` pays for one and says whether it could — and arriving; the work as far
@@ -164,7 +169,11 @@ export function stepLine(j: LineJob, dt: number, spend: (amount: number) => bool
   // THE NEXT LOAD sent for while what is on hand and coming is less than a load ahead of the pipe.
   const onWay = j.coming.length + out, ahead = (j.delivered + onWay) * LINE_LOAD - lineFront(j, LINE_LAYS[j.kind]);
   // (With every lorry of the fleet out, the next is not sent for — nor paid for — till one is home. @see fleet)
-  if (j.delivered + onWay < j.deliveries && onWay < LINE_COMING && ahead < LINE_LOAD * LINE_AHEAD && (road?.free?.() ?? true)) {
+  // (Till its laying crew is on it, one load only, ready for it: more would stand on the track, lorries the rest of the
+  // company's work is without.)
+  const lays = LINE_CREWS[j.kind].find((cr) => cr.first <= LINE_LAYS[j.kind] && LINE_LAYS[j.kind] <= cr.last);
+  const waiting = !!on && !!lays && !on(lays.crew) && j.delivered + onWay >= 1;
+  if (!waiting && j.delivered + onWay < j.deliveries && onWay < LINE_COMING && ahead < LINE_LOAD * LINE_AHEAD && (road?.free?.() ?? true)) {
     if (spend(lineLoadPrice(j))) { if (!road?.send()) j.coming.push(LINE_HAUL); j.stalled = 0; changed = true; }
   }
   const cs = LINE_CREWS[j.kind];
@@ -176,14 +185,14 @@ export function stepLine(j: LineJob, dt: number, spend: (amount: number) => bool
   } else {
     // EACH CREW'S PART, while it is there: its first trade never nearer than a gap to the last of the one ahead, till
     // that one is done; the pipe no further than its loads.
-    const tc = ensureCrewClocks(j), n = j.cells.length, P = LINE_PACE[j.kind], G = LINE_GAPS[j.kind];
+    const tc = ensureCrewClocks(j), P = LINE_PACE[j.kind], G = LINE_GAPS[j.kind];
     let worked = false;
     cs.forEach((cr, c) => {
       if (on && !on(cr.crew)) return;
       let lim = crewEnd(j, c);
       if (c > 0 && !lineCrewDone(j, c - 1)) lim = Math.min(lim, (lineFront(j, cs[c - 1].last) - G) * P);
       if (cr.first <= LINE_LAYS[j.kind] && LINE_LAYS[j.kind] <= cr.last && j.delivered < j.deliveries) {
-        const mat = (Math.min(n, j.delivered * LINE_LOAD) + (LINE_LAYS[j.kind] - cr.first) * G) * P;
+        const mat = (loadsReach(j) + (LINE_LAYS[j.kind] - cr.first) * G) * P;
         if (mat < lim && tc[c] >= mat - 1e-9) short = true;
         lim = Math.min(lim, mat);
       }

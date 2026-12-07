@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { LINE_GAPS, LINE_LAYS, LINE_LOAD, LINE_PACE, LINE_STAGES, alongLine, lineDone, lineFront, lineLoads, lineSeconds, newLine, stepLine } from "./jobs";
+import { lineTripsDone } from "./line-loads";
 
 const cells = (n: number) => Array.from({ length: n }, (_, k) => ({ x: 3 + k, y: 7 }));
 
@@ -31,12 +32,34 @@ describe("a line is laid, not bought", () => {
         const f = Array.from({ length: N }, (_, k) => lineFront(j, k));
         for (let k = 0; k < N; k++) expect(f[k]).toBeGreaterThanOrEqual(last[k] - 1e-9);
         for (let k = 1; k < N; k++) expect(f[k]).toBeLessThanOrEqual(f[k - 1] + 1e-9);
-        expect(f[LINE_LAYS[kind]]).toBeLessThanOrEqual(Math.min(20, j.delivered * LINE_LOAD) + 1e-6);
+        expect(f[LINE_LAYS[kind]]).toBeLessThanOrEqual(Math.min(20, j.delivered * LINE_LOAD + 0.5) + 1e-6);
         last = f;
       }
       expect(lineFront(j, N - 1)).toBeCloseTo(20, 6);
       expect(LINE_GAPS[kind] * LINE_PACE[kind]).toBeGreaterThan(0);
     }
+  });
+
+  test("a load's pipe is all laid on the loads it has had, so its lorry is emptied and free to fetch the next", () => {
+    for (const kind of ["main", "drain", "sewer"] as const) {
+      const j = newLine(1, kind, cells(12), null, 240, 0);
+      // (One lorry: it brings a load, and no other can be sent while it stands on the job.)
+      let sent = 0;
+      for (let t = 0; t < 120; t += 0.1) stepLine(j, 0.1, () => true, { out: 0, send: () => (sent++ === 0 ? false : true), free: () => sent === 0 });
+      expect(j.delivered).toBe(1);
+      expect(lineTripsDone(j)).toBe(1);
+    }
+  });
+
+  test("till its laying crew is there it sends for one load only, and the rest once it is", () => {
+    const j = newLine(1, "sewer", cells(16), null, 240, 0);
+    let laying = false;
+    const on = (crew: string) => crew !== "laying" || laying;
+    for (let t = 0; t < 60; t += 0.1) stepLine(j, 0.1, () => true, undefined, on);
+    expect(j.delivered + j.coming.length).toBe(1);
+    laying = true;
+    for (let t = 0; t < 1; t += 0.1) stepLine(j, 0.1, () => true, undefined, on);
+    expect(j.delivered + j.coming.length).toBeGreaterThan(1);
   });
 
   test("with no money it stands where it is, and nothing is lost; with money again it goes on", () => {

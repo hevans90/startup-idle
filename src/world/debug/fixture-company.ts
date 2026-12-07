@@ -145,7 +145,7 @@ function seedHarbour(): void {
 export function seedFixtureCompany(): void {
   if (startFixture() === "bigtown") { seedBigTown(); return; }
   // (Farms too: money for planting, felling and farms.)
-  if (startFixture() === "harbour" || startFixture() === "shoal" || startFixture() === "farms" || startFixture() === "wildfire" || startFixture() === "ground" || startFixture() === "flood") { seedHarbour(); return; }
+  if (startFixture() === "harbour" || startFixture() === "shoal" || startFixture() === "farms" || startFixture() === "wildfire" || startFixture() === "ground" || startFixture() === "flood" || startFixture() === "lineworks") { seedHarbour(); return; }
   // (The harvest's: Drone Farming bought too. @see buildHarvest)
   if (startFixture() === "harvest") { seedHarbour(); useGenerationStore.setState({ machine: ["machine_n_drones"] }); return; }
   if (startFixture() === "ascension") { seedAscension(); return; }

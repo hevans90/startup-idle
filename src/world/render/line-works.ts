@@ -139,7 +139,16 @@ const STUFF: Record<"main" | "drain" | "sewer", PipeStuff> = {
   sewer: { id: "trunk", r: TUBE_R * 1.1, colour: IRON, mat: MATERIAL.iron },
 };
 
-const TRENCH = 0x35271b, TRENCH_SIDE = 0x4a3625, SPOIL = 0x8b6a47, SPOIL_TOP = 0xa98660, SCAR = 0x7a5a3c;
+const TRENCH = 0x2a1f15, TRENCH_SIDE = 0x6b4f35, TRENCH_TOP = 0x45331f, TRENCH_END = 0x584029, BEDDING = 0x8f8b84;
+/** Steel trench sheets, and the seam between two. */
+const SHEET = 0x7d868d, SHEET_SEAM = 0x4f565c;
+const SPOIL = 0x8b6a47, SPOIL_TOP = 0xa98660, SPOIL_DARK = 0x6f5338, SCAR = 0x7a5a3c;
+/** A sewer's open trench: its half width, in tiles; its depth, in half steps. The trunk is set on its floor. */
+const TRENCH_W = 0.32, TRENCH_D = 1.2;
+/** Its spoil's ridge: how far from the line and on which of its sides, and its half width at the foot. */
+const SPOIL_OFF = 0.62, FAR_SIDE = -1, SPOIL_W = 0.16;
+/** Which side of a line running this way is the camera's far side: across, +1 or -1. */
+const farSign = (heading: number) => (Math.cos(heading) - Math.sin(heading) > 0 ? -1 : 1);
 const MUD = 0x7a6a4a, HULL = 0x7c2f24, HULL_SIDE = 0x5d231b, DECK = 0x8f8f86, CABIN = 0xe6e2d6, JIB = 0xe9a71b;
 /** How finely the ground is redrawn as a trade moves: steps a tile. */
 const FINE = 10;
@@ -209,9 +218,10 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
     /** A place by the line: `p` tiles along it, `across` to its side. */
     const by = (p: number, across = 0) => { const a = alongLine(j.cells, p); return { x: a.x - Math.sin(a.heading) * across, y: a.y + Math.cos(a.heading) * across, heading: a.heading }; };
     /** The side the pipe comes from — its lorry, its skids — and the side it is worked from. */
-    const FAR = -1, NEAR = 1, CRANE_AT = 0.45 * NEAR, PLINTH = LIFT - 0.34;
+    // (Beside a trench, clear of its sheets and its lip.)
+    const FAR = -1, NEAR = 1, CRANE_AT = (under ? 0.6 : 0.45) * NEAR, PLINTH = LIFT - 0.34;
     /** Where a length lies when it is set: on its plinths, the main's own height; or down in the trench. */
-    const SET_Z = under ? -0.25 * R_HS : LIFT;
+    const SET_Z = under ? -TRENCH_D + 0.1 + FLANGE_HS : LIFT;
     /** A cell's SADDLE: where it stands (a bend's, under the middle of its curve), which way its tube runs, its half sizes. */
     const saddleOf = (c: number) => {
       const k = j.cells[c], a = j.cells[Math.max(0, c - 1)], b = j.cells[Math.min(n - 1, c + 1)];
@@ -268,7 +278,7 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
       m.pegged = pk;
       for (const q of m.pegs) drop(q);
       m.pegs = [];
-      if (Pr) for (let c = k0; c <= n && c < k0 + 40; c++) {
+      if (Pr && f[0] < n) for (let c = k0; c <= n && c < k0 + 40; c++) {
         const a = by(Math.min(n, c), 0.4 * FAR), hh = (x: number, y: number) => (groundMode() === "smooth" ? drawnHeight(g, x + 0.5, y + 0.5) : hAt(c)), band = bandOf(Math.round(a.x), Math.round(a.y));
         const put = (id: string, turn: number, px: number, py: number) => { const sp = propSprite(Pr, id, turn, px, py, hh(px, py), scale), layer = bands.dynamicOf[band]; if (sp && layer) { sp.zIndex = px + py - band; layer.addChild(sp); M_.pegs.push(sp); } };
         put("stake", c & 3, a.x, a.y);
@@ -304,6 +314,32 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
         G.poly([...Q(x - hx, y + hy, z1), ...Q(x + hx, y + hy, z1), ...Q(x + hx, y + hy, z0), ...Q(x - hx, y + hy, z0)]).fill({ color: dark });
         G.poly([...Q(x - hx, y - hy, z1), ...Q(x + hx, y - hy, z1), ...Q(x + hx, y + hy, z1), ...Q(x - hx, y + hy, z1)]).fill({ color: top });
       };
+      /** A hole dug in the ground: its floor, and the two walls inside it the camera looks onto. */
+      const pit = (x: number, y: number, hx: number, hy: number, d: number, h: number) => {
+        const band = bandOf(Math.round(x), Math.round(y)), layer = bands.dynamicOf[band];
+        if (!layer) return;
+        let G = M_.stood.get(band);
+        if (!G) { G = new Graphics(); G.eventMode = "none"; G.context.batchMode = "batch"; G.zIndex = -0.05; layer.addChild(G); M_.stood.set(band, G); }
+        const Q = (u: number, v: number, z: number) => pt(scale, u, v, h + z);
+        // (No deeper than the far walls can drop inside its mouth: what lies below the near rim the camera cannot see.)
+        const dd = Math.min(d, 3.6 * Math.min(hx, hy));
+        G.poly([...Q(x - hx, y - hy, 0), ...Q(x + hx, y - hy, 0), ...Q(x + hx, y + hy, 0), ...Q(x - hx, y + hy, 0)]).fill({ color: TRENCH });
+        G.poly([...Q(x - hx, y - hy, 0), ...Q(x - hx, y + hy, 0), ...Q(x - hx, y + hy, -dd), ...Q(x - hx, y - hy, -dd)]).fill({ color: TRENCH_END });
+        G.poly([...Q(x - hx, y - hy, 0), ...Q(x + hx, y - hy, 0), ...Q(x + hx, y - hy, -dd), ...Q(x - hx, y - hy, -dd)]).fill({ color: TRENCH_SIDE });
+      };
+      /** A heap of earth: a frustum, its top and its two near slopes. */
+      const mound = (x: number, y: number, b: number, t: number, z: number, h: number) => {
+        const band = bandOf(Math.round(x), Math.round(y)), layer = bands.dynamicOf[band];
+        if (!layer) return;
+        let G = M_.stood.get(band);
+        if (!G) { G = new Graphics(); G.eventMode = "none"; G.context.batchMode = "batch"; G.zIndex = -0.05; layer.addChild(G); M_.stood.set(band, G); }
+        const Q = (u: number, v: number, zz: number) => pt(scale, u, v, h + zz);
+        G.poly([...Q(x - b, y - b, 0), ...Q(x + b, y - b, 0), ...Q(x + t, y - t, z), ...Q(x - t, y - t, z)]).fill({ color: SPOIL });
+        G.poly([...Q(x - b, y - b, 0), ...Q(x - b, y + b, 0), ...Q(x - t, y + t, z), ...Q(x - t, y - t, z)]).fill({ color: SPOIL });
+        G.poly([...Q(x + b, y - b, 0), ...Q(x + b, y + b, 0), ...Q(x + t, y + t, z), ...Q(x + t, y - t, z)]).fill({ color: SPOIL });
+        G.poly([...Q(x - b, y + b, 0), ...Q(x + b, y + b, 0), ...Q(x + t, y + t, z), ...Q(x - t, y + t, z)]).fill({ color: SPOIL_DARK });
+        G.poly([...Q(x - t, y - t, z), ...Q(x + t, y - t, z), ...Q(x + t, y + t, z), ...Q(x - t, y + t, z)]).fill({ color: SPOIL_TOP });
+      };
       // THE WELDERS' SCREEN: two panels on feet beyond the joint they are at, to keep the arc from the rest of the gang.
       if (!under && f[MAIN.weld] > 0.5 && f[MAIN.weld] < n) {
         const kw = Math.floor(f[MAIN.weld]), a = by(Math.max(0.5, kw), 0.36 * -1), along = Math.abs(Math.cos(a.heading)) > 0.5, hj = hAt(kw);
@@ -320,23 +356,33 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
           // little proud of the ground, and a prop across between them.
           if (pour >= 1 && f[SEWER.fill] < c + 0.5) {
             // (The near one over whatever is down in the trench; the far one behind it.)
-            for (const sg of [-1, 1]) { const e = by(c + 0.5, 0.29 * sg); box(e.x, e.y, along ? 0.46 : 0.012, along ? 0.012 : 0.46, -0.1, 0.24, h, 0xc9b25a, 0xd8c26a, 0xa8934a, sg > 0); }
-            for (const o of [-0.25, 0.25]) { const e = by(c + 0.5 + o); box(e.x, e.y, along ? 0.015 : 0.29, along ? 0.29 : 0.015, 0.12, 0.18, h, 0x8f959e, 0x8f959e, 0x6d737b, true); }
+            // Each a pair of sheets a tile — their tops, standing proud; the far pair lines the wall, drawn with it — and hydraulic struts across.
+            const fs = farSign(at.heading);
+            for (const sg of [-1, 1]) for (const o of [-0.24, 0.24]) {
+              const e = by(c + 0.5 + o, TRENCH_W * sg * fs);
+              box(e.x, e.y, along ? 0.235 : 0.012, along ? 0.012 : 0.235, -0.02, 0.22, h, 0xa3abb1, SHEET, 0x646c73, sg < 0);
+            }
+            for (const o of [-0.25, 0.25]) { const e = by(c + 0.5 + o); box(e.x, e.y, along ? 0.018 : TRENCH_W, along ? TRENCH_W : 0.018, 0.04, 0.12, h, 0xe7b43a, 0xd9a325, 0xa87b17, false); }
           }
           // A MANHOLE where the plan puts one: its concrete rings standing in the trench once its length is set; then,
           // the ground made good round it, its cover.
           if (j.marks?.includes(c) && f[SEWER.set] > c + 0.5) {
             if (f[SEWER.fill] > c + 0.5) { box(at.x, at.y, 0.13, 0.13, 0, 0.02, h, 0xc9c4b8, 0xbdb8ac, 0x9d988d); box(at.x, at.y, 0.09, 0.09, 0.02, 0.035, h, 0x3d4046, 0x2e3035, 0x2e3035); }
-            else box(at.x, at.y, 0.15, 0.15, -0.1, 0.14, h, 0xc9c4b8, 0xbdb8ac, 0x9d988d);
+            else box(at.x, at.y, 0.15, 0.15, -0.4, 0.14, h, 0xc9c4b8, 0xbdb8ac, 0x9d988d);
           }
         } else {
         // NOTHING where the main will stand on none: on a road, where it rides a frame or lies on the paving.
         const sd = saddleOf(c);
         if (!g.paved[sd.i]) {
         // The pit, growing, the shape of the footing to come; its spoil thrown up beside it.
-        box(sd.x, sd.y, (sd.hx + 0.07) * (0.5 + 0.5 * foot), (sd.hy + 0.07) * (0.5 + 0.5 * foot), 0, 0.015, h, pour > 0.35 ? 0x8d9296 : 0x3a2a1c, 0x3a2a1c, 0x3a2a1c);
-        const sp = by(c + 0.5, 0.3 * NEAR);
-        box(sp.x, sp.y, 0.07 * foot, 0.07 * foot, 0, 0.16 * foot, h, 0xa98660, 0x8b6a47, 0x6f5338);
+        // (Dug down: dark at its floor, its two far walls lit — what the camera sees into a hole.)
+        const px = (sd.hx + 0.07) * (0.5 + 0.5 * foot), py = (sd.hy + 0.07) * (0.5 + 0.5 * foot), dz = 0.9 * foot;
+        if (pour < 0.35) pit(sd.x, sd.y, px, py, dz, h);
+        else if (pour < 1) box(sd.x, sd.y, px, py, 0, 0.015, h, 0x8d9296, 0x8d9296, 0x8d9296);
+        // Its spoil in a heap beside it, thrown back round the footing once the concrete is in.
+        const heap = foot * (1 - Math.max(0, Math.min(1, (pour - 0.85) / 0.15)));
+        if (heap > 0.02) { const sp = by(c + 0.5, 0.3 * NEAR); mound(sp.x, sp.y, 0.1 * heap, 0.03 * heap, 0.55 * heap, h); }
+        else if (pour >= 1) box(sd.x, sd.y, sd.hx + 0.09, sd.hy + 0.09, 0, 0.012, h, SCAR, SCAR, SCAR);
         if (pour > 0 && pour < 1) {
           // FORMWORK round it, ply, the saddle's own shape; the concrete rising in it. Struck when it is up — and what
           // stands then is the main's very saddle. @see below, saddleMesh
@@ -766,9 +812,15 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
         for (const j of jobs) {
           if (j.kind === "dredge") continue;
           const f = Array.from({ length: LINE_STAGES[j.kind] }, (_, q) => lineFront(j, q)), n = j.cells.length;
-          /** A strip along the line from `a` to `b` tiles, `w` wide and `off` to its side, in short lengths each drawn with the tile it is on. */
-          const strip = (a: number, b: number, w: number, off: number, colour: number, alpha = 1, up = 0) => {
+          /**
+           * A band along the line from `a` to `b` tiles, between two edges each `s` to its side and `z` half steps up or
+           * down — `s` toward the camera's far side when `cam`, else to the line's own side — cut into short lengths each
+           * drawn with the tile it is on. An edge below the ground runs only from `a + lo` to `b - hi`.
+           */
+          const band = (a: number, b: number, s0: number, z0: number, s1: number, z1: number, colour: number, o: { cam?: boolean; zOf?: (p: number) => number; lo?: number; hi?: number; alpha?: number } = {}) => {
             if (b - a < 0.02) return;
+            const lo = a + (o.lo ?? 0), hi = b - (o.hi ?? 0), deep = (z: number) => z < 0;
+            if ((deep(z0) && deep(z1)) && hi - lo < 0.02) return;
             // CUT AT THE QUARTERS OF A TILE, so no piece lies across two tiles: a piece is drawn with the tile its middle is
             // on, and whatever of it lay on the next tile was drawn over by that tile's ground — a gap a tile.
             const cuts = [a];
@@ -776,27 +828,71 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
             cuts.push(b);
             for (let q = 0; q + 1 < cuts.length; q++) {
               if (cuts[q + 1] - cuts[q] < 1e-4) continue;
-              const p0 = alongLine(j.cells, cuts[q]), p1 = alongLine(j.cells, cuts[q + 1]);
-              const c = j.cells[Math.max(0, Math.min(n - 1, Math.floor((cuts[q] + cuts[q + 1]) / 2)))], flat = g.height[idx(g, c.x, c.y)];
-              const G = gfx((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
+              const c0 = cuts[q], c1 = cuts[q + 1];
+              if (deep(z0) && deep(z1) && (c1 <= lo || c0 >= hi)) continue;
+              const mid = alongLine(j.cells, (c0 + c1) / 2);
+              const c = j.cells[Math.max(0, Math.min(n - 1, Math.floor((c0 + c1) / 2)))], flat = g.height[idx(g, c.x, c.y)];
+              const fs = o.cam ? farSign(mid.heading) : 1;
+              // (Filed with the tile it lies on — the later, if it lies on two — not the line's: the ground is drawn a
+              // band at a time, and a later tile's would be drawn over it.)
+              const on = (sd: number) => ({ x: mid.x - Math.sin(mid.heading) * sd * fs, y: mid.y + Math.cos(mid.heading) * sd * fs });
+              const e0 = on(s0), e1 = on(s1), late = bandOf(Math.round(e1.x), Math.round(e1.y)) > bandOf(Math.round(e0.x), Math.round(e0.y)) ? e1 : e0;
+              const G = gfx(late.x, late.y);
               if (!G) continue;
+              // (What is below the ground shows nearer the camera than where it is: over the next tile's ground, which is
+              // drawn after this one. So each piece reaches back for what of the tile before shows over its own.)
+              const k = Math.cos(mid.heading) + Math.sin(mid.heading), ext = (z: number) => (z < 0 ? -z / 4 : 0);
+              const from = (z: number) => (k > 0 ? c0 - ext(z) : c0), to = (z: number) => (k < 0 ? c1 + ext(z) : c1);
               // (On the ground as it is drawn: a trench up a slope is cut up the slope.)
-              const side = (p: { x: number; y: number; heading: number }, s: number) => {
-                const x = p.x - Math.sin(p.heading) * s, y = p.y + Math.cos(p.heading) * s;
-                return pt(scale, x, y, (groundMode() === "smooth" ? drawnHeight(g, x + 0.5, y + 0.5) : flat) + up);
+              const side = (pp: number, sd: number, z: number) => {
+                const p = alongLine(j.cells, deep(z) ? Math.max(lo, Math.min(hi, pp)) : pp), zz = z * (o.zOf ? o.zOf(pp) : 1);
+                const x = p.x - Math.sin(p.heading) * sd * fs, y = p.y + Math.cos(p.heading) * sd * fs;
+                return pt(scale, x, y, (groundMode() === "smooth" ? drawnHeight(g, x + 0.5, y + 0.5) : flat) + zz);
               };
-              G.poly([...side(p0, off - w / 2), ...side(p1, off - w / 2), ...side(p1, off + w / 2), ...side(p0, off + w / 2)]).fill({ color: colour, alpha });
+              G.poly([...side(from(z0), s0, z0), ...side(to(z0), s0, z0), ...side(to(z1), s1, z1), ...side(from(z1), s1, z1)]).fill({ color: colour, alpha: o.alpha ?? 1 });
             }
           };
           if (j.kind === "sewer") {
-            // The scar of the filled trench till it is rolled; the open trench between the cut and the filling, its far
-            // wall lit, stone bedded along its floor once it is shored; and its spoil in a ridge on the far side.
-            strip(f[SEWER.roll], f[SEWER.fill], 0.58, 0, SCAR, 0.9);
-            strip(f[SEWER.fill], f[SEWER.cut], 0.6, 0, TRENCH);
-            strip(f[SEWER.fill], f[SEWER.cut], 0.12, -0.24, TRENCH_SIDE);
-            strip(f[SEWER.fill], f[SEWER.shore], 0.3, 0.06, 0x8f8b84);
-            strip(f[SEWER.fill], f[SEWER.cut], 0.2, -0.5, SPOIL);
-            strip(f[SEWER.fill], f[SEWER.cut], 0.08, -0.53, SPOIL_TOP);
+            // The scar of the filled trench till it is rolled. THE OPEN TRENCH, between the filling and the cut, as the
+            // camera sees into it: its floor, and its far wall, lit, topsoil over clay — no further down either than
+            // the near lip lets be seen; stone bedded along the floor once it is shored; the end that faces the camera.
+            // (Not a lid over the hole: a later tile's would be drawn over what stands in this one's.)
+            const a = f[SEWER.fill], b = f[SEWER.cut], W = TRENCH_W, D = TRENCH_D, d = D / 4;
+            band(f[SEWER.roll], a, -W + 0.01, 0, W - 0.01, 0, SCAR, { alpha: 0.9 });
+            if (b - a >= 0.02) {
+              const k = (p: number) => { const e = alongLine(j.cells, p); return Math.cos(e.heading) + Math.sin(e.heading); };
+              const clip = { cam: true, lo: k(a) < 0 ? d : 0, hi: k(b) > 0 ? d : 0 };
+              band(a, b, -W + d, -D, W, -D, TRENCH, clip);
+              band(a, b, -W + d, -D + 0.1, W - 0.05, -D + 0.1, TRENCH, clip);
+              band(a, Math.min(b, Math.floor(f[SEWER.shore])), -W + d, -D + 0.1, W - 0.05, -D + 0.1, BEDDING, { ...clip, hi: Math.floor(f[SEWER.shore]) < b ? 0 : clip.hi });
+              band(a, b, W, 0, W, -D, TRENCH_SIDE, clip);
+              band(a, b, W, 0, W, -0.3, TRENCH_TOP, clip);
+              // THE TRENCH SHEETS lining the far wall, tile by tile as it is shored: steel, a seam at each sheet's edge.
+              // (Drawn with the wall, not stood on the map: the next tile's ground would cut their feet off.)
+              const sheets = Math.min(b, Math.floor(f[SEWER.shore]));
+              if (sheets > a) {
+                band(a, sheets, W, 0, W, -D, SHEET, { ...clip, hi: sheets < b ? 0 : clip.hi });
+                for (let e = Math.ceil(a * 2) / 2; e <= sheets; e += 0.5) band(Math.max(a, e - 0.015), Math.min(sheets, e + 0.015), W, 0, W, -D, SHEET_SEAM, { cam: true, lo: -d, hi: -d });
+              }
+              for (const [p, out] of [[a, -1], [b, 1]] as const) {
+                const e = alongLine(j.cells, p);
+                if ((Math.cos(e.heading) + Math.sin(e.heading)) * out >= -1e-3) continue;
+                const G = gfx(e.x, e.y), fs = farSign(e.heading);
+                if (!G) continue;
+                const c = j.cells[Math.max(0, Math.min(n - 1, Math.floor(p - (out > 0 ? 1e-3 : 0))))], flat = g.height[idx(g, c.x, c.y)];
+                const S = (sd: number, z: number) => { const x = e.x - Math.sin(e.heading) * sd * fs, y = e.y + Math.cos(e.heading) * sd * fs; return pt(scale, x, y, (groundMode() === "smooth" ? drawnHeight(g, x + 0.5, y + 0.5) : flat) + z); };
+                G.poly([...S(-W, 0), ...S(W, 0), ...S(W, -D), ...S(-W + d, -D)]).fill({ color: TRENCH_END });
+                G.poly([...S(-W, 0), ...S(W, 0), ...S(W, -0.3), ...S(-W + 0.075, -0.3)]).fill({ color: TRENCH_TOP });
+              }
+              // THE SPOIL: a ridge along the far side, its crest rising and falling. Steep enough that its back is hidden
+              // behind its crest — a back drawn would show through the next tile's front — so its front is all there is:
+              // in shade at its foot, lit near the crest.
+              const ridge = (p: number) => 0.95 + 0.16 * Math.sin(p * 5.3 + j.id) + 0.08 * Math.sin(p * 13.1 + 2 * j.id);
+              const O = SPOIL_OFF * FAR_SIDE, fm = farSign(alongLine(j.cells, (a + b) / 2).heading), foot = O - fm * SPOIL_W, crest = O + fm * SPOIL_W * 0.15;
+              band(a, b, foot, 0, crest, 1, SPOIL_DARK, { zOf: ridge });
+              band(a, b, foot + (crest - foot) * 0.45, 0.55, crest, 1, SPOIL, { zOf: ridge });
+              band(a, b, foot + (crest - foot) * 0.8, 0.88, crest, 1, SPOIL_TOP, { zOf: ridge });
+            }
           }
           // (A MAIN has nothing drawn on the ground: it is the pipe itself that goes in. @see below)
         }

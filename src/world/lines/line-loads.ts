@@ -73,7 +73,7 @@ export function lineLorriesOut(town: Town, g?: Grid): Map<number, number> {
 const trackRun = (j: LineJob, head: { x: number; y: number }) =>
   Math.abs(head.x - j.cells[0].x) + Math.abs(head.y - j.cells[0].y) + 1 + lineFront(j, LINE_LAYS[j.kind]);
 /** How many lorries have been unloaded and are done with: three halves of a tile each. @see line-works (the same count) */
-export const lineTripsDone = (j: LineJob) => Math.max(0, Math.floor((lineFront(j, LINE_LAYS[j.kind]) * 2 - 1) / 3));
+export const lineTripsDone = (j: LineJob) => Math.max(0, Math.floor((lineFront(j, LINE_LAYS[j.kind]) * 2 - 1) / 3 + 1e-6));
 
 /** The lorries waiting at the road to go home, each already found its way: held till its turn off the track is done. By job and lorry. */
 const leaving = new Map<string, Mover>();

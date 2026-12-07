@@ -12,6 +12,7 @@ import { SERVICE_DEFS } from "../agents/needs";
 import { startLadder } from "../agents/unlocks";
 import { pinBeauty } from "../agents/beauty";
 import { commit, createHistory } from "../edit/commands";
+import { newLine, type LineKind } from "../lines/jobs";
 import {
   AI_BUILDINGS, DERELICT, LAB, LEVEE, OFFICES, PROJECT_BUILDINGS, RACK, SEAPORTS, SERVICES, structureDef, type StructureDef,
 } from "../structures/def";
@@ -37,7 +38,7 @@ export type FixtureId =
   | "roadShapes" | "avenue" | "plaza" | "splitTrap"
   | "river" | "inlet" | "harbour" | "bridge" | "crossing" | "spill" | "cascade" | "lake" | "islands" | "plunge"
   | "waterfall" | "brink"
-  | "firstRoad" | "projects" | "shops" | "singularity" | "bigtown" | "ascension" | "sewers" | "ports" | "pipeyard" | "glass" | "streets" | "traffic" | "cranes" | "shoal" | "hills" | "junctions" | "demolition" | "terrain" | "rough" | "farms" | "waterfront" | "wildfire" | "ground" | "flood" | "harvest" | "showcase";
+  | "firstRoad" | "projects" | "shops" | "singularity" | "bigtown" | "ascension" | "sewers" | "ports" | "pipeyard" | "glass" | "streets" | "traffic" | "cranes" | "shoal" | "hills" | "junctions" | "demolition" | "terrain" | "rough" | "farms" | "waterfront" | "wildfire" | "ground" | "flood" | "harvest" | "showcase" | "lineworks";
 
 const set = (g: Grid, x: number, y: number, h: number, ramp = 0) => {
   if (!inBounds(g, x, y)) return;
@@ -1409,7 +1410,7 @@ export function buildGround(g: Grid, material: number) {
  * tiles is what fits in one printed line of numbers, and building it into a
  * sixty-four square map would bury the thing it exists to show.
  */
-export const FIXTURE_SIZE: Partial<Record<FixtureId, number>> = { cranes: 48, brink: 5, crossing: 32, spill: 32, projects: 96, shops: 32, bigtown: 128, sewers: 48, pipeyard: 48, glass: 48, streets: 48, traffic: 48, hills: 48, junctions: 96, demolition: 48, terrain: 64, rough: 48, farms: 48, wildfire: 48, ground: 48, waterfront: 48, flood: 48, harvest: 48, showcase: 32 };
+export const FIXTURE_SIZE: Partial<Record<FixtureId, number>> = { cranes: 48, brink: 5, crossing: 32, spill: 32, projects: 96, shops: 32, bigtown: 128, sewers: 48, pipeyard: 48, glass: 48, streets: 48, traffic: 48, hills: 48, junctions: 96, demolition: 48, terrain: 64, rough: 48, farms: 48, wildfire: 48, ground: 48, waterfront: 48, flood: 48, harvest: 48, showcase: 32, lineworks: 40 };
 
 /**
  * Every fixture id, so `?fixture=` can be checked against something real.
@@ -1421,7 +1422,7 @@ export const FIXTURE_IDS: readonly FixtureId[] = [
   "flat", "ziggurat", "occluder", "rampFan", "roadShapes", "avenue", "plaza",
   "splitTrap", "river", "inlet", "harbour", "bridge", "crossing", "spill", "cascade", "lake", "islands",
   "plunge", "waterfall", "brink",
-  "firstRoad", "projects", "shops", "singularity", "bigtown", "ascension", "sewers", "ports", "pipeyard", "glass", "streets", "traffic", "cranes", "shoal", "hills", "junctions", "demolition", "terrain", "rough", "farms", "wildfire", "ground", "waterfront", "flood", "harvest", "showcase",
+  "firstRoad", "projects", "shops", "singularity", "bigtown", "ascension", "sewers", "ports", "pipeyard", "glass", "streets", "traffic", "cranes", "shoal", "hills", "junctions", "demolition", "terrain", "rough", "farms", "wildfire", "ground", "waterfront", "flood", "harvest", "showcase", "lineworks",
 ];
 
 export function applyFixture(g: Grid, id: FixtureId, material: number) {
@@ -1474,6 +1475,7 @@ export function applyFixture(g: Grid, id: FixtureId, material: number) {
     case "farms": buildFarms(g, material); recomputeHeightRange(g); return;
     case "flood": buildFlood(g, material); recomputeHeightRange(g); return;
     case "harvest": buildHarvest(g, material); recomputeHeightRange(g); return;
+    case "lineworks": buildLineWorks(g, material); recomputeHeightRange(g); return;
     case "wildfire": buildWildfire(g, material); recomputeHeightRange(g); return;
     case "ground": buildGround(g, material); recomputeHeightRange(g); return;
     case "waterfront": buildWaterfront(g, material); recomputeHeightRange(g); return;
@@ -1593,6 +1595,37 @@ export function buildShowcase(g: Grid, material: number, id: string | null) {
     vegAll(g, palette);
     for (const f of cmd.structures?.added ?? []) claimFields(g, palette, f);
   }
+}
+
+/**
+ * LINES BEING LAID, to watch (`?fixture=lineworks`, played): a garage and its yard on a road, a road down from it,
+ * and three lines ordered from the start — a WATER MAIN straight along the road, a SEWER TRUNK beside the road down,
+ * and a DRAIN round a corner — each with its crews to come from the yard. Small, so it runs at full rate. @see lines/jobs
+ */
+export function buildLineWorks(g: Grid, material: number) {
+  clear(g, material);
+  g.lineJobs = [];
+  for (let x = 1; x < g.w - 1; x++) g.paved[idx(g, x, 11)] = 1;
+  for (let y = 12; y < g.h - 2; y++) g.paved[idx(g, 20, y)] = 1;
+  const garage = structureDef("garage");
+  const cmd = garage && placeCommand(g, { ...garage, placement: undefined }, 4, 8);
+  if (cmd) commit(g, createHistory(), cmd);
+  type Cell = { x: number; y: number };
+  const order = (kind: LineKind, tool: string, a: Cell, b: Cell, cells: Cell[]) => {
+    // (Dated ahead: none of it is caught up on as time away while the map loads — it is ordered as the game starts.)
+    const j = newLine(g.nextLineJob++, kind, cells, { tool, brush: "line", anchor: a, head: b, ...(kind === "drain" ? { sewer: true } : {}) }, 1000, Date.now() + 3600_000);
+    if (kind === "sewer") j.marks = [0, cells.length - 1];
+    g.lineJobs.push(j);
+  };
+  const run = (a: Cell, b: Cell): Cell[] => {
+    const out: Cell[] = [];
+    for (let x = a.x; x !== b.x; x += Math.sign(b.x - a.x)) out.push({ x, y: a.y });
+    for (let y = a.y; ; y += Math.sign(b.y - a.y) || 1) { out.push({ x: b.x, y }); if (y === b.y) break; }
+    return out;
+  };
+  order("main", "pipe", { x: 6, y: 13 }, { x: 18, y: 13 }, run({ x: 6, y: 13 }, { x: 18, y: 13 }));
+  order("sewer", "sewer", { x: 22, y: 14 }, { x: 22, y: 30 }, run({ x: 22, y: 14 }, { x: 22, y: 30 }));
+  order("drain", "pipe", { x: 6, y: 18 }, { x: 14, y: 26 }, run({ x: 6, y: 18 }, { x: 14, y: 26 }));
 }
 
 /**
