@@ -464,7 +464,9 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer, standsAt?:
     // (The parked cars too, in their bays.)
     // (The parked cars too, in their bays; and the company's lorries off the road — in their yard, on a site. @see fleet)
     const off = offRoad(town);
-    for (const m of town.parked.length || off.length ? [...town.movers, ...town.parked, ...off] : town.movers) {
+    for (const was of town.parked.length || off.length ? [...town.movers, ...town.parked, ...off] : town.movers) {
+      // (Drawn turned by its turn across its lane as it steers: only drawn so. @see Mover.yaw)
+      const m = was.yaw ? { ...was, heading: was.heading + was.yaw } : was;
       // A BUILDER AT WORK is drawn by the site, where the work is: on the
       // frame, on the scaffold, in the yard. Here they would only be stood
       // wherever they were put down. @see projects/crew
@@ -700,8 +702,9 @@ export function inFront(a: Foot, b: Foot): boolean | null {
 /**
  * WHICH BAND EACH IS DRAWN IN, `at`, and whether under its buildings, `tuck`. Two whose outlines share a column of the
  * screen are drawn as they stand, the nearer over: one whose own front is a band short of the other's is raised to that
- * band — under its buildings, with the other, where one of them stands in front of it. `standsAt`: a building is on a
- * tile.
+ * band — under its buildings, with the other, where one of them stands in front of it. And one a building of its own
+ * band stands in front of — a car passing behind the corner of one across the road — is drawn under that band's
+ * buildings too. `standsAt`: a building is on a tile.
  */
 export function place(feet: readonly Foot[], standsAt?: (x: number, y: number) => boolean): void {
   for (const f of feet) { f.at = f.band; f.tuck = false; }
@@ -727,6 +730,7 @@ export function place(feet: readonly Foot[], standsAt?: (x: number, y: number) =
     });
     if (!moved) break;
   }
+  for (const f of feet) if (!f.tuck && f.at === f.band && behindOwn(f, standsAt) && mayTuck(f, f.band, standsAt)) f.tuck = true;
   // (Any one a tucked one is in front of, in its band, tucked too, to be drawn before it; where that one may not be,
   // the tucked one goes back to its own band.)
   for (let pass = 0; pass < 4; pass++) {
@@ -761,6 +765,21 @@ function raise(f: Foot, to: number, standsAt?: (x: number, y: number) => boolean
     }
   }
   return tuck ? "tuck" : "free";
+}
+/** A tile's outline, from its middle. */
+const TILE = [{ u: 0.5, v: 0.5 }, { u: 0.5, v: -0.5 }, { u: -0.5, v: -0.5 }, { u: -0.5, v: 0.5 }] as const;
+/** Whether a building of its own band stands in front of one, across a column of the screen, on a tile it is not on. */
+function behindOwn(f: Foot, standsAt?: (x: number, y: number) => boolean): boolean {
+  if (!standsAt) return false;
+  const cx = Math.round(f.x), cy = Math.round(f.y);
+  for (let j = cy - 2; j <= cy + 2; j++) {
+    const i = f.band - j;
+    if (Math.abs(i - cx) > 2 || !standsAt(i, j)) continue;
+    let on = false;
+    for (const p of f.pts) if (Math.round(f.x + p.u) === i && Math.round(f.y + p.v) === j) on = true;
+    if (!on && inFront(f, { x: i, y: j, pts: TILE, dz: 0, band: f.band }) === false) return true;
+  }
+  return false;
 }
 /** Whether one may be drawn under band `b`'s buildings: it stands on none of them. */
 function mayTuck(f: Foot, b: number, standsAt?: (x: number, y: number) => boolean): boolean {

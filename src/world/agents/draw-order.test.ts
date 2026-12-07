@@ -70,3 +70,15 @@ describe("a lane nearer, a band short", () => {
     expect(near.tuck || far.tuck).toBe(false);
   });
 });
+
+test("a bus going behind the corner of a building across the road is drawn under that band's buildings", () => {
+  // (Its nose a band on from its tail, the building on the near side of the road in the band of its nose.)
+  const bus = box(63.14, 37.88, 0.45);
+  expect(bus.band).toBe(63 + 39);
+  place([bus], (x, y) => x === 63 && y === 39);
+  expect(bus.tuck).toBe(true);
+  // (Not when the building is one it stands on: a lorry in its own yard.)
+  const lorry = box(63.14, 37.88, 0.45);
+  place([lorry], (x, y) => (x === 63 && y === 39) || (x === 64 && y === 38));
+  expect(lorry.tuck).toBe(false);
+});

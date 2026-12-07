@@ -39,7 +39,7 @@ function parking(g: Grid, secs: number) {
       if (a.park && b.park) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) < 0.6 && on(a) && on(b) && overlap(a, b)) {
         out.overlaps++;
-        if (process.env.DBG) console.log("OVER", (k * dt).toFixed(1), a.id, a.kind, !!a.park, a.side?.toFixed(2), a.speed.toFixed(2), "|", b.id, b.kind, !!b.park, b.side?.toFixed(2), b.speed.toFixed(2), Math.hypot(a.x - b.x, a.y - b.y).toFixed(2));
+        if (process.env.DBG) { const m = a.park ? b : a, o = a.park ? a : b, G = trafficOf(t, g).G, bay = m.bayTo ? G.bays[m.bayTo.bay] : undefined, ob = o.park ? G.bays[o.park.bay] : undefined; console.log("OVER", (k * dt).toFixed(1), m.id, "from", m.bayTo?.from?.toFixed(2), "left", (m.at[m.at.length - 1] - m.s).toFixed(2), "side", m.side?.toFixed(2), "dh", ((m.heading - (bay?.heading ?? m.heading)) * 57.3).toFixed(0), "leaving", m.leaving, "| other", o.id, !!o.park, "bayds", bay && ob ? (ob.s - bay.s).toFixed(2) : "-", "sameLane", bay && ob ? bay.lane === ob.lane : "-"); }
       }
     }
   }
@@ -59,6 +59,32 @@ describe("parking at the kerb", () => {
     expect(r.boarded).toBeGreaterThan(3);
     expect(r.overlaps).toBe(0);
     expect(r.gone).toBe(0);
+  });
+
+  test("in nose first, turned along the way in; where the bay behind is taken, in across from alongside, turned as it goes", () => {
+    const caps = { ...townCaps };
+    setTownCaps({ cars: 30, people: 10, every: 1 });
+    try {
+      const g = crossroads(1, 1), net = createNetwork(g), t = createTown();
+      let long = 0, tight = 0, turned = 0, over = 0;
+      const seen = new Set<number>(), tucked = new Set<number>();
+      for (let k = 0; k < 600 * 20; k++) {
+        stepTown(t, g, net, 0, 1 / 20);
+        for (const m of t.movers) {
+          const B = m.bayTo;
+          if (!B || (B.from === undefined && (m.side ?? 0) < 0.02)) continue;
+          if (!seen.has(m.id)) { seen.add(m.id); if (B.from !== undefined) long++; }
+          if (B.from === undefined && !tucked.has(m.id)) { tucked.add(m.id); tight++; }
+          const b = trafficOf(t, g).G.bays[B.bay], d = Math.atan2(Math.sin(m.heading - b.heading), Math.cos(m.heading - b.heading));
+          turned = Math.max(turned, Math.abs(d));
+          for (const o of [...t.movers, ...t.parked]) if (o !== m && o.kind !== "person" && Math.hypot(o.x - m.x, o.y - m.y) < 0.6 && overlap(m, o)) over++;
+        }
+      }
+      expect(long).toBeGreaterThan(20);
+      expect(tight).toBeGreaterThan(2);
+      expect(turned).toBeGreaterThan(0.3);
+      expect(over).toBe(0);
+    } finally { setTownCaps(caps); }
   });
 
   test("wide roads: the bays are out of the lanes", () => {

@@ -49,7 +49,7 @@ import { FAR_TURN, pointAt } from "./lanes/geometry";
 import { walkBetween, type Kerbside, type Walk } from "./lanes/walk";
 import { riderId, shirtOf, SHIRTS } from "./people/cast";
 import { aboard, bayNear, carNear, heldBays, kerbOf, PARK_CAP, refile, RESIDENT_SHARE, STAY } from "./parking";
-import { RING_OF, SETTLE_BUSES, SETTLE_TRAFFIC, buildLaneGraph, lanesSettle, type LaneGraph } from "./lanes/graph";
+import { BAYS_A_CELL, RING_OF, SETTLE_BUSES, SETTLE_TRAFFIC, buildLaneGraph, lanesSettle, type LaneGraph } from "./lanes/graph";
 import { NEIGHBOUR } from "../../iso/dir";
 import { structureAt } from "../grid";
 import type { Emergency } from "./emergency";
@@ -137,14 +137,23 @@ export type Mover = {
    * still to get in. @see agents/parking
    */
   park?: { bay: number; graph: LaneGraph; stay: number; door?: Place; trip?: Place; boarding: number };
-  /** On its way to park: the bay held for it, and the door it is visiting. */
-  bayTo?: { bay: number; door: Place };
+  /**
+   * On its way to park: the bay held for it, and the door it is visiting; and once it is turning in, how far short of
+   * the bay it began to, `from`. @see PARK_RUN
+   */
+  bayTo?: { bay: number; door: Place; from?: number };
   /** Walking out to a parked car to go in it: the car. */
   toCar?: number;
   /** WHO THEY ARE for how they look, where it is not themselves: one of a car's people, seen in it and seen on foot the same. @see cast whoOf */
   as?: number;
   /** Just out of a bay, or a stop, still pulling out from the kerb. */
   leaving?: boolean;
+  /**
+   * HOW FAR IT IS DRAWN TURNED off the way it faces, radians: steering across its lane — out from the kerb, in to a
+   * stop, out to get by. Drawn only: turned for real, its box swept whatever was beside it, and the traffic went
+   * otherwise (a town's landmarks came a tenth later). @see town-render
+   */
+  yaw?: number;
   /** A ROUTE BUS on a leg of its route; somebody going by bus; and waiting at the stop for it. @see buses */
   bus?: BusLeg;
   ride?: Ride;
@@ -288,6 +297,18 @@ const RUN_STEP_TILES = RUN_STEP_M * TILES_PER_M, CHILD_STEP_TILES = CHILD_STEP_M
  * parked in front of it.
  */
 const PULL_OUT_SPEED = 0.25, KERB_CLEAR = 0.1;
+/**
+ * PARKING AS A DRIVER DOES: in nose first along an S, facing along it, over `PARK_RUN` tiles where the bay behind is
+ * empty. Where it is taken — a gap not much longer than the car — in across once its tail is past the car behind, as
+ * before, but turned in as it rolls; and stood alongside, eased in stern first, its nose out by up to `TUCK_TURN`
+ * radians and straightened as it settles. (Swung in on an S there, its tail swept the car behind; backed in from further
+ * on, it held up a town's traffic.) And out, turned out as it goes. @see STEER_MAX
+ */
+const PARK_RUN = 0.9, TUCK_TURN = 0.26;
+/** The S: how far across, of the way, `u` of the way along; and how fast it goes across, there. */
+const ease = (u: number) => u * u * (3 - 2 * u), easeSlope = (u: number) => 6 * u * (1 - u);
+/** How far a car turns to the side as it moves across its lane, at most: the slope of its line. */
+const STEER_MAX = 0.35;
 /** How far short of its stop a bus starts to pull in, tiles. */
 const STOP_IN = 1.1;
 /** How fast a walker steps to the side, tiles a second. */
@@ -756,6 +777,7 @@ function trafficNow(T: Traffic, cars: readonly Mover[], walkers: readonly Mover[
     if (d.let > d.k && m.stuck > 3) { letGo(T, m, true); d.let = d.k; }
     const lane = d.lanes[d.k];
     const list = on.get(lane);
+    // (One to back into its bay is, to whoever comes behind, where it is going: they stop short of it, not under it.)
     const o = { m, s: m.s - d.start[d.k] };
     if (list) list.push(o); else on.set(lane, [o]);
     // GOING ACROSS: on both lanes, till it is clear of the one it left.
@@ -1179,6 +1201,8 @@ function portTo(T: Traffic, J: { id: number; centre: { x: number; y: number } },
  */
 function restSide(T: Traffic, now: ReturnType<typeof trafficNow>, m: Mover): number {
   const d = m.drive, l = d && d.graph === T.G ? T.G.lanes[d.lanes[d.k]] : undefined;
+  // (Into its bay along an S, once turning in.) @see PARK_RUN
+  if (m.bayTo?.from !== undefined) return m.side ?? 0;
   if (m.bayTo) {
     // In along the kerb from behind, or — the bay behind taken — from alongside it.
     // (Only once its tail is past the car parked behind the bay: in sooner, it would be in over it.)
@@ -1698,6 +1722,12 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
       // Its end a little past the line's, so it rolls on up to it rather than creeping.
       follow(A, m.speed, m.at[m.at.length - 1] - m.s, 0, -0.05);
       if (m.drive && m.drive.graph === T.G) driveLimit(t, T, m, now, h, A);
+      // PARKING: turning in, as it comes up to its bay — from further back where the bay behind is empty. @see PARK_RUN
+      const B = m.bayTo, bay = B && m.drive?.graph === T.G ? T.G.bays[B.bay] : undefined, left = m.at[m.at.length - 1] - m.s;
+      if (B && bay && B.from === undefined && left <= PARK_RUN && (m.side ?? 0) === 0) {
+        const behind = (now.parked.get(bay.lane) ?? []).some((p) => p.m !== m && p.s < bay.s && p.s > bay.s - 1.5 / BAYS_A_CELL);
+        if (!behind) B.from = Math.max(0.05, left);
+      }
       // Out of a bay: slowly, till it is clear of the car parked in front.
       if (m.leaving) {
         if ((m.side ?? 0) > KERB_CLEAR) A.cap = Math.min(A.cap, PULL_OUT_SPEED);
@@ -1749,6 +1779,25 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
     // (Out toward the middle and done getting by: back in briskly, out of the way of what comes.)
     const rate = m.kind === "person" ? WALK_SIDE_RATE : side < 0 && to > side ? BACK_IN_RATE : SIDE_RATE;
     if (side !== to) m.side = side < to ? Math.min(to, side + rate * h) : Math.max(to, side - rate * h);
+    // IN TO A BAY AND OUT OF ONE ALONG AN S: how far across, from how far along it is; and how it is turned, `steer`, the
+    // slope of its line. Otherwise turned by as much as it is moving across as it goes on.
+    let steer: number | undefined, exact = false, yaw = 0;
+    {
+      const B = m.bayTo, bay = B && m.drive?.graph === T.G ? T.G.bays[B.bay] : undefined;
+      if (B && bay && B.from !== undefined) {
+        const run = B.from, u = Math.min(1, Math.max(0, 1 - (m.at[m.at.length - 1] - m.s) / run));
+        m.side = bay.side * ease(u); steer = (bay.side * easeSlope(u)) / run; exact = true;
+      } else if (B && bay && m.side !== side) {
+        // (In across: nose first as it rolls, stern first stood alongside; straight again as it is in.)
+        const u = bay.side !== 0 ? Math.min(1, Math.max(0, (m.side ?? 0) / bay.side)) : 1;
+        yaw = (m.speed * h < 1e-3 ? -1 : 1) * handOf(m) * TUCK_TURN * Math.sin(Math.PI * u);
+        m.yaw = yaw;
+      } else if (drives(m) && m.side !== side) {
+        // (Out of a bay, nose first: turned out as it creeps off, however slowly.)
+        const on = Math.max(m.speed * h, m.leaving ? 1e-3 : 0);
+        if (on > 1e-4) yaw = Math.atan(handOf(m) * Math.max(-STEER_MAX, Math.min(STEER_MAX, ((m.side ?? 0) - side) / on)));
+      }
+    }
     const off = (m.side ?? 0) * handOf(m);
     m.x = p.x - p.dy * off;
     m.y = p.y + p.dx * off;
@@ -1765,10 +1814,12 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
       m.z = (zf + zb) / 2;
     }
     // Facing the way it goes, turned in over a moment, not snapped round.
-    const want2 = m.pause ? m.pause.face : Math.atan2(p.dy, p.dx);
+    const H = handOf(m), want2 = m.pause ? m.pause.face : steer !== undefined ? Math.atan2(p.dy + p.dx * H * steer, p.dx - p.dy * H * steer) : Math.atan2(p.dy, p.dx);
     let d = want2 - m.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    m.heading += d * Math.min(1, h * (drives(m) ? 10 : 14));
+    m.heading += exact ? d : d * Math.min(1, h * (drives(m) ? 10 : 14));
+    // (Its drawn turn eased toward the steer, and back.)
+    if (drives(m) && (yaw !== 0 || m.yaw)) { const y = (m.yaw ?? 0) + (yaw - (m.yaw ?? 0)) * Math.min(1, h * 8); m.yaw = Math.abs(y) < 1e-3 && yaw === 0 ? undefined : y; }
     // NEVER INTO ANOTHER: whatever the lanes let it do — on, out from the kerb, round — not a step that puts it against
     // a vehicle it was not against: one stood in a junction it did not see, a lorry off the road, a car parked. It
     // stands where it was. @see vehicleInWay
@@ -1799,7 +1850,8 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
     if (m.gone) { letGo(T, m, true); if (m.job) t.arrived.push(m); return false; }
     // (Into a bay: once in at the kerb.)
     const inBay = !m.bayTo || Math.abs((m.side ?? 0) - (T.G.bays[m.bayTo.bay]?.side ?? 0)) < 0.02;
-    if ((m.s >= m.at[m.at.length - 1] - 0.01 && inBay)) {
+    // (At it: one backing in, back to it; one going in otherwise, up to it; anything else, at the end of its way.)
+    if (m.s >= m.at[m.at.length - 1] - 0.01 && inBay) {
       letGo(T, m, true);
       if (m.job) t.arrived.push(m);
       // INTO ITS BAY, and its people out and off to the door.
@@ -1886,7 +1938,7 @@ function parkIn(t: Town, g: Grid, T: Traffic, m: Mover) {
   m.bayTo = undefined;
   if (!b || m.drive?.graph !== T.G) return;
   m.park = { bay: b.id, graph: T.G, stay: STAY[0] + rand(t) * (STAY[1] - STAY[0]), door, boarding: 0 };
-  m.x = b.x; m.y = b.y; m.heading = b.heading; m.speed = 0; m.side = m.sideTo = b.side;
+  m.x = b.x; m.y = b.y; m.heading = b.heading; m.speed = 0; m.side = m.sideTo = b.side; m.yaw = undefined;
   t.parked.push(m);
   walkers(t, g, T, m, door, false);
 }
