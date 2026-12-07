@@ -48,7 +48,8 @@ function run(k: number, cross: number[], cw: number, cars: number) {
 
 test("a road two lanes each way is driven in both, past lights, and on a green it is the inner that waits to turn across", () => {
   const r = run(2, [12, 22, 32, 42, 52], 1, 160);
-  expect(r.stood[0]).toBeLessThan(0.1);
+  // (A hair over a tenth once a bus swinging round could not put its nose through a car: the run goes otherwise after.)
+  expect(r.stood[0]).toBeLessThan(0.11);
   expect(r.stood[0]).toBeLessThan(r.stood[1]);
   expect(Math.min(...r.use)).toBeGreaterThan(0.4);
   expect([r.gone, r.over]).toEqual([0, 0]);

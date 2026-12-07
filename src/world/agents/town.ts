@@ -108,6 +108,10 @@ export type Mover = {
   drive?: Drive;
   /** Taken off the roads without arriving: its way there is gone. */
   gone?: boolean;
+  /** NOT ON THE ROAD YET: set off where something stands, it waits out of sight till there is room. @see putOn */
+  held?: boolean;
+  /** Seconds it has stood rather than drive into another. @see KNOT */
+  blocked?: number;
   /** The fastest it may take each point of its line for the bend there, tiles a second. @see bendsOf */
   bends?: Float32Array;
   /** AN EMERGENCY VEHICLE, which; and whether it is on a call, its blue lights on. @see agents/emergency */
@@ -362,6 +366,10 @@ const spacing = (m: Mover, o: Mover) => halfLength(m) + halfLength(o) + GAP;
  * anybody to undo it.
  */
 const STALLED = 45;
+/** Seconds a vehicle stands rather than drive into another before it is taken to be in a knot, and edges by. */
+const KNOT = 3;
+/** How far into each other two outlines may come before it counts — a share of their size: a hair, past what can be seen. */
+const OVERLAP_PAD = -0.08;
 /** Longer than this, half a length, tiles, a vehicle swings wide turning into a street a cell wide; and how far back, in its half lengths, it swings. */
 const LONG = 0.3;
 const TURN_SWING = 2.2;
@@ -960,8 +968,44 @@ function follow(A: Ahead, v: number, free: number, lead: number, s0: number) {
   A.idm = Math.max(A.idm, (want / Math.max(free, 0.01)) ** 2);
 }
 
+/**
+ * HOW FAR A VEHICLE MAY GO ON, straight, before it would touch one driving off the road (a leg) — where that one is,
+ * or anywhere on the next `reach` tiles of its way, turned as it would be there: null if never within `most`.
+ * (Not if it touches it already: it is getting clear.) With room to spare, {@link SWEPT_PAD}: that one turns as it
+ * goes, not at each place, and swings the wider for it.
+ */
+const SWEPT_PAD = 0.08;
+function sweptClear(m: Mover, l: Town["legs"][number], reach: number, most: number): number | null {
+  const o = l.m, c = Math.cos(m.heading), sn = Math.sin(m.heading);
+  const places: { x: number; y: number; heading: number }[] = [{ x: o.x, y: o.y, heading: o.heading }];
+  let ax = o.x, ay = o.y, gone = 0;
+  for (let k = l.k; k < l.pts.length && gone < reach; k++) {
+    const p = l.pts[k], d = Math.hypot(p.x - ax, p.y - ay);
+    if (d < 1e-4) continue;
+    const heading = Math.atan2(p.y - ay, p.x - ax) + (p.rev ? Math.PI : 0), n = Math.ceil(d / 0.15);
+    for (let i = 1; i <= n && gone + (d * i) / n <= reach + 0.15; i++) places.push({ x: ax + ((p.x - ax) * i) / n, y: ay + ((p.y - ay) * i) / n, heading });
+    gone += d; ax = p.x; ay = p.y;
+  }
+  // (Only those it could come to, near enough its line ahead.)
+  const R = halfLength(m) + halfLength(o) + 0.16 + 2 * SWEPT_PAD;
+  const near = places.filter((q) => {
+    const x = q.x - m.x, y = q.y - m.y, a = x * c + y * sn;
+    return Math.abs(x * sn - y * c) < R && a > -R && a < most + R;
+  });
+  // (Only if it is truly in the way already is it getting clear; near enough to it, it stops where it is.)
+  if (!near.length || near.some((q) => touches(m, { ...o, ...q }, 0))) return null;
+  const inIt = (a: number) => { const me = { ...m, x: m.x + c * a, y: m.y + sn * a }; return near.some((q) => touches(me, { ...o, ...q }, SWEPT_PAD)); };
+  // (Near it already, but going on takes it away: across in front of it, or past.)
+  if (inIt(0)) {
+    for (let a = 0.05; a <= 0.6; a += 0.05) if (!inIt(a)) return null;
+    return 0;
+  }
+  for (let a = 0.05; a <= most; a += 0.05) if (inIt(a)) return a - 0.05;
+  return null;
+}
+
 /** Half of two vehicles' widths, tiles: what one end on takes of a lane. */
-const LEG_WIDE = 0.19, HALF_WIDE = 0.1;
+const LEG_WIDE = 0.19;
 function driveLimit(t: Town, T: Traffic, m: Mover, now: ReturnType<typeof trafficNow>, h: number, A: Ahead): void {
   const d = m.drive!;
   const G = T.G;
@@ -978,20 +1022,12 @@ function driveLimit(t: Town, T: Traffic, m: Mover, now: ReturnType<typeof traffi
       // not in the way — each stopped for the other. Side on, it is as wide as it is long.)
       const turn = Math.abs(Math.sin(o.heading - m.heading)), wide = halfLength(o) * turn + LEG_WIDE;
       if (along > 0 && along < FOLLOW + 1 && Math.abs(dx * cy - dy * cx) < (o.speed > 0 ? Math.max(0.3, wide) : wide)) follow(A, v, along - spacing(m, o) + GAP, 0, GAP);
-      // (And one that has pulled out of its gate has the road, all the way to its lane: let out, not run up to.)
-      if (l.out) {
-        // (Short of the whole of it, lying as it does now.)
-        const reach = Math.max(HALF_WIDE, halfLength(o) * Math.abs(Math.cos(o.heading - m.heading)));
-        let ax = o.x, ay = o.y;
-        for (let k = l.k; k < l.pts.length; k++) {
-          const p = l.pts[k], n = Math.max(1, Math.ceil(Math.hypot(p.x - ax, p.y - ay) / 0.15));
-          for (let i = 1; i <= n; i++) {
-            const x = ax + ((p.x - ax) * i) / n - m.x, y = ay + ((p.y - ay) * i) / n - m.y, a = x * cx + y * cy;
-            // (Too near to stop short of it: past, and out of its way.)
-            if (a > half + reach && a < FOLLOW + 1 && Math.abs(x * cy - y * cx) < LEG_WIDE) follow(A, v, a - half - reach, 0, GAP);
-          }
-          ax = p.x; ay = p.y;
-        }
+      // (And one that has pulled out of its gate has the road, all the way to its lane: let out, not run up to — kept
+      // clear of the whole of it, as it swings, at every place on its way. So too one on its way off a site onto the
+      // road, while it comes: not one stood at a gate waiting for this one to go by.)
+      if ((l.out || (l.join && o.speed > 0)) && Math.abs(o.x - m.x) < FOLLOW + 2 && Math.abs(o.y - m.y) < FOLLOW + 2) {
+        const clear = sweptClear(m, l, Infinity, FOLLOW + 1);
+        if (clear !== null) follow(A, v, clear, 0, 0.02);
       }
     }
   }
@@ -1568,7 +1604,7 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
   const want = { cars: Math.min(townCaps.cars, trafficOf(t, g).room, Math.round(base.cars * busy.traffic * (1 - culture.remote))), people: Math.min(townCaps.people, Math.round((base.people + (t.strollers ?? 0)) * busy.traffic)) };
   // Everything that drives keeps its distance from everything else that does;
   // only the town's own trips count towards how many trips it has.
-  const cars = t.movers.filter(drives);
+  const cars = t.movers.filter((m) => drives(m) && !m.held);
   const tripCars = cars.filter((m) => !m.job && !m.bus).length + t.parked.filter((c) => c.park!.trip).length;
   // Shuttle Bus's share, on the routes where the town has them. @see stepBuses
   const routed = culture.shuttle && !!t.buses?.routes.length;
@@ -1591,7 +1627,7 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
       // To a door: to park near it, if there is a bay free. (Its way, and where it sets off, as it will be: then room there.)
       if (m && kind === "car" && trip![1].kind === "door") toBay(t, g, m, trip![0], trip![1]);
       // (Nor put down on somebody out on a crossing.)
-      if (m && !cars.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < START_CLEAR) && !t.movers.some((o) => o.walk?.on && Math.hypot(o.x - m.x, o.y - m.y) < ON_FOOT_CLEAR) && !amongParked(t, m)) t.movers.push(m);
+      if (m && !cars.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < START_CLEAR) && roomToStart(t, m) && !t.movers.some((o) => o.walk?.on && Math.hypot(o.x - m.x, o.y - m.y) < ON_FOOT_CLEAR) && !amongParked(t, m)) t.movers.push(m);
     }
   }
   t.untilPerson -= h;
@@ -1623,7 +1659,14 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
   thinkAgain(t, g, T, cars, now);
   const taken = new Set<string>();
   for (const m of t.movers) if (m.sit) taken.add(m.sit.seat);
+  // (Where everything is, a frame old: near enough to find what is within reach. @see indexVehicles)
+  const index = indexVehicles(t);
   for (const m of t.movers) {
+    // WAITING TO SET OFF, out of sight: on the road once there is room.
+    if (m.held) {
+      if (!roomToStart(t, m)) continue;
+      m.held = undefined;
+    }
     // SAT DOWN, until they've had their rest.
     if (m.sit) {
       m.sit.left -= h;
@@ -1691,6 +1734,7 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
       if (m.speed < 0.05) m.stuck += h; else m.stuck = 0;
       if (m.stuck > STALLED) m.gone = true;
     }
+    const was = drives(m) ? { s: m.s, side: m.side, x: m.x, y: m.y, heading: m.heading, z: m.z, pitch: m.pitch } : null;
     m.s += m.speed * h;
     let p = along(m, m.s);
     // A LONG VEHICLE ON A CURVE — a bus — faces from its tail to its nose, both on its way, and sits a little in toward the line between
@@ -1725,6 +1769,15 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
     let d = want2 - m.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     m.heading += d * Math.min(1, h * (drives(m) ? 10 : 14));
+    // NEVER INTO ANOTHER: whatever the lanes let it do — on, out from the kerb, round — not a step that puts it against
+    // a vehicle it was not against: one stood in a junction it did not see, a lorry off the road, a car parked. It
+    // stands where it was. @see vehicleInWay
+    // (Held so a while, it is in a knot — a corner too tight beside a bay, two each in the other's way — and edges by.)
+    if (was && (m.blocked ?? 0) < KNOT && (m.x !== was.x || m.y !== was.y || m.heading !== was.heading) && vehicleInWay(t, m, m, OVERLAP_PAD, was, index)) {
+      Object.assign(m, was);
+      m.speed = 0;
+      m.blocked = (m.blocked ?? 0) + h;
+    } else if (was && m.blocked) m.blocked = m.x === was.x && m.y === was.y ? m.blocked : undefined;
     // Pedalling: a turn of the pedals, 2π, a gear's distance.
     if (m.kind === "bike") m.phase += (h * m.speed * 2 * Math.PI) / (PEDAL_TURN_M * TILES_PER_M);
     if (m.kind === "person") {
@@ -2030,6 +2083,80 @@ export function sendOnJob(
   const m = setOff(t, g, kind, from, to, undefined, after);
   if (!m) return null;
   m.job = job;
-  t.movers.push(m);
+  // (One going on from where it stood too: its way on may start in the lane beside, over whatever is there.)
+  putOn(t, m);
   return m;
 }
+
+/**
+ * ONTO THE ROAD, a vehicle just set off: there now if nothing stands where it starts, else held out of sight till
+ * there is room — never put down on top of another. Whoever counts it as sent still finds it. @see Mover.held
+ */
+export function putOn(t: Town, m: Mover): void {
+  if (drives(m) && !roomToStart(t, m)) m.held = true;
+  t.movers.push(m);
+}
+
+/** Whether two vehicles' outlines come within `pad` of each other, tiles; or, `pad` below nought, overlap by more than that share of their size. */
+export function touches(a: Pick<Mover, "x" | "y" | "heading" | "kind" | "id" | "colour" | "siren" | "bus">, b: Pick<Mover, "x" | "y" | "heading" | "kind" | "id" | "colour" | "siren" | "bus">, pad: number): boolean {
+  // (Below nought, a share of their size: a car's sides are not let into another any more than its ends are.)
+  const k = pad < 0 ? 1 + pad : 1, p = pad < 0 ? 0 : pad;
+  const ha = halfLength(a) * k + p, hb = halfLength(b) * k + p, wa = (a.kind === "bike" ? 0.03 : 0.08) * k + p, wb = (b.kind === "bike" ? 0.03 : 0.08) * k + p;
+  const ca = Math.cos(a.heading), sa = Math.sin(a.heading), cb = Math.cos(b.heading), sb = Math.sin(b.heading);
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [ux, uy] of [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]]) {
+    const ra = ha * Math.abs(ca * ux + sa * uy) + wa * Math.abs(-sa * ux + ca * uy);
+    const rb = hb * Math.abs(cb * ux + sb * uy) + wb * Math.abs(-sb * ux + cb * uy);
+    if (Math.abs(dx * ux + dy * uy) > ra + rb) return false;
+  }
+  return true;
+}
+
+/**
+ * THE FIRST OF THE VEHICLES SHOWN — on the road, parked, or off it — that `m` would touch, standing at `at`, within
+ * `pad` tiles: and not one it touches where it stands already (it is getting clear of that). @see touches
+ */
+export function vehicleInWay(
+  t: Town, m: Mover, at: { x: number; y: number; heading: number }, pad: number,
+  already: boolean | { x: number; y: number; heading: number } = true, among?: VehicleIndex, skip?: (o: Mover) => boolean,
+): Mover | null {
+  const me = { ...m, x: at.x, y: at.y, heading: at.heading };
+  const before = already === true ? m : already ? { ...m, ...already } : null;
+  const hit = (o: Mover) => o !== m && o.id !== m.id && shown(o) && !skip?.(o)
+    && Math.abs(o.x - at.x) < 1.5 && Math.abs(o.y - at.y) < 1.5 && touches(me, o, pad) && !(before && touches(before, o, pad));
+  if (among) {
+    const cx = Math.floor(at.x / INDEX_CELL), cy = Math.floor(at.y / INDEX_CELL);
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) for (const o of among.get(i * 4096 + j) ?? []) if (hit(o)) return o;
+    return null;
+  }
+  for (const o of t.movers) if (hit(o)) return o;
+  for (const o of t.parked) if (hit(o)) return o;
+  for (const l of t.legs) if (hit(l.m)) return l.m;
+  for (const f of t.fleet) if (fleetShown(f) && hit(f.m)) return f.m;
+  return null;
+}
+/** A vehicle that is drawn, and so that others must not drive into: not waiting out of sight, nor on foot, nor at work. */
+const shown = (o: Mover) => drives(o) && !o.held && o.job?.role !== "working" && o.job?.role !== "cleaning";
+/** (Not a lorry stood out of sight, behind another in the shed.) */
+const fleetShown = (f: Town["fleet"][number]) => !f.away && !((f.home || f.waits) && f.deep);
+/** The vehicles shown, by where they were when it was made: a cell of {@link INDEX_CELL} tiles each. @see vehicleInWay */
+export type VehicleIndex = Map<number, Mover[]>;
+/** Wider than two vehicles' reach together, so the cells round one hold all it could touch. */
+const INDEX_CELL = 2;
+export function indexVehicles(t: Town): VehicleIndex {
+  const out: VehicleIndex = new Map(), seen = new Set<Mover>();
+  const add = (o: Mover) => {
+    if (!shown(o) || seen.has(o)) return;
+    seen.add(o);
+    const k = Math.floor(o.x / INDEX_CELL) * 4096 + Math.floor(o.y / INDEX_CELL), l = out.get(k);
+    if (l) l.push(o); else out.set(k, [o]);
+  };
+  for (const o of t.movers) add(o);
+  for (const o of t.parked) add(o);
+  for (const l of t.legs) add(l.m);
+  for (const f of t.fleet) if (fleetShown(f)) add(f.m);
+  return out;
+}
+
+/** Room where a vehicle starts: nothing on the road, parked, or off it in the way. */
+const roomToStart = (t: Town, m: Mover) => !vehicleInWay(t, m, m, 0.04, false);

@@ -32,6 +32,7 @@ import { NEIGHBOUR } from "../../../iso/dir";
 import { idx, inBounds, structureAt, type Grid } from "../../grid";
 import { connects, isPaved } from "../../roads/mask";
 import { roadsKey, streetsOf } from "../../roads/streets";
+import { YARD_DEFS } from "../../landmarks/yard";
 import { groundMode } from "../../render/ground-mode";
 import {
   add, arc, chaikin, cross, cubic, distToLine, dot, lengths, minRadius, norm, pointAt, right, sub, turnCurve, type Pt, FAR_TURN, KEEP, NEAR_TURN } from "./geometry";
@@ -620,12 +621,27 @@ function baysOf(g: Grid, streets: readonly Street[], lanes: readonly Lane[], cro
         const { x, y } = cellAt(a);
         return !connects(g, x, y, kerb) && inBounds(g, x + v.x, y + v.y);
       };
+      const away = dirOf(st.axis === "x" ? { x: 0, y: -sign } : { x: -sign, y: 0 });
+      const turnsBy = (a: number) => {
+        for (let k = -1; k <= 1; k++) {
+          if (a + k < st.a0 || a + k > st.a1) continue;
+          const [b0, b1] = st.span[a + k - st.a0], near = sign > 0 ? b1 : b0, far = sign > 0 ? b0 : b1;
+          const at = (b: number) => (st.axis === "x" ? { x: a + k, y: b } : { x: b, y: a + k });
+          const n = at(near), f = at(far);
+          if (connects(g, n.x, n.y, kerb) || connects(g, f.x, f.y, away)) return true;
+        }
+        return false;
+      };
       let cells: { a: number; x: number; y: number }[] = [];
       for (let a = st.a0 + BAY_CLEAR; a <= st.a1 - BAY_CLEAR; a++) {
         if (crossed.has(`${st.id},${a}`) || kept.has(`${st.id},${a},${sign}`)) continue;
         const c = cellAt(a), { x, y } = c;
         if (g.ramp[idx(g, x, y)] || connects(g, x, y, kerb) || !inBounds(g, x + v.x, y + v.y)) continue;
-        if (structureAt(g, x + v.x, y + v.y) < 0) continue;
+        const front = structureAt(g, x + v.x, y + v.y);
+        if (front < 0) continue;
+        // KEPT CLEAR where a long one swings: in front of a lorry yard, and by a road off either kerb, a cell either
+        // side of it — a lorry turning in or out puts its tail over the corner.
+        if (YARD_DEFS.includes(g.structures.get(front)?.def ?? "") || turnsBy(a)) continue;
         cells.push(c);
       }
       // A lay-by's runs, a few cells at most, each with a plain kerb beyond either end.

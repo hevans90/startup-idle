@@ -286,6 +286,8 @@ type Shown = {
   riders?: Riders | null;
   /** Its depth in its band, as last worked out: what it is sorted by may be older. @see misordered */
   z: number;
+  /** Where it stands this frame, its outline, and the band it is filed in (`band`, by its front) and drawn in (`at`). */
+  foot?: Foot;
   /** How far to either side of its place it is drawn at most, map units at scale 1. */
   reach: number;
 };
@@ -310,7 +312,7 @@ const LEAD_COLOUR = 0x2b2420;
 const BLUE = 0x4a8dff;
 const FLASHES = 2.5;
 
-export function createTownLayer(bands: BandLayer, renderer: Renderer): TownLayer {
+export function createTownLayer(bands: BandLayer, renderer: Renderer, standsAt?: (x: number, y: number) => boolean): TownLayer {
   const drawn = new Map<number, Shown>();
   const looks = new Map<string, Look>();
   let atlas = createAtlas(renderer), atScale = NaN;
@@ -375,27 +377,66 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer): TownLayer
   const file = (d: Shown, mx: number, my: number, front: readonly { u: number; v: number }[], dz: number) => {
     let band = -Infinity;
     for (const p of front) band = Math.max(band, Math.round(mx + p.u) + Math.round(my + p.v));
-    band = Math.max(0, Math.min(bands.bands.length - 1, band));
-    const z = mx + my - band + dz;
-    if (band !== d.band) {
-      d.c.parent?.removeChild(d.c);
-      d.c.zIndex = z;
-      bands.dynamicOf[band].addChild(d.c);
-      d.band = band;
-    }
-    d.z = z;
-    const l = filed.get(band);
-    if (l) l.push(d); else filed.set(band, [d]);
+    d.foot = { x: mx, y: my, pts: front, dz, band: Math.max(0, Math.min(bands.bands.length - 1, band)) };
+    filing.push(d);
   };
-  /** The movers of each band, as this frame files them. */
+  /** The movers as this frame files them; and of each band. */
+  const filing: Shown[] = [];
   const filed = new Map<number, Shown[]>();
-  /** Bands sorted again where one has come to be drawn the wrong side of another it is by — and only there. */
+  /**
+   * EACH INTO ITS BAND, and the bands sorted again where one has come to be drawn the wrong side of another it is by —
+   * and only there. Two whose outlines share a column of the screen are drawn as they stand, the nearer over: one a lane
+   * nearer whose own front is a band short of the other's is drawn in that band too, where nothing stands in front of it
+   * to be drawn over; and within a band they are put in order two by two, not by their middles. @see inFront
+   */
   const order = (scale: number) => {
+    const n = bands.bands.length;
+    for (const d of filing) d.foot!.at = d.foot!.band;
+    // (Raised, each to the band of one it is in front of, till none is behind: a few times over at most.)
+    const grid = new Map<number, Shown[]>();
+    for (const d of filing) {
+      const k = Math.floor(d.foot!.x) * 4096 + Math.floor(d.foot!.y), l = grid.get(k);
+      if (l) l.push(d); else grid.set(k, [d]);
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const a of filing) {
+        const fa = a.foot!, cx = Math.floor(fa.x), cy = Math.floor(fa.y);
+        for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) for (const b of grid.get(i * 4096 + j) ?? []) {
+          const fb = b.foot!;
+          if (b === a || fb.at! <= fa.at! || inFront(fa, fb) !== true || !mayRaise(fa, fb.at!)) continue;
+          fa.at = fb.at; moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    for (const d of filing) {
+      const band = Math.min(n - 1, d.foot!.at!);
+      if (band !== d.band) {
+        d.c.parent?.removeChild(d.c);
+        d.c.zIndex = d.foot!.x + d.foot!.y - band + d.foot!.dz;
+        bands.dynamicOf[band].addChild(d.c);
+        d.band = band;
+      }
+      const l = filed.get(band);
+      if (l) l.push(d); else filed.set(band, [d]);
+    }
+    filing.length = 0;
     for (const [band, l] of filed) {
+      stack(l, band);
       if (misordered(l, bands.dynamicOf[band].children, scale)) for (const d of l) if (d.c.zIndex !== d.z) d.c.zIndex = d.z;
       l.length = 0;
     }
     filed.clear();
+  };
+  /** Whether one may be drawn in a later band than its own: nothing stands just in front of it, between, to be drawn over. */
+  const mayRaise = (f: Foot, to: number) => {
+    if (!standsAt) return true;
+    for (const p of f.pts) {
+      const cx = Math.round(f.x + p.u), cy = Math.round(f.y + p.v);
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) if (cx + dx + cy + dy <= to && standsAt(cx + dx, cy + dy)) return false;
+    }
+    return true;
   };
 
   /** Where a point is on the screen: `l` forward and `w` to the right of (x, y) facing `heading`, tiles, `up` metres over `z`. */
@@ -453,6 +494,8 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer): TownLayer
       // frame, on the scaffold, in the yard. Here they would only be stood
       // wherever they were put down. @see projects/crew
       if (m.job?.role === "working") continue;
+      // (Nor one waiting out of sight to set off. @see Mover.held)
+      if (m.held) continue;
       live.add(m.id);
       const model = sheet && m.kind !== "person" ? modelFor(m) : null;
       const car = model ? sheet!.looks.get(model) ?? null : null;
@@ -643,6 +686,73 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer): TownLayer
 const PERSON_REACH = 8;
 
 type Filed = { c: Container; z: number; reach: number };
+
+/** A mover's place in the tile plane, its outline's points from there, how much nearer than its middle it sorts, and its bands. */
+export type Foot = { x: number; y: number; pts: readonly { u: number; v: number }[]; dz: number; band: number; at?: number };
+/**
+ * HOW FAR INTO THE SCREEN an outline reaches along one column of it (`x - y` fixed): the middle of where the column
+ * crosses it, in `x + y`. Null if it does not.
+ */
+function depthAt(f: Foot, col: number): number | null {
+  let lo = Infinity, hi = -Infinity;
+  const P = f.pts;
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+    const ax = f.x + P[i].u, ay = f.y + P[i].v, bx = f.x + P[j].u, by = f.y + P[j].v, a = ax - ay, b = bx - by;
+    if ((a - col) * (b - col) > 0) continue;
+    if (Math.abs(a - b) < 1e-9) { lo = Math.min(lo, ax + ay, bx + by); hi = Math.max(hi, ax + ay, bx + by); continue; }
+    const t = (col - a) / (b - a), d = ax + ay + t * (bx + by - ax - ay);
+    lo = Math.min(lo, d); hi = Math.max(hi, d);
+  }
+  return lo <= hi ? (lo + hi) / 2 : null;
+}
+/** The columns of the screen an outline covers, in `x - y`. */
+function columns(f: Foot): [number, number] {
+  let a = Infinity, b = -Infinity;
+  for (const p of f.pts) { const c = f.x + p.u - (f.y + p.v); a = Math.min(a, c); b = Math.max(b, c); }
+  return [a, b];
+}
+/**
+ * WHETHER ONE STANDS IN FRONT OF ANOTHER, as the camera sees them: their outlines across the same column of the screen,
+ * and the one nearer along it. Null if they share no column, or stand too far apart for one to be drawn over the other.
+ */
+export function inFront(a: Foot, b: Foot): boolean | null {
+  const [a0, a1] = columns(a), [b0, b1] = columns(b), c0 = Math.max(a0, b0), c1 = Math.min(a1, b1);
+  if (c1 - c0 < 0.01) return null;
+  const col = (c0 + c1) / 2, da = depthAt(a, col), db = depthAt(b, col);
+  if (da === null || db === null || Math.abs(da - db) > 1.5 || Math.abs(da - db) < 1e-6) return null;
+  return da + a.dz > db + b.dz;
+}
+/**
+ * A BAND'S MOVERS IN THE ORDER THEY ARE DRAWN: by their middles, but each drawn after any it stands in front of (and
+ * that before it) — a pair at a time, where they share a column. Their depths, `z`, nudged to keep that order.
+ */
+export function stack(l: { z: number; foot?: Foot }[], band: number): void {
+  for (const d of l) d.z = d.foot!.x + d.foot!.y - band + d.foot!.dz;
+  if (l.length < 2) return;
+  l.sort((a, b) => a.z - b.z);
+  const n = l.length, next = l.map(() => [] as number[]), need = new Array<number>(n).fill(0);
+  let any = false;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const f = inFront(l[i].foot!, l[j].foot!);
+    if (f === null) continue;
+    // (The farther drawn first: i, unless i is the nearer.)
+    const [p, q] = f ? [j, i] : [i, j];
+    next[p].push(q); need[q]++;
+    if (f) any = true;
+  }
+  if (!any) return;
+  // Kahn's: the farthest-in first, of those with nothing left to wait for; in a knot, by the middles.
+  const out: typeof l = [], done = new Array<boolean>(n).fill(false);
+  while (out.length < n) {
+    let k = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && need[i] === 0) { k = i; break; }
+    if (k < 0) for (let i = 0; i < n; i++) if (!done[i]) { k = i; break; }
+    done[k] = true; out.push(l[k]);
+    for (const q of next[k]) need[q]--;
+  }
+  let z = -Infinity;
+  for (const d of out) { d.z = Math.max(d.z, z + 1e-4); z = d.z; }
+}
 
 /**
  * Whether a band's movers must be sorted again: one of them sorted the wrong side of another, or of something

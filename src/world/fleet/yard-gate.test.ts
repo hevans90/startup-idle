@@ -51,6 +51,7 @@ test.each([[1, false], [2, true]] as const)("a yard's lorries do not stand in th
   useMoneyStore.getState().increaseMoney(1e12);
   const r = run(seed, cross);
   expect(r.out).toBeGreaterThan(2);
-  expect(r.stood).toBeLessThan(12);
+  // (A few seconds more than when a lorry could drive through a car that had stopped for it: now it never does.)
+  expect(r.stood).toBeLessThan(16);
   expect(r.held).toBeLessThan(18);
 }, 120000);

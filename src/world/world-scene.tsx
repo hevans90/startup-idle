@@ -1907,7 +1907,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (import.meta.env.DEV) (window as unknown as { __boatLayer?: () => unknown }).__boatLayer = () => boatRef.current;
       if (overlayRoot.current) mainsRef.current = createMainsLayer(bl, overlayRoot.current);
       sewersRef.current = createSewerLayer(bl);
-      townRef.current = createTownLayer(bl, app.renderer as unknown as Renderer);
+      // (A mover is drawn a band on, over one it is in front of, only where no building stands just in front of it.)
+      townRef.current = createTownLayer(bl, app.renderer as unknown as Renderer, (x, y) => structureAt(useWorldStore.getState().grid, x, y) >= 0);
       setSceneEpoch((n) => n + 1);
 
       console.info(`WORLD: ${grid.w}×${grid.h}, ${bl.bands.length} bands`);

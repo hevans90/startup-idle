@@ -9,7 +9,7 @@
 import { idx, type Grid } from "../grid";
 import { roadHeightAt } from "../agents/roads";
 import { halfLength } from "../agents/cars/fleet";
-import { planAgain, type Mover, type Town } from "../agents/town";
+import { planAgain, touches, vehicleInWay, type Mover, type Town } from "../agents/town";
 
 /** A place on a leg: where; how far over the ground there it rides (a yard stands on a plinth), half steps. */
 export type LegPoint = {
@@ -31,6 +31,8 @@ export type Leg = {
   join?: Mover;
   /** Seconds it has given way at a gate, and that it has pulled out. */
   gave?: number; out?: boolean;
+  /** Seconds it has stood rather than drive into another. @see LOCKED */
+  blocked?: number;
   /** Seconds it has been held. @see LegPoint.hold */
   stood?: number;
 };
@@ -47,7 +49,7 @@ export function roomAt(town: Town, at: { x: number; y: number; heading: number }
   const hit = (o: Mover) => {
     if (gives?.(o)) return false;
     // (Nor one stood at its work, off the road: a builder's car on its site.)
-    if (o === skip || o.id === skip?.id || o.kind === "person" || o.job?.role === "working" || o.job?.role === "cleaning") return false;
+    if (o === skip || o.id === skip?.id || o.held || o.kind === "person" || o.job?.role === "working" || o.job?.role === "cleaning") return false;
     const dx = o.x - at.x, dy = o.y - at.y, along = dx * cx + dy * cy, across = Math.abs(dx * cy - dy * cx);
     // (Nor, for a place on the road, one going the other way in the lane beside it: stood there to let this one by, it and this each waited for the other.)
     if (!ahead && across > OTHER_LANE && Math.cos(o.heading - at.heading) < -0.7) return false;
@@ -67,18 +69,24 @@ const GAP_IN = 1.6, GAP_WAITED = 0.8;
 function clearOut(town: Town, leg: Leg, half: number, seconds: number): boolean {
   const j = leg.join, m = leg.m;
   if (j && !roomAt(town, j, half, m)) return false;
+  // EVERY PLACE ON ITS WAY, turned as it will be there: none touching anything there now, or there by the time it is.
+  const places: { x: number; y: number; heading: number }[] = [];
   let ax = m.x, ay = m.y;
   for (let k = leg.k; k < leg.pts.length; k++) {
     const p = leg.pts[k], d = Math.hypot(p.x - ax, p.y - ay), n = Math.max(1, Math.ceil(d / 0.12));
-    for (let i = 1; i <= n; i++) {
-      const x = ax + ((p.x - ax) * i) / n, y = ay + ((p.y - ay) * i) / n;
-      for (const o of town.movers) {
-        if (o.id === m.id || o.id === j?.id || o.kind === "person" || o.job?.role === "working" || o.job?.role === "cleaning") continue;
-        const dx = x - o.x, dy = y - o.y, c = Math.cos(o.heading), s = Math.sin(o.heading), along = dx * c + dy * s;
-        if (Math.abs(dx * s - dy * c) < 0.2 && along > -(halfLength(o) + 0.1) && along < halfLength(o) + 0.15 + o.speed * seconds) return false;
-      }
-    }
+    const heading = d > 1e-4 ? Math.atan2(p.y - ay, p.x - ax) + (p.rev ? Math.PI : 0) : m.heading;
+    for (let i = 1; i <= n; i++) places.push({ x: ax + ((p.x - ax) * i) / n, y: ay + ((p.y - ay) * i) / n, heading });
     ax = p.x; ay = p.y;
+  }
+  for (const o of town.movers) {
+    if (o.id === m.id || o.id === j?.id || o.held || o.kind === "person" || o.job?.role === "working" || o.job?.role === "cleaning") continue;
+    if (!places.some((q) => Math.abs(q.x - o.x) < 3 && Math.abs(q.y - o.y) < 3)) continue;
+    // (Where it is, and on along its way as far as it goes in the time.)
+    const c = Math.cos(o.heading), sn = Math.sin(o.heading), go = o.speed * seconds + 0.1;
+    for (let a = -0.05; a <= go; a += 0.15) {
+      const at = { ...o, x: o.x + c * a, y: o.y + sn * a };
+      if (places.some((q) => touches({ ...m, ...q }, at, 0.04))) return false;
+    }
   }
   return true;
 }
@@ -94,6 +102,12 @@ function facing(town: Town, o: Mover, m: Mover): boolean {
   const ex = m.x - o.x, ey = m.y - o.y;
   return (ex * dx + ey * dy) / d > 0 && Math.abs(ex * dy - ey * dx) / d < IN_WAY;
 }
+/**
+ * How far two vehicles' outlines may come into each other, a share of their size (a hair: no more than can be seen),
+ * before one driving off the road stops for the other; and how long it stands so — the two in each other's way for good —
+ * before it edges by. (Not for the company's own lorries: in the yard and its gate they give way by turns. @see facing)
+ */
+const CONTACT = -0.05, LOCKED = 3;
 /** Half a vehicle's width, and a hair: two nearer than this are touching. */
 const HALF_WIDE = 0.1, HAIR = 0.02;
 /** Whether one vehicle, at a place, would be touching another as that stands. */
@@ -173,6 +187,7 @@ export function stepLegs(town: Town, g: Grid, dt: number): void {
       // (Slower into a stop and into the last of it: it does not arrive at a run.)
       const last = leg.k === leg.pts.length - 1, v = leg.speed * (p.stop || last ? Math.min(1, 0.4 + d * 1.5) : 1), step = v * left;
       const up = p.up ?? 0;
+      const h0 = m.heading;
       if (d > 1e-4) {
         // Its nose the way it goes — or its tail, backing — swung there no faster than a lorry swings.
         const want = Math.atan2(dy, dx) + (p.rev ? Math.PI : 0);
@@ -180,6 +195,19 @@ export function stepLegs(town: Town, g: Grid, dt: number): void {
         while (turn > Math.PI) turn -= 2 * Math.PI;
         while (turn < -Math.PI) turn += 2 * Math.PI;
         m.heading += Math.max(-LEG_TURN * left, Math.min(LEG_TURN * left, turn));
+      }
+      // NEVER INTO ANOTHER: where it would be next, turned as it would be, touching nothing it is not touching now —
+      // impatient or not, unless the two are in a knot. @see LOCKED
+      {
+        const k = Math.min(1, step / Math.max(d, 1e-6)), next = { x: m.x + dx * k, y: m.y + dy * k, heading: m.heading };
+        m.heading = h0;
+        const ours = (o: Mover) => !!o.fleet || town.legs.some((l) => l.m === o) || town.fleet.some((f) => f.m === o);
+        const into = (at: { x: number; y: number; heading: number }) => d > 1e-4 && (leg.blocked ?? 0) < LOCKED && !!vehicleInWay(town, m, at, CONTACT, true, undefined, ours);
+        // (Its tail swung into one beside it: on a little before it turns.)
+        const turned = into(next);
+        if (turned && into({ ...next, heading: h0 })) { leg.blocked = (leg.blocked ?? 0) + left; m.speed = 0; break; }
+        leg.blocked = 0;
+        m.heading = turned ? h0 : next.heading;
       }
       if (d <= step) {
         m.x = p.x; m.y = p.y; leg.up = up;
