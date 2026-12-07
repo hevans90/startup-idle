@@ -46,7 +46,7 @@ import { useSessionStore } from "../../state/session.store";
 import { ROUTE_BONUS } from "../events/defs/convoy";
 import { damagedAs, repairedIn } from "../events/damage";
 import { liveLeadership } from "../agents/leaders";
-import { deskPerks } from "../agents/desk-perks";
+import { coffeeOf, deskPerks } from "../agents/desk-perks";
 import { conferenceNear } from "../events/convoy";
 import { structureDef } from "../structures/def";
 import { workplaceKind } from "../agents/commute";
@@ -138,9 +138,10 @@ function gather(): BadgeContext {
   const lead = net ? liveLeadership(st.grid, net, useTeamLeadersEmployeesStore.getState().employees, moods) : null;
   const perks = new Map<number, string[]>();
   if (lead) {
+    const coffee = coffeeOf(st.grid);
     for (const s of st.grid.structures.values()) {
       if (s.build || !workplaceKind(s.def)) continue;
-      const { why } = deskPerks(st.grid, lead, s);
+      const { why } = deskPerks(st.grid, lead, s, coffee);
       if (why.length) perks.set(s.id, why);
     }
   }

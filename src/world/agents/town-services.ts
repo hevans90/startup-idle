@@ -169,13 +169,28 @@ export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage
 
   // CLOSING: a service with no home of its kind near — as the crow flies for a park off the roads.
   const homes = [...g.structures.values()].filter((s) => !s.build && housedBy(s.def) && residentsIn(s) > 0);
+  // (The homes kept by where they stand and by where their doors are, a cell `RANGE` across: every home of a
+  // town asked for every service was most of this step in a big one.)
+  const across = Math.ceil(g.w / RANGE) + 2, cellOf = (x: number, y: number) => (Math.floor(y / RANGE) + 1) * across + Math.floor(x / RANGE) + 1;
+  const standing = new Map<number, Structure[]>(), doored = new Map<number, Structure[]>();
+  const keep = (m: Map<number, Structure[]>, k: number, h: Structure) => { const l = m.get(k); if (l) l.push(h); else m.set(k, [h]); };
+  for (const h of homes) {
+    keep(standing, cellOf(h.x, h.y), h);
+    const d = doors.get(h.id);
+    if (d !== undefined) keep(doored, cellOf(d % g.w, Math.floor(d / g.w)), h);
+  }
+  const around = (m: Map<number, Structure[]>, x: number, y: number, ok: (h: Structure) => boolean) => {
+    const k = cellOf(x, y);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const h of m.get(k + dy * across + dx) ?? []) if (ok(h)) return true;
+    return false;
+  };
   for (const s of g.structures.values()) {
     const sv = s.build ? null : serviceIn(s);
     if (!sv) continue;
     const who = NEED_KIND[serviceDef(sv)!.need], door = doors.get(s.id);
-    const near = homes.some((h) => housedBy(h.def)!.id === who && (door === undefined
-      ? Math.max(Math.abs(h.x - s.x), Math.abs(h.y - s.y)) <= RANGE
-      : doors.has(h.id) && manhattan(door, doors.get(h.id)!, g.w) <= RANGE));
+    const near = door === undefined
+      ? around(standing, s.x, s.y, (h) => housedBy(h.def)!.id === who && Math.max(Math.abs(h.x - s.x), Math.abs(h.y - s.y)) <= RANGE)
+      : around(doored, door % g.w, Math.floor(door / g.w), (h) => housedBy(h.def)!.id === who && manhattan(door, doors.get(h.id)!, g.w) <= RANGE);
     if (near) { t.idle.delete(s.id); continue; }
     const idle = (t.idle.get(s.id) ?? 0) + step;
     if (idle < CLOSE_AFTER) { t.idle.set(s.id, idle); continue; }

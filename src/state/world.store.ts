@@ -883,7 +883,17 @@ export const startFixture = () => START_FIXTURE;
  * one of them and the first grid is built before the store exists.
  */
 const START_GEN = loadGenParams();
-const START_SIZE = (START_FIXTURE && FIXTURE_SIZE[START_FIXTURE]) ?? START_GEN.size;
+/**
+ * `?size=N`, in dev: a first map N tiles across whatever the fixture or the
+ * slider says, for measuring maps bigger than either offers. Not clamped: a
+ * size the device refuses is one of the things being measured. @see ceilingFor
+ */
+function sizeFromUrl(): number | null {
+  if (!import.meta.env.DEV || typeof location === "undefined") return null;
+  const n = Number(new URLSearchParams(location.search).get("size"));
+  return Number.isInteger(n) && n >= 8 ? n : null;
+}
+const START_SIZE = sizeFromUrl() ?? (START_FIXTURE && FIXTURE_SIZE[START_FIXTURE]) ?? START_GEN.size;
 
 const INITIAL_GRID = freshGrid(START_SIZE, START_SIZE);
 if (START_FIXTURE) applyFixtureTo(INITIAL_GRID, START_FIXTURE, GRASS);

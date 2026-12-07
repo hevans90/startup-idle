@@ -45,6 +45,7 @@ bun run dev
 
 - **The editor:** open `/?world=1`. It is a map editor with terrain, water, roads and building tools, plus panels for views, time of day and performance.
 - **Test maps:** `/?fixture=<name>` opens a ready-made scene that is never saved, for example `bigtown`, `singularity` (the AI as the Model), `ascension`, `river`, `ports`, `sewers`, `farms`, `flood`, `lineworks` (a main, a drain and a sewer being laid: footings, a real trench with shoring and its spoil, the crane, the fill). The full list is in `src/world/debug/fixture-list.ts`.
+- **Pick a map size:** `?size=384` (dev only) makes the first map that many tiles across, past the slider's 128, for measuring big maps; with `?fixture=bigtown` the town fills it.
 - **Don't save the map:** `?nosave` loads the saved map but never writes it. Benchmarks need it.
 - **Pick a season:** `?year=0.375` holds the calendar at midsummer (0 is the start of spring, each season a quarter); without it the calendar runs.
 - **Dev panel:** press <kbd>`</kbd> (backquote) in a dev build for cheats.

@@ -429,6 +429,11 @@ const HALO = 0.55, HALO_MIN = 0.035, HALO_MIN_Z = 0.16;
 /** The most of a frame given to working windows out, ms: what is left is owed to the frames after. */
 const BUDGET_MS = 3;
 
+/** One lit building's windows as last worked out, and what from. */
+type Kept = { sig: string; verts: Float32Array; band: Int32Array; lights: Float32Array; shown: number };
+/** How often, at most, the windows' lights are packed again while buildings are still owed, ms. @see sync */
+const LIGHTS_EVERY = 250;
+
 /** A band's windows: a mesh, drawn after what is built in it. */
 type Part = { mesh: Mesh<Geometry, Shader>; vb: Buffer; ib: Buffer; quads: number };
 
@@ -479,20 +484,26 @@ export function createLitWindows(bands: BandLayer): LitWindows {
   let seen = "", shown = 0;
   let lights: ArrayLike<number> = [], rev = 0;
   /** Each lit building's windows as last worked out, and what they were worked out from. @see sync */
-  const built = new Map<number, { sig: string; verts: Float32Array; band: Int32Array; lights: Float32Array; shown: number }>();
+  const built = new Map<number, Kept>();
   /** The map as it stood then: the ground and what is built, a quarter-tile; the decks, a tile. */
   let was = { heights: new Float32Array(0), casts: new Float32Array(0), deck: new Uint8Array(0), deckZ: new Int8Array(0), w: 0 };
   /** The tiles changed since the last time, summed from the corner. @see sync */
   let dirty = new Int32Array(0);
   /** The buildings whose windows are still to be worked out again: a few milliseconds' worth a frame. @see BUDGET_MS */
   const owed = new Set<number>();
+  /** Which buildings have windows in each band. @see sync */
+  const inBand = new Map<number, Set<number>>();
+  /** The lit buildings in the order last given, for their lights' order; and whether the lights are behind the windows. */
+  let order: ReadonlyMap<number, unknown> = new Map(), stale = false, lightsAt = -Infinity;
+  /** Everything kept, let go: the map is another size. */
+  const forget = () => { built.clear(); owed.clear(); inBand.clear(); shown = 0; for (const b of [...parts.keys()]) dropPart(b); stale = true; };
   let packed: { k: number; rev: number; data: Float32Array; n: number } | null = null;
   return {
     sync(g, gm, lit, scale, key) {
       // (Nothing new, and nothing left over from last time to work out.)
       const fresh = key !== seen;
-      if (!fresh && owed.size === 0) return;
-      seen = key; rev++;
+      if (!fresh && owed.size === 0 && !stale) return;
+      seen = key;
       const S = SHADE_PER_TILE, W = gm.w * S;
       // WHERE THE MAP HAS CHANGED since the last time, tiles: what is built and the ground under it, a quarter-tile
       // at a time, and the bridges' decks. A building's windows are worked out again only if it is itself another
@@ -502,14 +513,14 @@ export function createLitWindows(bands: BandLayer): LitWindows {
       // either end of a town are those two places, and not everything between them.)
       const TW = g.w + 1, TH = g.h + 1;
       if (dirty.length !== TW * TH) dirty = new Int32Array(TW * TH);
-      dirty.fill(0);
+      if (fresh) dirty.fill(0);
       let any = false;
       /** The changed tiles themselves, while they are few. */
       const where: number[] = [];
       const all = fresh && (was.heights.length !== gm.heights.length || was.deck.length !== g.deck.length || was.w !== gm.w);
       if (all) {
         was = { heights: gm.heights.slice(), casts: gm.casts.slice(), deck: g.deck.slice(), deckZ: g.deckZ.slice(), w: gm.w };
-        built.clear(); owed.clear();
+        forget();
       } else if (fresh) {
         const hs = gm.heights, cs = gm.casts, ph = was.heights, pc = was.casts;
         for (let i = 0; i < hs.length; i++) {
@@ -553,105 +564,114 @@ export function createLitWindows(bands: BandLayer): LitWindows {
         }
         return false;
       };
-      const live = new Set<number>();
-      if (import.meta.env?.DEV) { const c = (globalThis as { __litCheck?: { calls?: number; redone?: number; log?: unknown[] } }).__litCheck; if (c) { c.calls = (c.calls ?? 0) + 1; c.redone ??= 0; let n = 0; if (any) for (let y = 1; y < TH; y++) for (let x = 1; x < TW; x++) { const o = y * TW + x; if (dirty[o] - dirty[o - 1] - dirty[o - TW] + dirty[o - TW - 1] > 0) n++; } (c.log ??= []).push([all ? 'all' : n, c.redone]); } }
-      let glows = 0;
-      shown = 0;
+      // THE BANDS WHOSE WINDOWS ARE OTHER THAN THEY WERE, and only those laid and sent again: every band of a town
+      // of twenty thousand buildings, sent on each frame that any one building was still owed, was thirty
+      // megabytes and a twentieth of a second a frame for the minute it took to get through them.
+      const touched = new Set<number>();
+      /** A building's windows put in place of what it had, or taken away. */
+      const put = (id: number, made: Kept | null) => {
+        const old = built.get(id);
+        if (old) {
+          for (const b of old.band) { touched.add(b); inBand.get(b)?.delete(id); }
+          shown -= old.shown;
+        }
+        if (!made) { built.delete(id); return; }
+        built.set(id, made);
+        shown += made.shown;
+        for (const b of made.band) { touched.add(b); let ids = inBand.get(b); if (!ids) inBand.set(b, (ids = new Set())); ids.add(id); }
+      };
+      const sigOf = (s: Structure, colour: number, bias: number) => {
+        const def = structureDef(s.def);
+        return `${s.def}|${s.x}|${s.y}|${s.w}|${s.h}|${s.build ? 1 : 0}|${def && def.render.kind === "tiles" ? floorsFor(def, s, true) : hasYard(s) ? "y" : ""}|${g.height[idx(g, s.x, s.y)]}|${colour}|${bias}|${scale}`;
+      };
+      /** One building's windows, worked out. */
+      const make = (id: number, s: Structure, colour: number, bias: number): Kept => {
+        const ground = g.height[idx(g, s.x, s.y)];
+        const v: number[] = [], l: number[] = [], qb: number[] = [];
+        let nShown = 0;
+        const r = ((colour >> 16) & 255) / 255, gr = ((colour >> 8) & 255) / 255, b = (colour & 255) / 255;
+        for (const w of windowsOf(s)) {
+          const seed = seedOf(id, w);
+          const am = (w.a0 + w.a1) / 2;
+          // ITS LIGHT, whether the eye sees it or not: just outside the wall it is in, as long as it is wide, at
+          // its own height over the building's ground. Quarter-tiles, a cell's corner at its whole number. (Once a
+          // window: its other panes are the one room.)
+          if (!w.part) {
+            // (No smaller than the light's own grid can see: a light finer than that is found by some of its probes
+            // and missed by the rest, and a row of windows was a row of scallops on the pavement.)
+            const out = (w.at + 0.5 + 0.3) * S, mid = (am + 0.5) * S, half = Math.max(1.1, ((w.a1 - w.a0) / 2) * S * 1.4);
+            if (w.face === 0) l.push(out, mid, 1.1, half, r, gr, b, (w.z0 + w.z1) / 2, seed, bias);
+            else l.push(mid, out, half, 1.1, r, gr, b, (w.z0 + w.z1) / 2, seed, bias);
+          }
+          nShown++;
+          // The pane and its glow round it: a quad on the wall's own plane, past the pane's edges — cut where one
+          // tile's wall meets the next, each part in its tile's band. @see BandLayer
+          const ha = (w.a1 - w.a0) / 2, hz = (w.z1 - w.z0) / 2, pa = Math.max(HALO_MIN, ha * HALO), pz = Math.max(HALO_MIN_Z, hz * HALO);
+          const core = [ha / (ha + pa), hz / (hz + pz)], reach = ha + pa, end = am + reach;
+          const wall = Math.floor(w.at - 1e-3 + 0.5);
+          for (let from = am - reach; from < end - 1e-6;) {
+            const tile = Math.floor(from + 0.5 + 1e-6), to = Math.min(end, tile + 0.5);
+            qb.push(Math.max(0, Math.min(bands.bands.length - 1, wall + tile)));
+            for (const [side, uz] of [[0, -1], [1, -1], [1, 1], [0, 1]]) {
+              const a = side ? to : from, ua = (a - am) / reach, z = ground + (w.z0 + w.z1) / 2 + uz * (hz + pz), pu = w.face === 0 ? w.at : a, pv = w.face === 0 ? a : w.at;
+              v.push((pu - pv) * HW * scale, ((pu + pv) * HH - z * HEIGHT_UNIT) * scale, ua, uz, core[0], core[1], seed, bias, r, gr, b, id, w.floor);
+            }
+            from = to;
+          }
+        }
+        return { sig: sigOf(s, colour, bias), verts: new Float32Array(v), band: Int32Array.from(qb), lights: new Float32Array(l), shown: nShown };
+      };
+      if (import.meta.env?.DEV) { const c = (globalThis as { __litCheck?: { calls?: number; redone?: number; log?: unknown[] } }).__litCheck; if (c && fresh) { c.calls = (c.calls ?? 0) + 1; c.redone ??= 0; let n = 0; if (any) for (let y = 1; y < TH; y++) for (let x = 1; x < TW; x++) { const o = y * TW + x; if (dirty[o] - dirty[o - 1] - dirty[o - TW] + dirty[o - TW - 1] > 0) n++; } (c.log ??= []).push([all ? 'all' : n, c.redone]); } }
+      // (In development, asked for from the console: every building kept is worked out again and held against
+      // what was kept — that nothing left alone was out of date.)
+      const check = import.meta.env?.DEV ? (globalThis as { __litCheck?: { kept: number; bad: number; redone?: number } }).__litCheck : undefined;
+      // WHICH ARE OWED, asked of every lit building only when something has changed: asked on every frame that
+      // any was still owed, a big town's own asking used up the frame's few milliseconds before the first
+      // building was reached, and they were worked out one a frame.
+      if (fresh) {
+        const live = new Set<number>();
+        for (const [id, { colour, bias }] of lit) {
+          const s = g.structures.get(id);
+          if (!s || !inBounds(g, s.x, s.y)) continue;
+          live.add(id);
+          const e = built.get(id);
+          if (!e || e.sig !== sigOf(s, colour, bias) || inTheWay(s)) owed.add(id);
+          else if (check) {
+            check.kept++;
+            const made = make(id, s, colour, bias);
+            let same = e.verts.length === made.verts.length && e.lights.length === made.lights.length;
+            for (let k = 0; same && k < made.verts.length; k++) same = e.verts[k] === made.verts[k];
+            if (!same) check.bad++;
+          }
+        }
+        for (const id of owed) if (!live.has(id)) owed.delete(id);
+        for (const id of [...built.keys()]) if (!live.has(id)) put(id, null);
+        order = lit;
+      }
       // A FEW MILLISECONDS OF THEM A FRAME, and the rest owed to the frames after: a town's worth at dusk, or the
       // few hundred behind a row of new houses, was a frame of a twentieth of a second and more. Till its turn a
       // building keeps the windows it had, or has none yet.
       const t0 = performance.now();
-      let spent = false;
-      for (const [id, { colour, bias }] of lit) {
-        const s = g.structures.get(id);
-        if (!s || !inBounds(g, s.x, s.y)) continue;
-        live.add(id);
-        let e = built.get(id);
-        let sig = "";
-        const ground = g.height[idx(g, s.x, s.y)];
-        if (fresh || owed.has(id)) {
-          const def = structureDef(s.def);
-          sig = `${s.def}|${s.x}|${s.y}|${s.w}|${s.h}|${s.build ? 1 : 0}|${def && def.render.kind === "tiles" ? floorsFor(def, s, true) : hasYard(s) ? "y" : ""}|${ground}|${colour}|${bias}|${scale}`;
-          if (fresh && (!e || e.sig !== sig || inTheWay(s))) owed.add(id);
-        }
-        // (In development, asked for from the console: every building kept is worked out again and held against
-        // what was kept — that nothing left alone was out of date.)
-        const check = import.meta.env?.DEV ? (globalThis as { __litCheck?: { kept: number; bad: number; redone?: number } }).__litCheck : undefined;
-        const due = owed.has(id) && !spent;
-        const keptWas = check && fresh && e && !owed.has(id) ? e : null;
-        if (due && check) check.redone = (check.redone ?? 0) + 1;
-        if (due || keptWas) {
-          const v: number[] = [], l: number[] = [], qb: number[] = [];
-          let nShown = 0;
-          const r = ((colour >> 16) & 255) / 255, gr = ((colour >> 8) & 255) / 255, b = (colour & 255) / 255;
-          for (const w of windowsOf(s)) {
-            const seed = seedOf(id, w);
-            const am = (w.a0 + w.a1) / 2;
-            // ITS LIGHT, whether the eye sees it or not: just outside the wall it is in, as long as it is wide, at
-            // its own height over the building's ground. Quarter-tiles, a cell's corner at its whole number. (Once a
-            // window: its other panes are the one room.)
-            if (!w.part) {
-              // (No smaller than the light's own grid can see: a light finer than that is found by some of its probes
-              // and missed by the rest, and a row of windows was a row of scallops on the pavement.)
-              const out = (w.at + 0.5 + 0.3) * S, mid = (am + 0.5) * S, half = Math.max(1.1, ((w.a1 - w.a0) / 2) * S * 1.4);
-              if (w.face === 0) l.push(out, mid, 1.1, half, r, gr, b, (w.z0 + w.z1) / 2, seed, bias);
-              else l.push(mid, out, half, 1.1, r, gr, b, (w.z0 + w.z1) / 2, seed, bias);
-            }
-            nShown++;
-            // The pane and its glow round it: a quad on the wall's own plane, past the pane's edges — cut where one
-            // tile's wall meets the next, each part in its tile's band. @see BandLayer
-            const ha = (w.a1 - w.a0) / 2, hz = (w.z1 - w.z0) / 2, pa = Math.max(HALO_MIN, ha * HALO), pz = Math.max(HALO_MIN_Z, hz * HALO);
-            const core = [ha / (ha + pa), hz / (hz + pz)], reach = ha + pa, end = am + reach;
-            const wall = Math.floor(w.at - 1e-3 + 0.5);
-            for (let from = am - reach; from < end - 1e-6;) {
-              const tile = Math.floor(from + 0.5 + 1e-6), to = Math.min(end, tile + 0.5);
-              qb.push(Math.max(0, Math.min(bands.bands.length - 1, wall + tile)));
-              for (const [side, uz] of [[0, -1], [1, -1], [1, 1], [0, 1]]) {
-                const a = side ? to : from, ua = (a - am) / reach, z = ground + (w.z0 + w.z1) / 2 + uz * (hz + pz), pu = w.face === 0 ? w.at : a, pv = w.face === 0 ? a : w.at;
-                v.push((pu - pv) * HW * scale, ((pu + pv) * HH - z * HEIGHT_UNIT) * scale, ua, uz, core[0], core[1], seed, bias, r, gr, b, id, w.floor);
-              }
-              from = to;
-            }
-          }
-          const made = { sig, verts: new Float32Array(v), band: Int32Array.from(qb), lights: new Float32Array(l), shown: nShown };
-          if (keptWas && check) {
-            check.kept++;
-            let same = keptWas.verts.length === made.verts.length && keptWas.lights.length === made.lights.length;
-            for (let k = 0; same && k < made.verts.length; k++) same = keptWas.verts[k] === made.verts[k];
-            if (!same) check.bad++;
-          } else {
-            built.set(id, (e = made));
-            owed.delete(id);
-            if (performance.now() - t0 > BUDGET_MS) spent = true;
-          }
-        }
-        if (!e) continue;
-        glows += e.lights.length;
-        shown += e.shown;
+      for (const id of owed) {
+        owed.delete(id);
+        const s = g.structures.get(id), l = lit.get(id);
+        if (!s || !l || !inBounds(g, s.x, s.y)) { put(id, null); continue; }
+        if (check) check.redone = (check.redone ?? 0) + 1;
+        put(id, make(id, s, l.colour, l.bias));
+        if (performance.now() - t0 > BUDGET_MS) break;
       }
-      for (const id of owed) if (!live.has(id)) owed.delete(id);
-      for (const id of built.keys()) if (!live.has(id)) built.delete(id);
-      // EACH BAND'S, one after another as the buildings were given: counted, then laid.
-      const Q = F * 4, per = new Map<number, number>();
-      const glow = new Float32Array(glows);
-      let lo = 0;
-      for (const id of lit.keys()) {
-        const e = live.has(id) ? built.get(id) : undefined;
-        if (!e) continue;
-        for (const b of e.band) per.set(b, (per.get(b) ?? 0) + 1);
-        glow.set(e.lights, lo); lo += e.lights.length;
-      }
-      lights = glow;
-      const into = new Map<number, { verts: Float32Array; at: number }>();
-      for (const [b, n] of per) into.set(b, { verts: new Float32Array(n * Q), at: 0 });
-      for (const id of lit.keys()) {
-        const e = live.has(id) ? built.get(id) : undefined;
-        if (!e) continue;
-        for (let q = 0; q < e.band.length; q++) { const d = into.get(e.band[q])!; d.verts.set(e.verts.subarray(q * Q, (q + 1) * Q), d.at); d.at += Q; }
-      }
-      for (const b of [...parts.keys()]) if (!per.has(b)) dropPart(b);
-      for (const [b, { verts }] of into) {
-        const p = partOf(b), n = verts.length / Q;
+      if (touched.size) stale = true;
+      // EACH TOUCHED BAND'S, laid again from the buildings with windows in it.
+      const Q = F * 4;
+      for (const b of touched) {
+        const ids = inBand.get(b);
+        let n = 0;
+        if (ids) for (const id of ids) { const e = built.get(id)!; for (let q = 0; q < e.band.length; q++) if (e.band[q] === b) n++; }
+        if (!n) { dropPart(b); inBand.delete(b); continue; }
+        const verts = new Float32Array(n * Q);
+        let at = 0;
+        for (const id of ids!) { const e = built.get(id)!; for (let q = 0; q < e.band.length; q++) if (e.band[q] === b) { verts.set(e.verts.subarray(q * Q, (q + 1) * Q), at); at += Q; } }
+        const p = partOf(b);
         p.vb.data = verts;
         if (n !== p.quads) {
           p.quads = n;
@@ -659,6 +679,19 @@ export function createLitWindows(bands: BandLayer): LitWindows {
           for (let q = 0; q < n; q++) { const o = q * 6, a = q * 4; ix[o] = a; ix[o + 1] = a + 1; ix[o + 2] = a + 2; ix[o + 3] = a; ix[o + 4] = a + 2; ix[o + 5] = a + 3; }
           p.ib.data = ix;
         }
+      }
+      // AND THEIR LIGHTS for the map's own, as the buildings were given: at once when the last owed is done, and
+      // no oftener than `LIGHTS_EVERY` while a town's worth is still being got through — every light of the town
+      // packed and sent again for each handful of buildings was the rest of the frame.
+      const now = performance.now();
+      if (stale && (owed.size === 0 || now - lightsAt > LIGHTS_EVERY)) {
+        stale = false; lightsAt = now; rev++;
+        let glows = 0;
+        for (const e of built.values()) glows += e.lights.length;
+        const glow = new Float32Array(glows);
+        let lo = 0;
+        for (const id of order.keys()) { const e = built.get(id); if (e) { glow.set(e.lights, lo); lo += e.lights.length; } }
+        lights = glow;
       }
     },
     tick(night, t, share, cut) {
