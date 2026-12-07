@@ -290,6 +290,8 @@ type Shown = {
   foot?: Foot;
   /** How far to either side of its place it is drawn at most, map units at scale 1. */
   reach: number;
+  /** Drawn under its band's buildings, not over them. @see BandLayer.tuckedOf */
+  tucked?: boolean;
 };
 
 /** The lamps lit: headlamps warm white, tail lamps and brake lights red, indicators amber. @see raster LAMPS */
@@ -384,39 +386,19 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer, standsAt?:
   const filing: Shown[] = [];
   const filed = new Map<number, Shown[]>();
   /**
-   * EACH INTO ITS BAND, and the bands sorted again where one has come to be drawn the wrong side of another it is by —
-   * and only there. Two whose outlines share a column of the screen are drawn as they stand, the nearer over: one a lane
-   * nearer whose own front is a band short of the other's is drawn in that band too, where nothing stands in front of it
-   * to be drawn over; and within a band they are put in order two by two, not by their middles. @see inFront
+   * EACH INTO THE BAND AND TIER `place` GIVES IT, and the bands sorted again where one has come to be drawn the wrong
+   * side of another it is by — and only there; within a band, two by two, not by their middles. @see place, stack
    */
   const order = (scale: number) => {
     const n = bands.bands.length;
-    for (const d of filing) d.foot!.at = d.foot!.band;
-    // (Raised, each to the band of one it is in front of, till none is behind: a few times over at most.)
-    const grid = new Map<number, Shown[]>();
+    place(filing.map((d) => d.foot!), standsAt);
     for (const d of filing) {
-      const k = Math.floor(d.foot!.x) * 4096 + Math.floor(d.foot!.y), l = grid.get(k);
-      if (l) l.push(d); else grid.set(k, [d]);
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      let moved = false;
-      for (const a of filing) {
-        const fa = a.foot!, cx = Math.floor(fa.x), cy = Math.floor(fa.y);
-        for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) for (const b of grid.get(i * 4096 + j) ?? []) {
-          const fb = b.foot!;
-          if (b === a || fb.at! <= fa.at! || inFront(fa, fb) !== true || !mayRaise(fa, fb.at!)) continue;
-          fa.at = fb.at; moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-    for (const d of filing) {
-      const band = Math.min(n - 1, d.foot!.at!);
-      if (band !== d.band) {
+      const band = Math.min(n - 1, d.foot!.at!), tuck = !!d.foot!.tuck;
+      if (band !== d.band || tuck !== !!d.tucked) {
         d.c.parent?.removeChild(d.c);
         d.c.zIndex = d.foot!.x + d.foot!.y - band + d.foot!.dz;
-        bands.dynamicOf[band].addChild(d.c);
-        d.band = band;
+        (tuck ? bands.tuckedOf : bands.dynamicOf)[band].addChild(d.c);
+        d.band = band; d.tucked = tuck;
       }
       const l = filed.get(band);
       if (l) l.push(d); else filed.set(band, [d]);
@@ -424,21 +406,14 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer, standsAt?:
     filing.length = 0;
     for (const [band, l] of filed) {
       stack(l, band);
-      if (misordered(l, bands.dynamicOf[band].children, scale)) for (const d of l) if (d.c.zIndex !== d.z) d.c.zIndex = d.z;
+      for (const tuck of [false, true]) {
+        const tier = l.filter((d) => !!d.tucked === tuck);
+        if (tier.length && misordered(tier, (tuck ? bands.tuckedOf : bands.dynamicOf)[band].children, scale)) for (const d of tier) if (d.c.zIndex !== d.z) d.c.zIndex = d.z;
+      }
       l.length = 0;
     }
     filed.clear();
   };
-  /** Whether one may be drawn in a later band than its own: nothing stands just in front of it, between, to be drawn over. */
-  const mayRaise = (f: Foot, to: number) => {
-    if (!standsAt) return true;
-    for (const p of f.pts) {
-      const cx = Math.round(f.x + p.u), cy = Math.round(f.y + p.v);
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) if (cx + dx + cy + dy <= to && standsAt(cx + dx, cy + dy)) return false;
-    }
-    return true;
-  };
-
   /** Where a point is on the screen: `l` forward and `w` to the right of (x, y) facing `heading`, tiles, `up` metres over `z`. */
   const screenAt = (x: number, y: number, z: number, heading: number, l: number, w: number, up: number, scale: number) => {
     const u = x + l * Math.cos(heading) - w * Math.sin(heading), v = y + l * Math.sin(heading) + w * Math.cos(heading);
@@ -688,7 +663,7 @@ const PERSON_REACH = 8;
 type Filed = { c: Container; z: number; reach: number };
 
 /** A mover's place in the tile plane, its outline's points from there, how much nearer than its middle it sorts, and its bands. */
-export type Foot = { x: number; y: number; pts: readonly { u: number; v: number }[]; dz: number; band: number; at?: number };
+export type Foot = { x: number; y: number; pts: readonly { u: number; v: number }[]; dz: number; band: number; at?: number; tuck?: boolean };
 /**
  * HOW FAR INTO THE SCREEN an outline reaches along one column of it (`x - y` fixed): the middle of where the column
  * crosses it, in `x + y`. Null if it does not.
@@ -722,6 +697,81 @@ export function inFront(a: Foot, b: Foot): boolean | null {
   if (da === null || db === null || Math.abs(da - db) > 1.5 || Math.abs(da - db) < 1e-6) return null;
   return da + a.dz > db + b.dz;
 }
+/**
+ * WHICH BAND EACH IS DRAWN IN, `at`, and whether under its buildings, `tuck`. Two whose outlines share a column of the
+ * screen are drawn as they stand, the nearer over: one whose own front is a band short of the other's is raised to that
+ * band — under its buildings, with the other, where one of them stands in front of it. `standsAt`: a building is on a
+ * tile.
+ */
+export function place(feet: readonly Foot[], standsAt?: (x: number, y: number) => boolean): void {
+  for (const f of feet) { f.at = f.band; f.tuck = false; }
+  const grid = new Map<number, Foot[]>();
+  for (const f of feet) {
+    const k = Math.floor(f.x) * 4096 + Math.floor(f.y), l = grid.get(k);
+    if (l) l.push(f); else grid.set(k, [f]);
+  }
+  const near = (f: Foot, each: (o: Foot) => boolean | void) => {
+    const cx = Math.floor(f.x), cy = Math.floor(f.y);
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) for (const o of grid.get(i * 4096 + j) ?? []) if (o !== f && each(o) === true) return true;
+    return false;
+  };
+  // (Raised, each to the band of one it is in front of, till none is behind: a few times over at most. The one it is
+  // raised to meet must not stand on a building, if it is to be drawn under them.)
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const fa of feet) near(fa, (fb) => {
+      if (fb.at! <= fa.at! || inFront(fa, fb) !== true) return;
+      const v = raise(fa, fb.at!, standsAt);
+      if (v === "no" || (v === "tuck" && !mayTuck(fb, fb.at!, standsAt))) return;
+      fa.at = fb.at; fa.tuck = v === "tuck"; moved = true;
+    });
+    if (!moved) break;
+  }
+  // (Any one a tucked one is in front of, in its band, tucked too, to be drawn before it; where that one may not be,
+  // the tucked one goes back to its own band.)
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const p of feet) {
+      if (!p.tuck) continue;
+      moved = near(p, (q) => {
+        if (q.tuck || q.at !== p.at || inFront(p, q) !== true) return;
+        if (mayTuck(q, q.at!, standsAt) && raise(q, q.at!, standsAt) !== "no") q.tuck = true;
+        else { p.tuck = false; p.at = p.band; }
+        return true;
+      }) || moved;
+    }
+    if (!moved) break;
+  }
+}
+/**
+ * WHETHER ONE MAY BE DRAWN IN A LATER BAND THAN ITS OWN, `to`: freely, where nothing stands just in front of it in the
+ * bands it is drawn past; under that band's buildings, where only one of that band does; not at all, where one of a
+ * band between does. (One in its own band or before it is drawn over already, raised or not.)
+ */
+function raise(f: Foot, to: number, standsAt?: (x: number, y: number) => boolean): "free" | "tuck" | "no" {
+  if (!standsAt) return "free";
+  let tuck = false;
+  for (const p of f.pts) {
+    const cx = Math.round(f.x + p.u), cy = Math.round(f.y + p.v);
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
+      const k = cx + dx + cy + dy;
+      if (k <= f.band || k > to || !standsAt(cx + dx, cy + dy)) continue;
+      if (k < to) return "no";
+      tuck = true;
+    }
+  }
+  return tuck ? "tuck" : "free";
+}
+/** Whether one may be drawn under band `b`'s buildings: it stands on none of them. */
+function mayTuck(f: Foot, b: number, standsAt?: (x: number, y: number) => boolean): boolean {
+  if (!standsAt) return true;
+  for (const p of f.pts) {
+    const cx = Math.round(f.x + p.u), cy = Math.round(f.y + p.v);
+    if (cx + cy === b && standsAt(cx, cy)) return false;
+  }
+  return true;
+}
+
 /**
  * A BAND'S MOVERS IN THE ORDER THEY ARE DRAWN: by their middles, but each drawn after any it stands in front of (and
  * that before it) — a pair at a time, where they share a column. Their depths, `z`, nudged to keep that order.

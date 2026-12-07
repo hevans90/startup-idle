@@ -89,6 +89,12 @@ export type BandLayer = {
   /** Sorted per-band sublist for movers; draws above the static content. */
   dynamicOf: Container[];
   /**
+   * MOVERS DRAWN UNDER THE BAND'S BUILDINGS: over its ground and roads, before what stands on them. For one drawn a band
+   * on, to be over another it is in front of, that a building of that band stands in front of in turn; and for those
+   * it is in front of, so they are drawn first. Sorted like `dynamicOf`. @see town-render order
+   */
+  tuckedOf: Container[];
+  /**
    * THE SEWERS UNDER THE GROUND, per band: first in it, so the band's own
    * ground draws over them and hides them — until the ground is made
    * see-through for the underground view, when they show at their depth.
@@ -145,6 +151,7 @@ export function createBandLayer(w: number, h: number): BandLayer {
   const pavedOf: Container[] = [];
   const structureOf: Container[] = [];
   const dynamicOf: Container[] = [];
+  const tuckedOf: Container[] = [];
   const sewerOf: Container[] = [];
 
   for (let b = 0; b < n; b++) {
@@ -164,11 +171,15 @@ export function createBandLayer(w: number, h: number): BandLayer {
     // batching for a few cars. In their own, only theirs. @see town-render
     const dyn = new Container({ isRenderGroup: true });
     dyn.sortableChildren = true;         // movers sort by frac(x + y)
+    const tucked = new Container({ isRenderGroup: true });
+    tucked.sortableChildren = true;
+    tucked.visible = false;              // till something is first put in it. @see hideUnusedMovers
 
     band.addChild(sewer);                // sewers, terrain, roads, builds, movers
     band.addChild(st);
     band.addChild(under);
     band.addChild(paved);
+    band.addChild(tucked);
     band.addChild(structures);
     band.addChild(dyn);
 
@@ -178,6 +189,7 @@ export function createBandLayer(w: number, h: number): BandLayer {
     pavedOf.push(paved);
     structureOf.push(structures);
     dynamicOf.push(dyn);
+    tuckedOf.push(tucked);
     sewerOf.push(sewer);
     chunks[Math.floor(b / BAND_CHUNK)].addChild(band);
   }
@@ -186,7 +198,7 @@ export function createBandLayer(w: number, h: number): BandLayer {
   for (const c of chunks) c.sortChildren();
 
   return {
-    root, bands, chunks, staticOf, underOf, pavedOf, structureOf, dynamicOf, sewerOf,
+    root, bands, chunks, staticOf, underOf, pavedOf, structureOf, dynamicOf, tuckedOf, sewerOf,
     w, h, visibleLo: 0, visibleHi: n - 1, groundAlpha: 1, reach: new Float32Array(n), reachAt: 0,
   };
 }
@@ -250,11 +262,12 @@ export function destroyBandLayer(layer: BandLayer) {
   layer.underOf.length = 0;
   layer.pavedOf.length = 0;
   layer.dynamicOf.length = 0;
+  layer.tuckedOf.length = 0;
   layer.sewerOf.length = 0;
 }
 
 /** The bands whose movers' tier has ever held anything, by layer. @see hideUnusedMovers */
-const moversUsed = new WeakMap<BandLayer, Uint8Array>();
+const moversUsed = new WeakMap<BandLayer, Uint8Array>(), tuckedUsed = new WeakMap<BandLayer, Uint8Array>();
 
 /**
  * THE MOVERS' TIERS NOTHING HAS EVER BEEN IN, NOT DRAWN. Each is a render group, and an empty one is still set up
@@ -271,6 +284,9 @@ export function hideUnusedMovers(layer: BandLayer): void {
     if (dyn.children.length > 0) { if (!used[b]) { used[b] = 1; dyn.visible = true; } }
     else if (!used[b] && dyn.visible) dyn.visible = false;
   }
+  let tu = tuckedUsed.get(layer);
+  if (!tu) tuckedUsed.set(layer, (tu = new Uint8Array(layer.tuckedOf.length)));
+  for (let b = 0; b < tu.length; b++) if (!tu[b] && layer.tuckedOf[b].children.length > 0) { tu[b] = 1; layer.tuckedOf[b].visible = true; }
 }
 
 /** A mesh of our own, which Pixi cannot measure, saying the highest it draws: its top, in the map's space. */

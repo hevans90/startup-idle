@@ -1,7 +1,7 @@
 /** WHO IS DRAWN OVER WHOM: by where the camera sees each outline, not by their middles. @see town-render inFront, stack */
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-import { inFront, stack, type Foot } from "./town-render";
+import { inFront, place, stack, type Foot } from "./town-render";
 
 /** A box along x, `l` long either way and 0.08 wide either way, filed in the band of its nearest corner. */
 const box = (x: number, y: number, l: number): Foot => {
@@ -32,4 +32,41 @@ test("two that share no column of the screen are left by their middles", () => {
   const l = [{ z: 0, foot: b }, { z: 0, foot: a }];
   stack(l, 11);
   expect(l.map((d) => d.z)).toEqual([0, 0]);
+});
+
+describe("a lane nearer, a band short", () => {
+  // (Two cars passing on a street along x: the nearer lane's front a band short of the farther's.)
+  const pair = () => ({ near: box(20.23, 18.12, 0.2), far: box(20.39, 17.88, 0.2) });
+
+  test("is drawn in the farther one's band", () => {
+    const { near, far } = pair();
+    expect(near.band).toBeLessThan(far.band);
+    expect(inFront(near, far)).toBe(true);
+    place([near, far], () => false);
+    expect(near.at).toBe(far.band);
+    expect(near.tuck || far.tuck).toBe(false);
+  });
+
+  test("with a building of that band in front of it: both drawn under that band's buildings", () => {
+    const { near, far } = pair();
+    place([near, far], (x, y) => x === 20 && y === 19);
+    expect(near.at).toBe(far.band);
+    expect(near.tuck).toBe(true);
+    expect(far.tuck).toBe(true);
+  });
+
+  test("with one of a band between in front of it: left in its own", () => {
+    const { near, far } = pair();
+    far.band += 1; // (as if its front reached a band further on)
+    expect(inFront(near, far)).toBe(true);
+    place([near, far], (x, y) => x === 20 && y === 19);
+    expect(near.at).toBe(near.band);
+  });
+
+  test("not when the farther one stands on a building of its band", () => {
+    const { near, far } = pair();
+    place([near, far], (x, y) => (x === 20 && y === 19) || (x === 21 && y === 18));
+    expect(near.at).toBe(near.band);
+    expect(near.tuck || far.tuck).toBe(false);
+  });
 });
