@@ -409,8 +409,8 @@ fn tiles(
 // walk made — which matters, because the water is translucent and two quads
 // that overlap blend by which is drawn first. @see main
 //
-// Out of marks and into list, both cleared before the gathering, so the
-// tail past the count is nought already and nothing has to be zeroed.
+// Out of marks and into list. The marks are put out as they are read, and the
+// tail the band held past this frame's count is zeroed by its count of last frame.
 var<workgroup> openFrom : array<u32, ${WORKGROUP}>;
 var<workgroup> roofFrom : array<u32, ${WORKGROUP}>;
 var<workgroup> openN : u32;
@@ -423,10 +423,25 @@ fn compact(
 ) {
   let band = i32(wid.x);
   if (band >= i32(arrayLength(&slice))) { return; }
-  // A BAND NOT GATHERED has no marks to squeeze, and its list and count are
-  // cleared already. The whole workgroup leaves together, before any barrier.
-  if (say.c.w > 0 && (band < say.d.x || band > say.d.y)) { return; }
   let here = slice[band];
+  // WHAT THE BAND HELD LAST FRAME, which is all of it there is to take away: the list is kept as a count of
+  // entries at the front of each band's stretch and nought after them, and the marks are put out as they are
+  // read. (The marks, the list and the counts were each cleared whole before every gathering — on a map of a
+  // thousand tiles two hundred megabytes a frame, to take away what a few bands held.)
+  let was = atomicLoad(&counts[band]);
+  var wasRoofed = 0u;
+  if (say.c.x > 0) { wasRoofed = atomicLoad(&counts[say.c.y + band]); }
+  workgroupBarrier();
+  // A BAND NOT GATHERED has no marks to squeeze: what it held is taken away, and it holds nothing.
+  if (say.c.w > 0 && (band < say.d.x || band > say.d.y)) {
+    for (var k = u32(lid.x); k < was; k = k + ${WORKGROUP}u) { list[here.x + k] = 0u; }
+    for (var k = u32(lid.x); k < wasRoofed; k = k + ${WORKGROUP}u) { list[u32(say.c.x) + here.x + k] = 0u; }
+    if (lid.x == 0u) {
+      atomicStore(&counts[band], 0u);
+      if (say.c.x > 0) { atomicStore(&counts[say.c.y + band], 0u); }
+    }
+    return;
+  }
   let cap = i32(here.y);
   let t = i32(lid.x);
   let per = (cap + ${WORKGROUP - 1}) / ${WORKGROUP};
@@ -466,6 +481,7 @@ fn compact(
   for (var k = s0; k < s1; k = k + 1) {
     let v = marks[here.x + u32(k)];
     if (v == 0u) { continue; }
+    marks[here.x + u32(k)] = 0u;
     let id = v & 0x7fffffffu;
     if ((v >> 31u) == 1u) {
       list[second + here.x + rr] = listEntry(id, band, 1u);
@@ -475,6 +491,9 @@ fn compact(
       w = w + 1u;
     }
   }
+  // And the tail it held last frame past what it holds now, a thread's share each.
+  for (var k = openN + (u32(t) + ${WORKGROUP}u - openN % ${WORKGROUP}u) % ${WORKGROUP}u; k < was; k = k + ${WORKGROUP}u) { list[here.x + k] = 0u; }
+  for (var k = roofN + (u32(t) + ${WORKGROUP}u - roofN % ${WORKGROUP}u) % ${WORKGROUP}u; k < wasRoofed; k = k + ${WORKGROUP}u) { list[second + here.x + k] = 0u; }
   if (t == 0) {
     atomicStore(&counts[band], openN);
     if (second > 0u) { atomicStore(&counts[say.c.y + band], roofN); }
@@ -719,12 +738,7 @@ export function createQuadsPass(
     encode: (enc, cells) => {
       if (!group) return;
       watch = Math.max(0, watch - 1);
-      // CLEARED FIRST, and both of them. A slot the gathering does not reach
-      // this frame still holds what it held last frame, and last frame's quad
-      // is a real quad: drawn again it is water that is not there.
-      enc.clearBuffer(marks);
-      enc.clearBuffer(list);
-      enc.clearBuffer(counts);
+      // (Nothing is cleared first: what a band held last frame, compact takes away. @see compact)
       // THREE PASSES, EACH TIMED, where there was one untimed: the gathering
       // was the one GPU pass nobody had put a timestamp on, and it was the
       // most expensive thing in the frame — 54 ms of it on a flooded 204 tile

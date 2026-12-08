@@ -1366,7 +1366,8 @@ describe("a frame longer than the water can take", () => {
     const tight = pourFor(1.0, 5, true);
     // The flow advanced the same either way — five ceilings — but the loose
     // run poured five whole seconds into it.
-    expect(loose).toBeGreaterThan(tight * 4);
+    // (Columns a tile wide take a step twice as long, so the ceiling is twice as far. @see stepCap)
+    expect(loose).toBeGreaterThan(tight * 2);
     const f = flat(16, 16);
     expect(tight).toBeCloseTo(5 * 2 * maxStep(f), 6);
   });

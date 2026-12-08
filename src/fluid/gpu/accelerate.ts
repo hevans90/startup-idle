@@ -211,8 +211,9 @@ fn main(
   // bitwise-or-zero does.
   let wrow = (y / wstride()) * wnx();
   let wc = x / wstride();
-  let wxv = windXAt(wrow + wc) * dt();
-  let wyv = windYAt(wrow + wc) * dt();
+  let wv = windAt(wrow + wc) * dt();
+  let wxv = wv.x;
+  let wyv = wv.y;
 
   let L = slots();
   // EVERY SLOT OF THIS COLUMN AGAINST EVERY SLOT OF THE NEXT. A road beside a

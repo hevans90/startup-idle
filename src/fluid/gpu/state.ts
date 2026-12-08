@@ -58,6 +58,7 @@
 import { COLD_STILLS, FILM_COLD, PATCH_BROAD, PATCH_FINE, ICE_BREAK, SNOW_DEEP, UNDER_RUN, LOCK, MILD, SKIN, V_STILL, WEAR } from "../ice";
 import {
   MATERIAL_SLOTS, MAX_FLOW_SPEED, rimLength, type Arrivals, type ColumnField,
+  GUSTS,
 } from "../columns";
 import { FALL_STOP, FALL_THROW, LATCH_ROW } from "../falls";
 import type { Stamps } from "./stamps";
@@ -75,7 +76,7 @@ const num = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
  * compare harness is what caught it. @see CONSTS_STRIDE, which is a multiple
  * of 256 and has plenty of room.
  */
-const CONSTS_BYTES = 416;
+const CONSTS_BYTES = 432;
 
 /**
  * How far apart one substep's constants sit from the next.
@@ -521,6 +522,8 @@ export type GpuState = {
 export type PassUniforms = {
   /** Whether any ice is looked at this step, and the warmth over the water, °C. Left out: none, and mild. @see fluid/ice */
   iced?: boolean; iceTemp?: number; iceSnow?: number; iceSpeed?: number;
+  /** The gusts, for a device that works the wind out itself: left out, it reads the wind it was sent. @see gustsNow */
+  gusts?: { phase: number[]; amp: number; cell: number };
   x0: number; y0: number; x1: number; y1: number;
   gain: number; bedGain: number; hMax: number; minHead: number;
   dt: number; windDepth: number; spread: number;
@@ -1190,6 +1193,8 @@ export function writeConsts(
   i32[92] = o.ice; i32[93] = u.iced ? 1 : 0; f32[94] = u.iceTemp ?? MILD; i32[95] = o.shown;
   i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.under; f32[99] = u.iceSnow ?? 0;
   i32[100] = o.underIn; f32[101] = u.iceSpeed ?? 1;
+  // The gusts: each one's phase, how hard it blows (under nought: the wind as sent is read), tiles a wind cell.
+  f32[104] = u.gusts?.phase[0] ?? 0; f32[105] = u.gusts?.phase[1] ?? 0; f32[106] = u.gusts ? u.gusts.amp : -1; f32[107] = u.gusts?.cell ?? 1;
   s.device.queue.writeBuffer(s.consts, (slot % CONSTS_SLOTS) * CONSTS_STRIDE, buf);
 }
 
@@ -1286,6 +1291,7 @@ struct Consts {
   o17: vec4<i32>,        // ice: offset, whether looked at, the warmth over the water (a float's bits); shown: offset
   o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, under; the snow lying (a float's bits)
   o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out); how hurried the ice is (a float's bits)
+  gust: vec4<f32>,       // the two gusts' phases, how hard the wind blows (under nought: read as sent), tiles a wind cell
 };
 
 @group(0) @binding(0) var<uniform> consts : Consts;
@@ -1361,8 +1367,16 @@ fn materialAt(i: i32) -> u32 { return u32(field[consts.o0.z + i]); }
 fn fxAt(i: i32) -> f32 { return field[consts.o0.w + i]; }
 fn fyAt(i: i32) -> f32 { return field[consts.o1.x + i]; }
 fn scaleAt(i: i32) -> f32 { return field[consts.o1.y + i]; }
-fn windXAt(i: i32) -> f32 { return field[consts.o1.z + i]; }
-fn windYAt(i: i32) -> f32 { return field[consts.o1.w + i]; }
+// THE WIND OVER A WIND CELL. Two gusts, each a plain wave across the map, summed: worked out HERE from their phases
+// — sent whole it was a quarter of a megabyte an array a substep on a map of a thousand tiles, to say two sines.
+// (Under a wind of less than nought, the wind as the host sent it. @see columns.ts stirWind, gustsNow)
+fn windAt(i: i32) -> vec2<f32> {
+  if (consts.gust.z < 0.0) { return vec2<f32>(field[consts.o1.z + i], field[consts.o1.w + i]); }
+  let at = vec2<f32>(f32(i % wnx()) + 0.5, f32(i / wnx()) + 0.5) * consts.gust.w;
+  var v = vec2<f32>(0.0);
+${GUSTS.map((g, k) => `  { let d = vec2<f32>(${g.dx}, ${g.dy}); v += d * (consts.gust.z * ${g.weight.toFixed(4)} * sin(dot(at, d) * ${((Math.PI * 2) / g.length).toFixed(8)} + consts.gust.${k === 0 ? "x" : "y"})); }`).join("\n")}
+  return v;
+}
 fn keepOfAt(i: u32) -> f32 { return field[consts.o2.x + i32(i)]; }
 fn deltaAt(i: i32) -> f32 { return field[consts.o2.y + i]; }
 fn airAt(k: i32) -> f32 { return field[consts.o2.z + k]; }

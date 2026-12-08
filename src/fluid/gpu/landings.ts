@@ -280,6 +280,28 @@ fn clampFlux(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
 }
+
+// THE BANK PUT OUT, where anything was banked: every region of every column in the box the landings fell in, and
+// then the box. In place of clearing all of acc — five numbers a column a storey of the whole map, at the top of
+// every substep, to take away what a few hundred columns under a fall were given. @see bankLanding, landBoxAt
+@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP})
+fn wipe(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let o = landOrigin();
+  let x = o.x + i32(gid.x);
+  let y = o.y + i32(gid.y);
+  if (x >= nx() || y >= ny() || x > o.z || y > o.w) { return; }
+  let i = y * nx() + x;
+  for (var a = 0; a < slots(); a = a + 1) {
+    let ia = slotBase(a) + i;
+    for (var r = 0; r < ${Object.keys(ACC).length}; r = r + 1) { atomicStore(&acc[accAt(r, ia)], 0); }
+  }
+}
+
+@compute @workgroup_size(1)
+fn wipeBox() {
+  let lb = landBoxAt();
+  for (var k = 0; k < 4; k = k + 1) { atomicStore(&acc[lb + k], 0); }
+}
 `;
 
 /**
@@ -314,6 +336,8 @@ fn main() {
 
 export type LandingsPass = {
   encode: (enc: GPUCommandEncoder, s: GpuState) => void;
+  /** Put out what the falls banked, where they banked it: the bank as a clear of all of it leaves it. */
+  wipe: (enc: GPUCommandEncoder, s: GpuState) => void;
   layout: GPUBindGroupLayout;
 };
 
@@ -327,6 +351,8 @@ export function createLandings(device: GPUDevice): LandingsPass {
       layout: pipelineLayout,
       compute: { module, entryPoint },
     }));
+  const [wipe, wipeBox] = ["wipe", "wipeBox"].map((entryPoint) =>
+    device.createComputePipeline({ label: `landings:${entryPoint}`, layout: pipelineLayout, compute: { module, entryPoint } }));
   const sizeLayout = device.createBindGroupLayout({
     label: "landings:size",
     entries: [
@@ -363,8 +389,33 @@ export function createLandings(device: GPUDevice): LandingsPass {
     ];
   });
 
+  const entriesOf = (key: object, args: GPUBuffer) => {
+    const s = key as GpuState;
+    return [
+      { binding: 0, resource: { buffer: s.acc } },
+      { binding: 1, resource: { buffer: args } },
+      { binding: 2, resource: { buffer: atOf(s) } },
+    ];
+  };
+  const wipeRing = createIndirectRing(device, "landings:wipe", sizeLayout, entriesOf);
+
   return {
     layout,
+    wipe: (enc, s) => {
+      const { args, bound } = wipeRing.next(s);
+      const size = enc.beginComputePass({ label: "landings:wipe size" });
+      size.setPipeline(sizer);
+      size.setBindGroup(0, bound);
+      size.dispatchWorkgroups(1);
+      size.end();
+      const pass = enc.beginComputePass({ label: "landings:wipe" });
+      pass.setPipeline(wipe);
+      bindState(pass, s, layout);
+      pass.dispatchWorkgroupsIndirect(args, 0);
+      pass.setPipeline(wipeBox);
+      pass.dispatchWorkgroups(1);
+      pass.end();
+    },
     encode: (enc, s) => {
       const { args, bound } = ring.next(s);
       const size = enc.beginComputePass({ label: "landings:size" });

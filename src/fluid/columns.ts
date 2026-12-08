@@ -1634,10 +1634,23 @@ export function activeBox(f: ColumnField) {
  * Done directly it is a `Math.sin` per cell per wave per substep, which on a
  * big map is more time than the water costs.
  */
-const GUSTS = [
+export const GUSTS = [
   { length: 23, period: 8.5, dx: 0.94, dy: 0.34, weight: 1 },
   { length: 13, period: 5.3, dx: -0.42, dy: 0.91, weight: 0.7 },
 ];
+
+/**
+ * The gusts as the device works them out for itself: each one's phase now (turned into one turn of the circle, so
+ * a float holds it however long the map has run), how hard the wind blows, and how many tiles a wind cell is.
+ * The same sum {@link stirWind} lays into the field's arrays. @see gpu/state windAt
+ */
+export function gustsNow(f: ColumnField): { phase: number[]; amp: number; cell: number } {
+  const turn = Math.PI * 2;
+  return {
+    phase: GUSTS.map((g) => { const ph = (-(turn / g.period) * f.t) % turn; return ph < 0 ? ph + turn : ph; }),
+    amp: Math.max(0, f.params.wind), cell: f.wstride * f.cell,
+  };
+}
 
 export function stirWind(f: ColumnField, rows?: readonly [number, number]) {
   const { windX, windY, wnx, wny, params } = f;
@@ -1770,10 +1783,20 @@ export function carryCap(cell: number, dt: number, params: FlowParams): number {
   return Math.min(backstop, (CAP_COURANT * cell / dt) ** 2 / params.gravity);
 }
 
+/**
+ * The longest substep a field takes: `maxDt` at a quarter-tile column, and up to twice it at a wider one.
+ *
+ * `maxDt` is the step a quarter-tile column can carry an ordinary pond's waves at; a wave crosses a column twice
+ * or four times as wide in as many times as long, and {@link stableStep} still cuts finer for deep water. Held to
+ * a sixtieth on a map of a thousand tiles, every frame longer than a sixtieth was two substeps or three — whose
+ * cost made the next frame longer still, and the map sat at thirty frames a second with the device to spare.
+ */
+export const stepCap = (f: ColumnField) => f.params.maxDt * Math.min(2, Math.max(1, f.cell / 0.25));
+
 function stableStep(f: ColumnField): number {
   const h = f.deepest;
-  if (h <= 0) return f.params.maxDt;
-  return Math.min(f.params.maxDt, COURANT * f.cell / Math.sqrt(f.params.gravity * h));
+  if (h <= 0) return stepCap(f);
+  return Math.min(stepCap(f), COURANT * f.cell / Math.sqrt(f.params.gravity * h));
 }
 
 /**

@@ -3676,6 +3676,8 @@ export type QuadGather = {
    */
   now: GatherKey | null;
   took: GatherKey | null;
+  /** The bands whose rows of the list were last copied into its texture; none yet, all of them are. @see gatherQuads */
+  copied?: { lo: number; hi: number };
   sent: GatherKey | null;
   counted: GatherKey | null;
   /** Frames still checked for validation errors. @see createQuadsPass */
@@ -4070,11 +4072,29 @@ export function gatherQuads(
   if (g.corners) { enc.clearBuffer(g.corners.need); enc.clearBuffer(g.corners.decks.meta, 0, 16); }
   g.pass.encode(enc, columns.nx * columns.ny * columns.layers);
   g.corners?.encode(enc, columns);
-  enc.copyBufferToTexture(
-    { buffer: g.pass.list, bytesPerRow: LIST_W * 4, rowsPerImage: g.list.rows },
-    { texture: g.into },
-    { width: LIST_W, height: g.list.rows, depthOrArrayLayers: 1 },
-  );
+  // THE ROWS OF THE LIST THAT CAN HAVE CHANGED into its texture: the bands this gathering took and the ones the
+  // last did, which it has emptied. (All of it, every frame, was 76 MB copied on a map of a thousand tiles.)
+  {
+    const was = g.copied, lo = Math.max(0, Math.floor(Math.min(was?.lo ?? 0, g.took.lo))), hi = Math.min(w + h - 2, Math.ceil(Math.max(was?.hi ?? w + h - 2, g.took.hi)));
+    g.copied = { lo: g.took.lo, hi: g.took.hi };
+    const rowsOf = (base: number): [number, number] => [
+      Math.floor((base + g.list.offsets[lo]) / LIST_W),
+      Math.min(g.list.rows - 1, Math.floor((base + g.list.offsets[hi] + Math.max(1, g.list.caps[hi]) - 1) / LIST_W)),
+    ];
+    const spans: [number, number][] = [rowsOf(0)];
+    if (g.list.second > 0) {
+      const r = rowsOf(g.list.second);
+      if (r[0] <= spans[0][1] + 1) spans[0][1] = Math.max(spans[0][1], r[1]); else spans.push(r);
+    }
+    for (const [r0, r1] of spans) {
+      if (r1 < r0) continue;
+      enc.copyBufferToTexture(
+        { buffer: g.pass.list, offset: r0 * LIST_W * 4, bytesPerRow: LIST_W * 4, rowsPerImage: r1 - r0 + 1 },
+        { texture: g.into, origin: { x: 0, y: r0, z: 0 } },
+        { width: LIST_W, height: r1 - r0 + 1, depthOrArrayLayers: 1 },
+      );
+    }
+  }
   if (!g.busy) {
     enc.copyBufferToBuffer(
       g.pass.counts, 0, g.staging, 0, g.count.length * 4,

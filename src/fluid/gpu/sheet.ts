@@ -496,6 +496,35 @@ export type SheetPass = {
   destroy: () => void;
 };
 
+/**
+ * THE TAIL A BAND HELD LAST FRAME, put out: a workgroup a band, its threads sharing the slots between this
+ * frame's count and the last's. So every slot past a band's count is nought — four corners at the origin, which
+ * make no fragments — without clearing all of every band's stretch before every frame: 70 MB of it on a map of
+ * a thousand tiles, for a map with a handful of falls. @see createSheet
+ */
+const TIDY_GROUP = 64;
+const TIDY_WGSL = `
+@group(0) @binding(0) var<storage, read_write> verts : array<f32>;
+@group(0) @binding(1) var<storage, read> counts : array<u32>;
+@group(0) @binding(2) var<storage, read_write> held : array<u32>;
+@group(0) @binding(3) var<uniform> shape : vec4<u32>;
+
+@compute @workgroup_size(${TIDY_GROUP})
+fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+  let band = wid.x;
+  if (band >= shape.x) { return; }
+  let cap = shape.y;
+  let now = min(cap, counts[band]);
+  let was = held[band];
+  workgroupBarrier();
+  for (var k = now + (lid.x + ${TIDY_GROUP}u - now % ${TIDY_GROUP}u) % ${TIDY_GROUP}u; k < was; k = k + ${TIDY_GROUP}u) {
+    let o = (band * cap + k) * ${QUAD_WORDS}u;
+    for (var j = 0u; j < ${QUAD_WORDS}u; j = j + 1u) { verts[o + j] = 0.0; }
+  }
+  if (lid.x == 0u) { held[band] = now; }
+}
+`;
+
 export function createSheet(
   device: GPUDevice, bands: number, cap: number,
 ): SheetPass {
@@ -551,6 +580,21 @@ export function createSheet(
     size: Math.max(16, bands * 4),
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     label: "sheet counts back",
+  });
+  // What each band held last frame, and the pass that puts out the tail of it. @see TIDY_WGSL
+  const held = device.createBuffer({ size: Math.max(16, bands * 4), usage: GPUBufferUsage.STORAGE, label: "sheet held" });
+  const shape = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "sheet shape" });
+  device.queue.writeBuffer(shape, 0, new Uint32Array([bands, cap, 0, 0]));
+  const tidy = device.createComputePipeline({
+    label: "sheet tidy", layout: "auto",
+    compute: { module: shaderModule(device, TIDY_WGSL, "sheet tidy"), entryPoint: "main" },
+  });
+  const tidyGroup = device.createBindGroup({
+    layout: tidy.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: quads } }, { binding: 1, resource: { buffer: counts } },
+      { binding: 2, resource: { buffer: held } }, { binding: 3, resource: { buffer: shape } },
+    ],
   });
   let group: GPUBindGroup | null = null;
   let busy = false;
@@ -617,11 +661,10 @@ export function createSheet(
     },
     encode: (enc, s, lips) => {
       if (!group) return;
-      // CLEARED FIRST, BOTH OF THEM. A slot this frame does not reach still
-      // holds last frame's quad, and last frame's quad is a real one — drawn
-      // again it is a sheet hanging off a cliff that has stopped falling. A
-      // cleared slot is four corners at the origin, which makes no fragments.
-      enc.clearBuffer(quads);
+      // THE COUNTS CLEARED FIRST, and the quads put out after, past each band's count: a slot this frame does
+      // not reach would still hold last frame's quad, and last frame's quad is a real one — drawn again it is a
+      // sheet hanging off a cliff that has stopped falling. A slot put out is four corners at the origin, which
+      // makes no fragments. @see TIDY_WGSL
       enc.clearBuffer(counts);
       const pass = beginPass(enc, s, "sheet");
       pass.setPipeline(pipeline);
@@ -632,10 +675,16 @@ export function createSheet(
         Math.max(1, Math.ceil((lips * steps) / WORKGROUP)),
       );
       pass.end();
+      const after = enc.beginComputePass({ label: "sheet tidy" });
+      after.setPipeline(tidy);
+      after.setBindGroup(0, tidyGroup);
+      after.dispatchWorkgroups(bands);
+      after.end();
     },
     destroy: () => {
       dead = true;
       uniform.destroy();
+      held.destroy(); shape.destroy();
       quads.destroy();
       counts.destroy();
       staging.destroy();

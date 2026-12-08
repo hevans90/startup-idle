@@ -49,17 +49,14 @@
  * what the stepper thought the water was. @see carryCap See `substepsFor`, which is shared with the
  * CPU solver so the two cut a frame the same way.
  *
- * SPILL AND WIND STAY WHERE THEY WERE — spill because it runs at the top of
- * every substep and only the first one happens when the host's copy is
- * current, so it is a pass; wind because it is a pure function of the clock
- * over a small grid, which is cheaper to work out on the host and upload than
- * to reproduce in a shader, and reproducing a sine in f32 is a difference
- * nobody needs.
+ * SPILL is a pass, because it runs at the top of every substep and only the first one happens when the host's copy
+ * is current. THE WIND is the device's own sum of two gusts from their phases: sent as arrays it was cheap on a
+ * small map and a megabyte and a half a frame on a thousand tiles. @see gustsNow
  */
-import { activeBox, groundRowsSince } from "../columns";
+import { groundRowsSince } from "../columns";
 import { NAPPE_STEPS } from "../../world/render/nappe";
 import {
-  MATERIAL_SLOTS, carryCap, clearArrivals, createArrivals, stepAir, stirWind,
+  MATERIAL_SLOTS, carryCap, clearArrivals, createArrivals, gustsNow, stepAir,
   maxStep, substepsFor, wantDrops, type ColumnField,
   type PassConsts,
 } from "../columns";
@@ -112,9 +109,6 @@ import { dripRoom } from "../drips";
  * harness at all, because there the box is refreshed every single frame.
  */
 const LATENCY = 2;
-
-/** Wind cells past which only the wind over the water is worked out and sent: a map of more than 512 tiles. @see stirWind */
-const WIND_ALL = 128 * 128;
 
 /** What one frame cost and what it did, for the readout. @see GpuWater */
 export type GpuFrame = {
@@ -1448,22 +1442,10 @@ export function createGpuWater(
       field.t += h;
       // (On a big map only the wind over the water, and a wind cell round it: the rest of the map has none to blow on,
       // and its wind was half a megabyte worked out and sent each substep.)
-      const windBox = field.windX.length > WIND_ALL ? activeBox(field) : undefined;
-      const windRows: readonly [number, number] | undefined = windBox === undefined ? undefined
-        : windBox === null ? [0, -1] : [Math.floor(windBox.y0 / field.wstride) - 1, Math.floor(windBox.y1 / field.wstride) + 1];
-      stirWind(field, windRows);
-      // INTO THIS SUBSTEP'S OWN SLICE. The whole frame is one command buffer
-      // now, and `writeBuffer` takes effect where it is CALLED in the queue —
-      // so every one of these landed before the first dispatch ran, and
-      // without the ring every substep read the last one's weather and the
-      // last one's drag. @see createGpuState
-      const wat = (slot % CONSTS_SLOTS) * field.windX.length;
-      const w0 = windRows ? Math.max(0, windRows[0]) * field.wnx : 0;
-      const wn = windRows ? Math.max(0, (Math.min(field.wny - 1, windRows[1]) + 1) * field.wnx - w0) : field.windX.length;
-      if (wn > 0) {
-        device.queue.writeBuffer(state.field, (state.offset.windX + wat + w0) * 4, field.windX, w0, wn);
-        device.queue.writeBuffer(state.field, (state.offset.windY + wat + w0) * 4, field.windY, w0, wn);
-      }
+      // THE WIND IS THE DEVICE'S OWN SUM NOW: two gusts, each a wave across the map, worked out there from their
+      // phases — which go up with this substep's constants. (Worked out here and sent, it was two arrays a substep:
+      // on a thousand tiles a megabyte and a half a frame, and the frame waited on the sending.) @see gustsNow
+      const gusts = gustsNow(field);
       for (let m = 0; m < MATERIAL_SLOTS; m++) {
         field.keepOf[m] = field.dragOf[m] > 0
           ? Math.pow(field.dragOf[m], h) : Math.pow(p.drag, h);
@@ -1529,6 +1511,7 @@ export function createGpuWater(
         gravity: p.gravity, breaking: p.breaking,
         room: dripRoom(field.drips), cell: field.cell, frameDt: whole,
         arriveN, wantN,
+        gusts,
         // (Ice looked at while there is some, or it is cold enough for some. @see fluid/ice)
         iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp, iceSnow: field.iceSnow, iceSpeed: field.iceSpeed,
         // The device counts its own cliff edges; this is only the ceiling the
@@ -1550,7 +1533,8 @@ export function createGpuWater(
       // banked is gone before anything can paint with it. Cleared here, the
       // last substep's marks survive to the carried passes, and every substep
       // still starts owing nothing.
-      sub.clearBuffer(state.acc);
+      // (Put out where it was banked, not cleared whole: 38 MB a substep on a map of a thousand tiles. @see wipe)
+      passes.landings.wipe(sub, state);
       if (field.openEdge && on("spill")) passes.spill.encode(sub, state);
       // What was breaking at the end of the last step dissipates at the start
       // of this one, on the viscosity that step worked out.
@@ -1587,7 +1571,7 @@ export function createGpuWater(
       // The foam AFTER the wash and before the bank is cleared: it reads the
       // splash the last substep's plunges banked. @see foam-gpu
       passes.foam.encode(enc2, state, tiles);
-      enc2.clearBuffer(state.acc);
+      passes.landings.wipe(enc2, state);
     }
     // AND THE LIPS, WRITTEN OUT AS A LIST — last of all, because the row
     // carries the wash and the foam and both of those are advected by the two
