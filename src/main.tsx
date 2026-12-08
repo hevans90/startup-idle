@@ -22,6 +22,7 @@ import App from './App.tsx'
 import { useFounderStore } from './state/founder.store'
 import { loadCompanyMap } from './world/play/company-map-loader'
 import { ErrorScreen } from './ui/console/error-screen'
+import { primeSaves } from './world/io/save-store'
 
 const isWorldV2 = new URLSearchParams(window.location.search).get('world') === '1'
 
@@ -35,6 +36,10 @@ const mount = (node: ReactNode) =>
 // build` failed on it, while `vite dev` was perfectly happy because dev serves
 // modules untranspiled. Nothing here needs to block the module's evaluation:
 // the import's only job is to hand back a component to mount.
+//
+// THE SAVED MAPS ARE READ FIRST, on every route that can show one: they are in
+// IndexedDB, which answers later, and the map loads in its first render. It
+// never rejects. @see primeSaves
 if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('uikit')) {
   // The console's kit on its own: every piece, both themes, any stage. @see KitGallery
   void import('./ui/console/gallery.tsx').then(({ KitGallery }) => mount(<KitGallery />))
@@ -44,17 +49,17 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('uiki
 } else if (isWorldV2) {
   // The world editor, a separate route. A dynamic import keeps it out of
   // the game's bundle.
-  void import('./world/world-editor.tsx').then(({ WorldEditor }) => mount(<WorldEditor />))
+  void Promise.all([import('./world/world-editor.tsx'), primeSaves()]).then(([{ WorldEditor }]) => mount(<WorldEditor />))
 } else if (new URLSearchParams(window.location.search).has('fixture')) {
   // A fixture opened in the game: its company, seeded in the copy. @see seedFixtureCompany
-  void import('./world/debug/fixture-company.ts').then(({ seedFixtureCompany }) => {
+  void Promise.all([import('./world/debug/fixture-company.ts'), primeSaves()]).then(([{ seedFixtureCompany }]) => {
     seedFixtureCompany()
     mount(<App />)
   })
 } else if (useFounderStore.getState().selectedFounderId != null) {
   // A COMPANY ALREADY FOUNDED opens on its map: the map's chunk first, so it is drawn with the first render and
   // not held behind a suspense that React keeps back a third of a second. @see CompanyMap
-  void loadCompanyMap().catch(() => {}).then(() => mount(<App />))
+  void Promise.all([loadCompanyMap().catch(() => {}), primeSaves()]).then(() => mount(<App />))
 } else {
-  mount(<App />)
+  void primeSaves().then(() => mount(<App />))
 }

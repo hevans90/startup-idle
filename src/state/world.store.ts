@@ -2,7 +2,7 @@
  * World v2 editor state.
  *
  * The SESSION is transient — tool, brush, camera, overlays, undo history. The
- * MAP is not: it autosaves to localStorage and comes back on reload, because
+ * MAP is not: it autosaves (to IndexedDB) and comes back on reload, because
  * the housing a player builds gates who they can hire, and a map that vanished
  * would leave a save file holding employees with nowhere to live.
  * @see startAutosave, loadSaved
@@ -56,6 +56,7 @@ import {
   OPEN_EDGE_DEFAULT, POUR_AMOUNT, SOURCE_RATE, createWaterField, depthAt, drainAt, pourAt,
   setWaterEdge, syncGround, totalVolume,
   wetTiles, type WaterField,
+  detailMisfit,
 } from "../world/water/field";
 import { restorePollution } from "../world/water/pollution";
 import { restoreIce } from "../world/water/ice";
@@ -92,6 +93,7 @@ import {
   FIXTURE_IDS, FIXTURE_SIZE, applyFixture as applyFixtureTo, type FixtureId,
 } from "../world/debug/fixtures";
 import { clearSaved, hasSaved, saveNow, scheduleSave, suspendSaving } from "../world/io/world-save";
+import { savesSettled } from "../world/io/save-store";
 import { boreCost, buildCost, canAfford, dredgeCost, pipeCost, roadCost, spendForBuild, upgradeCost } from "../game/build-cost";
 import { fellCost, plantCost, timberValue } from "../game/vegetation-cost";
 import { groundMode } from "../world/render/ground-mode";
@@ -2188,6 +2190,12 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
 
   loadGrid: (grid, palette, boats) => {
+    // A MAP TOO BIG OR TOO SMALL FOR THE WATER THIS PAGE WAS LOADED WITH: kept, and the page loaded again
+    // with the water it needs — before a field is made for it at the wrong one. @see detailMisfit
+    if (detailMisfit(Math.max(grid.w, grid.h))) {
+      reloadFor(grid, palette ?? get().palette);
+      return;
+    }
     // A map is in memory that belongs to somebody again. @see retireRunSave
     suspendSaving(false);
     history = createHistory();
@@ -2236,7 +2244,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
  * without it.
  *
  * EXPLICIT AND NOT AT MODULE SCOPE, so importing this store in a test does not
- * start a timer or reach for `localStorage`. The editor turns it on.
+ * start a timer or reach for storage. The editor turns it on.
  */
 export function startAutosave(): () => void {
   // `?nosave`: a session that must not write the map — a benchmark resizing
@@ -2300,6 +2308,25 @@ export function startAutosave(): () => void {
     window.removeEventListener("pagehide", flush);
     flush();
   };
+}
+
+/** Whether this session may write the map at all. @see startAutosave */
+const maySave = () =>
+  !startedOnFixture()
+  && !(typeof location !== "undefined" && new URLSearchParams(location.search).has("nosave"));
+
+/**
+ * Keep this map and load the page again, for a map whose water needs another detail. The save is written
+ * first and waited for, and nothing after it: the map still in memory is the old one, and leaving the page
+ * would otherwise flush it over the new. @see detailMisfit
+ */
+function reloadFor(grid: Grid, palette: readonly (string | null)[]): void {
+  if (maySave()) {
+    scheduleSave(() => ({ grid, palette: { terrain: palette, paved: [null] } }));
+    saveNow();
+  }
+  suspendSaving(true);
+  void savesSettled().then(() => location.reload());
 }
 
 /** Throw the saved map away. A deliberate act — see the reset button. */

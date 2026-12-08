@@ -6,6 +6,12 @@
  * text and slow to parse. Structures stay readable JSON, because they are few
  * and worth eyeballing in a diff.
  *
+ * ONE FORMAT, TWO ENCODINGS OF A LAYER. A file for JSON has its layers as
+ * base64; the autosave's, kept in IndexedDB, has them as the typed arrays
+ * themselves, which a structured clone copies whole — base64 of a thousand
+ * tiles square was a fifth of a second a save. Every layer reads either way.
+ * @see serializeWorldBinary
+ *
  * The material PALETTE ships with the file. Without it, re-ordering the
  * palette in code would silently repaint every saved map — the indices would
  * still be valid but would mean something else.
@@ -30,16 +36,20 @@ import { vegAll } from "../vegetation/fields";
 
 export const WORLD_FILE_VERSION = 1;
 
-export type WorldFile = {
+/** A layer as the autosave keeps it: the array itself. @see serializeWorldBinary */
+export type LayerArray = Uint8Array | Int8Array | Uint16Array | Float32Array;
+
+/** `L` is how a layer travels: base64 for JSON (the default), or the typed array itself. The comments say base64; the kinds hold for both. */
+export type WorldFile<L = string> = {
   version: number;
   w: number;
   h: number;
   /** base64 Uint16Array */
-  terrain: string;
+  terrain: L;
   /** base64 Int8Array — signed, in half steps */
-  height: string;
+  height: L;
   /** base64 Uint16Array */
-  paved: string;
+  paved: L;
   /**
    * base64 Uint16Array of fluid material indices.
    *
@@ -47,7 +57,7 @@ export type WorldFile = {
    * valid dry map. Indices, not ids — the material list is append-only for
    * exactly this reason, and re-ordering it would repaint every saved map.
    */
-  fluid?: string;
+  fluid?: L;
   /**
    * Standing water, in half steps per cell. OPTIONAL on read.
    *
@@ -56,7 +66,7 @@ export type WorldFile = {
    * were. Same treatment as `ramp` and for the same reason — a version bump
    * refuses to open a map over a layer whose absence has an obvious answer.
    */
-  pool?: string;
+  pool?: L;
   /**
    * Standing water ON THE DECKS, in half steps per cell. @see Grid.deckPool
    *
@@ -64,7 +74,7 @@ export type WorldFile = {
    * water in it, which is what it was written without, and opens with dry
    * spans — the same as it always did.
    */
-  deckPool?: string;
+  deckPool?: L;
   /**
    * base64 Uint8Array of {@link import("../grid").RAMP} directions.
    *
@@ -72,14 +82,14 @@ export type WorldFile = {
    * existed is still a valid flat map, and rejecting it would buy nothing. It
    * is always written.
    */
-  ramp?: string;
+  ramp?: L;
   /**
    * base64 Int8Array of spring and drain rates.
    *
    * OPTIONAL on read, like `ramp`: a file written before springs existed has
    * none, and none is what `createGrid` already gives.
    */
-  source?: string;
+  source?: L;
   /**
    * base64 Int8Array of the levels the map's rim is fed at. @see Grid.inflow
    *
@@ -90,7 +100,7 @@ export type WorldFile = {
    * full channel and then quietly drain — the water is saved by `pool`, so the
    * map would look right for as long as it took to empty.
    */
-  inflow?: string;
+  inflow?: L;
   /**
    * base64 Uint8Array of deck flags, and Int8Array of their levels.
    *
@@ -98,20 +108,20 @@ export type WorldFile = {
    * built over anything else has no decks, and none is what `createGrid`
    * gives. @see Grid.deck
    */
-  deck?: string;
-  deckZ?: string;
+  deck?: L;
+  deckZ?: L;
   /**
    * THE OLD PIPES, read and never written: base64 Uint8Array of facings, 0
    * where there was none, in a file from before water mains. Made mains on
    * load. Their levels (`pipeZ`) are not read at all. @see pipesToMains
    */
-  pipe?: string;
+  pipe?: L;
   /** base64 Uint8Arrays of the WATER MAINS: the sides each joins, and its end fittings. Optional: older maps have none. */
-  main?: string;
-  mainEnd?: string;
+  main?: L;
+  mainEnd?: L;
   /** base64 Uint8Arrays of the SEWERS underground: the sides each joins, and what it has at the surface. Optional: older maps have none. */
-  sewer?: string;
-  sewerFit?: string;
+  sewer?: L;
+  sewerFit?: L;
   /**
    * WHAT GROWS: base64 of the vegetation fields' cover and trees, a byte a cell (`cover | density << 4`, or
    * `<< 3` in a file without `vegPack`, from before there were more than eight covers); their
@@ -119,11 +129,11 @@ export type WorldFile = {
    * were last brought to. Optional: a map from before them has its fields taken from its ground on first reading.
    * @see vegetation/fields
    */
-  veg?: string;
+  veg?: L;
   vegPack?: 2;
-  vegAge?: string;
-  vegHealth?: string;
-  vegWear?: string;
+  vegAge?: L;
+  vegHealth?: L;
+  vegWear?: L;
   vegT?: number;
   /**
    * Placed structures, as readable JSON — they are few, and worth eyeballing
@@ -155,14 +165,14 @@ export type WorldFile = {
    * opens with clean water and empty tanks, as it was saved. Only written
    * when there is any. @see world/water/pollution, world/slop/tanks
    */
-  pollution?: string;
+  pollution?: L;
   slopTanks?: { id: number; level: number }[];
   /**
    * ICE: on the water a tile at a time (base64 Float32Array, the mean of its columns), in the mains and in the
    * sewers by the tile of each pipe that has any, and the year by the calendar it was saved in — a map opened
    * later has its ice taken through the time between. OPTIONAL; only written when there is any. @see world/water/ice
    */
-  ice?: string;
+  ice?: L;
   pipeIce?: [number, number][];
   sewerIce?: [number, number][];
   iceYear?: number;
@@ -196,13 +206,31 @@ function b64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-const encodeU16 = (a: Uint16Array) => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
-const encodeI8 = (a: Int8Array) => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
-const encodeU8 = (a: Uint8Array) => bytesToB64(a);
-const encodeF32 = (a: Float32Array) => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+/** How a save's layers are written: as base64, or as copies of the arrays. */
+type Encoder<L> = (a: LayerArray) => L;
+const asBase64: Encoder<string> = (a) => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+// A COPY, not the grid's own array: the file is what the map WAS when saved, and is written a moment later.
+const asArray: Encoder<LayerArray> = (a) => a.slice();
 
-function decodeF32(b64: string, expected: number): Float32Array {
-  const bytes = b64ToBytes(b64);
+/** Whether any cell of a layer is not `rest`. A plain loop: `some` with a callback was ten milliseconds a layer on a thousand tiles square. */
+function anyBut(a: Uint8Array, rest = 0): boolean {
+  for (let i = 0; i < a.length; i++) if (a[i] !== rest) return true;
+  return false;
+}
+
+/** A layer as read: either encoding. */
+type Layer = string | ArrayBufferView;
+const isLayer = (v: unknown): v is Layer => typeof v === "string" || ArrayBuffer.isView(v);
+
+/** A layer's bytes, whichever way it was written. Always at the start of a buffer of its own or a whole one, so wider views line up. */
+function layerBytes(v: Layer): Uint8Array {
+  if (typeof v === "string") return b64ToBytes(v);
+  // (A view part-way into a buffer may not be aligned for 16 or 32 bits: copied out.)
+  return v.byteOffset === 0 ? new Uint8Array(v.buffer, 0, v.byteLength) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+}
+
+function decodeF32(v: Layer, expected: number): Float32Array {
+  const bytes = layerBytes(v);
   const out = new Float32Array(expected);
   // copy rather than alias, as `decodeU16`; and nothing that is not a mass
   out.set(new Float32Array(bytes.slice(0, Math.min(expected * 4, bytes.byteLength & ~3)).buffer));
@@ -210,23 +238,23 @@ function decodeF32(b64: string, expected: number): Float32Array {
   return out;
 }
 
-function decodeU8(b64: string, expected: number): Uint8Array {
-  const bytes = b64ToBytes(b64);
+function decodeU8(v: Layer, expected: number): Uint8Array {
+  const bytes = layerBytes(v);
   const out = new Uint8Array(expected);
   out.set(bytes.subarray(0, Math.min(expected, bytes.length)));
   return out;
 }
 
-function decodeU16(b64: string, expected: number): Uint16Array {
-  const bytes = b64ToBytes(b64);
+function decodeU16(v: Layer, expected: number): Uint16Array {
+  const bytes = layerBytes(v);
   const out = new Uint16Array(expected);
   // copy rather than alias: the decoded buffer may not be correctly aligned
   out.set(new Uint16Array(bytes.buffer, bytes.byteOffset, Math.min(expected, bytes.byteLength >> 1)));
   return out;
 }
 
-function decodeI8(b64: string, expected: number): Int8Array {
-  const bytes = b64ToBytes(b64);
+function decodeI8(v: Layer, expected: number): Int8Array {
+  const bytes = layerBytes(v);
   const out = new Int8Array(expected);
   out.set(new Int8Array(bytes.buffer, bytes.byteOffset, Math.min(expected, bytes.byteLength)));
   return out;
@@ -250,7 +278,7 @@ function decodeI8(b64: string, expected: number): Int8Array {
  * is the right answer for them.
  */
 /** The vegetation fields as the file has them: every cell read first, so none is saved never taken from its ground. */
-function vegSaved(grid: Grid, palette: readonly (string | null)[]): Pick<WorldFile, "veg" | "vegPack" | "vegAge" | "vegHealth" | "vegWear" | "vegT"> {
+function vegSaved<L>(grid: Grid, palette: readonly (string | null)[], enc: Encoder<L>): Pick<WorldFile<L>, "veg" | "vegPack" | "vegAge" | "vegHealth" | "vegWear" | "vegT"> {
   // (Without the names of the ground there is nothing to take them from, and the live map's fields are not to be
   // taken from nothing: a copy made only to be read back, as the masterplan's town model is. @see town-model)
   if (!palette.length) return {};
@@ -258,20 +286,20 @@ function vegSaved(grid: Grid, palette: readonly (string | null)[]): Pick<WorldFi
   const n = grid.w * grid.h, V = grid.veg, packed = new Uint8Array(n);
   for (let i = 0; i < n; i++) packed[i] = V.cover[i] | (V.density[i] << 4);
   return {
-    veg: encodeU8(packed),
+    veg: enc(packed),
     vegPack: 2,
-    ...(V.age.some((a) => a !== 255) ? { vegAge: encodeU8(V.age) } : {}),
-    ...(V.health.some((a) => a !== 255) ? { vegHealth: encodeU8(V.health) } : {}),
-    ...(V.wear.some(Boolean) ? { vegWear: encodeU8(V.wear) } : {}),
+    ...(anyBut(V.age, 255) ? { vegAge: enc(V.age) } : {}),
+    ...(anyBut(V.health, 255) ? { vegHealth: enc(V.health) } : {}),
+    ...(anyBut(V.wear) ? { vegWear: enc(V.wear) } : {}),
     ...(V.t >= 0 ? { vegT: V.t } : {}),
   };
 }
 
 /** A map's ice as its file keeps it: nothing where there is none. @see WorldFile.ice */
-function iceOf(grid: Grid, water?: WaterField | null) {
+function iceOf<L>(grid: Grid, water: WaterField | null | undefined, enc: Encoder<L>) {
   const ice = water ? iceSaved(water) : null, pipes = mainsIceSaved(grid), sewers = sewerIceSaved(grid);
   if (!ice && !pipes.length && !sewers.length) return {};
-  return { ...(ice ? { ice: encodeF32(ice) } : {}), ...(pipes.length ? { pipeIce: pipes } : {}), ...(sewers.length ? { sewerIce: sewers } : {}), iceYear: iceYear() };
+  return { ...(ice ? { ice: enc(ice) } : {}), ...(pipes.length ? { pipeIce: pipes } : {}), ...(sewers.length ? { sewerIce: sewers } : {}), iceYear: iceYear() };
 }
 
 export function serializeWorld(
@@ -280,26 +308,50 @@ export function serializeWorld(
   water?: WaterField,
   fleet?: Fleet,
 ): WorldFile {
+  return fileOf(grid, palette, water, fleet, asBase64);
+}
+
+/**
+ * The same file with its layers as typed arrays: for a store that keeps them as
+ * they are (IndexedDB), never for JSON. Copies, so the file does not change
+ * under whoever holds it. @see world-save
+ */
+export function serializeWorldBinary(
+  grid: Grid,
+  palette: { terrain: readonly (string | null)[]; paved: readonly (string | null)[] },
+  water?: WaterField,
+  fleet?: Fleet,
+): WorldFile<LayerArray> {
+  return fileOf(grid, palette, water, fleet, asArray);
+}
+
+function fileOf<L>(
+  grid: Grid,
+  palette: { terrain: readonly (string | null)[]; paved: readonly (string | null)[] },
+  water: WaterField | undefined,
+  fleet: Fleet | undefined,
+  enc: Encoder<L>,
+): WorldFile<L> {
   return {
     version: WORLD_FILE_VERSION,
     w: grid.w,
     h: grid.h,
-    terrain: encodeU16(grid.terrain),
-    height: encodeI8(grid.height),
-    paved: encodeU16(grid.paved),
-    fluid: encodeU16(grid.fluid),
-    pool: encodeU8(water ? poolSnapshot(water, grid) : grid.pool),
-    deckPool: encodeU8(water ? poolSnapshot(water, grid, DECK_SLOT) : grid.deckPool),
-    source: encodeI8(grid.source),
-    deck: encodeU8(grid.deck),
-    deckZ: encodeI8(grid.deckZ),
-    inflow: encodeI8(grid.inflow),
+    terrain: enc(grid.terrain),
+    height: enc(grid.height),
+    paved: enc(grid.paved),
+    fluid: enc(grid.fluid),
+    pool: enc(water ? poolSnapshot(water, grid) : grid.pool),
+    deckPool: enc(water ? poolSnapshot(water, grid, DECK_SLOT) : grid.deckPool),
+    source: enc(grid.source),
+    deck: enc(grid.deck),
+    deckZ: enc(grid.deckZ),
+    inflow: enc(grid.inflow),
     // Only where there is a main: most maps have none, and two empty layers are 11KB of nothing.
-    ...(grid.main.some(Boolean) || grid.mainEnd.some(Boolean) ? { main: encodeU8(grid.main), mainEnd: encodeU8(grid.mainEnd) } : {}),
+    ...(anyBut(grid.main) || anyBut(grid.mainEnd) ? { main: enc(grid.main), mainEnd: enc(grid.mainEnd) } : {}),
     // Likewise the sewers under the ground.
-    ...(grid.sewer.some(Boolean) || grid.sewerFit.some(Boolean) ? { sewer: encodeU8(grid.sewer), sewerFit: encodeU8(grid.sewerFit) } : {}),
-    ramp: encodeU8(grid.ramp),
-    ...vegSaved(grid, palette.terrain),
+    ...(anyBut(grid.sewer) || anyBut(grid.sewerFit) ? { sewer: enc(grid.sewer), sewerFit: enc(grid.sewerFit) } : {}),
+    ramp: enc(grid.ramp),
+    ...vegSaved(grid, palette.terrain, enc),
     structures: [...grid.structures.values()],
     // Roads ordered and still being built. @see roads/jobs
     ...(grid.roadJobs.length ? { roadJobs: grid.roadJobs } : {}),
@@ -307,9 +359,9 @@ export function serializeWorld(
     ...(grid.razeJobs.length ? { razeJobs: grid.razeJobs } : {}),
     // The boats as they stand, when there is a running world to ask.
     ...(fleet ? { boats: saveFleet(fleet) } : {}),
-    ...(water && pollutionSaved(water) ? { pollution: encodeF32(pollutionSaved(water)!) } : {}),
+    ...(water && pollutionSaved(water) ? { pollution: enc(pollutionSaved(water)!) } : {}),
     ...(tankLevels(grid).length ? { slopTanks: tankLevels(grid) } : {}),
-    ...iceOf(grid, water),
+    ...iceOf(grid, water, enc),
     ...(unlockedOf(grid) ? { services: unlockedOf(grid) } : {}),
     // Which kinds of pipe the player has laid by hand and seen work: what opens their suggestions.
     ...(suggestOpen(grid).water || suggestOpen(grid).sewer ? { pipeHelp: suggestOpen(grid) } : {}),
@@ -386,7 +438,7 @@ export function deserializeWorld(
   file: unknown,
 ): { grid: Grid; palette: WorldFile["palette"]; boats: SavedBoat[] } {
   if (!file || typeof file !== "object") throw new WorldFileError("not an object");
-  const f = file as Partial<WorldFile>;
+  const f = file as Partial<WorldFile<Layer>>;
   if (f.version !== WORLD_FILE_VERSION) {
     throw new WorldFileError(`unsupported version ${String(f.version)}`);
   }
@@ -394,7 +446,7 @@ export function deserializeWorld(
   if (!Number.isInteger(w) || !Number.isInteger(h) || (w as number) <= 0 || (h as number) <= 0) {
     throw new WorldFileError(`bad size ${String(w)}×${String(h)}`);
   }
-  if (typeof f.terrain !== "string" || typeof f.height !== "string" || typeof f.paved !== "string") {
+  if (!isLayer(f.terrain) || !isLayer(f.height) || !isLayer(f.paved)) {
     throw new WorldFileError("missing layer data");
   }
   const n = (w as number) * (h as number);
@@ -403,26 +455,26 @@ export function deserializeWorld(
   grid.height.set(decodeI8(f.height, n));
   grid.paved.set(decodeU16(f.paved, n));
   // absent means a pre-ramp file: every cell level, which createGrid already gives
-  if (typeof f.ramp === "string") grid.ramp.set(decodeU8(f.ramp, n));
-  if (typeof f.fluid === "string") grid.fluid.set(decodeU16(f.fluid, n));
-  if (typeof f.pool === "string") grid.pool.set(decodeU8(f.pool, n));
-  if (typeof f.deckPool === "string") grid.deckPool.set(decodeU8(f.deckPool, n));
-  if (typeof f.source === "string") grid.source.set(decodeI8(f.source, n));
-  if (typeof f.deck === "string") grid.deck.set(decodeU8(f.deck, n));
-  if (typeof f.deckZ === "string") grid.deckZ.set(decodeI8(f.deckZ, n));
-  if (typeof f.inflow === "string") grid.inflow.set(decodeI8(f.inflow, n));
-  if (typeof f.main === "string") grid.main.set(decodeU8(f.main, n));
-  if (typeof f.mainEnd === "string") grid.mainEnd.set(decodeU8(f.mainEnd, n));
-  if (typeof f.sewer === "string") grid.sewer.set(decodeU8(f.sewer, n));
-  if (typeof f.sewerFit === "string") grid.sewerFit.set(decodeU8(f.sewerFit, n));
-  if (typeof f.veg === "string") {
+  if (isLayer(f.ramp)) grid.ramp.set(decodeU8(f.ramp, n));
+  if (isLayer(f.fluid)) grid.fluid.set(decodeU16(f.fluid, n));
+  if (isLayer(f.pool)) grid.pool.set(decodeU8(f.pool, n));
+  if (isLayer(f.deckPool)) grid.deckPool.set(decodeU8(f.deckPool, n));
+  if (isLayer(f.source)) grid.source.set(decodeI8(f.source, n));
+  if (isLayer(f.deck)) grid.deck.set(decodeU8(f.deck, n));
+  if (isLayer(f.deckZ)) grid.deckZ.set(decodeI8(f.deckZ, n));
+  if (isLayer(f.inflow)) grid.inflow.set(decodeI8(f.inflow, n));
+  if (isLayer(f.main)) grid.main.set(decodeU8(f.main, n));
+  if (isLayer(f.mainEnd)) grid.mainEnd.set(decodeU8(f.mainEnd, n));
+  if (isLayer(f.sewer)) grid.sewer.set(decodeU8(f.sewer, n));
+  if (isLayer(f.sewerFit)) grid.sewerFit.set(decodeU8(f.sewerFit, n));
+  if (isLayer(f.veg)) {
     const packed = decodeU8(f.veg, n), V = grid.veg;
     const bits = f.vegPack === 2 ? 4 : 3;
     for (let i = 0; i < n; i++) { V.cover[i] = packed[i] & ((1 << bits) - 1); V.density[i] = packed[i] >> bits; }
     V.age.fill(255); V.health.fill(255); V.wear.fill(0);
-    if (typeof f.vegAge === "string") V.age.set(decodeU8(f.vegAge, n));
-    if (typeof f.vegHealth === "string") V.health.set(decodeU8(f.vegHealth, n));
-    if (typeof f.vegWear === "string") V.wear.set(decodeU8(f.vegWear, n));
+    if (isLayer(f.vegAge)) V.age.set(decodeU8(f.vegAge, n));
+    if (isLayer(f.vegHealth)) V.health.set(decodeU8(f.vegHealth, n));
+    if (isLayer(f.vegWear)) V.wear.set(decodeU8(f.vegWear, n));
     // (Read from this ground: not to be taken from it again.)
     V.seen.set(grid.terrain);
     V.t = typeof f.vegT === "number" ? f.vegT : -1;
@@ -439,7 +491,7 @@ export function deserializeWorld(
     if (s.id >= grid.nextStructureId) grid.nextStructureId = s.id + 1;
   }
   // A MAP FROM BEFORE MAINS has the old pipes in it: made mains here, once, and not kept. @see pipesToMains
-  if (typeof f.pipe === "string") pipesToMains(grid, decodeU8(f.pipe, n));
+  if (isLayer(f.pipe)) pipesToMains(grid, decodeU8(f.pipe, n));
   // A SEAPORT FROM BEFORE PORTS FACED THE WATER is given the side its water is on. @see facePorts
   facePorts(grid, (s) => !!structureDef(s.def)?.port);
   recomputeHeightRange(grid);
@@ -461,11 +513,11 @@ export function deserializeWorld(
     const b = readBoat(raw, w as number, h as number);
     if (b) boats.push(b);
   }
-  if (typeof f.pollution === "string") stashPollution(grid, decodeF32(f.pollution, n));
+  if (isLayer(f.pollution)) stashPollution(grid, decodeF32(f.pollution, n));
   {
     const year = typeof f.iceYear === "number" && Number.isFinite(f.iceYear) ? f.iceYear : iceYear();
     const pairs = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is [number, number] => Array.isArray(p) && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < n && typeof p[1] === "number" && p[1] > 0 && p[1] <= 1) : []);
-    if (typeof f.ice === "string") stashIce(grid, decodeF32(f.ice, n), year);
+    if (isLayer(f.ice)) stashIce(grid, decodeF32(f.ice, n), year);
     const mains = pairs(f.pipeIce), sewers = pairs(f.sewerIce);
     if (mains.length || sewers.length) {
       const { temps, dt } = awayTemps(year);

@@ -1181,14 +1181,18 @@ export function createGpuWater(
       // browser's next look at the device — two round trips in the HUD's
       // wait where one will do.
       await Promise.all([
-        slot.field.mapAsync(GPUMapMode.READ),
+        // ONLY WHAT WAS PACKED. Mapped whole, the browser brought the entire
+        // staging buffer across from the device's process each time — on a
+        // thousand tiles three quarters of a gigabyte a readback, for the few
+        // megabytes asked for, and a garbage collection a frame to go with it.
+        slot.field.mapAsync(GPUMapMode.READ, 0, Math.max(4, off * 4)),
         slot.reduce.mapAsync(GPUMapMode.READ),
       ]);
       if (dead) return;
       // A VIEW PER RUN, copied into the scratch at its own offset, so that
       // everything downstream can go on indexing by the field's offset exactly
       // as it did when this was a copy of the whole buffer. @see rawSeen
-      const mapped = slot.field.getMappedRange();
+      const mapped = slot.field.getMappedRange(0, Math.max(4, off * 4));
       // OUT OF WHERE IT LANDED and into where it belongs — the runs are packed
       // in the staging buffer and `rawSeen` is laid out like the field, so
       // everything downstream goes on indexing it by the field's own offsets.

@@ -54,26 +54,60 @@ const basinOf = (g: Grid, id: number): number => {
  * Each step up costs a factor of four in memory and in solver work — 1.7MB and
  * 10ms a frame for a completely flooded 64x64 map at four.
  */
-export const COLUMNS_PER_TILE = (() => {
-  // (In dev, `?cpt=1`, `2` or `4` says; or the size of a map asked for with `?size=`. @see detailFor)
-  if (!import.meta.env?.DEV || typeof location === "undefined") return 4;
+/** Where the detail the next load should have is kept: the editor's map and the company's each have their own. */
+const detailKey = (): string =>
+  `world-detail${new URLSearchParams(location.search).get("world") === "1" ? ":editor" : ""}`;
+
+/** What the address asks for, in dev: `?cpt=1`, `2` or `4`, or the size of a map asked for with `?size=`. */
+function askedDetail(): 1 | 2 | 4 | null {
+  if (!import.meta.env?.DEV || typeof location === "undefined") return null;
   const q = new URLSearchParams(location.search), n = Number(q.get("cpt"));
   if (n === 1 || n === 2 || n === 4) return n;
   const size = Number(q.get("size"));
-  return Number.isInteger(size) && size >= 8 ? detailFor(size) : 4;
-})();
+  return Number.isInteger(size) && size >= 8 ? detailFor(size) : null;
+}
+
+/** What the last map loaded on this page wanted. @see detailMisfit */
+function keptDetail(): 1 | 2 | 4 | null {
+  if (typeof location === "undefined") return null;
+  try {
+    const n = Number(localStorage.getItem(detailKey()));
+    return n === 1 || n === 2 || n === 4 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+export const COLUMNS_PER_TILE: number = askedDetail() ?? keptDetail() ?? 4;
 
 /**
  * How finely a map this many tiles across can afford to have its water drawn: columns a tile, each way.
  *
- * FOUR up to 512 tiles, TWO up to 1024, ONE beyond: at most 2,048 columns a side, which is what a machine holds
- * and steps at a frame's pace. Measured on a 1,024-tile map: at four the device's water alone is four gigabytes
- * and seventy milliseconds of every frame; at two it is eight. The water goes to the same places at the same
- * speed at any of them — only its surface is coarser. Fixed when the page loads: the shaders and every buffer's
- * layout are written out for it.
+ * FOUR up to 256 tiles, TWO up to 512, ONE beyond: about a thousand columns a side, which is what a machine
+ * steps at a frame's pace when the map is as wet as a generated one. Measured on a generated map of a thousand
+ * tiles, rivers and lakes over a seventh of it: at two the device's water is 45 ms of every frame and the
+ * page holds nine gigabytes; at one it is 8 ms and four. The water goes to the same places at the same speed
+ * at any of them — only its surface is coarser. Fixed when the page loads: the shaders and every buffer's
+ * layout are written out for it. @see detailMisfit
  */
 export function detailFor(tiles: number): 1 | 2 | 4 {
-  return tiles <= 512 ? 4 : tiles <= 1024 ? 2 : 1;
+  return tiles <= 256 ? 4 : tiles <= 512 ? 2 : 1;
+}
+
+/**
+ * Whether a map this size needs another detail than the page was loaded with — and if so, the one it needs is
+ * noted for the next load, which the caller then makes. Never in a test or under a dev address that names one.
+ */
+export function detailMisfit(tiles: number): boolean {
+  if (typeof location === "undefined" || askedDetail() !== null) return false;
+  const want = detailFor(tiles);
+  if (want === COLUMNS_PER_TILE) return false;
+  try {
+    localStorage.setItem(detailKey(), String(want));
+  } catch {
+    return false;                                 // nowhere to note it: a reload would only come back here
+  }
+  return true;
 }
 
 /**

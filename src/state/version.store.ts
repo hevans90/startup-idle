@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { forgetAllSaves } from "../world/io/save-store";
 
 export const CURRENT_VERSION = "0.2.0";
 const VERSION_STORAGE_KEY = "game_version";
@@ -16,6 +17,8 @@ export const clearAllStorageExceptVersion = () => {
     (key) => [key, localStorage.getItem(key)] as const,
   );
   localStorage.clear();
+  // The maps are not in localStorage now, and go with the rest. @see save-store
+  forgetAllSaves();
   for (const [key, value] of preserved) {
     if (value != null) localStorage.setItem(key, value);
   }

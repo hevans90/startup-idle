@@ -1,14 +1,14 @@
 # Saves and versioning
 
-Everything is saved in the browser's `localStorage`. There is no server.
+Everything is saved in the browser: the stores in `localStorage`, the map in IndexedDB. There is no server.
 
 ## What is saved where
 
 - **The economy and the story** live in Zustand stores in `src/state/`. Each one that is saved uses Zustand's `persist` middleware, and its `name` is its `localStorage` key. The list is in [stores-reference.md](./stores-reference.md).
-- **The map** is not a `persist` store, because it changes on every brush stroke. `src/world/io/world-save.ts` writes it explicitly, about a second after the last change (`saveSoon`) and at once on page-hide. It has two slots:
+- **The map** is not a `persist` store, because it changes on every brush stroke. `src/world/io/world-save.ts` writes it explicitly, about a second after the last change (`saveSoon`) and at once on page-hide. It is kept in IndexedDB (database `startup-idle-map`, `src/world/io/save-store.ts`), read into memory before the page mounts (`primeSaves`) and written behind; a save found in `localStorage` from before is moved across. Without IndexedDB it falls back to `localStorage`. It has two slots:
   - `world-run`: the current company's map.
   - `world-map`: the editor's map (`/?world=1`).
-  The format is `serializeWorld` in `src/world/io/serialize.ts`. A file whose `version` is not `WORLD_FILE_VERSION` is refused; fields added later are optional on read instead of bumping the version. A map that will not load is left in storage and a new one is generated.
+  The format is `serializeWorld` in `src/world/io/serialize.ts`; in IndexedDB the layers are typed arrays instead of base64 (`serializeWorldBinary`), and both read. A file whose `version` is not `WORLD_FILE_VERSION` is refused; fields added later are optional on read instead of bumping the version. A map that will not load is left in storage and a new one is generated.
 - **The map generator's settings** are kept under `world-gen` (`src/world/io/gen-settings.ts`), clamped to their sliders' ranges when read.
 
 Big numbers (`Decimal`, from break_infinity.js) are written with `decimalReplacer` and read back with `decimalReviver` (`src/state/_break_infinity.decimals.ts`). Stores that hold Decimals also coerce them in their `merge`, so an old save cannot crash the first render.
@@ -35,6 +35,6 @@ What each store keeps through a sale and an Ascension is in [stores-reference.md
 
 ## Sessions that must not save
 
-- `?fixture=<name>`: `src/fixture-sandbox.ts` swaps `localStorage` for an in-memory copy before any store loads, so nothing the fixture does reaches the real save.
+- `?fixture=<name>`: `src/fixture-sandbox.ts` swaps `localStorage` for an in-memory copy before any store loads, so nothing the fixture does reaches the real save. The map's IndexedDB is not opened at all.
 - `?nosave`: the map is loaded but never written. The other stores still save.
 - The dev server (`src/state/dev-bank.ts`) adds `DEV_EQUITY` and `DEV_WEIGHTS` as the prestige and generation stores load and takes them off again as they save, so a save never holds them.

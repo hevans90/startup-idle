@@ -14,10 +14,16 @@
  * THE FORMAT IS THE ONE THAT ALREADY EXISTS. `serializeWorld` is versioned,
  * round-trips through tests, and is what the editor's save button writes. A
  * second format for autosave would be a second thing to migrate.
+ *
+ * KEPT IN IndexedDB, once the page has read it (`primeSaves`): its layers as
+ * typed arrays, the last file a slot held in memory to load from. Where there
+ * is no such store it is JSON in localStorage, as it was. @see save-store
  */
 import {
-  WorldFileError, deserializeWorld, serializeWorld, toJSON, type WorldFile,
+  WorldFileError, deserializeWorld, serializeWorld, serializeWorldBinary, toJSON,
+  type LayerArray, type WorldFile,
 } from "./serialize";
+import { SAVE_KEYS, forget, hasKept, inStore, keep, kept } from "./save-store";
 import type { Grid } from "../grid";
 import type { Fleet } from "../boats/fleet";
 import type { WaterField } from "../water/field";
@@ -32,7 +38,7 @@ import type { WaterField } from "../water/field";
  * game's first exit would otherwise have deleted a map built by hand.
  * @see setSaveSlot, retireRunSave
  */
-const SLOTS = { editor: "world-map", run: "world-run" } as const;
+const SLOTS = SAVE_KEYS;
 export type SaveSlot = keyof typeof SLOTS;
 let KEY: string = SLOTS.editor;
 
@@ -66,7 +72,23 @@ export function suspendSaving(on: boolean): void {
 const DEBOUNCE_MS = 1000;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-let pending: (() => WorldFile) | null = null;
+/** A file to save: for JSON, or with its layers as arrays for the store. */
+type AnyFile = WorldFile | WorldFile<LayerArray>;
+let pending: (() => AnyFile) | null = null;
+
+/**
+ * A file as it is kept: its layers are its own already, and the rest — the
+ * structures, the jobs — is copied here, being the map's live records. The
+ * store copies a file when it writes it, and that can be after a write still
+ * under way; the copy in memory is loaded from later still.
+ */
+function held(file: AnyFile): AnyFile {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(file)) {
+    out[k] = v !== null && typeof v === "object" && !ArrayBuffer.isView(v) ? JSON.parse(JSON.stringify(v)) : v;
+  }
+  return out as AnyFile;
+}
 
 /** Write immediately, cancelling any debounce. Safe to call when nothing waits. */
 export function saveNow(): void {
@@ -75,7 +97,9 @@ export function saveNow(): void {
   pending = null;
   if (!make || suspended) return;
   try {
-    localStorage.setItem(KEY, toJSON(make()));
+    const file = make();
+    if (inStore()) keep(KEY, held(file));
+    else localStorage.setItem(KEY, toJSON(file as WorldFile));
   } catch {
     // A full or blocked localStorage must not take the editor down with it.
     // The map is still in memory and the manual save button still works.
@@ -89,7 +113,7 @@ export function saveNow(): void {
  * a closure — the serialisation happens once, when the debounce fires, however
  * many edits arrived in between.
  */
-export function saveSoon(make: () => WorldFile): void {
+export function saveSoon(make: () => AnyFile): void {
   if (suspended) return;
   pending = make;
   if (timer !== null) clearTimeout(timer);
@@ -108,7 +132,8 @@ export type SaveInput = {
 export const scheduleSave = (get: () => SaveInput): void =>
   saveSoon(() => {
     const { grid, palette, water, fleet } = get();
-    return serializeWorld(grid, palette, water, fleet);
+    // The store takes the layers as they are; localStorage needs text. @see serializeWorldBinary
+    return inStore() ? serializeWorldBinary(grid, palette, water, fleet) : serializeWorld(grid, palette, water, fleet);
   });
 
 /**
@@ -120,14 +145,16 @@ export const scheduleSave = (get: () => SaveInput): void =>
  */
 export function loadSaved(): ReturnType<typeof deserializeWorld> | null {
   let raw: string | null = null;
+  if (!inStore()) {
+    try {
+      raw = localStorage.getItem(KEY);
+    } catch {
+      return null;                              // storage blocked entirely
+    }
+    if (!raw) return null;
+  } else if (!hasKept(KEY)) return null;
   try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    return null;                                // storage blocked entirely
-  }
-  if (!raw) return null;
-  try {
-    return deserializeWorld(JSON.parse(raw));
+    return deserializeWorld(raw === null ? kept(KEY) : JSON.parse(raw));
   } catch (e) {
     console.warn(
       "WORLD: the saved map could not be read and has been left alone —",
@@ -139,6 +166,7 @@ export function loadSaved(): ReturnType<typeof deserializeWorld> | null {
 
 /** Whether a map has been saved at all. Cheap: no parse. */
 export function hasSaved(): boolean {
+  if (inStore()) return hasKept(KEY);
   try {
     return localStorage.getItem(KEY) !== null;
   } catch {
@@ -150,9 +178,7 @@ export function hasSaved(): boolean {
 export function clearSaved(): void {
   if (timer !== null) { clearTimeout(timer); timer = null; }
   pending = null;
-  try {
-    localStorage.removeItem(KEY);
-  } catch { /* nothing to do and nothing to say */ }
+  forget(KEY);
 }
 
 /**
@@ -167,7 +193,5 @@ export function clearSaved(): void {
  */
 export function retireRunSave(): void {
   if (KEY === SLOTS.run) suspendSaving(true);
-  try {
-    localStorage.removeItem(SLOTS.run);
-  } catch { /* nothing to do and nothing to say */ }
+  forget(SLOTS.run);
 }

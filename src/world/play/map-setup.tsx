@@ -23,7 +23,7 @@ import { DEFAULT_GEN, GEN_SLIDERS, type GenParams } from "../gen/params";
 import { createGrid, type Grid } from "../grid";
 
 /** The sizes on offer, in tiles across. */
-const SIZES: [number, string][] = [[48, "Small"], [64, "Medium"], [96, "Large"]];
+const SIZES: [number, string][] = [[48, "Small"], [64, "Medium"], [96, "Large"], [1000, "Huge"]];
 
 /** The few settings worth a plain control, and how to say their values. */
 /**
@@ -62,6 +62,26 @@ function groundColour(material: number): [number, number, number] {
   return [123, 182, 97];
 }
 
+/** A cell's colour in the preview: its ground lit from the top left, or its road, or its water. */
+function shade(g: Grid, i: number, x: number, y: number): [number, number, number] {
+  const at = (j: number) => g.height[j];
+  let [r, gr, b] = groundColour(g.terrain[i]);
+  // Lit from the top left: brighter facing it, darker facing away.
+  const west = x > 0 ? at(i - 1) : at(i), north = y > 0 ? at(i - g.w) : at(i);
+  const slope = (at(i) - west) + (at(i) - north);
+  const lift = Math.max(-40, Math.min(40, slope * 9)) + (at(i) - g.minHeight) * 0.8;
+  // THE ROAD FIRST: a bridge is a paved cell with water under its deck, and is drawn as the road it is. @see Grid.deck
+  if (g.paved[i] !== 0) {
+    [r, gr, b] = [96, 100, 108];
+  } else if (g.pool[i] > 0) {
+    const deep = Math.min(1, g.pool[i] / 8);
+    [r, gr, b] = [70 - 30 * deep, 140 - 40 * deep, 200 - 30 * deep];
+  } else {
+    r += lift; gr += lift; b += lift;
+  }
+  return [r, gr, b];
+}
+
 /**
  * The map from above, as a diamond the way the game draws it, shaded as if
  * lit from the top left so the hills read, with its water and its road.
@@ -79,24 +99,29 @@ function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w + 8, h + 8);
   const k = w / (g.w + g.h);
-  const at = (i: number) => g.height[i];
+  // A BIG MAP, A PIXEL AT A TIME: its cells are smaller than a pixel, and a million little diamonds are seconds
+  // to fill. Each pixel asks which cell it is over. The same colours as below. @see shade
+  if (k < 2) {
+    const W = cv.width, H = cv.height, img = ctx.createImageData(W, H), kd = k * dpr;
+    for (let py = 0; py < H; py++) {
+      const b = (py - 4 * dpr) * 2 / kd;
+      for (let pxl = 0; pxl < W; pxl++) {
+        const a = (pxl - 4 * dpr) / kd - g.h;
+        const x = Math.floor((a + b) / 2), y = Math.floor((b - a) / 2);
+        if (x < 0 || y < 0 || x >= g.w || y >= g.h) continue;
+        const [r, gr, bl] = shade(g, y * g.w + x, x, y);
+        const o = (py * W + pxl) * 4;
+        img.data[o] = r; img.data[o + 1] = gr; img.data[o + 2] = bl; img.data[o + 3] = 255;
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.putImageData(img, 0, 0);
+    return;
+  }
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
       const i = y * g.w + x;
-      let [r, gr, b] = groundColour(g.terrain[i]);
-      // Lit from the top left: brighter facing it, darker facing away.
-      const west = x > 0 ? at(i - 1) : at(i), north = y > 0 ? at(i - g.w) : at(i);
-      const slope = (at(i) - west) + (at(i) - north);
-      const lift = Math.max(-40, Math.min(40, slope * 9)) + (at(i) - g.minHeight) * 0.8;
-      // THE ROAD FIRST: a bridge is a paved cell with water under its deck, and is drawn as the road it is. @see Grid.deck
-      if (g.paved[i] !== 0) {
-        [r, gr, b] = [96, 100, 108];
-      } else if (g.pool[i] > 0) {
-        const deep = Math.min(1, g.pool[i] / 8);
-        [r, gr, b] = [70 - 30 * deep, 140 - 40 * deep, 200 - 30 * deep];
-      } else {
-        r += lift; gr += lift; b += lift;
-      }
+      const [r, gr, b] = shade(g, i, x, y);
       ctx.fillStyle = `rgb(${r | 0},${gr | 0},${b | 0})`;
       // The cell's diamond: x runs down to the right, y down to the left.
       const cx = 4 + (x - y + g.h) * k, cy = 4 + (x + y) * (k / 2);
@@ -210,7 +235,7 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
 
           <div>
             <p className="mb-1 text-[10px] uppercase tracking-widest text-fg-muted">Size</p>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-4 gap-1">
               {SIZES.map(([n, name]) => (
                 <Tile key={n} selected={params.size === n} onClick={() => set("size", n)} className="flex flex-col items-center px-2 py-1.5 text-sm">
                   {name}

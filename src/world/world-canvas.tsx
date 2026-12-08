@@ -26,6 +26,7 @@ import { townBonusOf } from "./projects/town-worth";
 import { useSessionStore } from "../state/session.store";
 import { useDisableDOMZoom } from "../utils/use-disable-dom-zoom";
 import { loadSaved, setSaveSlot, type SaveSlot } from "./io/world-save";
+import { detailMisfit } from "./water/field";
 import { hasWebGl, rendererAsked, usePixiGpu } from "./render/use-gpu";
 import { WorldScene } from "./world-scene";
 import { bedsReading, foundPlayedProjects, held, projectReader, termReading, townMoodReading } from "./play-wiring";
@@ -74,8 +75,17 @@ export function useFoundWorld(slot: SaveSlot, play: boolean): void {
     // A `?fixture=` is the map this session, not the saved one, and the store
     // has already built it. @see startedOnFixture
     if (startedOnFixture()) return true;
+    // THE WATER'S DETAIL GOES BY THE MAP'S SIZE and is fixed when the page loads: a map that wants another
+    // is loaded again for, before anything is built at the wrong one. @see detailMisfit
+    const refit = (tiles: number) => {
+      if (!detailMisfit(tiles)) return false;
+      foundedKey = null;
+      location.reload();
+      return true;
+    };
     const saved = loadSaved();
     if (saved) {
+      if (refit(Math.max(saved.grid.w, saved.grid.h))) return true;
       useWorldStore.getState().loadGrid(saved.grid, saved.palette.terrain, saved.boats);
       return true;
     }
@@ -93,6 +103,7 @@ export function useFoundWorld(slot: SaveSlot, play: boolean): void {
     // THE LAND THE PLAYER CHOSE, if they chose some: the seed and settings
     // they previewed, so the map they get is the map they saw. @see MapSetup
     const choice = slot === "run" ? useSessionStore.getState().mapChoice : null;
+    if (refit(choice ? Number(choice.params.size ?? DEFAULT_GEN.size) : useWorldStore.getState().gen.size)) return true;
     if (choice) {
       const params = { ...DEFAULT_GEN, ...choice.params } as GenParams;
       useWorldStore.getState().generateWorld(choice.seed, params.size, params);

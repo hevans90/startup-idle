@@ -50,6 +50,12 @@ export const BAND_MARGIN = 8;
 
 /** Quads a column gets. The twin of `PARTS` in `water-gpu`. */
 const PARTS = 5;
+/**
+ * Columns a side of a block the gathering asks "any water here?" of. No smaller than the furthest a quad is
+ * drawn from a wet column — a fall's reach down a face and a column more — since a block's neighbours are all
+ * that is looked at. @see blockNear, POUR_REACH
+ */
+const BLOCK = 16;
 
 const QUADS_WGSL = (drawdown: number) => `
 struct Say {
@@ -196,6 +202,8 @@ fn main(
   // arithmetic run backwards: a band is the diagonal the tile sits on, and a
   // quad is its tile's place along that diagonal, then the column within the
   // tile, then the part.
+  // NO WATER ANYWHERE NEAR, and there is nothing to ask. @see blockNear
+  if (!nearWater(cx, cy)) { return; }
   let cpt = say.dims.z;
   let tx = cx / cpt;
   let ty = cy / cpt;
@@ -277,6 +285,59 @@ fn main(
   // @see GRAD_TILE_PX
   let cheap = select(0u, 1u, say.d.z == 1 && part == 2);
   marks[here.x + u32(quad)] = u32(quad + 1) | (roofed << 31u) | (whole << 30u) | (cheap << 29u);
+}
+
+// A THREAD PER BLOCK of ${BLOCK} columns a side: whether any column of it, on any storey, holds water. Then, a
+// thread per block again: whether it or any block round it does. Kept past the tiles' flags in the same
+// buffer. Nothing of the water is drawn further from a wet column than a fall's reach and a skirt — nine
+// columns — so a column whose block has no water near it has no quad, and main is told so by one load
+// before it asks anything dearer. On a thousand tiles with a river down it that is nearly every column.
+// @see nearWater, POUR_REACH
+fn blocksAcross() -> i32 { return (nx() + ${BLOCK - 1}) / ${BLOCK}; }
+fn blocksDown() -> i32 { return (ny() + ${BLOCK - 1}) / ${BLOCK}; }
+fn blockBase() -> i32 { return (nx() / say.dims.z) * (ny() / say.dims.z) * slots(); }
+fn nearWater(cx: i32, cy: i32) -> bool {
+  return tileFlat[blockBase() + blocksAcross() * blocksDown() + (cy / ${BLOCK}) * blocksAcross() + cx / ${BLOCK}] != 0u;
+}
+
+@compute @workgroup_size(${WORKGROUP})
+fn blockWet(
+  @builtin(global_invocation_id) gid: vec3<u32>,
+  @builtin(num_workgroups) nwg: vec3<u32>,
+) {
+  let n = ${flatIndexWgsl(WORKGROUP)};
+  if (n >= blocksAcross() * blocksDown()) { return; }
+  let x0 = (n % blocksAcross()) * ${BLOCK};
+  let y0 = (n / blocksAcross()) * ${BLOCK};
+  var any = 0u;
+  for (var a = 0; a < slots() && any == 0u; a = a + 1) {
+    for (var y = y0; y < min(ny(), y0 + ${BLOCK}) && any == 0u; y = y + 1) {
+      for (var x = x0; x < min(nx(), x0 + ${BLOCK}); x = x + 1) {
+        if (depthAt(x, y, a) > 0.0) { any = 1u; break; }
+      }
+    }
+  }
+  tileFlat[blockBase() + n] = any;
+}
+
+@compute @workgroup_size(${WORKGROUP})
+fn blockNear(
+  @builtin(global_invocation_id) gid: vec3<u32>,
+  @builtin(num_workgroups) nwg: vec3<u32>,
+) {
+  let n = ${flatIndexWgsl(WORKGROUP)};
+  let count = blocksAcross() * blocksDown();
+  if (n >= count) { return; }
+  let bx = n % blocksAcross();
+  let by = n / blocksAcross();
+  var any = 0u;
+  for (var k = 0; k < 9; k = k + 1) {
+    let qx = bx + k % 3 - 1;
+    let qy = by + k / 3 - 1;
+    if (qx < 0 || qy < 0 || qx >= blocksAcross() || qy >= blocksDown()) { continue; }
+    if (tileFlat[blockBase() + qy * blocksAcross() + qx] != 0u) { any = 1u; }
+  }
+  tileFlat[blockBase() + count + n] = any;
 }
 
 // ONE THREAD PER TILE PER STOREY: whether all sixteen of its columns are one
@@ -449,7 +510,10 @@ export type Slices = { offsets: Uint32Array; caps: Uint32Array; total: number; s
 
 export function createQuadsPass(
   device: GPUDevice, slices: Slices, slots: number, drawdown: number, tiles: number,
+  /** Columns across and down, for the blocks. @see BLOCK */
+  nx: number, ny: number,
 ): QuadsPass {
+  const blocks = Math.ceil(nx / BLOCK) * Math.ceil(ny / BLOCK);
   const bands = slices.caps.length;
   const layout = device.createBindGroupLayout({
     entries: [
@@ -525,6 +589,9 @@ export function createQuadsPass(
     label: "quads tiles", layout: pipes,
     compute: { module, entryPoint: "tiles" },
   });
+  const [blockWet, blockNear] = ["blockWet", "blockNear"].map((entryPoint) => device.createComputePipeline({
+    label: `quads ${entryPoint}`, layout: pipes, compute: { module, entryPoint },
+  }));
   const squeeze = device.createComputePipeline({
     label: "quads compact", layout: pipes,
     compute: { module, entryPoint: "compact" },
@@ -562,7 +629,8 @@ export function createQuadsPass(
   });
   // A word per tile per storey. @see tiles
   const tileFlat = device.createBuffer({
-    size: Math.max(16, tiles * 4),
+    // (And two words a block after them. @see blockNear)
+    size: Math.max(16, (tiles + blocks * 2) * 4),
     usage: GPUBufferUsage.STORAGE,
     label: "quad tiles",
   });
@@ -672,6 +740,12 @@ export function createQuadsPass(
       let pass = begin("quads:tiles");
       pass.setPipeline(tileTest);
       pass.dispatchWorkgroups(...groups1d(tiles, WORKGROUP));
+      // AND WHERE THE WATER IS AT ALL, a block at a time, then each with its neighbours: two dispatches of
+      // one pass, in that order. @see blockNear
+      pass.setPipeline(blockWet);
+      pass.dispatchWorkgroups(...groups1d(blocks, WORKGROUP));
+      pass.setPipeline(blockNear);
+      pass.dispatchWorkgroups(...groups1d(blocks, WORKGROUP));
       pass.end();
       pass = begin("quads:main");
       pass.setPipeline(pipeline);

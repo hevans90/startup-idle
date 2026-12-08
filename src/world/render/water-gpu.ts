@@ -3853,8 +3853,21 @@ const trusted = (g: QuadGather, b: number) => {
     && c.from <= t.from && c.to >= t.to;
 };
 
-/** Whether a band is known to hold no water: the count of this gathering, and none lately. Past the map's end, so too. */
-const dryAt = (g: QuadGather, b: number, bands: number) => b < 0 || b >= bands || (trusted(g, b) && g.count[b] === 0 && g.grew[b] <= 0);
+/**
+ * Whether band b's count says what is ON SCREEN: it came from a gathering that took in all of the band the
+ * window now shows. Less than {@link trusted} asks, and enough for one answer — NONE. A count of nought over
+ * everything on screen is nothing on screen, however much further this frame's gathering reaches; how MANY
+ * there are is still only a trusted count's to say. While the view moves no count is of this frame's
+ * gathering, and asked that way every band drew its spare and every roofed tier showed, for as long as it
+ * moved: on a thousand tiles some three thousand draws of nothing. @see QuadGather.now
+ */
+const seen = (g: QuadGather, b: number) => {
+  const c = g.counted, n = g.now;
+  return c !== null && n !== null && b >= c.lo && b <= c.hi && c.from <= n.from && c.to >= n.to;
+};
+
+/** Whether a band is known to show no water: a count of what is on screen, and none lately. Past the map's end, so too. */
+const dryAt = (g: QuadGather, b: number, bands: number) => b < 0 || b >= bands || (seen(g, b) && g.count[b] === 0 && g.grew[b] <= 0);
 
 /** Tiles of band b whose x across the screen (tx - ty) lies in [from, to]. */
 const tilesAcross = (b: number, from: number, to: number, w: number, h: number) => {
@@ -3928,7 +3941,9 @@ export function attachQuadGather(
   // and every band drew its whole complement for ever, correctly and slowly,
   // which is exactly why nobody noticed. The row is `LIST_W` now and nothing
   // about the map's shape can change it.
-  const pass = createQuadsPass(device, list, LIST_W * list.rows, DRAWDOWN, w * h * wl.layers);
+  const pass = createQuadsPass(
+    device, list, LIST_W * list.rows, DRAWDOWN, w * h * wl.layers, w * COLUMNS_PER_TILE, h * COLUMNS_PER_TILE,
+  );
   const depthView = get(wl.sources[0]).createView();
   const groundView = get(wl.sources[1]).createView();
   const roofView = get(wl.sources[ROOF_AT]).createView();
@@ -4017,11 +4032,20 @@ export function gatherQuads(
     columns.params.dryDepth, FALL_MIN, faces, columns.layers,
     g.brink !== null, g.layer.latchOn === 1, zoomedOut, reach, cheap,
   );
-  g.now = { ...need, whole: zoomedOut };
+  // (What is on screen, no further than the map goes. @see nothingAt)
+  g.now = {
+    lo: Math.max(0, need.lo), hi: Math.min(w + h - 2, need.hi),
+    from: Math.max(-(h - 1), need.from), to: Math.min(w - 1, need.to), whole: zoomedOut,
+  };
   // What the gathering took in, which is what its counts will describe —
   // the shader's band range carries BAND_MARGIN on top. @see quads-gpu
+  // NO FURTHER THAN THE MAP GOES: past its ends there is nothing to have taken. Unclamped, a view with the whole
+  // map in it took a different range at every step of a pan or a zoom, no count was ever of this gathering, and
+  // every band drew its spare and every roofed tier showed — on a thousand tiles, fifteen hundred draws of
+  // nothing and 11 ms of a moving frame. @see trusted
   g.took = {
-    lo: glo - BAND_MARGIN, hi: ghi + BAND_MARGIN, from: gfrom, to: gto, whole: zoomedOut,
+    lo: Math.max(0, glo - BAND_MARGIN), hi: Math.min(w + h - 2, ghi + BAND_MARGIN),
+    from: Math.max(-(h - 1), gfrom), to: Math.min(w - 1, gto), whole: zoomedOut,
   };
   const enc = device.createCommandEncoder({ label: "quads" });
   // THE BRINK FIRST, because the gathering reads it and so does the draw that
@@ -4441,7 +4465,10 @@ export function drawGpuWater(
       } else if (g && g.gathered) {
         // A count from a different gathering says nothing about this one:
         // shown, as it would be ungathered. @see trusted
-        holdShown(u, !trusted(g, b) || g.count[B + b] > 0 || g.grew[B + b] > 0, wl.underIdle, b);
+        // (A count that covers what is on screen is enough to say there is none; with no such count the band
+        // stays as it is till one lands, a frame or two on — shown for every band at each step of a zoom out,
+        // they were two seconds of draws of nothing. @see seen)
+        if (seen(g, b)) holdShown(u, g.count[B + b] > 0 || g.grew[B + b] > 0, wl.underIdle, b);
       } else if (!u.visible) {
         u.visible = true;
       }
