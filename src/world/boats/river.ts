@@ -77,7 +77,23 @@ export function riverWithin(r: RiverMap, x0: number, y0: number, w: number, h: n
  * a lake. Read off the standing water, so it needs no running water field.
  * @see Grid.inflow
  */
-export const hasRiver = (g: Grid): boolean => mapRiver(g, poolDepthOf(g)).sources.length > 0;
+export function hasRiver(g: Grid): boolean {
+  // (Kept while the map is as it was: asked by more than one thing at each edit, and each a look over the whole map.)
+  if (riverKept && riverKept.g === g && riverKept.rev === g.rev) return riverKept.has;
+  const has = mapRiver(g, poolDepthOf(g), undefined, undefined, poolBox(g)).sources.length > 0;
+  riverKept = { g, rev: g.rev, has };
+  return has;
+}
+let riverKept: { g: Grid; rev: number; has: boolean } | null = null;
+
+/** The tiles a grid's own standing water lies in, both ends in; null with none. */
+export function poolBox(g: Grid): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = g.w, y0 = g.h, x1 = -1, y1 = -1;
+  for (let y = 0, i = 0; y < g.h; y++) for (let x = 0; x < g.w; x++, i++) if (g.pool[i] > 0) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}
 
 /** The mean depth over a tile's columns, storey nought. */
 export function tileDepthOf(c: ColumnField): (i: number, x: number, y: number) => number {
@@ -116,13 +132,17 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 export function mapRiver(
   g: Grid, depthAt: (i: number, x: number, y: number) => number, minDepth = RIVER_DEPTH,
   iceAt?: (i: number, x: number, y: number) => number,
+  /** The tiles there is any water over, both ends in: the rest are not asked about. Null, none; left out, all. */
+  wet?: { x0: number; y0: number; x1: number; y1: number } | null,
 ): RiverMap {
   const n = g.w * g.h;
   let iced = 0;
   const deep = new Uint8Array(n);
   const depth = new Float32Array(n);
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
+  const bx0 = wet ? Math.max(0, wet.x0) : 0, by0 = wet ? Math.max(0, wet.y0) : 0;
+  const bx1 = wet === null ? -1 : wet ? Math.min(g.w - 1, wet.x1) : g.w - 1, by1 = wet === null ? -1 : wet ? Math.min(g.h - 1, wet.y1) : g.h - 1;
+  for (let y = by0; y <= by1; y++) {
+    for (let x = bx0; x <= bx1; x++) {
       const i = y * g.w + x;
       depth[i] = depthAt(i, x, y);
       // A STRUCTURE'S FOOTPRINT is never river, whatever is under it.
@@ -141,7 +161,8 @@ export function mapRiver(
   let label = 0;
   const queue = new Int32Array(n);
 
-  for (let i0 = 0; i0 < n; i0++) {
+  for (let y0 = by0; y0 <= by1; y0++) for (let x0 = bx0; x0 <= bx1; x0++) {
+    const i0 = y0 * g.w + x0;
     if (!deep[i0] || river[i0] || g.inflow[i0] === 0) continue;
     // A NEW RIVER, flooded out from this inflow over every deep tile it touches.
     label++;
@@ -219,7 +240,7 @@ export function mapRiver(
   // open to the sky, for one too tall for a bridge — that are joined, through
   // tiles like them, both to a source and to an exit.
   const reach = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if (river[i]) reach[i] = 1;
+  for (let y = by0; y <= by1; y++) for (let i = y * g.w + bx0, e = y * g.w + bx1; i <= e; i++) if (river[i]) reach[i] = 1;
   const toExitOf = [toExit];
   for (let k = 1; k < SHIP_CLASSES.length; k++) {
     const cls = SHIP_CLASSES[k];
@@ -244,8 +265,8 @@ export function mapRiver(
       return out;
     };
     const fromIn = flood(sources), out = flood(exits);
-    for (let i = 0; i < n; i++) {
-      if (Number.isFinite(fromIn[i]) && Number.isFinite(out[i])) reach[i] = k + 1;
+    for (let y = by0; y <= by1; y++) for (let i = y * g.w + bx0, e = y * g.w + bx1; i <= e; i++) {
+      if (fromIn[i] !== Infinity && out[i] !== Infinity) reach[i] = k + 1;
       else out[i] = Infinity;
     }
     toExitOf.push(out);
@@ -254,9 +275,9 @@ export function mapRiver(
   // land, a step at a time. The rim of the map is not a bank.
   const shore = new Float32Array(n);
   let head = 0, tail = 0;
-  for (let i = 0; i < n; i++) {
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+    const i = y * g.w + x;
     if (!river[i]) continue;
-    const x = i % g.w, y = (i / g.w) | 0;
     for (const [dx, dy] of STEPS) {
       const nx = x + dx, ny = y + dy;
       if (inBounds(g, nx, ny) && !river[ny * g.w + nx]) { shore[i] = 1; queue[tail++] = i; break; }

@@ -41,7 +41,7 @@ import { floorsFor, kitIdOf } from "../structures/tiles-renderer";
 import { WINDOW_FLOATS, windowLight } from "./gi";
 import type { BandLayer } from "./bands";
 import { oncePerRender, syncOnce } from "./frame-uniforms";
-import { SHADE_PER_TILE, type GroundMesh } from "./ground-mesh";
+import { SHADE_PER_TILE, rowsMovedSince, type GroundMesh } from "./ground-mesh";
 
 /**
  * A window: on the face toward +u (`face` 0, at `u = at`, from `a0` to `a1` along `v`) or toward +v (1), tiles; from
@@ -482,6 +482,8 @@ export function createLitWindows(bands: BandLayer): LitWindows {
     parts.delete(b);
   };
   let seen = "", shown = 0;
+  /** The ground whose rows were last held against the copy, and its count of their moves then. @see rowsMovedSince */
+  let rowsOf: GroundMesh | null = null, rowsAt = 0;
   let lights: ArrayLike<number> = [], rev = 0;
   /** Each lit building's windows as last worked out, and what they were worked out from. @see sync */
   const built = new Map<number, Kept>();
@@ -523,7 +525,12 @@ export function createLitWindows(bands: BandLayer): LitWindows {
         forget();
       } else if (fresh) {
         const hs = gm.heights, cs = gm.casts, ph = was.heights, pc = was.casts;
-        for (let i = 0; i < hs.length; i++) {
+        // (Only the rows the ground says moved since the last look, where it can say: sixteen million quarter-tiles
+        // held against a copy, at every edit, was a tenth of a second on a map of a thousand tiles.)
+        const rows = rowsOf === gm ? rowsMovedSince(gm, rowsAt) : null;
+        const i0 = rows === null ? 0 : rows === undefined ? 0 : Math.max(0, rows[0]) * W;
+        const i1 = rows === null ? hs.length : rows === undefined ? 0 : Math.min(hs.length, (rows[1] + 1) * W);
+        for (let i = i0; i < i1; i++) {
           if (hs[i] === ph[i] && cs[i] === pc[i]) continue;
           ph[i] = hs[i]; pc[i] = cs[i];
           const x = Math.min(g.w - 1, ((i % W) / S) | 0), y = Math.min(g.h - 1, (((i / W) | 0) / S) | 0);
@@ -541,6 +548,7 @@ export function createLitWindows(bands: BandLayer): LitWindows {
         }
         if (any) for (let y = 1; y < TH; y++) for (let x = 1, o = y * TW + 1; x < TW; x++, o++) dirty[o] += dirty[o - 1] + dirty[o - TW] - dirty[o - TW - 1];
       }
+      if (fresh) { rowsOf = gm; rowsAt = gm.rowCount; }
       /** Whether anything changed in the tiles from (ax, ay) to (bx, by), ends and all. */
       const changedIn = (ax: number, ay: number, bx: number, by: number) => {
         if (!any) return false;

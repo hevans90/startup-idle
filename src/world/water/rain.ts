@@ -9,7 +9,7 @@
  * it). So the pouring is onto a few hundred tiles, every half second. @see world/weather runoffAt
  */
 import { YEAR_SECONDS } from "../calendar";
-import { inBounds, type Grid } from "../grid";
+import type { Grid } from "../grid";
 import { runoffAt, type Lying } from "../weather";
 import { drainAt, pourAt, type WaterField } from "./field";
 import { fluidIndexOf } from "./materials";
@@ -34,8 +34,6 @@ export function soakOf(g: Grid, i: number): number {
   }
 }
 
-const STEPS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-
 /**
  * WHERE EACH TILE'S RAIN GOES: downhill by the steepest way — a diagonal counted its length — to the first tile
  * with water standing on it (`wet`); none, if it comes to a hollow or the edge first.
@@ -44,14 +42,20 @@ export function catchment(g: Grid, wet: (i: number) => boolean): Catchment {
   const W = g.w, H = g.h, N = W * H;
   /** Where each tile's rain ends: a sink's index, −1 none, −2 not yet known. */
   const to = new Int32Array(N).fill(-2);
+  // (Each way written out, in the order of `STEPS` — the first of two as steep is the one taken — and the sums by
+  // the tile and not in maps: a map of a thousand tiles is a million tiles of this at every edit.)
+  const hs = g.height;
   const down = (i: number): number => {
-    const x = i % W, y = (i / W) | 0, h = g.height[i];
-    let best = -1, drop = 0;
-    for (const [dx, dy] of STEPS) {
-      if (!inBounds(g, x + dx, y + dy)) continue;
-      const j = (y + dy) * W + x + dx, d = (h - g.height[j]) / (dx && dy ? Math.SQRT2 : 1);
-      if (d > drop) { drop = d; best = j; }
-    }
+    const x = i % W, y = (i / W) | 0, h = hs[i], e = x < W - 1, w = x > 0, s = y < H - 1, n = y > 0;
+    let best = -1, drop = 0, d: number;
+    if (e && (d = h - hs[i + 1]) > drop) { drop = d; best = i + 1; }
+    if (w && (d = h - hs[i - 1]) > drop) { drop = d; best = i - 1; }
+    if (s && (d = h - hs[i + W]) > drop) { drop = d; best = i + W; }
+    if (n && (d = h - hs[i - W]) > drop) { drop = d; best = i - W; }
+    if (e && s && (d = (h - hs[i + W + 1]) / Math.SQRT2) > drop) { drop = d; best = i + W + 1; }
+    if (e && n && (d = (h - hs[i - W + 1]) / Math.SQRT2) > drop) { drop = d; best = i - W + 1; }
+    if (w && s && (d = (h - hs[i + W - 1]) / Math.SQRT2) > drop) { drop = d; best = i + W - 1; }
+    if (w && n && (d = (h - hs[i - W - 1]) / Math.SQRT2) > drop) { drop = d; best = i - W - 1; }
     return best;
   };
   const path: number[] = [];
@@ -65,11 +69,15 @@ export function catchment(g: Grid, wet: (i: number) => boolean): Catchment {
     if (j >= 0 && wet(j)) to[j] = j;
     for (const p of path) to[p] = end;
   }
-  const area = new Map<number, number>(), off = new Map<number, number>();
-  for (let i = 0; i < N; i++) if (to[i] >= 0) { area.set(to[i], (area.get(to[i]) ?? 0) + 1); off.set(to[i], (off.get(to[i]) ?? 0) + soakOf(g, i)); }
-  const out: Catchment = { sink: new Int32Array(area.size), area: new Float32Array(area.size), runoff: new Float32Array(area.size), n: area.size };
-  let k = 0;
-  for (const [s, a] of area) { out.sink[k] = s; out.area[k] = a; out.runoff[k] = off.get(s)!; k++; }
+  const area = new Uint32Array(N), off = new Float64Array(N), sinks: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const t = to[i];
+    if (t < 0) continue;
+    if (area[t]++ === 0) sinks.push(t);
+    off[t] += soakOf(g, i);
+  }
+  const out: Catchment = { sink: Int32Array.from(sinks), area: new Float32Array(sinks.length), runoff: new Float32Array(sinks.length), n: sinks.length };
+  for (let k = 0; k < sinks.length; k++) { out.area[k] = area[sinks[k]]; out.runoff[k] = off[sinks[k]]; }
   return out;
 }
 

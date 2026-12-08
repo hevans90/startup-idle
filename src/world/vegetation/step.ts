@@ -138,10 +138,17 @@ export function vegStep(g: Grid, palette: Palette, dt: number, k: number): boole
  * WHERE WATER STANDS NOW, from the live water (`depth`, half steps): trees are not drawn there, reeds are, and
  * nothing grows. On the wall's clock, not the calendar's: the water moves whether or not the year does.
  */
-export function wetFrom(g: Grid, depth: (x: number, y: number) => number): boolean {
+export function wetFrom(g: Grid, depth: (x: number, y: number) => number, box?: WetBox | null): boolean {
   const V = g.veg;
   let any = false;
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+  // ONLY WHERE THE WATER IS, given its box, and where it was at the last look: the rest was dry then and is now.
+  const was = looked.get(g);
+  const all: WetBox = box === undefined || was === undefined ? { x0: 0, y0: 0, x1: g.w - 1, y1: g.h - 1 }
+    : !box ? was ?? NOWHERE : !was ? box
+    : { x0: Math.min(was.x0, box.x0), y0: Math.min(was.y0, box.y0), x1: Math.max(was.x1, box.x1), y1: Math.max(was.y1, box.y1) };
+  if (box !== undefined) looked.set(g, box);
+  else looked.delete(g);
+  for (let y = Math.max(0, all.y0); y <= Math.min(g.h - 1, all.y1); y++) for (let x = Math.max(0, all.x0); x <= Math.min(g.w - 1, all.x1); x++) {
     // (Wet at a half step, dry again below a quarter: an edge the water laps does not flicker.)
     const i = idx(g, x, y), d = depth(x, y), w = d >= 1 ? 1 : d < 0.5 ? 0 : V.wet[i];
     if (w !== V.wet[i]) { V.wet[i] = w; V.changed.add(i); any = true; }
@@ -149,6 +156,12 @@ export function wetFrom(g: Grid, depth: (x: number, y: number) => number): boole
   if (any) V.rev++;
   return any;
 }
+
+/** A box of tiles, both ends in it. */
+export type WetBox = { x0: number; y0: number; x1: number; y1: number };
+const NOWHERE: WetBox = { x0: 0, y0: 0, x1: -1, y1: -1 };
+/** The box each map's water was last looked for in: null, it had none. */
+const looked = new WeakMap<Grid, WetBox | null>();
 
 /**
  * THE HARVESTS the year passes between `t0` and `t1`: each season's fields, cut then, to be paid for; and after

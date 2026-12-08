@@ -198,6 +198,9 @@ export type GroundMesh = {
   marks: Set<number>;
   /** The rows of `heights` and `casts` (first and last) that have moved since they were last taken; `null` till then: all. @see takeMovedRows */
   movedRows: [number, number] | null;
+  /** Counts each time rows of the heights or casts moved, and the last of them: for any reader that keeps a copy. @see rowsMovedSince */
+  rowCount: number;
+  rowLog: { at: number; y0: number; y1: number }[];
   /** Whether a big stretch of shade may be owed and paid over the frames that follow (the scene's ground), and what is owed: each stretch (quarter tiles) and the row it has been paid to. @see reshade, shadeOwedStep */
   owes: boolean;
   owed: { box: [number, number, number, number]; row: number }[];
@@ -554,7 +557,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
   const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, owes: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -886,6 +889,8 @@ export function markGround(gm: GroundMesh, grid: Grid, palette: Palette, x: numb
 }
 /** Rows of the heights or the casts moved: for whoever keeps a picture of them. @see takeMovedRows */
 function rowsMoved(gm: GroundMesh, y0: number, y1: number) {
+  gm.rowLog.push({ at: ++gm.rowCount, y0, y1 });
+  if (gm.rowLog.length > 64) gm.rowLog.shift();
   const m = gm.movedRows;
   // (None kept yet: all of them are owed.)
   if (m == null) return;
@@ -896,6 +901,17 @@ function rowsMoved(gm: GroundMesh, y0: number, y1: number) {
  * that have moved since this was last asked — null the first time: all of them. For the ONE reader that keeps a
  * picture of them, so it need not read the whole map's against a copy to find a tile raised. @see mirror
  */
+/**
+ * The rows of the heights and casts (first and last) that have moved since the count `at` (@see GroundMesh.rowCount):
+ * undefined, none have; null, it cannot be said — too long ago — and so any of them.
+ */
+export function rowsMovedSince(gm: GroundMesh, at: number): readonly [number, number] | null | undefined {
+  if (at === gm.rowCount) return undefined;
+  if (at > gm.rowCount || !gm.rowLog.length || gm.rowLog[0].at > at + 1) return null;
+  let y0 = Infinity, y1 = -Infinity;
+  for (const r of gm.rowLog) if (r.at > at) { if (r.y0 < y0) y0 = r.y0; if (r.y1 > y1) y1 = r.y1; }
+  return [y0, y1];
+}
 export function takeMovedRows(gm: GroundMesh): readonly [number, number] | null {
   const m = gm.movedRows;
   gm.movedRows = [1, 0];

@@ -8,7 +8,7 @@ function field(n: number) {
   const grid = createGrid(n, n, 1), S = SHADE_PER_TILE, W = n * S;
   const gm = {
     heights: new Float32Array(W * W), shade: new Uint8Array(W * W), casts: new Float32Array(W * W), tops: new Float32Array(n * n), cast: new Map(), castTop: 0, shadeTop: NaN, shadeRev: 0,
-    shadeSource: { update() {} }, w: n, h: n,
+    shadeSource: { update() {} }, w: n, h: n, rowCount: 0, rowLog: [],
   } as unknown as GroundMesh;
   const at = (x: number, y: number) => gm.shade[Math.floor(y * S) * W + Math.floor(x * S)];
   return { grid, gm, at };

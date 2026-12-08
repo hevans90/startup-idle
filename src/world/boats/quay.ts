@@ -13,7 +13,7 @@
  */
 import { NEIGHBOUR } from "../../iso/dir";
 import { idx, inBounds, type Grid, type Structure } from "../grid";
-import { mapRiver, poolDepthOf, riverAt, stepsFrom, type BerthSpot, type RiverMap } from "./river";
+import { mapRiver, poolBox, poolDepthOf, riverAt, stepsFrom, type BerthSpot, type RiverMap } from "./river";
 
 export type Facing = NonNullable<Structure["facing"]>;
 
@@ -61,7 +61,7 @@ let steady: { g: Grid; rev: number; r: RiverMap } | null = null;
  * until the grid is next edited.
  */
 export function steadyRivers(g: Grid): RiverMap {
-  if (!steady || steady.g !== g || steady.rev !== g.rev) steady = { g, rev: g.rev, r: mapRiver(g, poolDepthOf(g)) };
+  if (!steady || steady.g !== g || steady.rev !== g.rev) steady = { g, rev: g.rev, r: mapRiver(g, poolDepthOf(g), undefined, undefined, poolBox(g)) };
   return steady.r;
 }
 

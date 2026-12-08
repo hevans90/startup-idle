@@ -20,7 +20,7 @@
  * water moves, and a bank that is wet one second and dry the next does not
  * need to be noticed the same frame.
  */
-import type { ColumnField } from "../../fluid/columns";
+import { activeBox, type ColumnField } from "../../fluid/columns";
 import type { Grid } from "../grid";
 import { structureDef } from "../structures/def";
 import { addBoat, sampleWater, type Boat, type Fleet, type Steer } from "./fleet";
@@ -707,12 +707,19 @@ function berthsOf(p: Port, cls: number, fit?: string): Set<number> {
   return out;
 }
 
+/** Tiles over which a map's river is looked for only in the water's box. */
+const BOX_OVER = 256 * 256;
+
 /** One frame of the rivers' traffic: re-map, make the calls, take off the boats that left, send new ones. */
 export function stepTraffic(t: Traffic, f: Fleet, g: Grid, c: ColumnField, dt: number): void {
   t.clock += dt * t.rush;
   t.sinceMap += dt;
   if (!t.rivers || t.sinceMap >= REMAP_EVERY || t.rivers.w !== g.w || t.rivers.h !== g.h) {
-    t.rivers = mapRiver(g, tileDepthOf(c), undefined, tileIceOf(c));
+    // (On a big map only where the water's box says there is any: a second's look at a million tiles was a frame lost.)
+    const wet = g.w * g.h > BOX_OVER ? activeBox(c) : undefined, C = c.nx / g.w;
+    t.rivers = mapRiver(g, tileDepthOf(c), undefined, tileIceOf(c), wet && {
+      x0: Math.floor(wet.x0 / C), y0: Math.floor(wet.y0 / C), x1: Math.floor(wet.x1 / C), y1: Math.floor(wet.y1 / C),
+    });
     t.ports = portsOf(g, t.rivers);
     const since = Number.isFinite(t.sinceMap) ? t.sinceMap : 0;
     t.sinceMap = 0;

@@ -37,8 +37,11 @@ export function isJunction(g: Grid, x: number, y: number): boolean {
  */
 export function busiestJunction(g: Grid, homes: readonly { x: number; y: number; n: number }[], reach = 6): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, most = 0;
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
+  // (Only as far as the homes reach: a junction nobody lives near is never the busiest, and a big map is mostly those.)
+  let x0 = g.w, y0 = g.h, x1 = -1, y1 = -1;
+  for (const h of homes) { x0 = Math.min(x0, h.x - reach); y0 = Math.min(y0, h.y - reach); x1 = Math.max(x1, h.x + reach); y1 = Math.max(y1, h.y + reach); }
+  for (let y = Math.max(0, y0); y <= Math.min(g.h - 1, y1); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(g.w - 1, x1); x++) {
       if (!isJunction(g, x, y)) continue;
       let n = 0;
       for (const h of homes) if (Math.abs(h.x - x) + Math.abs(h.y - y) <= reach) n += h.n;

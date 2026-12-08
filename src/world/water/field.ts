@@ -16,7 +16,7 @@
  * as a row of flat plates, and it gives the flow room to turn.
  */
 import { groundRowsWritten } from "../../fluid/columns";
-import { cornersRev, cornersSince, drawnFan, drawnHeight, fanHeight, withCorners } from "../render/drawn";
+import { SURFACE_FINE, cornersRev, cornersSince, drawnFan, drawnHeight, fanHeight, withCorners } from "../render/drawn";
 import { groundMode } from "../render/ground-mode";
 import { fieldWater } from "../render/water-mode";
 import {
@@ -192,7 +192,7 @@ export function createWaterField(
   }
   setOpenEdge(field.columns, OPEN_EDGE_DEFAULT);
   // (The pools are filled to their level over the ground the columns were just given: the same readings. @see withCorners)
-  withCorners(grid, COLUMNS_PER_TILE, () => { syncGround(field, grid); fillPools(field, grid); });
+  withCorners(grid, FLOOR_FINE, () => { syncGround(field, grid); fillPools(field, grid); });
   return field;
 }
 
@@ -369,10 +369,16 @@ export function syncGround(field: WaterField, grid: Grid) {
  *     the overlap starts at the deck's own floor and the water goes over and
  *     falls, which is what the falls have always done with a lip.
  */
+/**
+ * How finely the surface's readings are kept while the columns are given their floors: as the ground's mesh keeps
+ * them, never coarser. With fewer columns to a tile (a big map's) the water kept its own, and the two threw each
+ * other's away at every edit: the whole map's surface read again, each time, by each.
+ */
+const FLOOR_FINE = Math.max(SURFACE_FINE, COLUMNS_PER_TILE);
 export function syncSlots(field: WaterField, grid: Grid) {
   // (On the continuous surface every column's floor is a reading of it: the readings share a build's tables, and
   // are kept for the ground's mesh, which asks for the same ones. @see withCorners)
-  if (fieldWater() && groundMode() === "smooth") withCorners(grid, COLUMNS_PER_TILE, () => slotsOf(field, grid));
+  if (fieldWater() && groundMode() === "smooth") withCorners(grid, FLOOR_FINE, () => slotsOf(field, grid));
   else slotsOf(field, grid);
 }
 function slotsOf(field: WaterField, grid: Grid) {

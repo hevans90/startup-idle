@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { include } from "../../fluid/columns";
 import { createGrid, fillTerrain, idx, setDeck, setHeight, setPaved, type Grid } from "../grid";
 import { createWaterField, depthAt, pourAt, stepWater, type WaterField } from "./field";
 import { fluidIndexOf } from "./materials";
@@ -108,6 +109,8 @@ describe("stranded water", () => {
 
   const fill = (f: WaterField, x: number, y: number, d: number) => {
     for (let k = 0; k < 16; k++) { const i = (y * 4 + (k >> 2)) * f.columns.nx + x * 4 + (k & 3); f.columns.depth[i] = d; f.columns.material[i] = water; }
+    // (As anything that puts water down does: a look goes only where the water's box says there is some.)
+    include(f.columns, x * 4, y * 4); include(f.columns, x * 4 + 3, y * 4 + 3);
   };
   /** A channel along y, banks at 10, with a deck over it at `x` 6–9, y 7–8. */
   const span = (bed: number) => {

@@ -4310,7 +4310,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (groundMode() === "smooth") {
         const st = useWorldStore.getState(), V = st.grid.veg;
         const field = st.getWaterField();
-        if (field && now - wetAtRef.current > 2000) { wetAtRef.current = now; wetFrom(st.grid, (x, y) => depthAt(field, x, y)); }
+        if (field && now - wetAtRef.current > 2000) {
+          wetAtRef.current = now;
+          const e = section("tick: wet ground"), wb = activeBox(field.columns), C = COLUMNS_PER_TILE;
+          wetFrom(st.grid, (x, y) => depthAt(field, x, y), wb && { x0: Math.floor(wb.x0 / C), y0: Math.floor(wb.y0 / C), x1: Math.floor(wb.x1 / C), y1: Math.floor(wb.y1 / C) });
+          e();
+        }
         // WEAR where the town goes, from a sample of where it is now. @see vegetation/wear
         if (st.playing && now - wearAtRef.current > 2000) { wearAtRef.current = now; wearFrom(st.grid, st.palette, getTown().movers); }
         // THE WEATHER: what lies, from the calendar; and every half second its runoff into the water, by where the
@@ -4345,7 +4350,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // (Again when the ground or the water has changed — the water at most every ten seconds.)
           const key = st.grid.rev * 1e6 + V.rev;
           if (!R.c || (R.rev !== key && (Math.floor(R.rev / 1e6) !== st.grid.rev || now - R.cAt > 10_000))) {
+            const e = section("tick: rain catchment");
             R.c = catchment(st.grid, (i) => (st.grid.pool[i] > 0 || V.wet[i] === 1) && !(strandedRef.current && strandedAt(strandedRef.current.s, i)));
+            e();
             R.rev = key; R.cAt = now;
           }
           // (Time away is not poured: the water does not run while nobody is here either.)
@@ -4601,7 +4608,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             eNight(); eNight = section("night: the light worked out");
             laid = giRef.current.gi.tick({
               lights, heads, beams: { data: giBeams.current, n: beamN }, windows: emitted,
-              heights: gm.heights, casts: gm.casts, sceneRev: gm.shadeRev, low: st.grid.minHeight, top: st.grid.maxHeight + gm.castTop,
+              heights: gm.heights, casts: gm.casts, ground: gm, sceneRev: gm.shadeRev, low: st.grid.minHeight, top: st.grid.maxHeight + gm.castTop,
               // (The water as the solver has it on the GPU, where it does: for what it gives back of the light.)
               water: gpuRef.current ? { depth: gpuRef.current.sources[0], bed: gpuRef.current.sources[1] } : null,
               // (And its face, as the water's mirror has it: the light lies on the water, not on its bed.)

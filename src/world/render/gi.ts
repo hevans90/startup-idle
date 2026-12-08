@@ -18,6 +18,7 @@
  * and cars are not lit by it as themselves. WebGPU only; without it, or switched off, the night is as it was.
  * @see light.ts, ground-mesh castGround, lights.ts lightsOf
  */
+import { rowsMovedSince, type GroundMesh } from "./ground-mesh";
 import { BufferImageSource, Buffer, BufferUsage, Geometry, GpuProgram, Mesh, Shader, UniformGroup, type Container, type Renderer, type TextureSource } from "pixi.js";
 import { HH, HW } from "../iso";
 
@@ -699,6 +700,8 @@ export type GiFrame = {
   windows?: { data: Float32Array; n: number; rev: number };
   /** The ground's height and what is built on it, half steps a quarter-tile; a count that moves when either does; the lowest ground and the highest thing. */
   heights: Float32Array; casts: Float32Array; sceneRev: number; low: number; top: number;
+  /** The ground those are of, where it can say which of their rows moved. @see rowsMovedSince */
+  ground?: GroundMesh;
   /** The night's grade as a colour, and how dark it is (0–1). */
   grade: number; night: number;
   /** The water, where the solver has it on the GPU: how deep and its bed, a quarter-tile, as Pixi's own textures. @see water-gpu */
@@ -946,6 +949,8 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
   let seenScene = -1, seenWalls: boolean | null = null, frame = 0;
   // (The decks as they were last sent, and the highest of them: looked at again twice a second, there being nothing that counts their changes.)
   let seenDecks = 0, deckTop = -1e3, fieldFresh = false;
+  /** The ground the scene was last read from, its count of its rows' moves then, and the map's lowest then. */
+  let rowsOf: GroundMesh | null = null, rowsAt = 0, seenLow = NaN;
   let high = new Uint8Array(0), highRow = new Uint8Array(0);
   /** When the light was last worked out, ms, and how many times it has been. @see WORK_EVERY */
   let worked = -1e9, turns = 0;
@@ -962,8 +967,49 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
         decks = 0;
         for (let i = 0; i < f.decks.on.length; i++) if (f.decks.on[i]) decks = (Math.imul(decks, 31) + i * 64 + f.decks.z[i] + 129) | 0;
       }
-      if (f.sceneRev !== seenScene || decks !== seenDecks) {
-        seenScene = f.sceneRev; seenDecks = decks; deckTop = -1e3;
+      // (ONLY THE ROWS THE GROUND SAYS MOVED, where it can say and nothing else is other than it was: a wall put
+      // up on a map of a thousand tiles was sixty-four megabytes worked out and sent again.)
+      const movedRows = f.ground && rowsOf === f.ground && decks === seenDecks && f.low === seenLow && f.sceneRev !== seenScene ? rowsMovedSince(f.ground, rowsAt) : null;
+      if (movedRows !== null && f.sceneRev !== seenScene) {
+        seenScene = f.sceneRev; rowsAt = f.ground!.rowCount;
+        if (movedRows !== undefined) {
+          const k = 255 / HEIGHT_SPAN, TW = SW / Q, TH = SH / Q;
+          const j0 = Math.max(0, movedRows[0]), j1 = Math.min(SH - 1, movedRows[1]);
+          if (j1 >= j0) {
+            const ty0 = j0 >> 2, ty1 = j1 >> 2;
+            for (let y = j0; y <= j1; y++) for (let x = 0, i = y * SW, o = i * 4; x < SW; x++, i++, o += 4) {
+              sceneBytes[o] = Math.min(255, Math.round(f.casts[i] * k));
+              sceneBytes[o + 1] = Math.max(0, Math.min(255, Math.round((f.heights[i] - f.low) * k)));
+            }
+            for (let ty = ty0; ty <= ty1; ty++) {
+              high.fill(0, ty * TW, (ty + 1) * TW);
+              for (let y = ty * Q; y < (ty + 1) * Q; y++) for (let x = 0, o = y * SW * 4; x < SW; x++, o += 4) {
+                const v = sceneBytes[o] + sceneBytes[o + 1], t = ty * TW + (x >> 2);
+                if (v > high[t]) high[t] = v > 255 ? 255 : v;
+              }
+              for (let tx = 0, r = ty * TW; tx < TW; tx++) {
+                let m = 0;
+                for (let a = Math.max(0, tx - 2), b = Math.min(TW - 1, tx + 1); a <= b; a++) { const v = high[r + a]; if (v > m) m = v; }
+                highRow[r + tx] = m;
+              }
+            }
+            // (A tile's fourth number is of the rows two before it and one after: so those one before and two after.)
+            const a0 = Math.max(0, ty0 - 1), a1 = Math.min(TH - 1, ty1 + 2);
+            for (let ty = a0; ty <= a1; ty++) {
+              const y0 = Math.max(0, ty - 2), y1 = Math.min(TH - 1, ty + 1);
+              for (let tx = 0; tx < TW; tx++) {
+                let m = 0;
+                for (let a = y0; a <= y1; a++) { const v = highRow[a * TW + tx]; if (v > m) m = v; }
+                for (let dy = 0; dy < Q; dy++) for (let dx = 0, o = (((ty * Q + dy) * SW) + tx * Q) * 4 + 3; dx < Q; dx++, o += 4) sceneBytes[o] = m;
+              }
+            }
+            const r0 = Math.min(j0, a0 * Q), r1 = Math.max(j1, (a1 + 1) * Q - 1);
+            device.queue.writeTexture({ texture: sceneGpu, origin: [0, r0] }, sceneBytes, { offset: r0 * SW * 4, bytesPerRow: SW * 4 }, [SW, r1 - r0 + 1]);
+          }
+        }
+      } else if (f.sceneRev !== seenScene || decks !== seenDecks) {
+        seenScene = f.sceneRev; seenDecks = decks; deckTop = -1e3; seenLow = f.low;
+        rowsOf = f.ground ?? null; rowsAt = f.ground ? f.ground.rowCount : 0;
         const k = 255 / HEIGHT_SPAN, tw = SW / Q;
         for (let i = 0, o = 0; i < SW * SH; i++, o += 4) {
           sceneBytes[o] = Math.min(255, Math.round(f.casts[i] * k));

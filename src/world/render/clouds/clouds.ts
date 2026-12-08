@@ -31,7 +31,7 @@ import { HH, HW } from "../../iso";
 import { SHADOW_RUN, SUN_X, SUN_Y } from "../../light";
 import { FRONT_SPEED, PREVAILING, skyAt, type Sky } from "../../weather";
 import { oncePerRender } from "../frame-uniforms";
-import type { GroundMesh } from "../ground-mesh";
+import { rowsMovedSince, type GroundMesh } from "../ground-mesh";
 import { NOISE_N, noiseRow } from "./cloud-noise";
 
 /** How far the texture reaches past the map's near edges, cells: a cloud this many quarter half-steps up is still in it. */
@@ -391,10 +391,41 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
   const land = device.createTexture({ size: [LW, LH], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const landBytes = new Uint8Array(LW * LH * 4);
   let landOf: GroundMesh | null = null, landRev = -1, landRead = -1e9, low = 0, roofs = 0, landTop = 1, anchored = false;
+  /** The ground's count of its rows' moves when the land was last read. @see rowsMovedSince */
+  let landRows = 0, landHi = -Infinity;
+  /** The highest thing in each row of the land: the map's highest is the most of them, a row read again or not. */
+  const rowHi = new Float32Array(LH).fill(-Infinity);
   const readLand = (gm: GroundMesh) => {
     const hs = gm.heights, cs = gm.casts, n = Math.min(LW * LH, hs.length);
+    // ONLY THE ROWS THAT MOVED, where the ground can say which and the cloud's heights are already set: a map of a
+    // thousand tiles is sixty-four megabytes of this, read and sent again for a wall put up.
+    const moved = landOf === gm && anchored ? rowsMovedSince(gm, landRows) : null;
+    landRows = gm.rowCount;
+    if (moved !== null) {
+      if (moved !== undefined) {
+        const j0 = Math.max(0, moved[0]), j1 = Math.min(LH - 1, moved[1], Math.floor(n / LW) - 1);
+        for (let j = j0; j <= j1; j++) {
+          let most = -Infinity;
+          for (let o = j * LW, e = o + LW; o < e; o++) {
+            const v = hs[o] + cs[o];
+            if (v > most) most = v;
+            landBytes[o * 4] = Math.round((Math.max(0, Math.min(SPAN, v - low)) / SPAN) * 255);
+          }
+          rowHi[j] = most;
+        }
+        let hi = -Infinity;
+        for (let j = 0; j < LH; j++) if (rowHi[j] > hi) hi = rowHi[j];
+        landHi = hi;
+        if (j1 >= j0) device.queue.writeTexture({ texture: land, origin: [0, j0] }, landBytes, { offset: j0 * LW * 4, bytesPerRow: LW * 4 }, [LW, j1 - j0 + 1]);
+        landTop = Math.max(1, Math.min(SPAN, landHi - low));
+      }
+      landRev = gm.shadeRev;
+      landings();
+      return;
+    }
     let lo = Infinity, hi = -Infinity;
-    for (let o = 0; o < n; o++) { const g = hs[o], v = g + cs[o]; if (g < lo) lo = g; if (v > hi) hi = v; }
+    rowHi.fill(-Infinity);
+    for (let o = 0; o < n; o++) { const g = hs[o], v = g + cs[o]; if (g < lo) lo = g; if (v > hi) hi = v; const j = (o / LW) | 0; if (v > rowHi[j]) rowHi[j] = v; }
     // THE HEIGHTS THE CLOUD HANGS BY ARE THE MAP'S AS IT WAS FIRST READ, and kept: its lowest ground (and room under
     // it to dig) and its roofs' height. Read again at every change, a hill raised or a tower built lifted every
     // cloud on the map — and a cloud at another height is another cut through its noise, so the whole sky changed
@@ -414,7 +445,7 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
     for (let b = 0; b <= SPAN; b++) { seen += bins[b]; if (seen >= built * 0.97) { top = b; break; } }
     // (And no lower than the land's own top, a little over it.)
     if (first) { roofs = Math.max(built > 40 ? lo + top : -Infinity, ground + 6); anchored = true; }
-    low = lo; landTop = Math.max(1, Math.min(SPAN, hi - lo));
+    low = lo; landHi = hi; landTop = Math.max(1, Math.min(SPAN, hi - lo));
     device.queue.writeTexture({ texture: land }, landBytes, { bytesPerRow: LW * 4 }, [LW, LH]);
     landOf = gm; landRev = gm.shadeRev;
     landings();
