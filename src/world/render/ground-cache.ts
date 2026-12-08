@@ -47,6 +47,13 @@ const STILL = 2;
 const STILL_MS = 160;
 /** The moving view's copy against the window, pixels each way. */
 const LOW = 0.5;
+/**
+ * How far the view may slide from where the moving view's copy was made and still read it, against the window's
+ * shorter side. A pan moves the ground and changes nothing in it: the copy is read from where each pixel was, and
+ * only the strip the pan uncovered is worked out. Past this the copy is made again. (Made again every frame of a
+ * pan, it was two thousand draws a frame on a map of a thousand tiles.)
+ */
+const REACH = 0.2;
 let moving = true;
 /** Whether the ground is drawn at fewer pixels while the view moves; off, a moving view is worked out in full. For measuring one against the other. */
 export const setGroundMoving = (on: boolean) => { moving = on; };
@@ -139,12 +146,12 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     if (c.low) c.low.destroy(true);
   };
 
-  const setMode = (gm: GroundMesh, mode: number) => {
-    const u = gm.cacheU.uniforms.uCacheMode as Float32Array;
+  const setMode = (gm: GroundMesh, mode: number, sx = 0, sy = 0) => {
+    const u = gm.cacheU.uniforms.uCacheMode as Float32Array, sh = gm.cacheU.uniforms.uCacheShift as Float32Array;
     // (And one over the window's size in pixels: the moving view's copy is read by where on the window, not by which pixel.)
     const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
-    if (u[0] === mode && u[2] === iw && u[3] === ih) return;
-    u[0] = mode; u[2] = iw; u[3] = ih;
+    if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy) return;
+    u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy;
     gm.cacheU.update();
   };
   /** Which copy the ground's shader reads: set only when it changes. */
@@ -171,7 +178,12 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     return null;
   };
   const sameBands = (c: Copy) => { for (let b = 0; b < c.lowBands.length; b++) if (c.lowBands[b] !== c.now[12 + b]) return false; return true; };
-  const near = (a: Matrix, b: Matrix) => a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.tx === b.tx && a.ty === b.ty;
+  /** Whether the view at `a` is the copy's at `b` slid, and by no more than the copy can be read at. @see REACH */
+  const near = (a: Matrix, b: Matrix) => {
+    if (a.a !== b.a || a.b !== b.b || a.c !== b.c || a.d !== b.d) return false;
+    const reach = REACH * Math.min(renderer.screen.width, renderer.screen.height);
+    return Math.abs(a.tx - b.tx) <= reach && Math.abs(a.ty - b.ty) <= reach;
+  };
 
   const adopt = (gm: GroundMesh): Copy => {
     const fillGroup = cacheUniforms();
@@ -263,7 +275,11 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       if (reading) { reads(c, c.colour); setMode(c.gm, 2); return; }
       // THE MOVING VIEW'S COPY, if one was made for this very frame: the same place, the same ground, the same bands.
       const root = c.lowValid && c.solid && c.low && c.lowRev === c.gm.rev && sameBands(c) ? groupOf(c) : null;
-      if (root && near(placeNow(root, placed), c.lowAt)) { reads(c, c.low); setMode(c.gm, 3); } else setMode(c.gm, 0);
+      if (root && near(placeNow(root, placed), c.lowAt)) {
+        reads(c, c.low);
+        // (Where this frame's pixel was in the copy, in the window's own pixels.)
+        setMode(c.gm, 3, (c.lowAt.tx - placed.tx) * renderer.resolution, (c.lowAt.ty - placed.ty) * renderer.resolution);
+      } else setMode(c.gm, 0);
     },
   };
   renderer.runners.prerender.add(guard);

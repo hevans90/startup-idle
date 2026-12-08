@@ -1140,7 +1140,7 @@ function noiseSource(): BufferImageSource {
 const rockSource = () => rock ??= new BufferImageSource({ resource: rockPicture(), width: ROCK_W, height: ROCK_H, format: "rgba8unorm", scaleMode: "linear", mipmapFilter: "linear", addressMode: "repeat", autoGenerateMipmaps: true });
 
 /** The mode word of {@link GroundMesh.cacheU}: 0 worked out, 1 the copy being made, 2 read from the copy. */
-export const cacheUniforms = () => oncePerRender(new UniformGroup({ uCacheMode: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } }));
+export const cacheUniforms = () => oncePerRender(new UniformGroup({ uCacheMode: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" }, uCacheShift: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } }));
 
 /** The ground's shader over `gm`'s textures, its colour taken as `cacheU` says (the mesh's own, unless given). @see ground-cache.ts */
 export function groundShader(gm: GroundMesh, cacheU: UniformGroup = gm.cacheU): Shader {
@@ -1222,7 +1222,7 @@ fn lieAt(p: vec2<f32>) -> vec3<f32> {
 }
 // THE STILL VIEW'S COPY. While nothing the ground draws has changed since the last frame, its colour is read back
 // from the copy made of it then, a pixel for a pixel, in place of being worked out again. @see ground-cache.ts
-struct GCache { uCacheMode: vec4<f32> };
+struct GCache { uCacheMode: vec4<f32>, uCacheShift: vec4<f32> };
 @group(2) @binding(5) var<uniform> gcache : GCache;
 @group(2) @binding(6) var uCache : texture_2d<f32>;
 
@@ -2126,9 +2126,13 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // (THE MOVING VIEW'S COPY, at fewer pixels than the window: read smoothed, by where on the window this is —
       // and only where all four of its points round here are under one whole face, which the smoothing says of
       // itself: any other count among them and the sum is not that one's. @see ground-cache late)
+      // (SLID, when the view has only slid since the copy was made: read from where this pixel was then, and
+      // worked out where that was off the copy's edge. @see ground-cache REACH)
       if (solid) {
-        let c = textureSampleLevel(uCache, uShadeSampler, vAt.xy * gcache.uCacheMode.zw, 0.0);
-        if (abs(c.a * 255.0 - 60.0) < 0.5) { return vec4<f32>(c.rgb, 1.0); }
+        let uv = (vAt.xy + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
+        let c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
+        let rim = gcache.uCacheMode.zw * 2.0;
+        if (abs(c.a * 255.0 - 60.0) < 0.5 && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
       }
     } else if (cm > 1.5) {
       if (solid) {
