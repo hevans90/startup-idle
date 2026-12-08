@@ -1639,15 +1639,18 @@ const GUSTS = [
   { length: 13, period: 5.3, dx: -0.42, dy: 0.91, weight: 0.7 },
 ];
 
-export function stirWind(f: ColumnField) {
+export function stirWind(f: ColumnField, rows?: readonly [number, number]) {
   const { windX, windY, wnx, wny, params } = f;
   if (params.wind <= 0) {
     windX.fill(0);
     windY.fill(0);
     return;
   }
-  windX.fill(0);
-  windY.fill(0);
+  // (Given rows of the wind's cells, first and last, only those are worked out: the rest keep what they had.)
+  const wy0 = rows ? Math.max(0, rows[0]) : 0, wy1 = rows ? Math.min(wny - 1, rows[1]) : wny - 1;
+  if (wy1 < wy0) return;
+  windX.fill(0, wy0 * wnx, (wy1 + 1) * wnx);
+  windY.fill(0, wy0 * wnx, (wy1 + 1) * wnx);
   const tilesPerWindCell = f.wstride * f.cell;
   for (const g of GUSTS) {
     const k = (Math.PI * 2) / g.length;
@@ -1661,7 +1664,7 @@ export function stirWind(f: ColumnField) {
     // shape. A sine and a cosine a cell, a wave, a substep was three milliseconds of a thousand-tile map's frame.)
     const across = gustColumns(f, g, ax);
     const sa = across.sin, ca = across.cos;
-    for (let wy = 0; wy < wny; wy++) {
+    for (let wy = wy0; wy <= wy1; wy++) {
       const b = ay * (wy + 0.5) + phase;
       const sb = Math.sin(b), cb = Math.cos(b);
       const row = wy * wnx;

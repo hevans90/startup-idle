@@ -56,7 +56,7 @@
  * to reproduce in a shader, and reproducing a sine in f32 is a difference
  * nobody needs.
  */
-import { groundRowsSince } from "../columns";
+import { activeBox, groundRowsSince } from "../columns";
 import { NAPPE_STEPS } from "../../world/render/nappe";
 import {
   MATERIAL_SLOTS, carryCap, clearArrivals, createArrivals, stepAir, stirWind,
@@ -112,6 +112,9 @@ import { dripRoom } from "../drips";
  * harness at all, because there the box is refreshed every single frame.
  */
 const LATENCY = 2;
+
+/** Wind cells past which only the wind over the water is worked out and sent: a map of more than 512 tiles. @see stirWind */
+const WIND_ALL = 128 * 128;
 
 /** What one frame cost and what it did, for the readout. @see GpuWater */
 export type GpuFrame = {
@@ -1439,19 +1442,24 @@ export function createGpuWater(
     let calmFirst = true;
     for (const h of plan) {
       field.t += h;
-      stirWind(field);
+      // (On a big map only the wind over the water, and a wind cell round it: the rest of the map has none to blow on,
+      // and its wind was half a megabyte worked out and sent each substep.)
+      const windBox = field.windX.length > WIND_ALL ? activeBox(field) : undefined;
+      const windRows: readonly [number, number] | undefined = windBox === undefined ? undefined
+        : windBox === null ? [0, -1] : [Math.floor(windBox.y0 / field.wstride) - 1, Math.floor(windBox.y1 / field.wstride) + 1];
+      stirWind(field, windRows);
       // INTO THIS SUBSTEP'S OWN SLICE. The whole frame is one command buffer
       // now, and `writeBuffer` takes effect where it is CALLED in the queue —
       // so every one of these landed before the first dispatch ran, and
       // without the ring every substep read the last one's weather and the
       // last one's drag. @see createGpuState
       const wat = (slot % CONSTS_SLOTS) * field.windX.length;
-      device.queue.writeBuffer(
-        state.field, (state.offset.windX + wat) * 4, field.windX,
-      );
-      device.queue.writeBuffer(
-        state.field, (state.offset.windY + wat) * 4, field.windY,
-      );
+      const w0 = windRows ? Math.max(0, windRows[0]) * field.wnx : 0;
+      const wn = windRows ? Math.max(0, (Math.min(field.wny - 1, windRows[1]) + 1) * field.wnx - w0) : field.windX.length;
+      if (wn > 0) {
+        device.queue.writeBuffer(state.field, (state.offset.windX + wat + w0) * 4, field.windX, w0, wn);
+        device.queue.writeBuffer(state.field, (state.offset.windY + wat + w0) * 4, field.windY, w0, wn);
+      }
       for (let m = 0; m < MATERIAL_SLOTS; m++) {
         field.keepOf[m] = field.dragOf[m] > 0
           ? Math.pow(field.dragOf[m], h) : Math.pow(p.drag, h);

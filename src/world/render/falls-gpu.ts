@@ -20,7 +20,7 @@
  * about a second; a count over it draws slots that were cleared, and four
  * corners at the origin make no fragments.
  */
-import { holdShown } from "./hold";
+import { HOLD_FRAMES, holdShown } from "./hold";
 import {
   Buffer, BufferUsage, Geometry, GlProgram, GpuProgram, Mesh, Shader,
 } from "pixi.js";
@@ -275,6 +275,8 @@ export function drawGpuFalls(fl: GpuFallLayer, counts: Uint32Array | null) {
   for (let b = 0; b < fl.meshes.length; b++) {
     const quads = counts ? Math.min(counts[b] ?? 0, fl.cap) : 0;
     const mesh = fl.meshes[b];
+    // (A band with no falls, long hidden: as it was left. A big map is two thousand of them a frame.)
+    if (quads === 0 && !mesh.visible && fl.idle[b] >= HOLD_FRAMES) continue;
     // NOUGHT INSTANCES WHILE HELD SHOWN AND EMPTY, which draws nothing.
     mesh.geometry.instanceCount = quads;
     const on = quads > 0;

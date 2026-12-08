@@ -202,10 +202,16 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     let k = 12;
     let first: Mesh<Geometry, Shader> | null = null;
     let solid = true;
+    // (What a mesh hangs from, asked once for the run of meshes that hang from the same thing: a big map is two
+    // thousand bands of them, and each walked up to the stage every frame.)
+    let hung: unknown = undefined, hungShown = true, hungAlpha = 1;
     for (const m of gm.meshes) {
       // Shown only if everything it hangs from is; and as strong as all of it together.
-      let shown = m.visible, alpha = m.alpha;
-      for (let p = m.parent; p && shown; p = p.parent) { shown = p.visible; alpha *= p.alpha; }
+      if (m.parent !== hung) {
+        hung = m.parent; hungShown = true; hungAlpha = 1;
+        for (let p = m.parent; p && hungShown; p = p.parent) { hungShown = p.visible; hungAlpha *= p.alpha; }
+      }
+      const shown = m.visible && hungShown, alpha = m.alpha * hungAlpha;
       now[k++] = shown ? alpha : -1;
       if (!shown) continue;
       if (alpha !== 1) solid = false;

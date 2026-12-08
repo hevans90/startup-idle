@@ -105,7 +105,8 @@ import { fallWanted } from "./render/falling";
 import { harvestPay } from "../game/vegetation-cost";
 import { groundSeason, yearPart, YEAR_SECONDS } from "./calendar";
 import { PREVAILING, coolingThirst, floodOdds, frontLag, groundAt, groundOver, roadGrip, weatherAt, weatherMood, windAt, windStrength, type Lying, type Sky } from "./weather";
-import { catchment, stepRain, type Catchment } from "./water/rain";
+import { catchmentBy, stepRain, type Catchment } from "./water/rain";
+import { skipHiddenGroups } from "./render/skip-hidden-groups";
 import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded, strandedAt, type Stranded } from "./water/stranded";
 import { useCalendarStore } from "../state/calendar.store";
 import { CLIFF, SURFACE_FINE, drawnSampler, withCorners } from "./render/drawn";
@@ -521,6 +522,9 @@ function dcCooling(g: Grid): { cooled: number; tank: number } {
 /** A look-tool press let go within this many px of where it went down is a click, not a pan. */
 const LOOK_CLICK_SLOP = 5;
 
+/** Tiles of the rain's catchment worked out a frame: a map of 128 at once, a bigger one over the frames after. @see catchmentBy */
+const CATCHMENT_TILES = 128 * 128;
+
 export function WorldScene({ screenSize }: { screenSize: { width: number; height: number } }) {
   const rootRef = useRef<Container>(null);
   const blRef = useRef<BandLayer | null>(null);
@@ -593,7 +597,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const wetAtRef = useRef(-Infinity);
   // THE WEATHER'S RUNOFF: where the land drains to, how lately, and the calendar's time when it last poured. @see water/rain
   const sunAtRef = useRef({ rev: 0, at: 0, rough: false });
-  const rainRef = useRef<{ c: Catchment | null; at: number; cAt: number; rev: number; t: number; lying: Lying; eased: number; easedAt?: number; front?: GroundFront }>({ c: null, at: -Infinity, cAt: -Infinity, rev: -1, t: NaN, lying: { snow: 0, wet: 0, melt: 0, frost: 0 }, eased: NaN });
+  const rainRef = useRef<{ job?: { of: Grid; more: (tiles: number) => Catchment | null } | null; c: Catchment | null; at: number; cAt: number; rev: number; t: number; lying: Lying; eased: number; easedAt?: number; front?: GroundFront }>({ c: null, at: -Infinity, cAt: -Infinity, rev: -1, t: NaN, lying: { snow: 0, wet: 0, melt: 0, frost: 0 }, eased: NaN });
   /** The water stranded on the land, soaking away: what it was found on, and how lately looked for and soaked, ms. @see water/stranded */
   const strandedRef = useRef<{ s: Stranded; of: Grid; lookAt: number; soakAt: number } | null>(null);
   /** The traffic lights at the lights junctions. @see createSignals */
@@ -720,6 +724,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   // NOT DRAWN while out of sight: the stage goes dark, the ticks go on. @see mapHidden
   const mapHidden = useWorldStore((s) => s.mapHidden);
   useEffect(() => { app.stage.visible = !mapHidden; }, [app, mapHidden]);
+  // (Render groups that are hidden are not gone over each frame. @see skipHiddenGroups)
+  useEffect(() => (app?.renderer ? skipHiddenGroups(app.renderer) : undefined), [app]);
   // THE LATTICE'S HOLD on the meter, where the company's AI is at work to
   // build it: not in the editor, a fixture, or The Model's own runs. @see LATTICE_AT
   useEffect(() => setLatticeReader(() =>
@@ -4346,19 +4352,28 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             }),
           };
         }
+        if (R.job) {
+          const e = section("tick: rain catchment"), got = R.job.of === st.grid ? R.job.more(CATCHMENT_TILES) : null;
+          if (R.job.of !== st.grid) R.job = null;
+          else if (got) { R.c = got; R.job = null; }
+          e();
+        }
         if (field && now - R.at > 500) {
           // (Again when the ground or the water has changed — the water at most every ten seconds.)
           const key = st.grid.rev * 1e6 + V.rev;
           if (!R.c || (R.rev !== key && (Math.floor(R.rev / 1e6) !== st.grid.rev || now - R.cAt > 10_000))) {
-            const e = section("tick: rain catchment");
-            R.c = catchment(st.grid, (i) => (st.grid.pool[i] > 0 || V.wet[i] === 1) && !(strandedRef.current && strandedAt(strandedRef.current.s, i)));
+            // (A part of the map a frame, from the second time on: all at once it was a frame lost on a big map. @see catchmentBy)
+            const e = section("tick: rain catchment"), g0 = st.grid;
+            const more = catchmentBy(g0, (i) => (g0.pool[i] > 0 || g0.veg.wet[i] === 1) && !(strandedRef.current && strandedAt(strandedRef.current.s, i)));
+            const got = more(R.c ? CATCHMENT_TILES : Infinity);
+            if (got) { R.c = got; R.job = null; } else R.job = { of: g0, more };
             e();
             R.rev = key; R.cAt = now;
           }
           // (Time away is not poured: the water does not run while nobody is here either.)
           // (By the calendar itself: a year looked at on the editor's slider pours nothing. @see held)
           const tRun = useCalendarStore.getState().real(), seconds = (tRun - R.t) * YEAR_SECONDS;
-          if (seconds > 0 && seconds < 60) stepRain(st.grid, field, R.c, tRun, seconds, tRun === tCal ? R.lying : groundAt(tRun));
+          if (R.c && seconds > 0 && seconds < 60) stepRain(st.grid, field, R.c, tRun, seconds, tRun === tCal ? R.lying : groundAt(tRun));
           // (And how cold it is over the water, for its ice. @see water/ice)
           // (In the editor a year held on the slider freezes as it looks; in play only the calendar does. @see iceTempLooked)
           { const looked = st.playing ? null : useCalendarStore.getState().held;

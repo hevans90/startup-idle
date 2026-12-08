@@ -39,6 +39,16 @@ export function soakOf(g: Grid, i: number): number {
  * with water standing on it (`wet`); none, if it comes to a hollow or the edge first.
  */
 export function catchment(g: Grid, wet: (i: number) => boolean): Catchment {
+  const more = catchmentBy(g, wet);
+  for (;;) { const c = more(Infinity); if (c) return c; }
+}
+
+/**
+ * {@link catchment}, A PART AT A TIME: each call goes over `tiles` more of the map and gives the catchment once
+ * the last is done, null till then. A map of a thousand tiles is a thirtieth of a second of this at once, every
+ * time the plants or the water changed; asked of the map as it is at each call, which is near enough.
+ */
+export function catchmentBy(g: Grid, wet: (i: number) => boolean): (tiles: number) => Catchment | null {
   const W = g.w, H = g.h, N = W * H;
   /** Where each tile's rain ends: a sink's index, −1 none, −2 not yet known. */
   const to = new Int32Array(N).fill(-2);
@@ -59,7 +69,11 @@ export function catchment(g: Grid, wet: (i: number) => boolean): Catchment {
     return best;
   };
   const path: number[] = [];
-  for (let i = 0; i < N; i++) {
+  const area = new Uint32Array(N), off = new Float64Array(N), sinks: number[] = [];
+  let at = 0, summed = 0;
+  return (tiles) => {
+  const end1 = Math.min(N, at + tiles);
+  for (let i = at; i < end1; i++) {
     if (to[i] !== -2) continue;
     let j = i;
     path.length = 0;
@@ -69,16 +83,22 @@ export function catchment(g: Grid, wet: (i: number) => boolean): Catchment {
     if (j >= 0 && wet(j)) to[j] = j;
     for (const p of path) to[p] = end;
   }
-  const area = new Uint32Array(N), off = new Float64Array(N), sinks: number[] = [];
-  for (let i = 0; i < N; i++) {
+  at = end1;
+  if (at < N) return null;
+  // (The sums are four times as quick as the walks: as many more of them a call.)
+  const end2 = Math.min(N, summed + tiles * 4);
+  for (let i = summed; i < end2; i++) {
     const t = to[i];
     if (t < 0) continue;
     if (area[t]++ === 0) sinks.push(t);
     off[t] += soakOf(g, i);
   }
+  summed = end2;
+  if (summed < N) return null;
   const out: Catchment = { sink: Int32Array.from(sinks), area: new Float32Array(sinks.length), runoff: new Float32Array(sinks.length), n: sinks.length };
   for (let k = 0; k < sinks.length; k++) { out.area[k] = area[sinks[k]]; out.runoff[k] = off[sinks[k]]; }
   return out;
+  };
 }
 
 /** The most a sink is given or loses, half steps a second: a sink of a whole map's land is not a fountain. */
