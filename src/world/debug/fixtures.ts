@@ -1896,7 +1896,10 @@ export function buildSingularity(g: Grid, material: number, cx: number, cy: numb
  */
 export function buildBigTown(g: Grid, material: number) {
   clear(g, material);
-  const m = Math.floor(g.w / 4);
+  // (`&town=N`, in dev: the town of an N-tile map in the middle of a bigger one — a big map, not a big town.)
+  const of = typeof location === "undefined" ? NaN : Number(new URLSearchParams(location.search).get("town"));
+  const span = of >= 16 && of < g.w ? of : g.w;
+  const m = Math.floor((g.w - span / 2) / 2);
   const x0 = m, x1 = g.w - m - 1, y0 = m, y1 = g.h - m - 1;
   if (x1 - x0 < 6 || y1 - y0 < 6) return;
   // THE CANAL along the south, spring-fed at its east end and off the west edge.

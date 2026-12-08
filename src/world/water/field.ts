@@ -54,7 +54,12 @@ const basinOf = (g: Grid, id: number): number => {
  * Each step up costs a factor of four in memory and in solver work — 1.7MB and
  * 10ms a frame for a completely flooded 64x64 map at four.
  */
-export const COLUMNS_PER_TILE = 4;
+export const COLUMNS_PER_TILE = (() => {
+  // (`?cpt=1` or `2`, in dev: a coarser surface, for maps too big for four. @see README, big maps)
+  if (!import.meta.env?.DEV || typeof location === "undefined") return 4;
+  const n = Number(new URLSearchParams(location.search).get("cpt"));
+  return n === 1 || n === 2 ? n : 4;
+})();
 
 /**
  * How many half steps of water one pour puts down.

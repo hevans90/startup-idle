@@ -23,7 +23,8 @@
  */
 import { ICE_FULL } from "../ice";
 import {
-  STATE_WGSL, beginPass, bindState, stateLayout, type GpuState, shaderModule,} from "./state";
+  STATE_WGSL, beginPass, bindState, flatIndexWgsl, groups1d, stateLayout, type GpuState, shaderModule,} from "./state";
+import { LATCH_ROW } from "../falls";
 
 const WORKGROUP = 64;
 
@@ -37,8 +38,9 @@ fn iceStep(i: i32) -> u32 {
   return u32(round(15.0 * sqrt(clamp(iceAt(i) / ${ICE_FULL}, 0.0, 1.0))));
 }
 @compute @workgroup_size(${WORKGROUP})
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let n = i32(gid.x);
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  // FLAT OVER TWO DIMENSIONS where one cannot hold the words: a thousand tiles across is four million. @see groups1d
+  let n = ${flatIndexWgsl(WORKGROUP)};
   // FOUR BYTES TO A WORD, which is the texel's width and not the tile's — this
   // four has nothing to do with COLUMNS_PER_TILE and must not follow it.
   let i = n * 4;
@@ -65,9 +67,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 // the padding past the last edge with noughts, so a row the copy takes whole
 // never carries last frame's tail. See LATCH_ROW in fluid/falls.
 @compute @workgroup_size(${WORKGROUP})
-fn latch(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let n = i32(gid.x);
+fn latch(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let n = ${flatIndexWgsl(WORKGROUP)};
   let edges = nx() * ny() * 2 * slots() * slots();
+  // (Threads past the field's last word, where the dispatch is rounded up over two dimensions, write nothing.)
+  if (n >= ((edges + ${LATCH_ROW - 1}) / ${LATCH_ROW}) * ${LATCH_ROW / 4}) { return; }
   var word = 0u;
   for (var j = 0; j < 4; j = j + 1) {
     let k = n * 4 + j;
@@ -120,7 +124,7 @@ export function createMatpack(device: GPUDevice): MatpackPass {
       const pass = beginPass(enc, s, "matpack");
       pass.setPipeline(pipeline);
       bindState(pass, s, layout);
-      pass.dispatchWorkgroups(Math.ceil(words / WORKGROUP));
+      pass.dispatchWorkgroups(...groups1d(words, WORKGROUP));
       pass.end();
     },
     encodeLatch: (enc, s) => {
@@ -129,7 +133,7 @@ export function createMatpack(device: GPUDevice): MatpackPass {
       const pass = beginPass(enc, s, "matpack");
       pass.setPipeline(latchPipeline);
       bindState(pass, s, layout);
-      pass.dispatchWorkgroups(Math.ceil(words / WORKGROUP));
+      pass.dispatchWorkgroups(...groups1d(words, WORKGROUP));
       pass.end();
     },
   };

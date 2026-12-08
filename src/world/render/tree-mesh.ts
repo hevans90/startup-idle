@@ -170,9 +170,49 @@ function writePart(S: Sheet, trees: readonly Tree[], t: number, scale: number, s
 export type TreeMesh = {
   /** `snow`: how much lies, 0–1, from the weather. @see world/weather groundAt */
   /** `grown`: every cell whose vegetation has changed since the last call — given, only those and the cells round them are gone over when nothing else has changed. */
-  sync: (g: Grid, palette: readonly (string | null)[], rev: number, scale: number, snow?: number, grown?: ReadonlySet<number>) => void;
+  /** `view`: on a big map, the part of it trees stand in — what is near the screen. Absent: all of it. @see TreeView */
+  sync: (g: Grid, palette: readonly (string | null)[], rev: number, scale: number, snow?: number, grown?: ReadonlySet<number>, view?: TreeView) => void;
   destroy: () => void;
 };
+
+/**
+ * THE PART OF A BIG MAP ITS TREES STAND IN: the tiles whose `x - y` and `x + y` lie in these ranges, ends and all —
+ * the screen's own rectangle, in the map's terms. A map a thousand tiles across grows five million plants, a
+ * kilobyte each in the mesh: every one stood up at once was four gigabytes and the page gone. Empty (d1 < d0)
+ * where the view is too far out for a plant to be a pixel. @see treeViewOf
+ */
+export type TreeView = { d0: number; d1: number; s0: number; s1: number };
+const inView = (v: TreeView | undefined, x: number, y: number) => !v || (x - y >= v.d0 && x - y <= v.d1 && x + y >= v.s0 && x + y <= v.s1);
+const sameView = (a: TreeView | undefined, b: TreeView | undefined) => a === b || (!!a && !!b && a.d0 === b.d0 && a.d1 === b.d1 && a.s0 === b.s0 && a.s1 === b.s1);
+/** The tiles of `g` a view takes in, as a box: [x0, y0, x1, y1], or null for none. */
+function boxOf(g: Grid, v: TreeView): [number, number, number, number] | null {
+  if (v.d1 < v.d0 || v.s1 < v.s0) return null;
+  const x0 = Math.max(0, Math.floor((v.s0 + v.d0) / 2)), x1 = Math.min(g.w - 1, Math.ceil((v.s1 + v.d1) / 2));
+  const y0 = Math.max(0, Math.floor((v.s0 - v.d1) / 2)), y1 = Math.min(g.h - 1, Math.ceil((v.s1 - v.d0) / 2));
+  return x1 < x0 || y1 < y0 ? null : [x0, y0, x1, y1];
+}
+
+/** A map of more cells than this stands its trees up only near the screen. @see TreeView */
+export const TREE_VIEW_OVER = 256 * 256;
+/** A view is taken to the next `VIEW_STEP` tiles and `VIEW_PAD` beyond, so that it moves seldom; and no trees stand where a tile is under `VIEW_MIN_PX` across on the screen. */
+const VIEW_STEP = 16, VIEW_PAD = 24, VIEW_MIN_PX = 10;
+const NO_VIEW: TreeView = { d0: 0, d1: -1, s0: 0, s1: -1 };
+
+/**
+ * The part of a big map to stand trees in, for a screen whose edges are these in the map's own pixels; undefined
+ * for a map small enough to stand them all. `tilePx`: a tile's width on the screen. `was`: the last answer, so
+ * that the trees do not come and go at the edge of a zoom. @see TreeView
+ */
+export function treeViewOf(g: Grid, scale: number, left: number, right: number, top: number, bottom: number, tilePx: number, was?: TreeView): TreeView | undefined {
+  if (g.w * g.h <= TREE_VIEW_OVER) return undefined;
+  const shown = !was || was.d1 >= was.d0;
+  if (!(tilePx >= VIEW_MIN_PX * (shown ? 0.95 : 1.05))) return NO_VIEW;
+  const lo = (v: number) => Math.floor(v / VIEW_STEP) * VIEW_STEP - VIEW_PAD, hi = (v: number) => Math.ceil(v / VIEW_STEP) * VIEW_STEP + VIEW_PAD;
+  // (High ground is drawn higher up the screen: tiles further down the map than the screen's foot can be on it.)
+  const lift = (Math.max(0, g.maxHeight) * HEIGHT_UNIT) / HH;
+  const v = { d0: lo(left / (HW * scale)), d1: hi(right / (HW * scale)), s0: lo(top / (HH * scale)), s1: hi(bottom / (HH * scale) + lift) };
+  return was && sameView(v, was) ? was : v;
+}
 
 /** A part's key: a band's bodies `2b`, the shadows that fall in it `2b + 1`. */
 const BODY = 0, SHADE = 1;
@@ -215,6 +255,8 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   }));
   let shader: Shader | null = null;
   let key = "", lastT = NaN, scaleNow = 1;
+  /** The view the trees were last stood up for. @see TreeView */
+  let viewSeen: TreeView | undefined;
   /** The trees something else planted, as last stood up, and the count they were stood up for. @see planted */
   let plantedTrees: Tree[] = [], plantedSeen = -1;
   const t0 = performance.now();
@@ -265,7 +307,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   };
 
   return {
-    sync(g, palette, rev, scale, snow = 0, grown) {
+    sync(g, palette, rev, scale, snow = 0, grown, view) {
       const S = sheetNow();
       if (!S) return;
       // (The device gone, the canvas with it: a buffer asked of it throws — "too large", of all things — every frame.)
@@ -285,8 +327,11 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
       void rev;
       // (Nothing counted as changed since the last look, on the map or in what grows or was planted: the map is
       // not read over again to find that out — sixty times a second, on a big map, was a share of every frame.)
-      const quiet = seenOf === g && seenRev === g.rev && g.veg.rev === vegSeen && sown.rev === plantedSeen && key === `${scale}|${palette.length}`;
+      const quiet = seenOf === g && seenRev === g.rev && g.veg.rev === vegSeen && sown.rev === plantedSeen && key === `${scale}|${palette.length}` && sameView(view, viewSeen);
       if (!quiet) {
+      // (The view moved: the tiles it took in and the tiles it takes in now are gone over, and no others.)
+      const viewMoved = !sameView(view, viewSeen), viewWas = viewSeen;
+      viewSeen = view;
       seenOf = g; seenRev = g.rev;
       const now = withCorners(g, SURFACE_FINE, () => {
         // (What each cell is made of and whether water stands on it: the cells where that changed, or null for all.)
@@ -301,9 +346,9 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
         return { mk: `${scale}|${palette.length}`, soil, ground: cornersRev(), moved: groundOf === g ? cornersSince(g, groundSeen) : null };
       });
       const mk = now.mk;
-      if (mk !== key || now.moved !== undefined || now.soil === null || now.soil.length > 0 || g.veg.rev !== vegSeen || sown.rev !== plantedSeen) {
+      if (mk !== key || now.moved !== undefined || now.soil === null || now.soil.length > 0 || g.veg.rev !== vegSeen || sown.rev !== plantedSeen || viewMoved) {
         // (What something else planted changes without the map: the map's cells are not gone over again for it.)
-        const scan = mk !== key || now.moved !== undefined || now.soil === null || now.soil.length > 0 || g.veg.rev !== vegSeen;
+        const scan = mk !== key || now.moved !== undefined || now.soil === null || now.soil.length > 0 || g.veg.rev !== vegSeen || viewMoved;
         // ONLY WHAT CHANGED, where that can be said: the cells within reach of ground that moved or was built on,
         // and the cells whose growth changed with those within two of them — a cell's canopy is its own wood and
         // its neighbours', and its trees are by the canopy round it. Water spreading over a big map was the whole
@@ -318,11 +363,23 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
         if (scan) withCorners(g, SURFACE_FINE, () => {
         const W = g.w;
         let region: Uint8Array | null = null;
+        // (The box the cells to go over lie in: all of the map, or what a view takes in, or what was marked.)
+        let bx0 = 0, by0 = 0, bx1 = W - 1, by1 = g.h - 1;
+        const reach = (x0: number, y0: number, x1: number, y1: number) => { if (x0 < bx0) bx0 = x0; if (y0 < by0) by0 = y0; if (x1 > bx1) bx1 = x1; if (y1 > by1) by1 = y1; };
         if (some) {
           region = new Uint8Array(W * g.h);
+          bx0 = W; by0 = g.h; bx1 = -1; by1 = -1;
           if (moved) {
             const x0 = Math.max(0, moved[0]), y0 = Math.max(0, moved[1]), x1 = Math.min(W - 1, moved[2]), y1 = Math.min(g.h - 1, moved[3]);
             for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { region[y * W + x] = 1; can[y * W + x] = canopyOf(g, palette, x, y); }
+            if (x1 >= x0 && y1 >= y0) reach(x0, y0, x1, y1);
+          }
+          if (viewMoved) for (const v of [viewWas, view]) {
+            // (All of the map was the view, or is: every tile of it.)
+            const box = v ? boxOf(g, v) : [0, 0, W - 1, g.h - 1];
+            if (!box) continue;
+            for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) if (inView(v, x, y)) region[y * W + x] = 1;
+            reach(box[0], box[1], box[2], box[3]);
           }
           for (const c of some) {
             const cx = c % W, cy = (c / W) | 0;
@@ -330,19 +387,24 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
               const x = cx + dx, y = cy + dy;
               if (x < 0 || y < 0 || x >= W || y >= g.h) continue;
               region[y * W + x] = 1;
+              reach(x, y, x, y);
               if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) can[y * W + x] = canopyOf(g, palette, x, y);
             }
           }
         } else {
           if (can.length !== W * g.h) can = new Float32Array(W * g.h);
           for (let y = 0; y < g.h; y++) for (let x = 0; x < W; x++) can[y * W + x] = canopyOf(g, palette, x, y);
+          const box = view ? boxOf(g, view) : null;
+          if (view) { if (box) [bx0, by0, bx1, by1] = box; else { bx1 = -1; by1 = -1; } }
         }
         const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= g.h ? 0 : can[y * W + x]);
         if (scale !== scaleNow) { scaleNow = scale; for (const c of cells.values()) touch(c.trees); touch(plantedTrees); cells.clear(); }
         if (keys.length !== W * g.h * KEY) { keys = new Float32Array(W * g.h * KEY); if (cells.size) changed = true; for (const c of cells.values()) touch(c.trees); cells.clear(); }
         const seen = new Uint8Array(W * g.h);
-        for (let y = 0; y < g.h; y++) for (let x = 0; x < W; x++) {
+        for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
           if (region !== null && !region[y * W + x]) continue;
+          // (Outside the view nothing stands: what stood there is taken down below, not being seen.)
+          if (!inView(view, x, y)) continue;
           let any = 0;
           for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) any += at(x + dx, y + dy);
           const i = idx(g, x, y), cv = g.veg.cover[i];

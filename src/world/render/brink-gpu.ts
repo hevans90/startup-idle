@@ -1,4 +1,4 @@
-import { shaderModule } from "../../fluid/gpu/state";
+import { flatIndexWgsl, groups1d, shaderModule } from "../../fluid/gpu/state";
 import { stampsNow } from "../debug/gpu-stamps";
 /**
  * HOW HARD EACH SLOT'S WATER IS LEAVING, worked out once a frame.
@@ -75,8 +75,9 @@ fn roofAt(x: i32, y: i32, a: i32) -> f32 {
 ${brinkRuleSource("wgsl")}
 
 @compute @workgroup_size(${WORKGROUP})
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = i32(gid.x);
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  // FLAT OVER TWO DIMENSIONS where one cannot hold the columns. @see groups1d
+  let i = ${flatIndexWgsl(WORKGROUP)};
   let cells = nx() * ny();
   if (i >= cells * slots()) { return; }
   let a = i / cells;
@@ -172,7 +173,7 @@ export function createBrinkPass(device: GPUDevice, floats: number): BrinkPass {
       const pass = enc.beginComputePass(writes ? { label: "brink", timestampWrites: writes } : { label: "brink" });
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, group);
-      pass.dispatchWorkgroups(Math.ceil(n / WORKGROUP));
+      pass.dispatchWorkgroups(...groups1d(n, WORKGROUP));
       pass.end();
     },
     destroy: () => { out.destroy(); uniform.destroy(); },

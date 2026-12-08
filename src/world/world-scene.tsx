@@ -82,7 +82,7 @@ import { setPartRenderer } from "./render/gpu-part";
 import { holdIceTemp, iceSpeed, iceTempAt, iceTempLooked } from "./water/ice";
 import { setWaterSnow } from "./render/water-gpu";
 import { holdLiveIce } from "./render/pipe-live";
-import { spreadTreeWrites } from "./render/tree-mesh";
+import { spreadTreeWrites, treeViewOf, type TreeView } from "./render/tree-mesh";
 import { submitNow } from "./render/gpu-queue";
 import { stepGrowth, stepHarbour, stepPeople, stepPlumbing, stepSites, worksClock, type WorksSeen } from "./step-world";
 import {
@@ -3282,6 +3282,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   }, [app]);
   /** Why there is no GPU solver just now, and how many CPU frames that has cost. @see sayWaterSolver */
   const noSolver = useRef<string | null>("not built yet");
+  /** The part of a big map its trees stand in now. @see treeViewOf */
+  const treeViewRef = useRef<TreeView | undefined>(undefined);
   /** The cells whose vegetation changed since the woods were last gone over. @see TreeMesh.sync */
   const grownRef = useRef(new Set<number>());
   /** How many times the map's new lanes have been finished; and whether the roads' looks are to be gone over for it next frame. @see pumpLanes */
@@ -4398,7 +4400,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           V.harvest.clear();
         }
       }
-      if (woodsRef.current) { const st = useWorldStore.getState(); woodsRef.current.sync(st.grid, st.palette, st.revision, scale, groundMode() === "smooth" ? rainRef.current.lying.snow : 0, grownRef.current); grownRef.current.clear(); }
+      if (woodsRef.current) { const st = useWorldStore.getState(); const vp = st.viewport; treeViewRef.current = treeViewOf(st.grid, scale, vp?.left ?? 0, vp?.right ?? 0, vp?.top ?? 0, vp?.bottom ?? 0, vp ? 66 * scale * vp.scale.x : 0, treeViewRef.current); woodsRef.current.sync(st.grid, st.palette, st.revision, scale, groundMode() === "smooth" ? rainRef.current.lying.snow : 0, grownRef.current, treeViewRef.current); grownRef.current.clear(); }
       // THE YEAR on the ground, where the ground is one surface. @see world/calendar
       if (tlRef.current?.ground) {
         const tCal = useCalendarStore.getState().now(), smooth = groundMode() === "smooth", L = rainRef.current.lying;
