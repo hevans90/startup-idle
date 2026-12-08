@@ -81,9 +81,12 @@ export const FALL_STOP = 2;
  * four planes of two edges a column. At 256 a 204 tile map wanted 20,808 rows
  * against a device's 16,384, the texture was refused, and the water layer
  * built on it drew nothing. At 1,024 the same map is 5,202 rows, inside even
- * the 8,192 every device guarantees. @see FallState.falling, latchAt
+ * the 8,192 every device guarantees.
+ *
+ * AND NOW FOUR THOUSAND AND NINETY SIX, for the same reason on a bigger map: a thousand tiles at two columns a
+ * tile, with a deck, wanted 31,250 rows at 1,024 and is 7,813 at this. @see FallState.falling, latchAt
  */
-export const LATCH_ROW = 1024;
+export const LATCH_ROW = 4096;
 
 /**
  * How long a fall stays attached to its lip after the last water crosses.
