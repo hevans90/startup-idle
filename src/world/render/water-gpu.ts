@@ -258,8 +258,11 @@ export const bandTiles = (w: number, h: number, b: number): number =>
  * because a buffer-to-texture row must be a multiple of 256 bytes and these are
  * four bytes each; 2048 because it keeps the height small at every map size
  * anyone will ask for.
+ *
+ * 8192 NOW: a thousand tiles at two columns a tile, with a deck, wanted 39,063 rows of 2048 against a device's
+ * 16,384, and the texture was refused.
  */
-export const LIST_W = 2048;
+export const LIST_W = 8192;
 
 /**
  * Where each band's quads live in the list, and how many it may hold.

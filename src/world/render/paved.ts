@@ -269,6 +269,8 @@ export function syncPaved(
     // road at the screen's edge; in the band's own, only its roads. (Not before it has one: an empty group still
     // parts the band's batch in two.) @see createBandLayer `dyn`
     const of = bl.pavedOf[bandOf(x, y)];
+    // (No such band: the bands are still the last map's, a smaller one, for the moment before they are made again.)
+    if (!of) { s.destroy(); return; }
     if (!of.isRenderGroup) of.enableRenderGroup();
     of.addChild(s);
     pl.sprites[i] = s;
