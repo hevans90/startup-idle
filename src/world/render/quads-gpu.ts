@@ -100,7 +100,7 @@ fn needCorner(vx: i32, vy: i32) { atomicStore(&need[vy * say.e.x + vx], 1u); }
 @group(0) @binding(13) var<storage, read_write> deckMeta : array<atomic<u32>>;
 fn listEntry(id: u32, band: i32, tier: u32) -> u32 {
   if (say.e.w <= 0) { return id; }
-  let q = i32(id & 0x1fffffffu) - 1;
+  let q = i32(id & 0x03ffffffu) - 1;
   let L = slots();
   // (The smooth field's surface is the corner table's; every other quad takes a slot, and the deck rule's surfaces
   // and the slim draw's rare quads are worked out in it. @see water-gpu's rareTable)
@@ -234,7 +234,7 @@ fn main(
   // for all sixteen, marked so the vertex shader spans the tile; the other
   // fifteen surfaces are not drawn. @see tiles, water-gpu's tileQuad
   var whole = 0u;
-  if (say.c.z > 0 && part == 2) {
+  if ((say.c.z & 1) > 0 && part == 2) {
     let tw = nx() / cpt;
     if (tileFlat[(ty * tw + tx) * L + a] == 1u) {
       if (sub != 0) { return; }
@@ -421,19 +421,19 @@ fn compact(
   @builtin(workgroup_id) wid: vec3<u32>,
   @builtin(local_invocation_id) lid: vec3<u32>,
 ) {
-  let band = i32(wid.x);
-  if (band >= i32(arrayLength(&slice))) { return; }
-  let here = slice[band];
-  // WHAT THE BAND HELD LAST FRAME, which is all of it there is to take away: the list is kept as a count of
-  // entries at the front of each band's stretch and nought after them, and the marks are put out as they are
-  // read. (The marks, the list and the counts were each cleared whole before every gathering — on a map of a
-  // thousand tiles two hundred megabytes a frame, to take away what a few bands held.)
+  // BANDS GATHERED AS ONE, far out: a group of them is one list, in band order, drawn by its last band, and each
+  // entry says how many bands back of that one its own is. One band a group, close in. @see bandsAsOne
+  let K = max(1, say.c.z >> 8);
+  let nb = i32(arrayLength(&slice));
+  let first = i32(wid.x) * K;
+  if (first >= nb) { return; }
+  let band = min(nb - 1, first + K - 1);
+  let here = vec2<u32>(slice[first].x, slice[band].x + slice[band].y - slice[first].x);
   let was = atomicLoad(&counts[band]);
   var wasRoofed = 0u;
   if (say.c.x > 0) { wasRoofed = atomicLoad(&counts[say.c.y + band]); }
   workgroupBarrier();
-  // A BAND NOT GATHERED has no marks to squeeze: what it held is taken away, and it holds nothing.
-  if (say.c.w > 0 && (band < say.d.x || band > say.d.y)) {
+  if (say.c.w > 0 && (band < say.d.x || first > say.d.y)) {
     for (var k = u32(lid.x); k < was; k = k + ${WORKGROUP}u) { list[here.x + k] = 0u; }
     for (var k = u32(lid.x); k < wasRoofed; k = k + ${WORKGROUP}u) { list[u32(say.c.x) + here.x + k] = 0u; }
     if (lid.x == 0u) {
@@ -478,16 +478,20 @@ fn compact(
   workgroupBarrier();
   var w = openFrom[t];
   var rr = roofFrom[t];
+  // (Whose band slot k is: the group's slices lie end to end.)
+  var at = first;
+  var end = i32(slice[at].x + slice[at].y - here.x);
   for (var k = s0; k < s1; k = k + 1) {
     let v = marks[here.x + u32(k)];
     if (v == 0u) { continue; }
     marks[here.x + u32(k)] = 0u;
-    let id = v & 0x7fffffffu;
+    while (k >= end && at < band) { at = at + 1; end = i32(slice[at].x + slice[at].y - here.x); }
+    let id = (v & 0x7fffffffu) | (u32(band - at) << 26u);
     if ((v >> 31u) == 1u) {
-      list[second + here.x + rr] = listEntry(id, band, 1u);
+      list[second + here.x + rr] = listEntry(id, at, 1u);
       rr = rr + 1u;
     } else {
-      list[here.x + w] = listEntry(id, band, 0u);
+      list[here.x + w] = listEntry(id, at, 0u);
       w = w + 1u;
     }
   }
@@ -519,8 +523,10 @@ export type QuadsPass = {
     dryDepth: number, fallMin: number, faces: boolean, slots: number,
     brinkOn: boolean, latchOn: boolean, zoomedOut: boolean,
     cull: { from: number; to: number; lo?: number; hi?: number } | null,
-    cheap?: boolean,
+    cheap?: boolean, group?: number,
   ) => void;
+  /** Empty the list and its counts: the bands are grouped another way than they were. @see bandsAsOne */
+  regroup: (enc: GPUCommandEncoder) => void;
   destroy: () => void;
 };
 
@@ -688,6 +694,7 @@ export function createQuadsPass(
    * wanted a usage flag it had not been given.
    */
   let watch = 4;
+  let grouped = 1;
 
   return {
     layout, list, counts,
@@ -719,7 +726,8 @@ export function createQuadsPass(
         ],
       });
     },
-    say: (nx, ny, cpt, tilesHigh, dryDepth, fallMin, faces, slots, brinkOn, latchOn, zoomedOut, cull, cheap = false) => {
+    say: (nx, ny, cpt, tilesHigh, dryDepth, fallMin, faces, slots, brinkOn, latchOn, zoomedOut, cull, cheap = false, group = 1) => {
+      grouped = Math.max(1, group);
       const buf = new ArrayBuffer(96);
       new Int32Array(buf, 0, 4).set([nx, ny, cpt, tilesHigh]);
       // The fourth was the cap, which is per band now and comes from `slice`.
@@ -727,7 +735,7 @@ export function createQuadsPass(
       new Float32Array(buf, 32, 4).set([
         brinkOn ? 1 : 0, latchOn ? 1 : 0, cull?.from ?? 0, cull?.to ?? 0,
       ]);
-      new Int32Array(buf, 48, 4).set([slices.second, bands, zoomedOut ? 1 : 0, cull ? 1 : 0]);
+      new Int32Array(buf, 48, 4).set([slices.second, bands, (zoomedOut ? 1 : 0) | (grouped << 8), cull ? 1 : 0]);
       // Gathered a margin beyond the bands on screen. @see BAND_MARGIN
       new Int32Array(buf, 64, 4).set([
         (cull?.lo ?? 0) - BAND_MARGIN, (cull?.hi ?? bands) + BAND_MARGIN, cheap ? 1 : 0, groundMode() === "smooth" ? 2 : fieldWater() ? 1 : 0,
@@ -768,9 +776,10 @@ export function createQuadsPass(
       // THEN THE SQUEEZE, which must see all of main. @see compact
       pass = begin("quads:compact");
       pass.setPipeline(squeeze);
-      pass.dispatchWorkgroups(bands);
+      pass.dispatchWorkgroups(Math.ceil(bands / grouped));
       pass.end();
     },
+    regroup: (enc) => { enc.clearBuffer(list); enc.clearBuffer(counts); },
     destroy: () => {
       uniform.destroy(); list.destroy(); counts.destroy(); slice.destroy(); tileFlat.destroy();
       marks.destroy(); noNeed.destroy(); noDeckAt.destroy(); noDeckMeta.destroy();

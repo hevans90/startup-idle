@@ -120,7 +120,7 @@ import {
 import { setWaterGrade, setWaterGradeOver, setWaterLight,
   attachQuadGather, createGpuWaterLayer, destroyGpuWaterLayer, deviceSinks,
   cullFor, destroyQuadGather, drawGpuWater, gatherQuads, setInstanceCap, showGpuWater, waterOnGpu,
-  cheapGradient, zoomedOut, waterLookGroup, MIRROR_GLOW_WGSL,
+  bandsAsOne, cheapGradient, zoomedOut, waterLookGroup, MIRROR_GLOW_WGSL,
   type GpuWaterLayer,
 } from "./render/water-gpu";
 import { createMirror, type Mirror } from "./render/mirror";
@@ -3438,6 +3438,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // @see GRAD_TILE_PX
           cheapGradient(scale * (vp?.scale.x ?? 1))
             && !(import.meta.env.DEV && (window as unknown as { __gradOff?: boolean }).__gradOff),
+          // And far out, bands of it as one. @see bandsAsOne
+          (import.meta.env.DEV && (window as unknown as { __groupOff?: boolean }).__groupOff) ? 1 : bandsAsOne(scale * (vp?.scale.x ?? 1), gpu.gather.k),
         );
       }
       sw(); sw = section("water: draw surface");
@@ -4918,9 +4920,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const bl = blRef.current;
     const vp = useWorldStore.getState().viewport;
     if (!bl || !vp) return;
-    if (above <= 0) { setVisibleBands(bl, bandRange.current.lo, bandRange.current.hi); return; }
+    const group = gpuRef.current?.gather?.k ?? 1;
+    if (above <= 0) { setVisibleBands(bl, bandRange.current.lo, bandRange.current.hi, group); return; }
     const { lo, hi } = visibleBandRange(grid, scale, vp.top - above, vp.top);
-    setVisibleBands(bl, lo, hi);
+    setVisibleBands(bl, lo, hi, group);
   };
   cullBandsRef.current = () => {
     const bl = blRef.current;
@@ -4930,7 +4933,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     updateReach(bl, scale);
     const { lo, hi: below } = visibleBandRange(grid, scale, vp.top, vp.bottom);
     const hi = reachInto(bl, below, vp.bottom, scale);
-    setVisibleBands(bl, lo, hi);
+    setVisibleBands(bl, lo, hi, gpuRef.current?.gather?.k ?? 1);
     hideUnusedMovers(bl);
     e();
     if (lo !== bandRange.current.lo || hi !== bandRange.current.hi) {

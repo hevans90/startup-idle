@@ -214,10 +214,11 @@ export function createBandLayer(w: number, h: number): BandLayer {
  * visible band still draws every cell in it; horizontal culling wants a binary
  * search on x within each band and is deferred until maps grow past ~64×64.
  */
-export function setVisibleBands(layer: BandLayer, lo: number, hi: number) {
+export function setVisibleBands(layer: BandLayer, lo: number, hi: number, group = 1) {
   const n = layer.bands.length;
   const l = Math.max(0, Math.min(n - 1, lo));
-  const r = Math.max(0, Math.min(n - 1, hi));
+  // (To the end of its group, where bands' water is drawn as one by the last of them. @see bandsAsOne)
+  const r = Math.max(0, Math.min(n - 1, group > 1 ? hi - (hi % group) + group - 1 : hi));
   if (l === layer.visibleLo && r === layer.visibleHi) return;
   // BY CHUNK: a chunk is shown when any of its bands is wanted. @see chunks
   for (let k = 0; k < layer.chunks.length; k++) {

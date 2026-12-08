@@ -462,12 +462,24 @@ export function createGpuWater(
       FALL_OUT_MAX * FALL_OUT_STRIDE + lenOf(carriedRuns),
       lenOf(wholeRuns),
     );
+  // AS BIG AS WHAT IS ASKED FOR, not as the worst frame: a frame asks for a megabyte or two, and two buffers made
+  // for the worst were 374 MB on a map of a thousand tiles, held for a readback that may never be asked. Made
+  // bigger when one asks for more than it holds, and small again after. @see stagingFor
+  const stagingField = (floats: number) => device.createBuffer({
+    size: Math.min(stagingFloats, Math.max(1024, floats)) * 4,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    label: "readback field",
+  });
+  const STAGING_SPARE = 1.25, STAGING_SLACK = 4;
+  /** The slot's buffer, made again if what is asked does not fit it or is a small part of it. Never while mapped: the slot is not busy. */
+  const stagingFor = (slot: { field: GPUBuffer }, floats: number) => {
+    const have = slot.field.size / 4;
+    if (floats <= have && have <= Math.max(1 << 18, floats * STAGING_SLACK)) return;
+    slot.field.destroy();
+    slot.field = stagingField(Math.ceil(floats * STAGING_SPARE));
+  };
   const staging = [0, 1].map(() => ({
-    field: device.createBuffer({
-      size: stagingFloats * 4,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-      label: "readback field",
-    }),
+    field: stagingField(1 << 18),
     reduce: device.createBuffer({
       size: REDUCE_SLOTS * 4,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -1147,6 +1159,7 @@ export function createGpuWater(
     // staging buffer; the host unpacks by it below. @see stagingFloats
     let off = 0;
     const packed: { at: number; len: number; off: number }[] = [];
+    stagingFor(slot, asked.reduce((n, r) => n + Math.max(0, r.len), 0));
     for (const r of asked) {
       if (r.len <= 0) continue;
       enc.copyBufferToBuffer(state.field, r.at * 4, slot.field, off * 4, r.len * 4);

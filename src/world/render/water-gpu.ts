@@ -401,6 +401,23 @@ export const setInstanceCap = (n: number) => { instanceCap = n; };
  */
 export const zoomedOut = (scale: number) => 2 * HW * scale < LOD_TILE_PX;
 
+/** How far apart on screen, in points, the first and last band of a group drawn as one may lie. @see bandsAsOne */
+const GROUP_PX = 4;
+/**
+ * HOW MANY BANDS OF WATER ARE DRAWN AS ONE at this scale: one, till the bands lie closer than a point.
+ *
+ * A band's water is a draw, and a map of a thousand tiles seen whole has two thousand bands on screen, a few
+ * points of water in each: nineteen hundred draws that were most of what the frame's script did. Far out, a
+ * group of bands is gathered into one list in band order and drawn by the last of them, so its water lies over
+ * the ground of the few bands before it — which are then within {@link GROUP_PX} of it on screen. Held a little
+ * past the scale it was taken at, so a view resting on the line does not go back and forth. @see quads-gpu compact
+ */
+export const bandsAsOne = (scale: number, was = 1) => {
+  const pitch = HH * scale;
+  const fits = (k: number) => pitch * k <= GROUP_PX * (k === was ? 1.15 : 1);
+  return fits(8) ? 8 : fits(4) ? 4 : 1;
+};
+
 /**
  * Which tiles can be on screen across it, as a range of tx - ty, from the
  * viewport's left and right edges in world units.
@@ -1422,6 +1439,13 @@ fn groundFan(tx: i32, ty: i32, u: f32, v: f32) -> f32 {
 struct QuadOut { ok: bool, fx: f32, fy: f32, h: f32, rgb: vec3<f32>, alpha: f32, shore: vec4<f32>, look: vec2<f32> };
 // ONE CORNER OF ONE QUAD — everything a vertex is but where it lands on the screen — for the draw, and for the rare
 // pass to work out the quads the slim draw leaves to it. ("out" as it was in the vertex shader, so it reads as it did.)
+// What uBand would say of band b: for a quad of another band than the one drawing it. @see bandsAsOne
+fn bandOf(b: i32) -> vec4<f32> {
+  let cpt = i32(water.uGrid.z);
+  let tx0 = max(0, b - (i32(water.uGrid.y) / cpt - 1));
+  let tx1 = min(i32(water.uGrid.x) / cpt - 1, b);
+  return vec4<f32>(f32(b), f32(tx0), water.uBand.z, f32(max(0, tx1 - tx0 + 1)));
+}
 fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
   var out: QuadOut;
   out.ok = false;
@@ -1437,7 +1461,7 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
   // small enough on screen that the gradient comes off the columns round
   // each corner, as a whole tile's always has. @see GRAD_TILE_PX
   let cheap = ((raw >> 29u) & 1u) == 1u;
-  let quad = i32(raw & 0x1fffffffu) - 1;
+  let quad = i32(raw & 0x03ffffffu) - 1;
   if (quad < 0) { return out; }
   // A QUAD IS A PART, A STOREY AND A COLUMN. A bridge column draws the river
   // under the span and whatever stands on the deck, so the storey is as much
@@ -1672,6 +1696,9 @@ fn mainVertex(
     if (!SLIM) { raw = uDeckAt[u32(deckSlot)]; }
   }
   bandAt = water.uBand;
+  // (A quad gathered into the list of a band in front of its own says how many bands back it is. @see bandsAsOne)
+  let back = i32((raw >> 26u) & 7u);
+  if (back > 0 && (raw >> 31u) == 0u) { bandAt = bandOf(i32(water.uBand.x) - back); }
   roofedAt = water.uSlots.y > 0.5;
   // A RARE QUAD in the slim draw, as the rare pass worked it out; any other, worked out here. @see rareTable
   var q: QuadOut;
@@ -1905,7 +1932,7 @@ fn deckRest(w: u32, li: u32) {
   roofedAt = (said >> 16u) == 1u;
   let whole = ((raw >> 30u) & 1u) == 1u;
   let cheap = ((raw >> 29u) & 1u) == 1u;
-  let quad = i32(raw & 0x1fffffffu) - 1;
+  let quad = i32(raw & 0x03ffffffu) - 1;
   let cpt = i32(water.uGrid.z);
   let per = cpt * cpt;
   let L = slots();
@@ -1947,12 +1974,6 @@ fn deckRest(w: u32, li: u32) {
 // THE RARE TABLE: every quad the slim draw does not work out for itself — faces, sides, a storey above the ground,
 // the surface wherever it is not the smooth field — worked out whole, a thread a corner, by the vertex shader's own
 // rule, after the corner and deck tables it reads. Its band and tier are the quad's own. @see SLIM, quadCorner
-fn bandOf(b: i32) -> vec4<f32> {
-  let cpt = i32(water.uGrid.z);
-  let tx0 = max(0, b - (i32(water.uGrid.y) / cpt - 1));
-  let tx1 = min(i32(water.uGrid.x) / cpt - 1, b);
-  return vec4<f32>(f32(b), f32(tx0), water.uBand.z, f32(max(0, tx1 - tx0 + 1)));
-}
 @compute @workgroup_size(64)
 fn rareTable(@builtin(global_invocation_id) gid: vec3<u32>) {
   let total = min(atomicLoad(&deckMeta[0]), ${DECK_SLOTS}u) * 4u;
@@ -3676,6 +3697,10 @@ export type QuadGather = {
    */
   now: GatherKey | null;
   took: GatherKey | null;
+  /** How many bands are gathered and drawn as one. @see bandsAsOne */
+  k: number;
+  /** The most the list a band draws can hold: its own, or its group's when it draws for one. */
+  mostNow: Uint32Array;
   /** The bands whose rows of the list were last copied into its texture; none yet, all of them are. @see gatherQuads */
   copied?: { lo: number; hi: number };
   sent: GatherKey | null;
@@ -3837,7 +3862,11 @@ type GetGpu = { texture: { getGpuSource: (s: TextureSource) => GPUTexture } };
  * The bands a gathering took in, the tiles across the screen it took, and
  * whether flat tiles were whole. @see QuadGather.now
  */
-type GatherKey = { lo: number; hi: number; from: number; to: number; whole: boolean };
+type GatherKey = { lo: number; hi: number; from: number; to: number; whole: boolean; k: number };
+
+/** The first band of the group band b is in, and the band that draws it: its last, or the map's. @see bandsAsOne */
+const firstOf = (b: number, k: number) => b - (b % k);
+const leaderOf = (b: number, k: number, bands: number) => Math.min(bands - 1, firstOf(b, k) + k - 1);
 
 /**
  * Whether band b's count can be drawn from: it came from a gathering that
@@ -3850,7 +3879,7 @@ type GatherKey = { lo: number; hi: number; from: number; to: number; whole: bool
  */
 const trusted = (g: QuadGather, b: number) => {
   const c = g.counted, t = g.took;
-  return c !== null && t !== null && c.whole === t.whole
+  return c !== null && t !== null && c.whole === t.whole && c.k === t.k
     && b >= c.lo && b <= c.hi && b >= t.lo && b <= t.hi
     && c.from <= t.from && c.to >= t.to;
 };
@@ -3865,7 +3894,7 @@ const trusted = (g: QuadGather, b: number) => {
  */
 const seen = (g: QuadGather, b: number) => {
   const c = g.counted, n = g.now;
-  return c !== null && n !== null && b >= c.lo && b <= c.hi && c.from <= n.from && c.to >= n.to;
+  return c !== null && n !== null && c.k === n.k && b >= c.lo && b <= c.hi && c.from <= n.from && c.to >= n.to;
 };
 
 /** Whether a band is known to show no water: a count of what is on screen, and none lately. Past the map's end, so too. */
@@ -3906,11 +3935,15 @@ const boundFor = (
 ) => {
   const c = g.counted, t = g.took;
   if (c === null || t === null) return most;
+  // (A count of bands grouped another way says nothing of this list.)
+  if (c.k !== t.k) return most;
   const inC = b >= c.lo && b <= c.hi;
-  const all = tilesAcross(b, t.from, t.to, w, h);
-  const kept = inC
-    ? tilesAcross(b, Math.max(t.from, c.from), Math.min(t.to, c.to), w, h)
-    : 0;
+  // (Every band the list holds: its own, or its group's.)
+  let all = 0, kept = 0;
+  for (let q = firstOf(b, t.k); q <= b; q++) {
+    all += tilesAcross(q, t.from, t.to, w, h);
+    if (inC) kept += tilesAcross(q, Math.max(t.from, c.from), Math.min(t.to, c.to), w, h);
+  }
   // AND OUT OF WHOLE TILES, each tile it counted can grow by the surfaces a
   // whole tile stood in for — only surfaces: the faces are the same either
   // way. Everything the band could hold was the fallback here, and it is the
@@ -3925,6 +3958,44 @@ const boundFor = (
  * one that leaves it draws everything until a count catches up. @see trusted
  */
 const GATHER_REACH = 0.25;
+
+/**
+ * THE BANDS GROUPED ANOTHER WAY: which band's mesh draws which stretch of the list, and what each can hold.
+ *
+ * The counts are turned into the new grouping's as well as they can be — a group's the sum of its bands', a band's
+ * no more than the group it was in held — so the frame or two before a count of the new list lands draws about
+ * what is there, not everything the list could hold. @see bandsAsOne
+ */
+function regroup(g: QuadGather, k: number, bands: number) {
+  const wl = g.layer, was = g.k, tiers = g.list.second ? 2 : 1;
+  const count = new Uint32Array(g.count.length);
+  for (let t = 0; t < tiers; t++) {
+    for (let b = 0; b < bands; b++) {
+      const lead = leaderOf(b, k, bands);
+      if (b !== lead) continue;
+      let n = 0;
+      if (was === 1) for (let q = firstOf(b, k); q <= b; q++) n += g.count[t * bands + q] + Math.max(0, g.grew[t * bands + q]);
+      else for (let q = firstOf(b, k); q <= b; q += was) { const l = leaderOf(q, was, bands); n += g.count[t * bands + l] + Math.max(0, g.grew[t * bands + l]); }
+      count[t * bands + b] = n;
+    }
+  }
+  g.count.set(count); g.was.set(count); g.grew.fill(0);
+  g.k = k;
+  if (g.counted) g.counted = { ...g.counted, k };
+  for (let b = 0; b < bands; b++) {
+    const first = k > 1 ? firstOf(b, k) : b;
+    let most = 0;
+    for (let q = first; q <= b; q++) most += wl.most[q];
+    g.mostNow[b] = most;
+    const say = (m: Mesh<Geometry, Shader> | undefined, base: number) => {
+      const u = m?.shader?.resources.water as UniformGroup | undefined;
+      if (!u) return;
+      (u.uniforms.uList as Float32Array)[0] = base + g.list.offsets[first];
+      u.update();
+    };
+    say(wl.meshes[b], 0); say(wl.under[b], g.list.second);
+  }
+}
 
 export function attachQuadGather(
   wl: GpuWaterLayer, renderer: unknown, device: GPUDevice | null,
@@ -3993,6 +4064,7 @@ export function attachQuadGather(
     busy: false,
     gathered: false,
     now: null, took: null, sent: null, counted: null,
+    k: 1, mostNow: Uint32Array.from(wl.most),
     watch: 4,
     brink,
     list,
@@ -4012,7 +4084,7 @@ export function gatherQuads(
   g: QuadGather, device: GPUDevice, columns: ColumnField,
   w: number, h: number, faces: boolean, zoomedOut = false,
   cull: { from: number; to: number; lo?: number; hi?: number } | null = null,
-  cheap = false,
+  cheap = false, group = 1,
 ) {
   // WHAT THIS FRAME NEEDS, and a GATHERING WIDER THAN IT, so a count from a
   // frame or two back still covers a view that has moved since. @see trusted
@@ -4024,20 +4096,25 @@ export function gatherQuads(
     const m = Number.isFinite(lo) ? Math.ceil((hi - lo) * GATHER_REACH) : 0;
     return [lo - m, hi + m];
   };
-  const [glo, ghi] = wide(need.lo, need.hi);
+  let [glo, ghi] = wide(need.lo, need.hi);
   const [gfrom, gto] = wide(need.from, need.to);
+  // WHOLE GROUPS, where bands are gathered as one: a group half taken would have a count of half its water.
+  // (The margin the pass adds is a whole number of groups.) @see bandsAsOne
+  const regrouped = group !== g.k;
+  if (group > 1 && Number.isFinite(glo)) { glo = firstOf(Math.floor(glo), group); ghi = firstOf(Math.ceil(ghi), group) + group - 1; }
+  if (regrouped) regroup(g, group, w + h - 1);
   const reach = cull
     ? { from: gfrom, to: gto, ...(Number.isFinite(glo) ? { lo: glo, hi: ghi } : {}) }
     : null;
   g.pass.say(
     columns.nx, columns.ny, COLUMNS_PER_TILE, h,
     columns.params.dryDepth, FALL_MIN, faces, columns.layers,
-    g.brink !== null, g.layer.latchOn === 1, zoomedOut, reach, cheap,
+    g.brink !== null, g.layer.latchOn === 1, zoomedOut, reach, cheap, group,
   );
   // (What is on screen, no further than the map goes. @see nothingAt)
   g.now = {
     lo: Math.max(0, need.lo), hi: Math.min(w + h - 2, need.hi),
-    from: Math.max(-(h - 1), need.from), to: Math.min(w - 1, need.to), whole: zoomedOut,
+    from: Math.max(-(h - 1), need.from), to: Math.min(w - 1, need.to), whole: zoomedOut, k: group,
   };
   // What the gathering took in, which is what its counts will describe —
   // the shader's band range carries BAND_MARGIN on top. @see quads-gpu
@@ -4047,9 +4124,11 @@ export function gatherQuads(
   // nothing and 11 ms of a moving frame. @see trusted
   g.took = {
     lo: Math.max(0, glo - BAND_MARGIN), hi: Math.min(w + h - 2, ghi + BAND_MARGIN),
-    from: Math.max(-(h - 1), gfrom), to: Math.min(w - 1, gto), whole: zoomedOut,
+    from: Math.max(-(h - 1), gfrom), to: Math.min(w - 1, gto), whole: zoomedOut, k: group,
   };
   const enc = device.createCommandEncoder({ label: "quads" });
+  // (Grouped another way than it was: the list is laid out afresh, and all of it copied.)
+  if (regrouped) { g.pass.regroup(enc); g.copied = undefined; }
   // THE BRINK FIRST, because the gathering reads it and so does the draw that
   // follows. One thread per slot, then straight into the texture — both in
   // this encoder, so the barriers between them are the API's problem and not
@@ -4115,6 +4194,8 @@ export function gatherQuads(
   g.busy = true;
   void g.staging.mapAsync(GPUMapMode.READ).then(() => {
     const got = new Uint32Array(g.staging.getMappedRange());
+    // (Counts of bands grouped another way than they now are: not this list's.)
+    if (g.sent?.k !== g.k) { g.staging.unmap(); return; }
     // HOW MUCH EACH BAND JUST GREW, before the new counts overwrite the old.
     // @see QuadGather.grew
     for (let b = 0; b < g.count.length; b++) {
@@ -4438,8 +4519,12 @@ export function drawGpuWater(
   // And the surfaces a whole tile stands in for, going back to columns.
   const unwhole = (COLUMNS_PER_TILE * COLUMNS_PER_TILE - 1) * wl.layers;
   const g = wl.gather;
-  for (let b = 0; b < wl.meshes.length; b++) {
-    const show = wl.drawing && b >= lo && b <= hi;
+  // (Bands drawn as one: the group's last draws for it, the rest not at all. @see bandsAsOne)
+  const K = g && g.gathered ? g.k : 1, B = wl.meshes.length;
+  for (let b = 0; b < B; b++) {
+    const first = K > 1 ? firstOf(b, K) : b, leads = K === 1 || b === leaderOf(b, K, B);
+    const most = g && K > 1 ? g.mostNow[b] : wl.most[b];
+    const show = wl.drawing && leads && b >= lo && first <= hi;
     // HOW MANY QUADS THIS BAND DRAWS. What the gathering found, with room to
     // grow, or every quad it could hold when nothing has gathered. @see roomFor
     //
@@ -4449,31 +4534,30 @@ export function drawGpuWater(
     // the same count and the same list, and each threw away what was not its
     // own — every quad's vertex shader run twice. @see QuadList.second
     // AND EVERYTHING, where the count is from a different gathering. @see trusted
-    const onScreen = b >= vlo && b <= vhi;
+    const onScreen = b >= vlo && first <= vhi;
     // Off a count from another gathering, the most its list can now hold.
     // @see boundFor
     const n = !onScreen ? 0 : g && g.gathered
       ? roomFor(
-        trusted(g, b) ? g.count[b] : boundFor(g, b, g.count[b], bands.w, bands.h, perTile, unwhole, wl.most[b]),
-        g.grew[b], wl.most[b],
+        trusted(g, b) ? g.count[b] : boundFor(g, b, g.count[b], bands.w, bands.h, perTile, unwhole, most),
+        g.grew[b], most,
       )
-      : wl.most[b];
+      : most;
     // (None in this band nor in either beside it, which is where any would come from: not even the spare.)
-    const dry = onScreen && g?.gathered === true && dryAt(g, b - 1, wl.meshes.length) && dryAt(g, b, wl.meshes.length) && dryAt(g, b + 1, wl.meshes.length);
+    const dry = onScreen && g?.gathered === true && dryAt(g, first - 1, B) && dryAt(g, b, B) && dryAt(g, first + K < B ? leaderOf(first + K, K, B) : B, B);
     wl.meshes[b].geometry.instanceCount = dry ? 0 : Math.min(n, instanceCap);
     // Only on a change: visibility is structural, and flipping it every frame
     // makes the renderer rebuild the scene's instruction list every frame.
     if (wl.meshes[b].visible !== show) wl.meshes[b].visible = show;
     const u = wl.under[b];
     if (u) {
-      const B = wl.meshes.length;
       u.geometry.instanceCount = !onScreen ? 0 : Math.min(instanceCap, g && g.gathered
         ? roomFor(
           trusted(g, b) ? g.count[B + b]
-            : boundFor(g, b, g.count[B + b], bands.w, bands.h, perTile, unwhole, wl.most[b]),
-          g.grew[B + b], wl.most[b],
+            : boundFor(g, b, g.count[B + b], bands.w, bands.h, perTile, unwhole, most),
+          g.grew[B + b], most,
         )
-        : wl.most[b]);
+        : most);
       // THE ROOFED TIER ONLY WHERE THERE IS ROOFED WATER. Every band has one
       // on a map with a deck anywhere, and all but the few the bridge crosses
       // gather nothing — but the spare in roomFor meant each still drew, and

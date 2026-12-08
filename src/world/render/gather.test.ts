@@ -9,7 +9,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { LIST_W, bandTiles, ceilingFor, nextGrew, quadCap, quadList, roomFor } from "./water-gpu";
+import { LIST_W, bandTiles, bandsAsOne, ceilingFor, nextGrew, quadCap, quadList, roomFor } from "./water-gpu";
+import { HH } from "../iso";
 import { COLUMNS_PER_TILE } from "../water/field";
 import { canCopyOut, stateBytes } from "../../fluid/gpu/state";
 import { brinkRow } from "./brink-gpu";
@@ -339,5 +340,22 @@ describe("the columns' water, past what one counter holds", () => {
     const r = readReduce(raw);
     expect(r.depth).toBeCloseTo((perLane * DEPTH_LANES) / WATER_SCALE, 0);
     expect(r.depth).toBeGreaterThan(0);
+  });
+});
+
+describe("bands of water drawn as one", () => {
+  test("one band a draw until the bands lie closer than a point", () => {
+    expect(bandsAsOne(3 / HH)).toBe(1);
+    expect(bandsAsOne(1.2 / HH)).toBe(1);
+  });
+  test("four, then eight, as they close up", () => {
+    expect(bandsAsOne(0.9 / HH)).toBe(4);
+    expect(bandsAsOne(0.4 / HH)).toBe(8);
+  });
+  test("a view resting on the line keeps the grouping it has", () => {
+    expect(bandsAsOne(1.05 / HH, 4)).toBe(4);
+    expect(bandsAsOne(1.05 / HH, 1)).toBe(1);
+    expect(bandsAsOne(0.55 / HH, 8)).toBe(8);
+    expect(bandsAsOne(0.55 / HH, 4)).toBe(4);
   });
 });

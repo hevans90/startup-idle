@@ -108,7 +108,7 @@ const MAX_BEAMS = 4096;
 export const BEAM_FLOATS = 5;
 
 const EMIT_WGSL = /* wgsl */ `
-// The map's size, quarter-tiles; this height, the one under it and the one over it, half steps; the clock, s, and how many windows are lit.
+// The box's size and where on the map it begins (pad), quarter-tiles; this height, the one under it and the one over it, half steps; the clock, s, and how many windows are lit.
 struct U { scene: vec2<f32>, pad: vec2<f32>, heights: vec4<f32>, clock: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 struct V { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32>, @location(1) col: vec3<f32>, @location(2) solid: f32 };
@@ -117,7 +117,7 @@ fn roll(a: f32, b: f32) -> f32 { return fract(sin(a * 127.1 + b * 311.7) * 43758
 fn vs(@builtin(vertex_index) i: u32, @location(0) box: vec4<f32>, @location(1) col: vec4<f32>, @location(2) more: vec4<f32>) -> V {
   var c = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
   let q = c[i];
-  let p = box.xy + q * box.zw;
+  let p = box.xy + q * box.zw - u.pad;
   // HOW MUCH OF IT IS THIS HEIGHT'S: all of it at this height, none at the next one up or down, and in between by how near.
   let z = more.x;
   var w = 1.0;
@@ -149,7 +149,8 @@ fn fs(v: V) -> @location(0) vec4<f32> {
 
 const CASCADE_WGSL = /* wgsl */ `
 // (height: this layer's, half steps over the ground: what is built taller than it is its walls.)
-struct U { level: f32, count: f32, s0: f32, l0: f32, scene: vec2<f32>, size: vec2<f32>, walls: f32, height: f32, p1: f32, p2: f32 };
+// (p1, p2: where on the map the box these textures cover begins; box: its size. Quarter-tiles. @see Lit)
+struct U { level: f32, count: f32, s0: f32, l0: f32, scene: vec2<f32>, size: vec2<f32>, walls: f32, height: f32, p1: f32, p2: f32, box: vec2<f32>, p3: vec2<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var occ: texture_2d<f32>;
 @group(0) @binding(2) var emit: texture_2d<f32>;
@@ -182,15 +183,17 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   // HOW WIDE A RAY IS at its distance: what it looks at is blurred as wide. A lamp smaller than the gap between two
   // rays was hit by one and missed by the next, and its light lay over the map in spokes.
   let fan = 6.2831853 / f32(nd);
-  var within = textureSampleLevel(occ, samp, origin / u.scene, 0.0).r > tall;
+  let o = vec2<f32>(u.p1, u.p2);
+  var within = textureSampleLevel(occ, samp, (origin + o) / u.scene, 0.0).r > tall;
   for (var k = 0; k < 256; k++) {
     if (t >= t1) { break; }
-    let q = origin + dir * t;
+    let ql = origin + dir * t;
+    let q = ql + o;
     if (q.x < 0.0 || q.y < 0.0 || q.x >= u.scene.x || q.y >= u.scene.y) { break; }
     let uv = q / u.scene;
     // (And thinned by how far it has come, to nothing: light in a plane alone would carry over the whole map.)
     let far = clamp(1.0 - t * t / ${REACH * REACH}.0, 0.0, 1.0);
-    let e = textureSampleLevel(emit, samp, uv, clamp(log2(max(1.0, t * fan)) + select(0.0, 0.5, lvl > 0u), 0.0, 2.0)).rgb * far * far;
+    let e = textureSampleLevel(emit, samp, ql / u.box, clamp(log2(max(1.0, t * fan)) + select(0.0, 0.5, lvl > 0u), 0.0, 2.0)).rgb * far * far;
     let wall = textureSampleLevel(occ, samp, uv, 0.0).r > tall;
     if (wall && !within && u.walls > 0.5) { rad += tr * e; tr = 0.0; break; }
     if (!wall) { within = false; rad += tr * e * step * 0.25; }
@@ -221,7 +224,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 `;
 
 const FINAL_WGSL = /* wgsl */ `
-// (left: where this height's stretch of the light's texture begins, texels.)
+// (left, p1: where the box begins in this height's stretch of the light's texture, texels.)
 struct U { gain: f32, left: f32, p1: f32, p2: f32 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var near: texture_2d<f32>;
@@ -233,12 +236,25 @@ fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   // The light come to a probe from every way it looks: its four directions together.
-  let p = vec2<u32>(vec2<f32>(pos.x - u.left, pos.y)) * 2u;
+  let p = vec2<u32>(vec2<f32>(pos.x - u.left, pos.y - u.p1)) * 2u;
   let l = (textureLoad(near, p, 0).rgb + textureLoad(near, p + vec2<u32>(1u, 0u), 0).rgb + textureLoad(near, p + vec2<u32>(0u, 1u), 0).rgb + textureLoad(near, p + vec2<u32>(1u, 1u), 0).rgb) * 0.25;
   // (Rolled off, not cut off: under a lamp it is bright, and no brighter than day.)
   return vec4<f32>(vec3<f32>(1.0) - exp(-l * u.gain), 1.0);
 }
 `;
+
+/**
+ * WHERE THE LIGHT IS WORKED OUT: the box round every lamp and window and as far past them as light carries,
+ * quarter-tiles — and not the whole map, which on a thousand tiles was sixteen million texels a pass, some
+ * twenty of them a frame, for a town a hundred tiles across: 25 ms of every frame of the night, and 530 MB held.
+ * The lights and the cascades are textures of the box's size and no more, made again when it grows; the light they
+ * come to is laid into its place in the map's own texture, which is dark everywhere else.
+ */
+type Lit = [number, number, number, number];
+/** The box's edges are kept to this many quarter-tiles, so a car at its edge does not move it. */
+const LIT_STEP = 64;
+/** How far past a light its box reaches: as far as light carries, and the blur of the coarsest copy. */
+const LIT_PAD = REACH + 16;
 
 // EACH COARSER COPY OF THE LIGHTS: the one before it, four texels to one.
 const SHRINK_WGSL = /* wgsl */ `
@@ -747,9 +763,6 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
   const sceneBytes = new Uint8Array(SW * SH * 4);
   const scene = new BufferImageSource({ resource: sceneBytes, width: SW, height: SH, format: "rgba8unorm", scaleMode: "linear" });
   const sceneGpu = sys.texture.getGpuSource(scene);
-  // (The lights as they are and twice shrunk. @see SHRINK_WGSL)
-  const emit = device.createTexture({ size: [SW, SH], format: fmt, usage: RT, mipLevelCount: 3 });
-  const emitViews = [0, 1, 2].map((m) => emit.createView({ baseMipLevel: m, mipLevelCount: 1 }));
   const linear = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
   const lightData = new Float32Array(MAX_LIGHTS * FLOATS);
   const lightBuf = device.createBuffer({ size: lightData.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -767,9 +780,14 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     },
     fragment: { module: emitMod, entryPoint: "fs", targets: [{ format: fmt, blend: { color: { srcFactor: "one", dstFactor: "one" }, alpha: { srcFactor: "one", dstFactor: "one" } } }] },
   });
+  /** The box the light is worked out in, none while nothing is lit; and the windows' own, found when they change. @see Lit */
+  let lit: Lit | null = null, winBox: Lit | null = null, winBoxRev = -3;
+  /** The box the textures are made for: the last one lit, or a small one till anything is. */
+  let boxFor: Lit = [0, 0, Math.min(SW, LIT_STEP), Math.min(SH, LIT_STEP)];
+  const grow = (b: Lit | null, x: number, y: number, hx: number, hy: number): Lit => b
+    ? [Math.min(b[0], x - hx), Math.min(b[1], y - hy), Math.max(b[2], x + hx), Math.max(b[3], y + hy)] : [x - hx, y - hy, x + hx, y + hy];
   const shrinkMod = device.createShaderModule({ code: SHRINK_WGSL });
   const shrinkPipe = device.createRenderPipeline({ layout: "auto", vertex: { module: shrinkMod, entryPoint: "vs" }, fragment: { module: shrinkMod, entryPoint: "fs", targets: [{ format: fmt }] } });
-  const shrinkBinds = [0, 1].map((m) => device.createBindGroup({ layout: shrinkPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: emitViews[m] }] }));
   // THE BEAMS: a texture of their own, finer than the light's — a beam is no wider than a lane.
   const BT = Math.max(4, Math.min(8, Math.floor(1024 / Math.max(w, h))));
   // (Nowhere water, until the water's mirror gives its face. @see GiFrame.face)
@@ -837,6 +855,10 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
    */
   type Sized = {
     key: string; count: number; px: number; py: number; heights: number[];
+    /** The box its lights and cascades cover, and that many probes of the nearest cascade. @see Lit */
+    box: Lit; bx: number; by: number;
+    /** The lights as they are and twice shrunk. @see SHRINK_WGSL */
+    emit: GPUTexture; emitViews: GPUTextureView[]; shrinkBinds: GPUBindGroup[];
     chain: { view: GPUTextureView; texture: GPUTexture }[];
     layers: { emitU: GPUBuffer; emitBind: GPUBindGroup; levels: { u: GPUBuffer; bind: GPUBindGroup }[]; finalU: GPUBuffer; finalBind: GPUBindGroup }[];
     light: BufferImageSource; lightView: GPUTextureView; mesh: Mesh<Geometry, Shader>; sheetU: UniformGroup;
@@ -856,27 +878,33 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     // (A moment later: the frame that drew with them may still be reading them. @see batches-keep-destroyed-sources)
     setTimeout(() => {
       for (const c of s.chain) c.texture.destroy();
+      s.emit.destroy();
       for (const l of s.layers) { l.emitU.destroy(); l.finalU.destroy(); for (const v of l.levels) v.u.destroy(); }
       s.glint?.destroy(); s.field?.destroy();
       const geo = s.mesh.geometry; s.mesh.destroy(); geo.destroy(true); s.light.destroy();
     }, 500);
   };
   const size = (): Sized => {
-    const count = options.cascades, s0 = options.spacing, heights = heightsFor(options.layers), key = `${count}|${s0}|${heights.length}`;
+    const count = options.cascades, s0 = options.spacing, heights = heightsFor(options.layers), box = boxFor, key = `${count}|${s0}|${heights.length}|${box.join(",")}`;
     if (sized?.key === key) return sized;
     unsize();
     // Probes of the nearest cascade a side, rounded up to what the furthest cascade's blocks divide.
-    const m = 1 << (count - 1), px = Math.ceil(SW / s0 / m) * m, py = Math.ceil(SH / s0 / m) * m, T: [number, number] = [px * 2, py * 2];
+    const m = 1 << (count - 1), px = Math.ceil(SW / s0 / m) * m, py = Math.ceil(SH / s0 / m) * m;
+    // (And of the box, which is all the cascades are worked out over.)
+    const BW = box[2] - box[0], BH = box[3] - box[1], bx = Math.ceil(BW / s0 / m) * m, by = Math.ceil(BH / s0 / m) * m, T: [number, number] = [bx * 2, by * 2];
+    const emit = device.createTexture({ size: [BW, BH], format: fmt, usage: RT, mipLevelCount: 3 });
+    const emitViews = [0, 1, 2].map((k) => emit.createView({ baseMipLevel: k, mipLevelCount: 1 }));
+    const shrinkBinds = [0, 1].map((k) => device.createBindGroup({ layout: shrinkPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: emitViews[k] }] }));
     const textures = Array.from({ length: count }, () => tex(T[0], T[1], fmt, RT));
     const blank = tex(1, 1, fmt, RT);
     const chain = textures.map((texture) => ({ view: texture.createView(), texture }));
     const layers = heights.map((height, li) => {
       const emitU = ubuf(48);
-      device.queue.writeBuffer(emitU, 0, new Float32Array([SW, SH, 0, 0, li ? heights[li - 1] : -1e6, height, li + 1 < heights.length ? heights[li + 1] : 1e6, 0, 0, 0, 0, 0]));
+      device.queue.writeBuffer(emitU, 0, new Float32Array([BW, BH, box[0], box[1], li ? heights[li - 1] : -1e6, height, li + 1 < heights.length ? heights[li + 1] : 1e6, 0, 0, 0, 0, 0]));
       const emitBind = device.createBindGroup({ layout: emitPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: emitU } }] });
       const levels = textures.map((_t, i) => {
-        const u = ubuf(48);
-        device.queue.writeBuffer(u, 0, new Float32Array([i, count, s0, s0, SW, SH, T[0], T[1], options.walls ? 1 : 0, height, 0, 0]));
+        const u = ubuf(64);
+        device.queue.writeBuffer(u, 0, new Float32Array([i, count, s0, s0, SW, SH, T[0], T[1], options.walls ? 1 : 0, height, box[0], box[1], BW, BH, 0, 0]));
         const bind = device.createBindGroup({
           layout: cascPipe.getBindGroupLayout(0),
           entries: [
@@ -935,7 +963,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     world.addChild(mesh);
     seenWalls = options.walls;
     const glintU = new UniformGroup({ uGlint: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } });
-    return (sized = { key, count, px, py, heights, chain, layers, light, lightView, mesh, sheetU, glint: null, glintU, glintOf: null, field: null, fieldView: null, fieldBind: null, mask: null, maskView: null, maskBind: null });
+    return (sized = { key, count, px, py, heights, box, bx, by, emit, emitViews, shrinkBinds, chain, layers, light, lightView, mesh, sheetU, glint: null, glintU, glintOf: null, field: null, fieldView: null, fieldBind: null, mask: null, maskView: null, maskBind: null });
   };
 
   // HOW LONG IT TOOK, where the device can say: the first pass's start to the last's end.
@@ -959,7 +987,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     rest() { if (sized) { sized.mesh.visible = false; if (sized.glint) sized.glint.visible = false; } },
     tick(f) {
       if (!options.on || f.night <= 0.02) { if (sized) { sized.mesh.visible = false; if (sized.glint) sized.glint.visible = false; } return false; }
-      const s = size();
+      let s = size();
       frame++;
       // WHAT STANDS, AND ON WHAT: sent again when either changes.
       let decks = seenDecks;
@@ -1079,10 +1107,35 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
         windowBuf = wins.n ? device.createBuffer({ size: wins.n * FLOATS * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }) : null;
         if (windowBuf) device.queue.writeBuffer(windowBuf, 0, wins.data, 0, wins.n * FLOATS);
       }
+      // WHERE ANYTHING IS LIT. @see Lit
+      let boxMoved = false;
+      {
+        if (winBoxRev !== windowRev) {
+          winBoxRev = windowRev; winBox = null;
+          if (wins) for (let i = 0, o = 0; i < wins.n; i++, o += FLOATS) winBox = grow(winBox, wins.data[o], wins.data[o + 1], Math.abs(wins.data[o + 2]), Math.abs(wins.data[o + 3]));
+        }
+        let b: Lit | null = wins && windowN ? winBox : null;
+        for (let i = 0, o = 0; i < n; i++, o += FLOATS) b = grow(b, lightData[o], lightData[o + 1], Math.abs(lightData[o + 2]), Math.abs(lightData[o + 3]));
+        let want: Lit | null = null;
+        if (b) {
+          want = [
+            Math.max(0, Math.floor((b[0] - LIT_PAD) / LIT_STEP) * LIT_STEP), Math.max(0, Math.floor((b[1] - LIT_PAD) / LIT_STEP) * LIT_STEP),
+            Math.min(SW, Math.ceil((b[2] + LIT_PAD) / LIT_STEP) * LIT_STEP), Math.min(SH, Math.ceil((b[3] + LIT_PAD) / LIT_STEP) * LIT_STEP),
+          ];
+          if (want[2] <= want[0] || want[3] <= want[1]) want = null;
+        }
+        const area = (q: Lit) => (q[2] - q[0]) * (q[3] - q[1]);
+        if (!want) { if (lit) { lit = null; boxMoved = true; } }
+        else if (!lit) { lit = want; boxMoved = true; }
+        else if (want[0] < lit[0] || want[1] < lit[1] || want[2] > lit[2] || want[3] > lit[3]) {
+          lit = [Math.min(lit[0], want[0]), Math.min(lit[1], want[1]), Math.max(lit[2], want[2]), Math.max(lit[3], want[3])]; boxMoved = true;
+        } else if (area(want) < area(lit) / 2) { lit = want; boxMoved = true; }
+        if (boxMoved && lit) { boxFor = lit; s = size(); }
+      }
       const clock = new Float32Array([f.clock, f.share, 0, 0]);
       s.layers.forEach((l, li) => {
         device.queue.writeBuffer(l.emitU, 32, clock);
-        device.queue.writeBuffer(l.finalU, 0, new Float32Array([options.gain * f.night, li * s.px, 0, 0]));
+        device.queue.writeBuffer(l.finalU, 0, new Float32Array([options.gain * f.night, li * s.px + s.box[0] / options.spacing, s.box[1] / options.spacing, 0]));
       });
 
       // THE WATER GIVES THE LIGHT BACK: a second sheet over the first, added, where there is water to read.
@@ -1131,7 +1184,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
         s.glint = g2; s.glintOf = water.depth;
       }
       // (Every other frame: the ripples that move it are the screen's, and a light on the water a frame late is not seen to be.)
-      const fieldDue = !!water && !options.only && !!s.fieldBind && (fieldFresh || turns % 2 === 0);
+      let fieldDue = !!water && !options.only && !!s.fieldBind && (fieldFresh || turns % 2 === 0);
       if (fieldDue) device.queue.writeBuffer(fieldU, 0, new Float32Array([(s.px * options.spacing) / Q, (s.py * options.spacing) / Q, s.heights.length, GLINT, s.heights[0] ?? 0, s.heights[1] ?? 0, s.heights[2] ?? 0, s.heights[3] ?? 0, w, h, f.low, 0]));
       if (fieldDue) device.queue.writeBuffer(glareU, 0, new Float32Array([SW, SH, GLARE_WINDOW, GLARE_LIGHT, f.clock, f.share, 0, 0]));
       const enc = device.createCommandEncoder();
@@ -1154,22 +1207,36 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       // NOT EVERY HEIGHT EVERY FRAME. The street's light moves with every car and is worked out each frame; the
       // heights over it change as windows come on and go out, over a second or more, and take turns — one of them
       // a frame. All of them at once when anything they are made from has changed: what is built, the options.
-      const all = fresh !== s.key || freshScene !== f.sceneRev || freshWindows !== windowRev || freshWalls !== options.walls;
+      // (`__giWhole` works the whole map out every time, as it was, to look at one against the other.)
+      const all = (import.meta.env.DEV && (window as unknown as { __giWhole?: boolean }).__giWhole === true) || boxMoved || fresh !== s.key || freshScene !== f.sceneRev || freshWindows !== windowRev || freshWalls !== options.walls;
+      if (all) fieldFresh = true;
+      // (The box on a texture of the whole map so many texels wide and tall, begun so far along it.)
+      const box = lit;
+      const cut = (p: GPURenderPassEncoder, tw: number, th: number, left = 0) => {
+        if (all || !box) return;
+        const x0 = Math.max(0, Math.floor(box[0] * tw / SW)), y0 = Math.max(0, Math.floor(box[1] * th / SH));
+        const x1 = Math.min(tw, Math.ceil(box[2] * tw / SW)), y1 = Math.min(th, Math.ceil(box[3] * th / SH));
+        p.setScissorRect(left + x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+      };
+      // (Nothing lit, and the whole map gone over once since: nothing to work out.)
+      const dark = !all && !box;
       fresh = s.key; freshScene = f.sceneRev; freshWindows = windowRev; freshWalls = options.walls;
       const turn = s.layers.length > 1 ? 1 + (turns % (s.layers.length - 1)) : 0;
       const due = s.layers.map((_l, li) => all || li === 0 || li === turn);
       const firstDue = due.indexOf(true), lastDue = due.lastIndexOf(true);
+      // (Nothing lit any more: the light's texture emptied, once.)
+      if (all && !box) pass(s.lightView, false, false, false, "gi dark").end();
       s.layers.forEach((l, li) => {
-        if (!due[li]) return;
+        if (!due[li] || !box) return;
         // This height's lights; then the cascades from the furthest in; then its light, into its own stretch.
-        const e = pass(emitViews[0], false, li === firstDue, false, `gi emit ${li}`);
+        const e = pass(s.emitViews[0], false, li === firstDue, false, `gi emit ${li}`);
         e.setPipeline(emitPipe); e.setBindGroup(0, l.emitBind);
         if (steady) { e.setVertexBuffer(0, lightBuf); e.draw(6, steady); }
         if (wins && windowBuf && windowN) { e.setVertexBuffer(0, windowBuf); e.draw(6, windowN); }
         e.end();
         for (let m = 0; m < 2; m++) {
-          const sp = pass(emitViews[m + 1], false, false, false, `gi shrink ${m}`);
-          sp.setPipeline(shrinkPipe); sp.setBindGroup(0, shrinkBinds[m]); sp.draw(3);
+          const sp = pass(s.emitViews[m + 1], false, false, false, `gi shrink ${m}`);
+          sp.setPipeline(shrinkPipe); sp.setBindGroup(0, s.shrinkBinds[m]); sp.draw(3);
           sp.end();
         }
         for (let i = s.count - 1; i >= 0; i--) {
@@ -1179,13 +1246,19 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
         }
         // (Its own stretch written over; the others' kept as they were last worked out.)
         const fin = pass(s.lightView, !(all && li === 0), false, li === lastDue && !fieldDue, `gi final ${li}`);
-        fin.setViewport(li * s.px, 0, s.px, s.py, 0, 1);
+        // (Into the box's place in it, and no further than this height's stretch.)
+        {
+          const x0 = Math.round(s.box[0] / options.spacing), y0 = Math.round(s.box[1] / options.spacing);
+          fin.setScissorRect(li * s.px + x0, y0, Math.max(1, Math.min(s.bx, s.px - x0)), Math.max(1, Math.min(s.by, s.py - y0)));
+        }
         fin.setPipeline(finalPipe); fin.setBindGroup(0, l.finalBind); fin.draw(3);
         fin.end();
       });
+      if (dark) fieldDue = false;
       if (fieldDue) {
         fieldFresh = false;
-        const fp = pass(s.fieldView!, false, false, true, "gi field");
+        const fp = pass(s.fieldView!, !all, false, true, "gi field");
+        cut(fp, FW, FH);
         fp.setPipeline(fieldPipe); fp.setBindGroup(0, s.fieldBind!); fp.draw(3);
         fp.setPipeline(glarePipe); fp.setBindGroup(0, glareBind);
         if (n) { fp.setVertexBuffer(0, lightBuf); fp.draw(12, n); }
@@ -1231,7 +1304,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     },
     destroy() {
       unsize();
-      setTimeout(() => { emit.destroy(); beamTex.destroy(); noFace.destroy(); beamBuf.destroy(); lightBuf.destroy(); windowBuf?.destroy(); scene.destroy(); stamps?.set.destroy(); stamps?.resolve.destroy(); stamps?.read.destroy(); }, 600);
+      setTimeout(() => { beamTex.destroy(); noFace.destroy(); beamBuf.destroy(); lightBuf.destroy(); windowBuf?.destroy(); scene.destroy(); stamps?.set.destroy(); stamps?.resolve.destroy(); stamps?.read.destroy(); }, 600);
     },
   };
 }
