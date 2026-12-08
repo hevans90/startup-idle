@@ -4202,6 +4202,9 @@ export function destroyQuadGather(g: QuadGather | null) {
 }
 
 export function destroyGpuWaterLayer(wl: GpuWaterLayer) {
+  // (And its gathering, if it still has one: a layer made again left the old one's list and marks on the device.)
+  destroyQuadGather(wl.gather ?? null);
+  wl.gather = null;
   for (const m of [...wl.meshes, ...wl.under]) {
     m.parent?.removeChild(m);
     m.destroy({ children: true });

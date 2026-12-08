@@ -3139,6 +3139,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // twenty times its saving somewhere else.
       if (gpuWater && field && device && deviceLost() === null && gpuRef.current) {
         const g0 = useWorldStore.getState().grid;
+        // (The one it had goes first: left, its list and marks stayed on the device — 190 MB of a thousand tiles.)
+        destroyQuadGather(gpuRef.current.gather);
         gpuRef.current.gather = attachQuadGather(
           gpuRef.current, rendererRef.current, device, g0.w, g0.h,
         );
@@ -3183,6 +3185,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // effect is keyed on the scene and not on the grid, and a grid it had
       // captured could be a grid ago.
       const g = useWorldStore.getState().grid;
+      destroyQuadGather(layer.gather);
       layer.gather = attachQuadGather(
         layer, rendererRef.current, device, g.w, g.h,
       );
