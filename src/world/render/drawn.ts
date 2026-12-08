@@ -216,8 +216,17 @@ export function cornersSince(grid: Grid, rev: number): readonly [number, number,
   return [x0, y0, x1, y1];
 }
 let lattice: Kept | null = null;
+/** A map of more cells than this is taken as unchanged while its own count of its changes is. @see withCorners */
+const BY_REV_OVER = 256 * 256;
 export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
   const was = lattice;
+  // (ON A BIG MAP, BY THE MAP'S OWN COUNT where that has not moved: comparing a million cells, each time anything
+  // asks — the sun's shade asks every frame — was four milliseconds of every frame at a thousand tiles. A map of
+  // ordinary size is still compared cell by cell, below.)
+  if (grid.w * grid.h > BY_REV_OVER && kept !== null && kept.grid === grid && kept.fine === fine && kept.mode === groundMode() && kept.rev === grid.rev && kept.from.length === grid.w * grid.h) {
+    lattice = kept;
+    try { return make(); } finally { lattice = was; }
+  }
   // (Compared cell by cell, not by the map's `rev`: a write that forgot to count itself would leave the water
   // standing on ground that is no longer there.)
   const n = grid.w * grid.h, from = new Int32Array(n);

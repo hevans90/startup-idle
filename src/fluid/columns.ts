@@ -1657,18 +1657,35 @@ export function stirWind(f: ColumnField) {
     const amp = params.wind * g.weight;
     // sin(a + b) = sin a cos b + cos a sin b, with `a` down the columns and
     // `b` across the rows.
+    // (The sines down the columns are the same every substep of every frame: worked out once for a field's
+    // shape. A sine and a cosine a cell, a wave, a substep was three milliseconds of a thousand-tile map's frame.)
+    const across = gustColumns(f, g, ax);
+    const sa = across.sin, ca = across.cos;
     for (let wy = 0; wy < wny; wy++) {
       const b = ay * (wy + 0.5) + phase;
       const sb = Math.sin(b), cb = Math.cos(b);
       const row = wy * wnx;
       for (let wx = 0; wx < wnx; wx++) {
-        const a = ax * (wx + 0.5);
-        const v = amp * (Math.sin(a) * cb + Math.cos(a) * sb);
+        const v = amp * (sa[wx] * cb + ca[wx] * sb);
         windX[row + wx] += v * g.dx;
         windY[row + wx] += v * g.dy;
       }
     }
   }
+}
+
+/** Each wind column's sine and cosine for a gust, kept by the field: they turn on its shape alone. @see stirWind */
+const gustKept = new WeakMap<ColumnField, Map<(typeof GUSTS)[number], { ax: number; n: number; sin: Float64Array; cos: Float64Array }>>();
+function gustColumns(f: ColumnField, g: (typeof GUSTS)[number], ax: number) {
+  let by = gustKept.get(f);
+  if (!by) gustKept.set(f, (by = new Map()));
+  let k = by.get(g);
+  if (!k || k.ax !== ax || k.n !== f.wnx) {
+    k = { ax, n: f.wnx, sin: new Float64Array(f.wnx), cos: new Float64Array(f.wnx) };
+    for (let wx = 0; wx < f.wnx; wx++) { const a = ax * (wx + 0.5); k.sin[wx] = Math.sin(a); k.cos[wx] = Math.cos(a); }
+    by.set(g, k);
+  }
+  return k;
 }
 
 /**

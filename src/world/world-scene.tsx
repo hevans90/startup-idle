@@ -4400,7 +4400,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           V.harvest.clear();
         }
       }
-      if (woodsRef.current) { const st = useWorldStore.getState(); const vp = st.viewport; treeViewRef.current = treeViewOf(st.grid, scale, vp?.left ?? 0, vp?.right ?? 0, vp?.top ?? 0, vp?.bottom ?? 0, vp ? 66 * scale * vp.scale.x : 0, treeViewRef.current); woodsRef.current.sync(st.grid, st.palette, st.revision, scale, groundMode() === "smooth" ? rainRef.current.lying.snow : 0, grownRef.current, treeViewRef.current); grownRef.current.clear(); }
+      if (woodsRef.current) { const st = useWorldStore.getState(); const vp = st.viewport; treeViewRef.current = treeViewOf(st.grid, scale, vp?.left ?? 0, vp?.right ?? 0, vp?.top ?? 0, vp?.bottom ?? 0, vp ? 2 * HW * scale * vp.scale.x : 0, treeViewRef.current); woodsRef.current.sync(st.grid, st.palette, st.revision, scale, groundMode() === "smooth" ? rainRef.current.lying.snow : 0, grownRef.current, treeViewRef.current); grownRef.current.clear(); }
       // THE YEAR on the ground, where the ground is one surface. @see world/calendar
       if (tlRef.current?.ground) {
         const tCal = useCalendarStore.getState().now(), smooth = groundMode() === "smooth", L = rainRef.current.lying;

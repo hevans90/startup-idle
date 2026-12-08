@@ -55,11 +55,26 @@ const basinOf = (g: Grid, id: number): number => {
  * 10ms a frame for a completely flooded 64x64 map at four.
  */
 export const COLUMNS_PER_TILE = (() => {
-  // (`?cpt=1` or `2`, in dev: a coarser surface, for maps too big for four. @see README, big maps)
+  // (In dev, `?cpt=1`, `2` or `4` says; or the size of a map asked for with `?size=`. @see detailFor)
   if (!import.meta.env?.DEV || typeof location === "undefined") return 4;
-  const n = Number(new URLSearchParams(location.search).get("cpt"));
-  return n === 1 || n === 2 ? n : 4;
+  const q = new URLSearchParams(location.search), n = Number(q.get("cpt"));
+  if (n === 1 || n === 2 || n === 4) return n;
+  const size = Number(q.get("size"));
+  return Number.isInteger(size) && size >= 8 ? detailFor(size) : 4;
 })();
+
+/**
+ * How finely a map this many tiles across can afford to have its water drawn: columns a tile, each way.
+ *
+ * FOUR up to 512 tiles, TWO up to 1024, ONE beyond: at most 2,048 columns a side, which is what a machine holds
+ * and steps at a frame's pace. Measured on a 1,024-tile map: at four the device's water alone is four gigabytes
+ * and seventy milliseconds of every frame; at two it is eight. The water goes to the same places at the same
+ * speed at any of them — only its surface is coarser. Fixed when the page loads: the shaders and every buffer's
+ * layout are written out for it.
+ */
+export function detailFor(tiles: number): 1 | 2 | 4 {
+  return tiles <= 512 ? 4 : tiles <= 1024 ? 2 : 1;
+}
 
 /**
  * How many half steps of water one pour puts down.

@@ -78,6 +78,13 @@ function useArrowPan(vp: React.RefObject<Viewport | null>, ticker: Ticker | unde
   }, [vp, ticker]);
 }
 
+/**
+ * How far out the view may go: 0.015, which frames a map of two hundred tiles in a small canvas — and further for
+ * a bigger map, by as much as it is bigger. Clamped higher, the first fit is silently refused and the camera is
+ * left where it was.
+ */
+export const minScaleFor = (g: { w: number; h: number }) => Math.min(0.015, (0.015 * 400) / Math.max(1, g.w + g.h));
+
 export function WorldViewport({
   children,
   screenSize,
@@ -93,6 +100,9 @@ export function WorldViewport({
   const events = pixiApp?.app.renderer?.events;
   const ticker = pixiApp?.app.ticker;
   useArrowPan(ref, ticker);
+  // (And as far out as the map there is now needs: a bigger one made or loaded. @see minScaleFor)
+  const across = useWorldStore((st) => st.grid.w + st.grid.h);
+  useEffect(() => { registered.current?.clampZoom({ minScale: minScaleFor(useWorldStore.getState().grid), maxScale: 8 }); }, [across]);
 
   const init = useCallback(() => {
     const vp = ref.current;
@@ -100,7 +110,7 @@ export function WorldViewport({
     // minScale has to be low enough to frame the largest map: a 96² world is
     // ~12,700px wide, so fitting it in a ~600px canvas needs ~0.05. Clamping
     // higher silently blocks the initial fit and leaves the camera stranded.
-    applyViewportControls(vp, { minScale: 0.015, maxScale: 8 });
+    applyViewportControls(vp, { minScale: minScaleFor(useWorldStore.getState().grid), maxScale: 8 });
     setViewport(vp);
     registered.current = vp;
     console.info("WORLD VIEWPORT: bootstrapped");

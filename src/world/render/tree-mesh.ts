@@ -194,8 +194,8 @@ function boxOf(g: Grid, v: TreeView): [number, number, number, number] | null {
 
 /** A map of more cells than this stands its trees up only near the screen. @see TreeView */
 export const TREE_VIEW_OVER = 256 * 256;
-/** A view is taken to the next `VIEW_STEP` tiles and `VIEW_PAD` beyond, so that it moves seldom; and no trees stand where a tile is under `VIEW_MIN_PX` across on the screen. */
-const VIEW_STEP = 16, VIEW_PAD = 24, VIEW_MIN_PX = 10;
+/** A view is taken to the next `VIEW_STEP` tiles and `VIEW_PAD` beyond, so that it moves seldom; and no trees stand where a tile is under `VIEW_MIN_PX` across on the screen: a tree there is a few pixels, and the ground under a wood is already drawn darker. */
+const VIEW_STEP = 16, VIEW_PAD = 24, VIEW_MIN_PX = 20;
 const NO_VIEW: TreeView = { d0: 0, d1: -1, s0: 0, s1: -1 };
 
 /**
