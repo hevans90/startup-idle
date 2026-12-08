@@ -1140,7 +1140,7 @@ function noiseSource(): BufferImageSource {
 const rockSource = () => rock ??= new BufferImageSource({ resource: rockPicture(), width: ROCK_W, height: ROCK_H, format: "rgba8unorm", scaleMode: "linear", mipmapFilter: "linear", addressMode: "repeat", autoGenerateMipmaps: true });
 
 /** The mode word of {@link GroundMesh.cacheU}: 0 worked out, 1 the copy being made, 2 read from the copy. */
-export const cacheUniforms = () => oncePerRender(new UniformGroup({ uCacheMode: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" }, uCacheShift: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } }));
+export const cacheUniforms = () => oncePerRender(new UniformGroup({ uCacheMode: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" }, uCacheShift: { value: new Float32Array([0, 0, 1, 0]), type: "vec4<f32>" } }));
 
 /** The ground's shader over `gm`'s textures, its colour taken as `cacheU` says (the mesh's own, unless given). @see ground-cache.ts */
 export function groundShader(gm: GroundMesh, cacheU: UniformGroup = gm.cacheU): Shader {
@@ -1294,6 +1294,12 @@ fn levelAt(c: vec2<i32>, own: f32) -> f32 {
   let n = vec2<i32>(i32(ground.uMap.x), i32(ground.uMap.y));
   let v = textureLoad(uEdges, vec2<i32>(clamp(c.x, 0, n.x - 1) * 2 + 1, clamp(c.y, 0, n.y - 1)), 0).z;
   return select(own - 0.35, v, v > -900.0);
+}
+// The same, and beside it whether the cell has standing water of its own (1 or 0).
+fn levelWetAt(c: vec2<i32>, own: f32) -> vec2<f32> {
+  let n = vec2<i32>(i32(ground.uMap.x), i32(ground.uMap.y));
+  let v = textureLoad(uEdges, vec2<i32>(clamp(c.x, 0, n.x - 1) * 2 + 1, clamp(c.y, 0, n.y - 1)), 0);
+  return vec2<f32>(select(own - 0.35, v.z, v.z > -900.0), select(0.0, 1.0, i32(v.w + 0.5) % 4 == 2));
 }
 fn shadowAt(p: vec2<f32>, h: f32) -> f32 {
   // Worked out when the ground was (@see bakeShade): the four answers round the point, blended — by the sampler.
@@ -2126,10 +2132,10 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // (THE MOVING VIEW'S COPY, at fewer pixels than the window: read smoothed, by where on the window this is —
       // and only where all four of its points round here are under one whole face, which the smoothing says of
       // itself: any other count among them and the sum is not that one's. @see ground-cache late)
-      // (SLID, when the view has only slid since the copy was made: read from where this pixel was then, and
+      // (SLID AND SCALED, when the view has only slid or zoomed a little since the copy was made: read from where this pixel was then, and
       // worked out where that was off the copy's edge. @see ground-cache REACH)
       if (solid) {
-        let uv = (vAt.xy + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
+        let uv = (vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
         let c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
         let rim = gcache.uCacheMode.zw * 2.0;
         if (abs(c.a * 255.0 - 60.0) < 0.5 && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
@@ -2171,26 +2177,41 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
     // then snow laid over every pixel of it. (None on a bed under standing water: it would show through.)
     let wetHere = i32(textureLoad(uEdges, vec2<i32>(i32(floor(vGround.x)) * 2 + 1, i32(floor(vGround.y))), 0).w + 0.5) % 4 == 2;
     var snowCover = 0.0;
-    if (lieAt(vGround).x > 0.0 && !wetHere) {
+    var level = textureLoad(uEdges, vec2<i32>(i32(floor(vGround.x)) * 2 + 1, i32(floor(vGround.y))), 0).z;
+    // (And how much of the four cells round the point is cells with water of their own, blended likewise.)
+    var wetNear = 0.0;
+    // (The water's level here, blended between the cells round the point — one that was told none taken as a little
+    // lower than this one — so neither the snow's line nor the sand's steps at a cell's edge.)
+    if (level > -900.0) {
+      let lq = vGround - 0.5; let lc = vec2<i32>(floor(lq)); let lf = lq - floor(lq);
+      let l00 = levelWetAt(lc, level); let l10 = levelWetAt(lc + vec2<i32>(1, 0), level);
+      let l01 = levelWetAt(lc + vec2<i32>(0, 1), level); let l11 = levelWetAt(lc + vec2<i32>(1, 1), level);
+      let lw = mix(mix(l00, l10, lf.x), mix(l01, l11, lf.x), lf.y);
+      level = lw.x; wetNear = lw.y;
+    }
+    // HOW FAR CLEAR OF STANDING WATER this point is, none to whole: by its height over the water's level, as the sand
+    // goes. (By which tile has water of its own, the snow, the frost and the rain's dark stopped along the tiles'
+    // edges: a saw's teeth, seen through every shallow.)
+    var above = select(1.0, 0.0, wetHere);
+    // (A little under the level still counts as clear: the water's edge is drawn by how much round a point is water, not
+    // by height, and stops short of the level's line on a gentle bank — which was left a strip of bare earth.)
+    // (And only by a cell that has water: ground under the level of a pool some cells off and a cliff up is not under it.)
+    if (level > -900.0) { above = 1.0 - (1.0 - smoothstep(-0.75, -0.4, vWall.y - level)) * smoothstep(0.0, 0.3, wetNear); }
+    if (lieAt(vGround).x > 0.0) {
       let lie = lieAt(vGround).x * 1.3 - 0.3 + (fbm(vGround * 1.3 + 5.0) - 0.5) * 0.7 + vWall.y * 0.008;
       snowCover = smoothstep(0.0, 0.12, lie) * (1.0 - smoothstep(2.2, 4.8, steep));
+      // (None under standing water: it would show through.)
+      snowCover *= above;
     }
     let buried = snowCover >= 1.0;
     // THE BEACH: by standing water, ground within a little of its level is sand, and wet where the water has it.
     // WORKED OUT FIRST, because where it is all beach — every bed under water — it replaces whatever the land
     // would have been, and the land is the dear part: the grass, the wood's floor, the heather. A flooded map
     // drew all of that under the water and then laid sand over every pixel of it.
-    var level = textureLoad(uEdges, vec2<i32>(i32(floor(vGround.x)) * 2 + 1, i32(floor(vGround.y))), 0).z;
     var beach = 0.0;
     var over = 0.0;
     var sandy = 0.0;
     if (level > -900.0 && !buried) {
-      // (Blended between the cells round the point — one that was told none taken as a little lower than this one —
-      // so the sand's line does not step at a cell's edge.)
-      let lq = vGround - 0.5; let lc = vec2<i32>(floor(lq)); let lf = lq - floor(lq);
-      let l00 = levelAt(lc, level); let l10 = levelAt(lc + vec2<i32>(1, 0), level);
-      let l01 = levelAt(lc + vec2<i32>(0, 1), level); let l11 = levelAt(lc + vec2<i32>(1, 1), level);
-      level = mix(mix(l00, l10, lf.x), mix(l01, l11, lf.x), lf.y);
       over = vWall.y - level + (fbm(vGround * 2.3 + 9.0) - 0.5) * 0.5;
       // NOT EVERY SHORE IS A BEACH: by a slow noise over the map a stretch of shore is sand, broad; or a narrow rim
       // of wet earth; or grass down to the water with earth only under it.
@@ -2243,9 +2264,9 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
     // AFTER RAIN (uMode.z how wet): the ground darker, the wetter. (No water of its own: standing water is the
     // water simulation's.) FROST (uMode.w) whitening it on a cold still morning. @see world/weather groundAt
     let soaked = lieAt(vGround).y;
-    if (soaked > 0.01 && !wetHere && !buried) { col = col * (1.0 - 0.16 * soaked); }
-    if (lieAt(vGround).z > 0.01 && !wetHere && !buried) {
-      col = mix(col, vec3<f32>(0.84, 0.88, 0.93), lieAt(vGround).z * 0.5 * (0.6 + 0.4 * vnoise(vGround * 9.0)) * (1.0 - smoothstep(2.2, 4.8, steep)));
+    if (soaked > 0.01 && above > 0.0 && !buried) { col = col * (1.0 - 0.16 * soaked * above); }
+    if (lieAt(vGround).z > 0.01 && above > 0.0 && !buried) {
+      col = mix(col, vec3<f32>(0.84, 0.88, 0.93), above * lieAt(vGround).z * 0.5 * (0.6 + 0.4 * vnoise(vGround * 9.0)) * (1.0 - smoothstep(2.2, 4.8, steep)));
     }
     // SNOW ROUND FROZEN WATER (uLieA.w how much of the water is ice): it gathers along the ice's edge — blown
     // across the ice and caught where the bank begins — whole at the water's line and breaking up into the

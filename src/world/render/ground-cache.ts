@@ -54,6 +54,13 @@ const LOW = 0.5;
  * pan, it was two thousand draws a frame on a map of a thousand tiles.)
  */
 const REACH = 0.2;
+/**
+ * And how far it may ZOOM: the copy read bigger or smaller by no more than this, and only while no more than
+ * {@link BARE} of the window lies off the copy's edge — that part is worked out in full, and past a little of it
+ * the copy made again is the cheaper. On a map of many bands, far out, the making is the dear part (two thousand
+ * draws) and most of the window is not ground at all: more may lie bare there.
+ */
+const ZOOM = 1.25, BARE = 0.15, BARE_FAR = 0.45, FAR_BANDS = 800;
 let moving = true;
 /** Whether the ground is drawn at fewer pixels while the view moves; off, a moving view is worked out in full. For measuring one against the other. */
 export const setGroundMoving = (on: boolean) => { moving = on; };
@@ -146,12 +153,12 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     if (c.low) c.low.destroy(true);
   };
 
-  const setMode = (gm: GroundMesh, mode: number, sx = 0, sy = 0) => {
+  const setMode = (gm: GroundMesh, mode: number, sx = 0, sy = 0, sk = 1) => {
     const u = gm.cacheU.uniforms.uCacheMode as Float32Array, sh = gm.cacheU.uniforms.uCacheShift as Float32Array;
     // (And one over the window's size in pixels: the moving view's copy is read by where on the window, not by which pixel.)
     const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
-    if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy) return;
-    u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy;
+    if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy && sh[2] === sk) return;
+    u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy; sh[2] = sk;
     gm.cacheU.update();
   };
   /** Which copy the ground's shader reads: set only when it changes. */
@@ -178,12 +185,32 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     return null;
   };
   const sameBands = (c: Copy) => { for (let b = 0; b < c.lowBands.length; b++) if (c.lowBands[b] !== c.now[12 + b]) return false; return true; };
-  /** Whether the view at `a` is the copy's at `b` slid, and by no more than the copy can be read at. @see REACH */
-  const near = (a: Matrix, b: Matrix) => {
-    if (a.a !== b.a || a.b !== b.b || a.c !== b.c || a.d !== b.d) return false;
-    const reach = REACH * Math.min(renderer.screen.width, renderer.screen.height);
-    return Math.abs(a.tx - b.tx) <= reach && Math.abs(a.ty - b.ty) <= reach;
+  /**
+   * Whether the view at `a` can read the copy made at `b`: the same view slid by no more than {@link REACH}, or
+   * zoomed by no more than {@link ZOOM} with little of the window off the copy. `slide` is then where a pixel of
+   * this frame was in the copy: its place times `k`, plus `x`, `y`, in the window's points.
+   */
+  const slide = { x: 0, y: 0, k: 1 };
+  const near = (a: Matrix, b: Matrix, bands: number) => {
+    const W = renderer.screen.width, H = renderer.screen.height;
+    if (a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d) {
+      const reach = REACH * Math.min(W, H);
+      slide.k = 1; slide.x = b.tx - a.tx; slide.y = b.ty - a.ty;
+      return Math.abs(slide.x) <= reach && Math.abs(slide.y) <= reach;
+    }
+    // A zoom alone: the same shape, one size for another.
+    if (a.b !== 0 || a.c !== 0 || b.b !== 0 || b.c !== 0 || a.a <= 0 || a.d <= 0) return false;
+    const k = b.a / a.a;
+    if (!(k <= ZOOM && k >= 1 / ZOOM) || Math.abs(b.d / a.d - k) > 1e-6 * k) return false;
+    const x = b.tx - a.tx * k, y = b.ty - a.ty * k;
+    // How much of this frame's window the copy holds.
+    const w = Math.min(W, x + W * k) - Math.max(0, x), h = Math.min(H, y + H * k) - Math.max(0, y);
+    if (w <= 0 || h <= 0) return false;
+    if (1 - (w * h) / (W * H * k * k) > (bands >= FAR_BANDS ? BARE_FAR : BARE)) return false;
+    slide.k = k; slide.x = x; slide.y = y;
+    return true;
   };
+  const shownBands = (c: Copy) => { let n = 0; for (let b = 0; b < c.lowBands.length; b++) if (c.now[12 + b] >= 0) n++; return n; };
 
   const adopt = (gm: GroundMesh): Copy => {
     const fillGroup = cacheUniforms();
@@ -275,10 +302,10 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       if (reading) { reads(c, c.colour); setMode(c.gm, 2); return; }
       // THE MOVING VIEW'S COPY, if one was made for this very frame: the same place, the same ground, the same bands.
       const root = c.lowValid && c.solid && c.low && c.lowRev === c.gm.rev && sameBands(c) ? groupOf(c) : null;
-      if (root && near(placeNow(root, placed), c.lowAt)) {
+      if (root && near(placeNow(root, placed), c.lowAt, shownBands(c))) {
         reads(c, c.low);
         // (Where this frame's pixel was in the copy, in the window's own pixels.)
-        setMode(c.gm, 3, (c.lowAt.tx - placed.tx) * renderer.resolution, (c.lowAt.ty - placed.ty) * renderer.resolution);
+        setMode(c.gm, 3, slide.x * renderer.resolution, slide.y * renderer.resolution, slide.k);
       } else setMode(c.gm, 0);
     },
   };
@@ -376,7 +403,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       const w = renderer.screen.width, h = renderer.screen.height, resolution = renderer.resolution * LOW;
       // THE COPY MADE LAST FRAME IS THIS FRAME'S TOO where nothing moved and nothing changed: a view held — a pause
       // in a zoom, the moment before the whole copy is made — reads it again and is not drawn into it again.
-      if (c.low && c.low.width === w && c.low.height === h && c.low.source.resolution === resolution && c.lowRev === c.gm.rev && c.lowDrift === c.now[10] && sameBands(c) && near(placeNow(root, placed), c.lowAt)) { c.lowValid = true; return; }
+      if (c.low && c.low.width === w && c.low.height === h && c.low.source.resolution === resolution && c.lowRev === c.gm.rev && c.lowDrift === c.now[10] && sameBands(c) && near(placeNow(root, placed), c.lowAt, shownBands(c))) { c.lowValid = true; return; }
       if (!c.low || c.low.width !== w || c.low.height !== h || c.low.source.resolution !== resolution) {
         const old = c.low;
         c.low = RenderTexture.create({ width: w, height: h, resolution, antialias: true, scaleMode: "linear" });
