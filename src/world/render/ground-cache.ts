@@ -30,7 +30,7 @@
  * difference and that frame is worked out in full.
  */
 import {
-  Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader,
+  Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader, type UniformGroup,
 } from "pixi.js";
 import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
 import type { Ranged } from "./mesh-range";
@@ -87,6 +87,8 @@ type Copy = {
   /** The meshes again, over the same quads, drawing the copy. */
   fill: Container;
   fillOf: Mesh<Geometry, Shader>[];
+  /** What the copies are filled by: its second number says the copy is the moving view's, which holds no rock. @see ground-mesh rockAt */
+  fillU: UniformGroup;
   /** What the copy was made of, what the last frame was drawn from, and this frame's. @see signature */
   made: Float64Array; seen: Float64Array; now: Float64Array;
   /** Which of the ground's meshes `now` was last read from: the chunks' (far out) or the bands'. */
@@ -231,7 +233,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     }
     const n = 12 + gm.drawn.length;
     const c: Copy = {
-      gm, colour: null, fill, fillOf,
+      gm, colour: null, fill, fillOf, fillU: fillGroup,
       made: new Float64Array(n), seen: new Float64Array(n), now: new Float64Array(n),
       valid: false, far: null, still: 0, solid: false, at: new Matrix(),
       low: null, lowAt: new Matrix(), lowRev: -1, lowDrift: -1, lowBands: new Float64Array(gm.drawn.length), lowValid: false,
@@ -385,6 +387,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       }
       filling = true;
       try {
+        { const u = c.fillU.uniforms.uCacheMode as Float32Array; if (u[1] !== 0) { u[1] = 0; c.fillU.update(); } }
         renderer.render({ container: c.fill, target: c.colour!, clear: true, clearColor: [0, 0, 0, 0], transform: c.at });
       } finally { filling = false; }
       c.made.set(c.now);
@@ -432,6 +435,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       placeNow(root, c.lowAt);
       filling = true;
       try {
+        { const u = c.fillU.uniforms.uCacheMode as Float32Array; if (u[1] !== 1) { u[1] = 1; c.fillU.update(); } }
         renderer.render({ container: c.fill, target: c.low, clear: true, clearColor: [0, 0, 0, 0], transform: c.lowAt });
       } finally { filling = false; }
       c.lowRev = c.gm.rev; c.lowDrift = c.now[10];

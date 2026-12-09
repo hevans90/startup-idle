@@ -1836,6 +1836,8 @@ const BLADE_F = 45.0;
 // must not be.
 var<private> gScreen: vec2<f32>;
 var<private> gScreenFp: f32;
+// Whether any rock was laid at this pixel. @see rockAt
+var<private> gRock: f32;
 
 // The ground point under a screen point, on level ground at height z (half steps).
 fn groundAt(sp: vec2<f32>, z: f32) -> vec2<f32> {
@@ -2099,6 +2101,13 @@ fn topColour(p: vec2<f32>, fp: f32) -> vec3<f32> {
 // and the sun; dark where it is shut in. (Reckoned from noise a pixel at a time it cost more and was a smooth
 // surface with lines on it.) Stains run down it; grain close up.
 fn rockAt(p: vec2<f32>, z: f32, groundFp: f32) -> vec3<f32> {
+  // NEVER OUT OF THE MOVING VIEW'S COPY. That copy has half the window's pixels each way, and rock is the one thing
+  // on the ground with detail a pixel wide: read from it the rock was a size softer while the view moved and sharp
+  // again when it stopped — at every notch of a wheel, a flicker between two sizes of the same picture. So a pixel
+  // with rock in it is marked as one the copy cannot answer for (@see mainFragment) and is worked out here, at the
+  // window's own pixels, moving or still; in the copy itself it is not worked out at all.
+  gRock = 1.0;
+  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   // ITS PIXEL IS THE SCREEN'S: the rock is laid across the screen, so how much of it a pixel covers is how much of
   // the screen it does — not of the ground, which on a steep face hardly moves from one pixel to the next while the
   // face runs on up the screen (read off the ground, the picture was drawn several sizes too sharp and shimmered).
@@ -2208,11 +2217,14 @@ fn wallColour(p: vec2<f32>, kind: f32, depth: f32, fp: f32) -> vec3<f32> {
 fn mainFragment(@builtin(position) vAt: vec4<f32>, @location(0) vGround: vec2<f32>, @location(1) vWall: vec2<f32>, @location(2) vTint: vec4<f32>, @location(3) vWorld: vec2<f32>, @location(4) vSteep: f32) -> @location(0) vec4<f32> {
   let c = groundColour(vAt, vGround, vWall, vTint, vWorld, vSteep);
   let cm = gcache.uCacheMode.x;
-  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 60.0 / 255.0, vWall.x <= 2.5 && c.a > 0.999)); }
+  // (Rock, in the moving view's copy: not a pixel it answers for. @see rockAt)
+  let own = gcache.uCacheMode.y < 0.5 || gRock < 0.5;
+  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 60.0 / 255.0, vWall.x <= 2.5 && c.a > 0.999 && own)); }
   return c;
 }
 
 fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec4<f32>, vWorld: vec2<f32>, vSteep: f32) -> vec4<f32> {
+  gRock = 0.0;
   gScreen = vWorld * ground.uMap.z;
   let fs = fwidth(gScreen);
   gScreenFp = max(fs.x, fs.y) * 1.5;
