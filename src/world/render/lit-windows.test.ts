@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createGrid } from "../grid";
 import { FIXTURE_SIZE, applyFixture } from "../debug/fixtures";
-import { HOURS, hiddenAt, litAt, litShare, seedOf, windowsOf } from "./lit-windows";
+import { HOURS, hiddenAt, litAt, litShare, seedOf, tileSign, windowsOf } from "./lit-windows";
 import { SHADE_PER_TILE } from "./ground-mesh";
 
 describe("a building's windows", () => {
@@ -79,5 +79,20 @@ describe("a window behind a building", () => {
     expect(hiddenAt(gm, 6.5, 6.5, -5, 1, 1.1, decks)).toBe(false);
     // And a thing on the deck itself is not hidden by it.
     expect(hiddenAt(gm, 8.5, 8.5, 8.5, 0, 0.3, decks)).toBe(false);
+  });
+});
+
+describe("a tile's one number", () => {
+  test("is the same for the same ground, and another when any quarter of it or what stands on it changes", () => {
+    const S = 4, W = 3 * S, h = new Float32Array(W * 2 * S), c = new Float32Array(W * 2 * S);
+    for (let i = 0; i < h.length; i++) { h[i] = Math.sin(i) * 3; c[i] = i % 7; }
+    const hu = new Uint32Array(h.buffer), cu = new Uint32Array(c.buffer);
+    const all = () => [0, 1, 2, 3, 4, 5].map((t) => tileSign(hu, cu, W, S, t % 3, (t / 3) | 0));
+    const was = all();
+    expect(all()).toEqual(was);
+    h[(1 * S + 2) * W + 1 * S + 3] += 0.5;
+    c[2 * W + 2 * S] = 9;
+    const now = all();
+    expect(now.map((v, t) => v !== was[t])).toEqual([false, false, true, false, true, false]);
   });
 });

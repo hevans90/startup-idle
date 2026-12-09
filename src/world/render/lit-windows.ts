@@ -199,6 +199,19 @@ function uncovered(g: Pane, covers: readonly Cover[]): Pane[] {
  * Every window of a building as it stands, where it is on the map: tiles (a cell's middle at its whole number, as
  * the map's projection has it) and half steps over the building's ground.
  */
+/**
+ * ONE NUMBER FOR A TILE'S GROUND AND WHAT STANDS ON IT: its `S` by `S` quarter-tiles' heights and casts (as the bits
+ * they are kept in, `W` a row), mixed. Two that differ say the tile changed; the same, that it did not — but for one
+ * change in four thousand million, which leaves a window lit or dark as it was till the next. Pure.
+ */
+export function tileSign(heights: Uint32Array, casts: Uint32Array, W: number, S: number, x: number, y: number): number {
+  let h = 0x811c9dc5;
+  for (let dy = 0; dy < S; dy++) for (let dx = 0, i = (y * S + dy) * W + x * S; dx < S; dx++, i++) {
+    h = Math.imul(h ^ heights[i], 0x01000193); h = Math.imul(h ^ casts[i], 0x9e3779b1); h ^= h >>> 15;
+  }
+  return h >>> 0;
+}
+
 export function windowsOf(s: Structure): Win[] {
   const def = structureDef(s.def);
   if (!def || s.build) return [];
@@ -487,8 +500,12 @@ export function createLitWindows(bands: BandLayer): LitWindows {
   let lights: ArrayLike<number> = [], rev = 0;
   /** Each lit building's windows as last worked out, and what they were worked out from. @see sync */
   const built = new Map<number, Kept>();
-  /** The map as it stood then: the ground and what is built, a quarter-tile; the decks, a tile. */
-  let was = { heights: new Float32Array(0), casts: new Float32Array(0), deck: new Uint8Array(0), deckZ: new Int8Array(0), w: 0 };
+  /**
+   * The map as it stood then: the ground and what is built, as ONE NUMBER A TILE made of its sixteen quarter-tiles'
+   * heights and what stands on them (@see tileSign) — a copy of both was a hundred and twenty megabytes on a map of a
+   * thousand tiles, kept only to say which tiles had changed; the decks, a tile.
+   */
+  let was = { sign: new Uint32Array(0), quarters: 0, deck: new Uint8Array(0), deckZ: new Int8Array(0), w: 0 };
   /** The tiles changed since the last time, summed from the corner. @see sync */
   let dirty = new Int32Array(0);
   /** The buildings whose windows are still to be worked out again: a few milliseconds' worth a frame. @see BUDGET_MS */
@@ -519,23 +536,25 @@ export function createLitWindows(bands: BandLayer): LitWindows {
       let any = false;
       /** The changed tiles themselves, while they are few. */
       const where: number[] = [];
-      const all = fresh && (was.heights.length !== gm.heights.length || was.deck.length !== g.deck.length || was.w !== gm.w);
+      const all = fresh && (was.quarters !== gm.heights.length || was.deck.length !== g.deck.length || was.w !== gm.w);
+      const hu = new Uint32Array(gm.heights.buffer, gm.heights.byteOffset, gm.heights.length), cu = new Uint32Array(gm.casts.buffer, gm.casts.byteOffset, gm.casts.length);
       if (all) {
-        was = { heights: gm.heights.slice(), casts: gm.casts.slice(), deck: g.deck.slice(), deckZ: g.deckZ.slice(), w: gm.w };
+        const sign = new Uint32Array(g.w * g.h);
+        for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) sign[y * g.w + x] = tileSign(hu, cu, W, S, x, y);
+        was = { sign, quarters: gm.heights.length, deck: g.deck.slice(), deckZ: g.deckZ.slice(), w: gm.w };
         forget();
       } else if (fresh) {
-        const hs = gm.heights, cs = gm.casts, ph = was.heights, pc = was.casts;
         // (Only the rows the ground says moved since the last look, where it can say: sixteen million quarter-tiles
-        // held against a copy, at every edit, was a tenth of a second on a map of a thousand tiles.)
+        // gone over, at every edit, was a tenth of a second on a map of a thousand tiles.)
         const rows = rowsOf === gm ? rowsMovedSince(gm, rowsAt) : null;
-        const i0 = rows === null ? 0 : rows === undefined ? 0 : Math.max(0, rows[0]) * W;
-        const i1 = rows === null ? hs.length : rows === undefined ? 0 : Math.min(hs.length, (rows[1] + 1) * W);
-        for (let i = i0; i < i1; i++) {
-          if (hs[i] === ph[i] && cs[i] === pc[i]) continue;
-          ph[i] = hs[i]; pc[i] = cs[i];
-          const x = Math.min(g.w - 1, ((i % W) / S) | 0), y = Math.min(g.h - 1, (((i / W) | 0) / S) | 0);
+        const y0 = rows === null ? 0 : rows === undefined ? 0 : Math.max(0, Math.floor(rows[0] / S));
+        const y1 = rows === null ? g.h - 1 : rows === undefined ? -1 : Math.min(g.h - 1, Math.floor(rows[1] / S));
+        for (let y = y0; y <= y1; y++) for (let x = 0; x < g.w; x++) {
+          const v = tileSign(hu, cu, W, S, x, y), i = y * g.w + x;
+          if (was.sign[i] === v) continue;
+          was.sign[i] = v;
           const o = (y + 1) * TW + x + 1;
-          if (!dirty[o]) { dirty[o] = 1; where.push(y * g.w + x); }
+          if (!dirty[o]) { dirty[o] = 1; where.push(i); }
           any = true;
         }
         const dk = g.deck, dz = g.deckZ, pd = was.deck, pz = was.deckZ;

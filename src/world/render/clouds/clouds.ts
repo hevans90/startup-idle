@@ -388,8 +388,9 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
   // cloud cut hard out of its noise.)
   const skyBytes = new Uint16Array(RAMP * 2 * 4);
   const LW = w * 4, LH = h * 4;
-  const land = device.createTexture({ size: [LW, LH], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-  const landBytes = new Uint8Array(LW * LH * 4);
+  // (One number a texel: how high. Four, it was four times the map held here and on the device.)
+  const land = device.createTexture({ size: [LW, LH], format: "r8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  const landBytes = new Uint8Array(LW * LH);
   let landOf: GroundMesh | null = null, landRev = -1, landRead = -1e9, low = 0, roofs = 0, landTop = 1, anchored = false;
   /** The ground's count of its rows' moves when the land was last read. @see rowsMovedSince */
   let landRows = 0, landHi = -Infinity;
@@ -409,14 +410,14 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
           for (let o = j * LW, e = o + LW; o < e; o++) {
             const v = hs[o] + cs[o];
             if (v > most) most = v;
-            landBytes[o * 4] = Math.round((Math.max(0, Math.min(SPAN, v - low)) / SPAN) * 255);
+            landBytes[o] = Math.round((Math.max(0, Math.min(SPAN, v - low)) / SPAN) * 255);
           }
           rowHi[j] = most;
         }
         let hi = -Infinity;
         for (let j = 0; j < LH; j++) if (rowHi[j] > hi) hi = rowHi[j];
         landHi = hi;
-        if (j1 >= j0) device.queue.writeTexture({ texture: land, origin: [0, j0] }, landBytes, { offset: j0 * LW * 4, bytesPerRow: LW * 4 }, [LW, j1 - j0 + 1]);
+        if (j1 >= j0) device.queue.writeTexture({ texture: land, origin: [0, j0] }, landBytes, { offset: j0 * LW, bytesPerRow: LW }, [LW, j1 - j0 + 1]);
         landTop = Math.max(1, Math.min(SPAN, landHi - low));
       }
       landRev = gm.shadeRev;
@@ -439,14 +440,14 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
       const v = Math.max(0, Math.min(SPAN, hs[o] + cs[o] - lo));
       if (cs[o] > 2) { bins[Math.round(v)]++; built++; }
       if (hs[o] > ground) ground = hs[o];
-      landBytes[o * 4] = Math.round((v / SPAN) * 255);
+      landBytes[o] = Math.round((v / SPAN) * 255);
     }
     let seen = 0, top = 0;
     for (let b = 0; b <= SPAN; b++) { seen += bins[b]; if (seen >= built * 0.97) { top = b; break; } }
     // (And no lower than the land's own top, a little over it.)
     if (first) { roofs = Math.max(built > 40 ? lo + top : -Infinity, ground + 6); anchored = true; }
     low = lo; landHi = hi; landTop = Math.max(1, Math.min(SPAN, hi - lo));
-    device.queue.writeTexture({ texture: land }, landBytes, { bytesPerRow: LW * 4 }, [LW, LH]);
+    device.queue.writeTexture({ texture: land }, landBytes, { bytesPerRow: LW }, [LW, LH]);
     landOf = gm; landRev = gm.shadeRev;
     landings();
   };

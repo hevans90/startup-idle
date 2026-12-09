@@ -33,6 +33,7 @@ import {
   Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader,
 } from "pixi.js";
 import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
+import type { Ranged } from "./mesh-range";
 
 /** The least time between two copies made for the year's and the weather's small steps alone, ms. @see GroundMesh.drift */
 const DRIFT_EVERY = 10000;
@@ -88,6 +89,8 @@ type Copy = {
   fillOf: Mesh<Geometry, Shader>[];
   /** What the copy was made of, what the last frame was drawn from, and this frame's. @see signature */
   made: Float64Array; seen: Float64Array; now: Float64Array;
+  /** Which of the ground's meshes `now` was last read from: the chunks' (far out) or the bands'. */
+  far: boolean | null;
   valid: boolean;
   /** Frames the view has held. */
   still: number;
@@ -143,7 +146,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     copy = null;
     setMode(c.gm, 0);
     // Out of the ground's shader before they go, if the ground is still there. @see sized
-    if (c.gm.meshes.length && c.gm.shader.groups?.[2]?.resources) {
+    if (c.gm.drawn.length && c.gm.shader.groups?.[2]?.resources) {
       c.gm.shader.resources.uCache = c.gm.blank;
     }
     // The quads are the ground's own: the meshes go, the geometry stays.
@@ -181,7 +184,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
   };
   const placed = new Matrix();
   const groupOf = (c: Copy): Container | null => {
-    for (let b = 0; b < c.gm.meshes.length; b++) if (c.now[12 + b] >= 0) return c.gm.meshes[b].parentRenderGroup?.root ?? null;
+    for (let b = 0; b < c.gm.drawn.length; b++) if (c.now[12 + b] >= 0) return c.gm.drawn[b].parentRenderGroup?.root ?? null;
     return null;
   };
   const sameBands = (c: Copy) => { for (let b = 0; b < c.lowBands.length; b++) if (c.lowBands[b] !== c.now[12 + b]) return false; return true; };
@@ -218,18 +221,20 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     const fillShader = groundShader(gm, fillGroup);
     const fill = new Container();
     const fillOf: Mesh<Geometry, Shader>[] = [];
-    for (const real of gm.meshes) {
+    for (const real of gm.drawn) {
       const a = new Mesh<Geometry, Shader>({ geometry: real.geometry, shader: fillShader });
+      // (The same stretch of the chunk's quads, as it changes. @see mesh-range)
+      (a as Ranged).range = (real as Ranged).range;
       a.blendMode = COPY_BLEND as BLEND_MODES;
       fill.addChild(a);
       fillOf.push(a);
     }
-    const n = 12 + gm.meshes.length;
+    const n = 12 + gm.drawn.length;
     const c: Copy = {
       gm, colour: null, fill, fillOf,
       made: new Float64Array(n), seen: new Float64Array(n), now: new Float64Array(n),
-      valid: false, still: 0, solid: false, at: new Matrix(),
-      low: null, lowAt: new Matrix(), lowRev: -1, lowDrift: -1, lowBands: new Float64Array(gm.meshes.length), lowValid: false,
+      valid: false, far: null, still: 0, solid: false, at: new Matrix(),
+      low: null, lowAt: new Matrix(), lowRev: -1, lowDrift: -1, lowBands: new Float64Array(gm.drawn.length), lowValid: false,
     };
     gm.gone.push(() => { if (copy === c) drop(); });
     return c;
@@ -244,7 +249,11 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     // (What a mesh hangs from, asked once for the run of meshes that hang from the same thing: a big map is two
     // thousand bands of them, and each walked up to the stage every frame.)
     let hung: unknown = undefined, hungShown = true, hungAlpha = 1;
-    for (const m of gm.meshes) {
+    // (Only the meshes that may draw now — the bands', or far out the chunks' — are asked: the others are hidden,
+    // and said so once, when one kind took over from the other.)
+    if (c.far !== gm.far) { now.fill(-1, 12); c.far = gm.far; }
+    if (gm.far) k += gm.meshes.length;
+    for (const m of gm.far ? gm.wide : gm.meshes) {
       // Shown only if everything it hangs from is; and as strong as all of it together.
       if (m.parent !== hung) {
         hung = m.parent; hungShown = true; hungAlpha = 1;
@@ -279,7 +288,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
 
   const current = (): Copy | null => {
     const gm = ground();
-    if (!gm || !gm.meshes.length) { drop(); return null; }
+    if (!gm || !gm.drawn.length) { drop(); return null; }
     if (copy && copy.gm !== gm) drop();
     copy ??= adopt(gm);
     return copy;
@@ -363,12 +372,12 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       sized(c);
       // (Asked before every copy till it is had: the window's own are not its new size till it has drawn at it.)
       borrow(c.colour!);
-      for (let b = 0; b < c.gm.meshes.length; b++) {
+      for (let b = 0; b < c.gm.drawn.length; b++) {
         const shown = c.now[12 + b] >= 0;
         const m = c.fillOf[b];
         if (m.visible !== shown) m.visible = shown;
         if (!shown) continue;
-        const rel = c.gm.meshes[b].relativeGroupTransform;
+        const rel = c.gm.drawn[b].relativeGroupTransform;
         // A shift alone is set as one, so nothing is taken apart and put together again.
         if (rel.a === 1 && rel.b === 0 && rel.c === 0 && rel.d === 1) {
           if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
@@ -392,7 +401,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
      */
     late: () => {
       const c = copy;
-      if (!wanted || !moving || !c || filling || !c.gm.meshes.length) return;
+      if (!wanted || !moving || !c || filling || !c.gm.drawn.length) return;
       signature(c);
       held(c);
       c.lowValid = false;
@@ -411,11 +420,11 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       }
       // (Not the copy the shader may be holding from the last frame: a texture is not drawn into and read at once.)
       if (c.gm.shader.resources.uCache === c.low.source) { setMode(c.gm, 0); reads(c, c.colour); }
-      for (let b = 0; b < c.gm.meshes.length; b++) {
+      for (let b = 0; b < c.gm.drawn.length; b++) {
         const shown = c.now[12 + b] >= 0, m = c.fillOf[b];
         if (m.visible !== shown) m.visible = shown;
         if (!shown) continue;
-        const rel = c.gm.meshes[b].relativeGroupTransform;
+        const rel = c.gm.drawn[b].relativeGroupTransform;
         if (rel.a === 1 && rel.b === 0 && rel.c === 0 && rel.d === 1) {
           if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
         } else m.setFromMatrix(rel);

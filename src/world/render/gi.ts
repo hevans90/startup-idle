@@ -979,7 +979,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
   let seenDecks = 0, deckTop = -1e3, fieldFresh = false;
   /** The ground the scene was last read from, its count of its rows' moves then, and the map's lowest then. */
   let rowsOf: GroundMesh | null = null, rowsAt = 0, seenLow = NaN;
-  let high = new Uint8Array(0), highRow = new Uint8Array(0);
+  let high = new Uint8Array(0), highRow = new Uint8Array(0), near = new Uint8Array(0), strip = new Uint8Array(0);
   /** When the light was last worked out, ms, and how many times it has been. @see WORK_EVERY */
   let worked = -1e9, turns = 0;
   let fresh = "", freshScene = -1, freshWindows = -2, freshWalls: boolean | null = null;
@@ -998,84 +998,76 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       // (ONLY THE ROWS THE GROUND SAYS MOVED, where it can say and nothing else is other than it was: a wall put
       // up on a map of a thousand tiles was sixty-four megabytes worked out and sent again.)
       const movedRows = f.ground && rowsOf === f.ground && decks === seenDecks && f.low === seenLow && f.sceneRev !== seenScene ? rowsMovedSince(f.ground, rowsAt) : null;
+      // WHAT IS SENT IS MADE A STRIP OF ROWS AT A TIME from the ground's own tables, and not kept: a copy of the
+      // whole scene here was sixty-four megabytes on a map of a thousand tiles, for the device to hold the same.
+      const K = 255 / HEIGHT_SPAN, TW = SW / Q, TH = SH / Q;
+      /** The highest thing in each tile of the tile rows `ty0`…`ty1`, and in the two tiles before each and the one after along its row. */
+      const highOver = (ty0: number, ty1: number) => {
+        for (let ty = ty0; ty <= ty1; ty++) {
+          high.fill(0, ty * TW, (ty + 1) * TW);
+          for (let y = ty * Q; y < (ty + 1) * Q; y++) for (let x = 0, i = y * SW; x < SW; x++, i++) {
+            const v = Math.min(255, Math.round(f.casts[i] * K)) + Math.max(0, Math.min(255, Math.round((f.heights[i] - f.low) * K))), t = ty * TW + (x >> 2);
+            if (v > high[t]) high[t] = v > 255 ? 255 : v;
+          }
+          for (let tx = 0, r = ty * TW; tx < TW; tx++) {
+            let m = 0;
+            for (let c = Math.max(0, tx - 2), d = Math.min(TW - 1, tx + 1); c <= d; c++) { const v = high[r + c]; if (v > m) m = v; }
+            highRow[r + tx] = m;
+          }
+        }
+      };
+      // THE HIGHEST THING NEAR each quarter-tile, its fourth number: over the two tiles before its own and the one
+      // after, each way — more than what a tile of a line of sight ending there can meet (five quarter-tiles
+      // before it and one after), and a tile at a time so a town's worth is a millisecond when a building changes
+      // and not ten. @see highNear
+      const nearOver = (ty0: number, ty1: number) => {
+        for (let ty = ty0; ty <= ty1; ty++) {
+          const y0 = Math.max(0, ty - 2), y1 = Math.min(TH - 1, ty + 1);
+          for (let tx = 0; tx < TW; tx++) {
+            let m = 0;
+            for (let c = y0; c <= y1; c++) { const v = highRow[c * TW + tx]; if (v > m) m = v; }
+            near[ty * TW + tx] = m;
+          }
+        }
+      };
+      /** The rows `r0`…`r1` of the scene, made and sent. */
+      const send = (r0: number, r1: number) => {
+        const rows = r1 - r0 + 1;
+        if (strip.length < rows * SW * 4) strip = new Uint8Array(rows * SW * 4);
+        for (let y = r0, o = 0; y <= r1; y++) {
+          const row = (y >> 2) * TW;
+          for (let x = 0, i = y * SW; x < SW; x++, i++, o += 4) {
+            strip[o] = Math.min(255, Math.round(f.casts[i] * K));
+            strip[o + 1] = Math.max(0, Math.min(255, Math.round((f.heights[i] - f.low) * K)));
+            // (A deck over this quarter-tile, and how high: nothing, where there is none.)
+            const tile = row + (x >> 2);
+            strip[o + 2] = f.decks && f.decks.on[tile] !== 0 ? Math.max(1, Math.min(255, Math.round((f.decks.z[tile] - f.low) * K))) : 0;
+            strip[o + 3] = near[tile];
+          }
+        }
+        device.queue.writeTexture({ texture: sceneGpu, origin: [0, r0] }, strip, { bytesPerRow: SW * 4 }, [SW, rows]);
+      };
+      if (high.length !== TW * TH) { high = new Uint8Array(TW * TH); highRow = new Uint8Array(TW * TH); near = new Uint8Array(TW * TH); }
       if (movedRows !== null && f.sceneRev !== seenScene) {
         seenScene = f.sceneRev; rowsAt = f.ground!.rowCount;
         if (movedRows !== undefined) {
-          const k = 255 / HEIGHT_SPAN, TW = SW / Q, TH = SH / Q;
           const j0 = Math.max(0, movedRows[0]), j1 = Math.min(SH - 1, movedRows[1]);
           if (j1 >= j0) {
             const ty0 = j0 >> 2, ty1 = j1 >> 2;
-            for (let y = j0; y <= j1; y++) for (let x = 0, i = y * SW, o = i * 4; x < SW; x++, i++, o += 4) {
-              sceneBytes[o] = Math.min(255, Math.round(f.casts[i] * k));
-              sceneBytes[o + 1] = Math.max(0, Math.min(255, Math.round((f.heights[i] - f.low) * k)));
-            }
-            for (let ty = ty0; ty <= ty1; ty++) {
-              high.fill(0, ty * TW, (ty + 1) * TW);
-              for (let y = ty * Q; y < (ty + 1) * Q; y++) for (let x = 0, o = y * SW * 4; x < SW; x++, o += 4) {
-                const v = sceneBytes[o] + sceneBytes[o + 1], t = ty * TW + (x >> 2);
-                if (v > high[t]) high[t] = v > 255 ? 255 : v;
-              }
-              for (let tx = 0, r = ty * TW; tx < TW; tx++) {
-                let m = 0;
-                for (let a = Math.max(0, tx - 2), b = Math.min(TW - 1, tx + 1); a <= b; a++) { const v = high[r + a]; if (v > m) m = v; }
-                highRow[r + tx] = m;
-              }
-            }
+            highOver(ty0, ty1);
             // (A tile's fourth number is of the rows two before it and one after: so those one before and two after.)
             const a0 = Math.max(0, ty0 - 1), a1 = Math.min(TH - 1, ty1 + 2);
-            for (let ty = a0; ty <= a1; ty++) {
-              const y0 = Math.max(0, ty - 2), y1 = Math.min(TH - 1, ty + 1);
-              for (let tx = 0; tx < TW; tx++) {
-                let m = 0;
-                for (let a = y0; a <= y1; a++) { const v = highRow[a * TW + tx]; if (v > m) m = v; }
-                for (let dy = 0; dy < Q; dy++) for (let dx = 0, o = (((ty * Q + dy) * SW) + tx * Q) * 4 + 3; dx < Q; dx++, o += 4) sceneBytes[o] = m;
-              }
-            }
-            const r0 = Math.min(j0, a0 * Q), r1 = Math.max(j1, (a1 + 1) * Q - 1);
-            device.queue.writeTexture({ texture: sceneGpu, origin: [0, r0] }, sceneBytes, { offset: r0 * SW * 4, bytesPerRow: SW * 4 }, [SW, r1 - r0 + 1]);
+            nearOver(a0, a1);
+            send(Math.min(j0, a0 * Q), Math.max(j1, (a1 + 1) * Q - 1));
           }
         }
       } else if (f.sceneRev !== seenScene || decks !== seenDecks) {
         seenScene = f.sceneRev; seenDecks = decks; deckTop = -1e3; seenLow = f.low;
         rowsOf = f.ground ?? null; rowsAt = f.ground ? f.ground.rowCount : 0;
-        const k = 255 / HEIGHT_SPAN, tw = SW / Q;
-        for (let i = 0, o = 0; i < SW * SH; i++, o += 4) {
-          sceneBytes[o] = Math.min(255, Math.round(f.casts[i] * k));
-          sceneBytes[o + 1] = Math.max(0, Math.min(255, Math.round((f.heights[i] - f.low) * k)));
-          // (A deck over this quarter-tile, and how high: nothing, where there is none.)
-          const tile = f.decks ? (((i / SW) | 0) >> 2) * tw + ((i % SW) >> 2) : -1;
-          const deck = tile >= 0 && f.decks!.on[tile] !== 0;
-          sceneBytes[o + 2] = deck ? Math.max(1, Math.min(255, Math.round((f.decks!.z[tile] - f.low) * k))) : 0;
-          if (deck) deckTop = Math.max(deckTop, f.decks!.z[tile]);
-        }
-        // THE HIGHEST THING NEAR each quarter-tile, its fourth number: over the two tiles before its own and the one
-        // after, each way — more than what a tile of a line of sight ending there can meet (five quarter-tiles
-        // before it and one after), and a tile at a time so a town's worth is a millisecond when a building changes
-        // and not ten. @see highNear
-        const TW = SW / Q, TH = SH / Q;
-        if (high.length !== TW * TH) { high = new Uint8Array(TW * TH); highRow = new Uint8Array(TW * TH); }
-        high.fill(0);
-        for (let y = 0; y < SH; y++) {
-          const row = (y >> 2) * TW;
-          for (let x = 0, o = y * SW * 4; x < SW; x++, o += 4) {
-            const v = sceneBytes[o] + sceneBytes[o + 1], t = row + (x >> 2);
-            if (v > high[t]) high[t] = v > 255 ? 255 : v;
-          }
-        }
-        for (let ty = 0; ty < TH; ty++) for (let tx = 0, r = ty * TW; tx < TW; tx++) {
-          let m = 0;
-          for (let a = Math.max(0, tx - 2), b = Math.min(TW - 1, tx + 1); a <= b; a++) { const v = high[r + a]; if (v > m) m = v; }
-          highRow[r + tx] = m;
-        }
-        for (let ty = 0; ty < TH; ty++) {
-          const y0 = Math.max(0, ty - 2), y1 = Math.min(TH - 1, ty + 1);
-          for (let tx = 0; tx < TW; tx++) {
-            let m = 0;
-            for (let a = y0; a <= y1; a++) { const v = highRow[a * TW + tx]; if (v > m) m = v; }
-            for (let dy = 0; dy < Q; dy++) for (let dx = 0, o = (((ty * Q + dy) * SW) + tx * Q) * 4 + 3; dx < Q; dx++, o += 4) sceneBytes[o] = m;
-          }
-        }
-        device.queue.writeTexture({ texture: sceneGpu }, sceneBytes, { bytesPerRow: SW * 4 }, [SW, SH]);
+        if (f.decks) for (let t = 0; t < f.decks.on.length; t++) if (f.decks.on[t] !== 0) deckTop = Math.max(deckTop, f.decks.z[t]);
+        highOver(0, TH - 1);
+        nearOver(0, TH - 1);
+        for (let r = 0; r < SH; r += 128) send(r, Math.min(SH, r + 128) - 1);
       }
       if (options.walls !== seenWalls) {
         seenWalls = options.walls;

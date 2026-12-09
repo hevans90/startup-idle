@@ -161,14 +161,43 @@ const near = [0, 0, 0, 0], reach = [0, 0, 0, 0], beds = [0, 0, 0, 0], wets = [fa
  */
 /** How finely the builds that share readings cut a tile, a side: the ground's mesh, its shade and the water's columns. @see withCorners */
 export const SURFACE_FINE = 4;
+/**
+ * READINGS KEPT A PAGE AT A TIME, a page made when one of its points is first asked for: a map of a thousand tiles
+ * has sixteen million points of each kind, a hundred and twenty megabytes of doubles each, and after the map is
+ * first made an edit asks for a few thousand of them. Let go whole when nothing has asked for a while (@see
+ * restCorners): what is asked for after that is worked out again, and only that.
+ */
+type Pages = (Float64Array | undefined)[];
+const PAGE_BITS = 13, PAGE = 1 << PAGE_BITS, PAGE_MASK = PAGE - 1;
+const pagesFor = (n: number): Pages => new Array(Math.ceil(n / PAGE));
+const blankPage = () => new Float64Array(PAGE).fill(NaN);
+/** Forget the readings `a` up to `b` (not `b` itself), where any are kept. */
+function forgetRun(pages: Pages, a: number, b: number) {
+  for (let p = a >> PAGE_BITS, last = (b - 1) >> PAGE_BITS; p <= last; p++) {
+    const page = pages[p];
+    if (page) page.fill(NaN, Math.max(0, a - p * PAGE), Math.min(PAGE, b - p * PAGE));
+  }
+}
+/** When the readings were last asked for, by the clock. @see restCorners */
+let keptUsed = 0;
+/**
+ * LET THE READINGS OF A BIG MAP GO once nothing has asked for them for `idle` ms: they are a quarter of a gigabyte
+ * on a map of a thousand tiles, kept for edits that may never come. What is true of the map stays; only what was
+ * worked out from it goes, and is worked out again where it is next asked for. @returns whether any went.
+ */
+export function restCorners(idle = 10000): boolean {
+  if (kept === null || lattice !== null || kept.grid.w * kept.grid.h <= BY_REV_OVER || (!kept.at && !kept.mids) || performance.now() - keptUsed < idle) return false;
+  kept.at = null; kept.mids = null;
+  return true;
+}
 type Kept = {
   grid: Grid; mode: string; fine: number; across: number; down: number;
   /** What the surface is read from, a cell: its height, its ramp, its deck's height, and whether it is void, paved, decked, on a main, under a building. The readings are kept for as long as none of it has changed. */
   from: Int32Array;
   /** The surface at every point that is a whole number of `1/fine`, a tile out past the map each way; NaN until asked. */
-  at: Float64Array | null;
+  at: Pages | null;
   /** And at the middle of every `1/fine` of a tile, where the ground there is bare: what the water's columns stand on and the shade is baked from. */
-  mids: Float64Array | null;
+  mids: Pages | null;
   /** Every cell's height at its middle, two cells out past the map each way. @see midOf */
   mid: Float64Array;
   /** Where the ground is drawn as a cliff, and how: made when first asked for, and again after any change. @see cliffsOver */
@@ -220,6 +249,7 @@ let lattice: Kept | null = null;
 const BY_REV_OVER = 256 * 256;
 export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
   const was = lattice;
+  keptUsed = performance.now();
   // (ON A BIG MAP, BY THE MAP'S OWN COUNT where that has not moved: comparing a million cells, each time anything
   // asks — the sun's shade asks every frame — was four milliseconds of every frame at a thousand tiles. A map of
   // ordinary size is still compared cell by cell, below.)
@@ -310,12 +340,12 @@ export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
       if (at) {
         const i0 = Math.max(0, (rx0 + 1) * fine), i1 = Math.min(across - 1, (rx1 + 2) * fine);
         const j0 = Math.max(0, (ry0 + 1) * fine), j1 = Math.min(down - 1, (ry1 + 2) * fine);
-        for (let j = j0; j <= j1; j++) at.fill(NaN, j * across + i0, j * across + i1 + 1);
+        for (let j = j0; j <= j1; j++) forgetRun(at, j * across + i0, j * across + i1 + 1);
       }
       if (mids) {
         const i0 = Math.max(0, rx0 * fine), i1 = Math.min(cols, (rx1 + 1) * fine);
         const j0 = Math.max(0, ry0 * fine), j1 = Math.min(rows, (ry1 + 1) * fine);
-        for (let j = j0; j < j1; j++) mids.fill(NaN, j * cols + i0, j * cols + i1);
+        for (let j = j0; j < j1; j++) forgetRun(mids, j * cols + i0, j * cols + i1);
       }
     } else kept = { grid, from, mode: groundMode(), fine, across, down, at: null, mids: null, mid, meet };
   }
@@ -406,9 +436,10 @@ export function drawnHeight(grid: Grid, fx: number, fy: number): number {
       // (The middle of a quarter of a tile: asked for by the water's field, a column each, and again by the shade's bake.)
       const i = fx * l.fine - 0.5, j = fy * l.fine - 0.5, n = grid.w * l.fine;
       if (i === Math.floor(i) && j === Math.floor(j) && i >= 0 && j >= 0 && i < n && j < grid.h * l.fine) {
-        const k = j * n + i, mids = l.mids ??= new Float64Array(n * grid.h * l.fine).fill(NaN);
-        let z = mids[k];
-        if (z !== z) { z = smoothAt(grid, fx, fy); mids[k] = z; }
+        const k = j * n + i, mids = l.mids ??= pagesFor(n * grid.h * l.fine);
+        const page = mids[k >> PAGE_BITS] ??= blankPage();
+        let z = page[k & PAGE_MASK];
+        if (z !== z) { z = smoothAt(grid, fx, fy); page[k & PAGE_MASK] = z; }
         return z;
       }
     }
@@ -733,9 +764,10 @@ export function smoothAt(grid: Grid, fx: number, fy: number): number {
   if (l !== null && l.grid === grid) {
     const i = (fx + 1) * l.fine, j = (fy + 1) * l.fine;
     if (i === Math.floor(i) && j === Math.floor(j) && i >= 0 && j >= 0 && i < l.across && j < l.down) {
-      const k = j * l.across + i, at = l.at ??= new Float64Array(l.across * l.down).fill(NaN);
-      let z = at[k];
-      if (z !== z) { z = smoothRead(grid, fx, fy); at[k] = z; }
+      const k = j * l.across + i, at = l.at ??= pagesFor(l.across * l.down);
+      const page = at[k >> PAGE_BITS] ??= blankPage();
+      let z = page[k & PAGE_MASK];
+      if (z !== z) { z = smoothRead(grid, fx, fy); page[k & PAGE_MASK] = z; }
       return z;
     }
   }

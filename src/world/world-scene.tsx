@@ -91,7 +91,7 @@ import {
 } from "./render/bands";
 import { boundsCentre, fitScale, visibleBandRange, worldBounds } from "./render/camera";
 import { buildTerrain, createTerrainLayer, flushTerrain, type TerrainLayer } from "./render/terrain";
-import { canopyGround, castGround, destroyGroundMesh, seasonGround, rimeGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
+import { canopyGround, castGround, destroyGroundMesh, seasonGround, setGroundFar, rimeGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
 import { setSunSeason, shadowRev, shadowSeason, sunHome, sunRev } from "./light";
 import { relightHouses } from "./houses/house-light";
 import { housesLoaded } from "./houses/houses-sheet";
@@ -107,9 +107,10 @@ import { groundSeason, yearPart, YEAR_SECONDS } from "./calendar";
 import { PREVAILING, coolingThirst, floodOdds, frontLag, groundAt, groundOver, roadGrip, weatherAt, weatherMood, windAt, windStrength, type Lying, type Sky } from "./weather";
 import { catchmentBy, stepRain, type Catchment } from "./water/rain";
 import { skipHiddenGroups } from "./render/skip-hidden-groups";
+import { meshRanges } from "./render/mesh-range";
 import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded, strandedAt, type Stranded } from "./water/stranded";
 import { useCalendarStore } from "../state/calendar.store";
-import { CLIFF, SURFACE_FINE, drawnSampler, withCorners } from "./render/drawn";
+import { CLIFF, SURFACE_FINE, drawnSampler, restCorners, withCorners } from "./render/drawn";
 import { groundMode } from "./render/ground-mode";
 import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, ploughPaved, syncPaved, type PavedLayer } from "./render/paved";
 import { lodFor } from "./render/road-paint";
@@ -726,6 +727,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   useEffect(() => { app.stage.visible = !mapHidden; }, [app, mapHidden]);
   // (Render groups that are hidden are not gone over each frame. @see skipHiddenGroups)
   useEffect(() => (app?.renderer ? skipHiddenGroups(app.renderer) : undefined), [app]);
+  // (And a mesh may draw a stretch of its quads: the ground's bands share a chunk's buffers. @see meshRanges)
+  useEffect(() => (app?.renderer ? meshRanges(app.renderer) : undefined), [app]);
   // THE LATTICE'S HOLD on the meter, where the company's AI is at work to
   // build it: not in the editor, a fixture, or The Model's own runs. @see LATTICE_AT
   useEffect(() => setLatticeReader(() =>
@@ -2051,6 +2054,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const overlays = useWorldStore((s) => s.overlays);
   const gpuWater = useWorldStore((s) => s.gpuWater);
   const bandRange = useRef({ lo: 0, hi: 0 });
+  /** How many bands of ground are drawn as one, as last decided: held a little past the point it changes at. @see bandsAsOne */
+  const groundFar = useRef(1);
 
   // Redraw the static overlays when their inputs change, not per frame.
   const redrawOverlays = useCallback(() => {
@@ -4798,6 +4803,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // (And the shade a big edit left owed, a little of it. @see shadeOwedStep)
         gm.owes = true;
         if (!sunShadeBusy(gm) && shadeOwed(gm)) shadeOwedStep(gm, grid, SHADE_OWED_MS);
+        // (And a big map's kept readings of its surface let go, once nothing has asked for them for a while. @see restCorners)
+        restCorners();
         if (sunShadeBusy(gm)) { const e = section("sun: ground lit again"); sunShadeStep(gm, grid, useWorldStore.getState().palette, sunAtRef.current.rough ? SUN_BUDGET_MS / 2 : SUN_BUDGET_MS); e(); }
       }
     }
@@ -4935,6 +4942,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const hi = reachInto(bl, below, vp.bottom, scale);
     setVisibleBands(bl, lo, hi, gpuRef.current?.gather?.k ?? 1);
     hideUnusedMovers(bl);
+    // (Far out, a chunk of bands' ground as one drawing. @see setGroundFar)
+    const ground = tlRef.current?.ground;
+    if (ground) {
+      groundFar.current = (import.meta.env.DEV && (window as unknown as { __groupOff?: boolean }).__groupOff) ? 1 : bandsAsOne(scale * vp.scale.x, groundFar.current);
+      setGroundFar(ground, groundFar.current > 1);
+    }
     e();
     if (lo !== bandRange.current.lo || hi !== bandRange.current.hi) {
       bandRange.current = { lo, hi };

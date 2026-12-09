@@ -27,7 +27,8 @@ import { BufferImageSource, Buffer, BufferUsage, Geometry, GlProgram, GpuProgram
 import { HEIGHT_UNIT, HH, HW, bandOf } from "../iso";
 import { RAMP, VOID, idx, inBounds, rampDir, rampRise, structureOf, type Grid } from "../grid";
 import { structureDef } from "../structures/def";
-import type { BandLayer } from "./bands";
+import { BAND_CHUNK, type BandLayer } from "./bands";
+import type { Ranged } from "./mesh-range";
 import { terrainName } from "../terrain-names";
 import { updateRows, updateRun } from "./gpu-part";
 import { built, cornerShift, cornerZ, cornersRev, cornersSince, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
@@ -165,6 +166,20 @@ function fringeBehind(grid: Grid, palette: Palette, nx: number, ny: number, z: n
  */
 const WORDS = 7;
 const STRIDE = WORDS * 4;
+/** The numbers of a quad's four corners. */
+const QUAD = WORDS * 4;
+/**
+ * A band's room in its chunk's buffer, quads: what it has, rounded up — so a wall more or less after an edit leaves
+ * the bands after it where they were, and only what changed is sent. The room past a band's own quads is quads at
+ * a point, which draw nothing. @see layBand
+ */
+const ROOM = 16;
+const roomFor = (quads: number) => Math.ceil(Math.max(1, quads) / ROOM) * ROOM;
+const quadIndices = (quads: number) => {
+  const ix = new Uint32Array(quads * 6);
+  for (let q = 0, o = 0, k = 0; q < quads; q++, o += 4) { ix[k++] = o; ix[k++] = o + 1; ix[k++] = o + 2; ix[k++] = o; ix[k++] = o + 2; ix[k++] = o + 3; }
+  return ix;
+};
 
 export type GroundMesh = {
   /** A texel a cell: class, height + 128, flags (1 drawn, ramp direction × 2, rise in half steps × 16), 255. */
@@ -226,6 +241,17 @@ export type GroundMesh = {
   /** Called when this is destroyed, by whatever hung something on it. */
   gone: (() => void)[];
   meshes: Mesh<Geometry, Shader>[];
+  /**
+   * A CHUNK OF BANDS' QUADS IN ONE PAIR OF BUFFERS, band after band: each band's mesh draws its own stretch of them
+   * (@see mesh-range), and `wide[c]` draws the lot — shown in the bands' place far out, where a band is under a
+   * point of the screen and two thousand of them were two thousand calls. `caps` is the quads each band has room
+   * for. @see layBand, setGroundFar
+   */
+  chunks: { vb: Buffer; ib: Buffer; caps: number[] }[];
+  wide: Mesh<Geometry, Shader>[];
+  /** Every mesh that may draw: the bands', then the chunks'. */
+  drawn: Mesh<Geometry, Shader>[];
+  far: boolean;
   /** Bands whose quads are out of date. */
   dirty: Set<number>;
   scale: number;
@@ -557,7 +583,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
   const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, chunks: [], wide: [], drawn: [], far: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -568,10 +594,15 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   const touched = () => { gm.rev++; };
   for (const src of [source, edgeSource, shadeSource, tintSource]) src.on("update", touched);
   gm.gone.push(() => { for (const src of [source, edgeSource, shadeSource, tintSource]) src.off("update", touched); });
-  for (let b = 0; b < bl.staticOf.length; b++) {
-    const { verts, idx: ix } = bandQuads(grid, palette, b, scale);
-    const vb = new Buffer({ data: verts, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
-    const ib = new Buffer({ data: ix, usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
+  const B = bl.staticOf.length;
+  for (let c = 0; c * BAND_CHUNK < B; c++) {
+    const first = c * BAND_CHUNK, last = Math.min(B, first + BAND_CHUNK);
+    const parts: Float32Array[] = [], caps: number[] = [];
+    for (let b = first; b < last; b++) { const { verts } = bandQuads(grid, palette, b, scale); parts.push(verts); caps.push(roomFor(verts.length / QUAD)); }
+    const all = new Float32Array(caps.reduce((n, k) => n + k, 0) * QUAD);
+    for (let k = 0, o = 0; k < parts.length; o += caps[k++] * QUAD) all.set(parts[k], o);
+    const vb = new Buffer({ data: all, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
+    const ib = new Buffer({ data: quadIndices(all.length / QUAD), usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
     const geometry = new Geometry({
       attributes: {
         aPosition: { buffer: vb, format: "float32x2", stride: STRIDE, offset: 0 },
@@ -581,12 +612,22 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
       },
       indexBuffer: ib,
     });
-    const mesh = new Mesh<Geometry, Shader>({ geometry, shader });
-    mesh.eventMode = "none";
-    // Under the band's sprites: what the mesh does not draw, they do.
-    bl.staticOf[b].addChildAt(mesh, 0);
-    gm.meshes.push(mesh);
+    gm.chunks.push({ vb, ib, caps });
+    const wide = new Mesh<Geometry, Shader>({ geometry, shader });
+    wide.eventMode = "none";
+    wide.visible = false;
+    gm.wide.push(wide);
+    for (let b = first, at = 0; b < last; at += caps[b++ - first]) {
+      const mesh = new Mesh<Geometry, Shader>({ geometry, shader });
+      mesh.eventMode = "none";
+      (mesh as Ranged).range = { start: at * 6, size: (parts[b - first].length / QUAD) * 6 };
+      // Under the band's sprites: what the mesh does not draw, they do.
+      bl.staticOf[b].addChildAt(mesh, 0);
+      gm.meshes.push(mesh);
+    }
+    bl.staticOf[first].addChildAt(wide, 0);
   }
+  gm.drawn = [...gm.meshes, ...gm.wide];
   return gm;
 }
 
@@ -786,9 +827,7 @@ export function sunShadeStep(gm: GroundMesh, grid: Grid, palette: Palette, budge
   if (job.quick) job.band = gm.meshes.length;
   if (job.band < gm.meshes.length) withCorners(grid, FINE, () => {
     for (; job.band < gm.meshes.length && performance.now() - t0 < budget / 2; job.band++) {
-      const { verts, idx: ix } = bandQuads(grid, palette, job.band, gm.scale), g = gm.meshes[job.band].geometry;
-      g.attributes.aPosition.buffer.data = verts;
-      g.indexBuffer.data = ix;
+      layBand(gm, job.band, bandQuads(grid, palette, job.band, gm.scale).verts);
     }
   });
   quickRays = job.quick;
@@ -1008,6 +1047,45 @@ function rows(gm: GroundMesh, source: BufferImageSource) {
   if (updateRows(source as BufferImageSource & { resource: Float32Array | Uint8Array })) gm.rev++;
 }
 
+/**
+ * A band's quads are now `verts`: put in its place in its chunk's buffer, and only what differs sent. Where it
+ * needs more room, or less, than it had, the bands after it in the chunk move and the chunk goes whole.
+ */
+function layBand(gm: GroundMesh, b: number, verts: Float32Array) {
+  const c = Math.floor(b / BAND_CHUNK), k = b - c * BAND_CHUNK, ch = gm.chunks[c];
+  const was = ch.vb.data as Float32Array, n = verts.length / QUAD, cap = roomFor(n);
+  let at = 0;
+  for (let i = 0; i < k; i++) at += ch.caps[i];
+  let next: Float32Array;
+  if (cap === ch.caps[k]) {
+    next = was.slice();
+    next.fill(0, at * QUAD, (at + cap) * QUAD);
+  } else {
+    const after = (at + ch.caps[k]) * QUAD;
+    next = new Float32Array(was.length + (cap - ch.caps[k]) * QUAD);
+    next.set(was.subarray(0, at * QUAD), 0);
+    next.set(was.subarray(after), (at + cap) * QUAD);
+    ch.caps[k] = cap;
+    ch.ib.data = quadIndices(next.length / QUAD);
+    for (let i = k + 1, o = at + cap; i < ch.caps.length; o += ch.caps[i++]) (gm.meshes[c * BAND_CHUNK + i] as Ranged).range!.start = o * 6;
+  }
+  next.set(verts, at * QUAD);
+  updateRun(ch.vb, next);
+  (gm.meshes[b] as Ranged).range!.size = n * 6;
+}
+
+/**
+ * FAR OUT, A CHUNK OF BANDS' GROUND IS ONE DRAWING, before anything of the chunk's: the bands are under a point of
+ * the screen apart there, so what a band's ground should have hidden of the band behind is a point or two.
+ */
+export function setGroundFar(gm: GroundMesh, far: boolean) {
+  if (gm.far === far) return;
+  gm.far = far;
+  for (const m of gm.meshes) m.visible = !far;
+  for (const m of gm.wide) m.visible = far;
+  gm.rev++;
+}
+
 /** Rebuild the bands marked, and send the texels. */
 export function flushGround(gm: GroundMesh, grid: Grid, palette: Palette) {
   if (!gm.dirty.size && !gm.marks.size) return;
@@ -1044,13 +1122,8 @@ function flushed(gm: GroundMesh, grid: Grid, palette: Palette) {
       if (gm.quadCache.size >= 96) gm.quadCache.delete(gm.quadCache.keys().next().value!);
       gm.quadCache.set(b, cache = new Map());
     }
-    const { verts, idx: ix } = bandQuads(grid, palette, b, gm.scale, { cache, fresh });
-    const g = gm.meshes[b].geometry;
-    // Assigning `data` resizes the GPU buffer in place; the geometry, and so
-    // the render group's instructions, stay the same objects. @see quads.ts grow
-    // (And only the run of them that differs is sent, or none: a band's corners are mostly as they were. @see gpu-part)
-    updateRun(g.attributes.aPosition.buffer, verts);
-    updateRun(g.indexBuffer, ix);
+    // (Only the run of them that differs is sent, or none: a band's corners are mostly as they were. @see gpu-part)
+    layBand(gm, b, bandQuads(grid, palette, b, gm.scale, { cache, fresh }).verts);
   }
   gm.dirty.clear();
   t[0] = 1; t[2] = 0;
@@ -1100,8 +1173,10 @@ export function destroyGroundMesh(gm: GroundMesh) {
   for (const f of gm.gone) f();
   gm.gone.length = 0;
   if (surfaces.get(gm.grid)?.source === gm.edgeSource) surfaces.delete(gm.grid);
-  for (const m of gm.meshes) { m.parent?.removeChild(m); m.geometry.destroy(true); m.destroy(); }
-  gm.meshes.length = 0;
+  const shapes = gm.wide.map((m) => m.geometry);
+  for (const m of gm.drawn) { m.parent?.removeChild(m); m.destroy(); }
+  for (const g of shapes) g.destroy(true);
+  gm.meshes.length = 0; gm.wide.length = 0; gm.drawn.length = 0; gm.chunks.length = 0;
   gm.source.destroy();
   gm.shadeSource.destroy();
   gm.tintSource.destroy();
