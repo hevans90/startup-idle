@@ -66,8 +66,11 @@ fn listed(
       if (atomicLoad(&reduce[${REDUCE_SLOTS} + y * tilesAcross() + x]) != 0) { on = true; }
     }
   }
-  setTileOn(t, select(0.0, 1.0, on));
-  if (on) { setTileList(atomicAdd(&reduce[${TILEN_SLOT}], 1), t); }
+  // A TILE WITH NO PAGE IS NOT WALKED, and says so (2): the host gives its block one, and till then it is a wall to
+  // its neighbours, as any tile not walked is. A tile is all in one block. @see PAGED_SLOT
+  let paged = sAt(min(ty * ${TILE}, ny() - 1) * nx() + min(tx * ${TILE}, nx() - 1)) != 0;
+  setTileOn(t, select(0.0, select(2.0, 1.0, paged), on));
+  if (on && paged) { setTileList(atomicAdd(&reduce[${TILEN_SLOT}], 1), t); }
 }
 `;
 

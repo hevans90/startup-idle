@@ -416,8 +416,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let fby = by + driftAt(byThrow, toZ);
 
   let at = i32(atomicAdd(&counts[band], 1u));
-  if (at >= cap()) { return; }
-  var o = (band * cap() + at) * ${QUAD_WORDS};
+  // WHICH ROW OF THE BUFFER IS THE BAND'S, plus one: kept after the counts, the host's. None yet: the quad is
+  // counted and not written, and the count is how the host hears that the band wants a row. @see createSheet
+  let row = i32(atomicLoad(&counts[say.dims.x + band])) - 1;
+  if (at >= cap() || row < 0) { return; }
+  var o = (row * cap() + at) * ${QUAD_WORDS};
 
   // PER INSTANCE, and laid out as three vec4s: the four corners' positions
   // and then their four colours. A quad is one instance of a four-vertex
@@ -470,8 +473,10 @@ export type SheetPass = {
   spill: (enc: GPUCommandEncoder, dest: (band: number) => GPUBuffer, whole?: boolean) => void;
   /** How many quads each band holds, for the draw. */
   counts: GPUBuffer;
-  /** What the pass wrote, before it was spilled per band. For a harness. */
+  /** What the pass wrote, before it was spilled per band: a row to each band that has one. For a harness. @see rowOf */
   quads: GPUBuffer;
+  /** Which row of `quads` is a band's; −1 for none. */
+  rowOf: (band: number) => number;
   /**
    * Copy the counts out, and hand back the last set that landed.
    *
@@ -503,6 +508,8 @@ export type SheetPass = {
  * a thousand tiles, for a map with a handful of falls. @see createSheet
  */
 const TIDY_GROUP = 64;
+/** Bands up to which every band has its row of quads from the first; rows a longer map starts with; frames without a quad before a band gives its row back. @see createSheet */
+const ROWS_ALL = 320, ROWS_FIRST = 64, ROW_IDLE = 600;
 const TIDY_WGSL = `
 @group(0) @binding(0) var<storage, read_write> verts : array<f32>;
 @group(0) @binding(1) var<storage, read> counts : array<u32>;
@@ -516,9 +523,12 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
   let cap = shape.y;
   let now = min(cap, counts[band]);
   let was = held[band];
+  // (The band's row, plus one; a band with none holds nothing to put out.)
+  let row = counts[shape.x + band];
   workgroupBarrier();
+  if (row == 0u) { return; }
   for (var k = now + (lid.x + ${TIDY_GROUP}u - now % ${TIDY_GROUP}u) % ${TIDY_GROUP}u; k < was; k = k + ${TIDY_GROUP}u) {
-    let o = (band * cap + k) * ${QUAD_WORDS}u;
+    let o = ((row - 1u) * cap + k) * ${QUAD_WORDS}u;
     for (var j = 0u; j < ${QUAD_WORDS}u; j = j + 1u) { verts[o + j] = 0.0; }
   }
   if (lid.x == 0u) { held[band] = now; }
@@ -527,6 +537,8 @@ fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid
 
 export function createSheet(
   device: GPUDevice, bands: number, cap: number,
+  /** Whether every band has a row from the first. Not: a band is given one when it first holds a fall. @see ROWS_ALL */
+  every = bands <= ROWS_ALL,
 ): SheetPass {
   const state = stateLayout(device);
   const layout = device.createBindGroupLayout({
@@ -561,21 +573,40 @@ export function createSheet(
   });
   /** Pieces a sheet is cut into, as last said. @see nappeStepsAt */
   let steps = NAPPE_STEPS;
-  // THE PASS'S OWN TARGET, because the buffers the meshes draw cannot be one
-  // buffer. @see spill
-  const quads = device.createBuffer({
-    size: bands * cap * QUAD_WORDS * 4,
+  // A ROW OF QUADS FOR EACH BAND THAT HOLDS A FALL, and not for each band: a map of a thousand tiles has two
+  // thousand bands and falls in a handful, and a row for each was 70 MB. A band with quads and no row is given
+  // one here (the count comes back a few frames on, so a band's first fall is drawn that much late); a band with
+  // none for {@link ROW_IDLE} frames gives its row back; and with no row left the buffer is made again, twice
+  // as long. On a small map every band has its own from the first, as it always had.
+  let rows = every ? bands : Math.min(bands, ROWS_FIRST);
+  const makeQuads = () => device.createBuffer({
+    size: Math.max(16, rows * cap * QUAD_WORDS * 4),
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
       | GPUBufferUsage.COPY_DST,
     label: "sheet quads",
   });
+  let quads = makeQuads();
+  /** Each band's row (−1: none), frames since it last held a quad, and the rows nobody has. */
+  const rowOf = new Int32Array(bands).fill(-1), idle = new Uint16Array(bands);
+  const spare: number[] = [];
+  for (let r = rows - 1; r >= 0; r--) spare.push(r);
+  // (The counts, then each band's row plus one.)
   const counts = device.createBuffer({
-    size: Math.max(16, bands * 4),
-    // COPY_DST for the clear, which is a copy as far as the API is concerned.
+    size: Math.max(16, bands * 8),
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
       | GPUBufferUsage.COPY_DST,
     label: "sheet counts",
   });
+  const giveRow = (b: number, enc: GPUCommandEncoder | null): boolean => {
+    const r = spare.pop();
+    if (r === undefined) return false;
+    rowOf[b] = r; idle[b] = 0;
+    device.queue.writeBuffer(counts, (bands + b) * 4, new Uint32Array([r + 1]));
+    // (Clean, whoever had it last.)
+    enc?.clearBuffer(quads, r * cap * QUAD_WORDS * 4, cap * QUAD_WORDS * 4);
+    return true;
+  };
+  if (every) for (let b = 0; b < bands; b++) giveRow(b, null);
   const staging = device.createBuffer({
     size: Math.max(16, bands * 4),
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -589,22 +620,67 @@ export function createSheet(
     label: "sheet tidy", layout: "auto",
     compute: { module: shaderModule(device, TIDY_WGSL, "sheet tidy"), entryPoint: "main" },
   });
-  const tidyGroup = device.createBindGroup({
+  const makeTidy = () => device.createBindGroup({
     layout: tidy.getBindGroupLayout(0),
     entries: [
       { binding: 0, resource: { buffer: quads } }, { binding: 1, resource: { buffer: counts } },
       { binding: 2, resource: { buffer: held } }, { binding: 3, resource: { buffer: shape } },
     ],
   });
+  let tidyGroup = makeTidy();
   let group: GPUBindGroup | null = null;
+  let tintOf: GPUTextureView | null = null;
+  const makeGroup = () => {
+    if (!tintOf) return;
+    group = device.createBindGroup({
+      layout,
+      entries: [
+        { binding: 0, resource: { buffer: uniform } },
+        { binding: 1, resource: { buffer: quads } },
+        { binding: 2, resource: { buffer: counts } },
+        { binding: 3, resource: tintOf },
+      ],
+    });
+  };
+  /** Rows for the bands the last counts say hold quads and have none; rows back from those long without. */
+  const stale: GPUBuffer[] = [];
+  const rowsFor = (enc: GPUCommandEncoder) => {
+    for (const b of stale.splice(0)) b.destroy();
+    if (every || !seen) return;
+    let short = 0;
+    for (let b = 0; b < bands; b++) {
+      const has = (seen[b] ?? 0) > 0;
+      if (rowOf[b] >= 0) {
+        if (has) idle[b] = 0;
+        else if (++idle[b] > ROW_IDLE) {
+          spare.push(rowOf[b]); rowOf[b] = -1;
+          device.queue.writeBuffer(counts, (bands + b) * 4, new Uint32Array([0]));
+        }
+      } else if (has && !giveRow(b, enc)) short++;
+    }
+    if (!short || rows >= bands) return;
+    // NO ROW LEFT: the buffer again, longer. Nothing is copied — every quad is written afresh each frame — so
+    // the bands that had rows keep them and draw nothing for the frame it takes.
+    const was = rows, old = quads;
+    rows = Math.min(bands, Math.max(rows * 2, rows + short));
+    quads = makeQuads();
+    out.quads = quads;
+    // (Let go a frame on: this frame's encoder may already name it.)
+    stale.push(old);
+    for (let r = rows - 1; r >= was; r--) spare.push(r);
+    tidyGroup = makeTidy();
+    makeGroup();
+    for (let b = 0; b < bands; b++) if (rowOf[b] < 0 && (seen[b] ?? 0) > 0) giveRow(b, null);
+  };
   let busy = false;
   let dead = false;
   /** Whether a copy has been encoded and is waiting to be asked for. */
   let asked = false;
   let seen: Uint32Array | null = null;
 
-  return {
+  const out: SheetPass = {
     layout, counts, quads,
+    rowOf: (b) => rowOf[b] ?? -1,
     copy: (enc) => {
       if (busy || dead) return;
       enc.copyBufferToBuffer(counts, 0, staging, 0, staging.size);
@@ -624,17 +700,7 @@ export function createSheet(
         .finally(() => { busy = false; });
     },
     says: () => seen,
-    bind: (tint) => {
-      group = device.createBindGroup({
-        layout,
-        entries: [
-          { binding: 0, resource: { buffer: uniform } },
-          { binding: 1, resource: { buffer: quads } },
-          { binding: 2, resource: { buffer: counts } },
-          { binding: 3, resource: tint },
-        ],
-      });
-    },
+    bind: (tint) => { tintOf = tint; makeGroup(); },
     say: (hw, hh, hu, scale, bandN, cap, cpt, tilesHigh, pieces = NAPPE_STEPS) => {
       steps = Math.max(1, Math.min(NAPPE_STEPS, Math.round(pieces)));
       const buf = new ArrayBuffer(48);
@@ -656,9 +722,9 @@ export function createSheet(
         // says, so nothing would be read of it. Every band's spare copied,
         // every frame, was two hundred copies on a map with no fall on it.
         // @see drawGpuFalls
-        if (had <= 0) continue;
+        if (had <= 0 || rowOf[b] < 0) continue;
         const want = Math.min(cap, had + 32);
-        enc.copyBufferToBuffer(quads, b * per, dest(b), 0, want * QUAD_WORDS * 4);
+        enc.copyBufferToBuffer(quads, rowOf[b] * per, dest(b), 0, want * QUAD_WORDS * 4);
       }
     },
     encode: (enc, s, lips) => {
@@ -667,7 +733,9 @@ export function createSheet(
       // not reach would still hold last frame's quad, and last frame's quad is a real one — drawn again it is a
       // sheet hanging off a cliff that has stopped falling. A slot put out is four corners at the origin, which
       // makes no fragments. @see TIDY_WGSL
-      enc.clearBuffer(counts);
+      rowsFor(enc);
+      // (The counts, and not the rows kept after them.)
+      enc.clearBuffer(counts, 0, Math.max(4, bands * 4));
       const pass = beginPass(enc, s, "sheet");
       pass.setPipeline(pipeline);
       bindState(pass, s, state);
@@ -688,10 +756,12 @@ export function createSheet(
       uniform.destroy();
       held.destroy(); shape.destroy();
       quads.destroy();
+      for (const b of stale.splice(0)) b.destroy();
       counts.destroy();
       staging.destroy();
     },
   };
+  return out;
 }
 
 export const sheetSource = () => SHEET_WGSL;

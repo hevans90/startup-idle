@@ -86,11 +86,12 @@ import { createWashPass } from "../../world/render/wash-gpu";
 import { createFoamPass } from "../../world/render/foam-gpu";
 import { createWant } from "./want";
 import {
-  ARRIVE_STRIDE, CLIFFN_SLOT, CONSTS_SLOTS, CONSTS_STRIDE, slotMaskOf,
+  CLIFFN_SLOT, CONSTS_SLOTS, CONSTS_STRIDE, slotMaskOf,
   CARRIED_BACK, CARRY_ROLL, DEPTH_ROLL, FALL_OUT_BACK, FALL_OUT_MAX, FALL_OUT_STRIDE,
   FIELDS, REDUCE_SLOTS, SPAWNED_SLOT, TILE, SPAWN_MAX, SPAWN_STRIDE, WANT_MAX,
   copyOut, createGpuState, runsOf,
   readField, sendSlots, slotEdges, unpackFall, upload, uploadArrivals, writeConsts, type FieldName, type Sink,
+  CHUNK_PAGES, PAGE, blockOfColumn, flushPages, givePages, givePagesNear, pagedKind, pagedRuns, pullPaged, putField,
 } from "./state";
 import { FALL_MIN } from "../falls";
 import { dripRoom } from "../drips";
@@ -342,6 +343,8 @@ export type GpuWater = {
   sheetScale: (scale: number, steps?: number) => void;
   /** The falls' places: how many edges have one, how many there is room for, and whether an edge wanted one and got none (the state is then to be made again, with room). @see FALL_FIELDS */
   fallPlaces: () => { given: number; room: number; full: boolean };
+  /** The pages of the pool: how many blocks have one, how many the pool has room for, and how many blocks the map is. @see PAGED_SLOT */
+  pages: () => { given: number; room: number; all: number };
   destroy: () => void;
 };
 
@@ -349,7 +352,9 @@ export function createGpuWater(
   device: GPUDevice, f: ColumnField, carried?: Carried,
   into: readonly Sink[] = [],
 ): GpuWater {
-  const state = createGpuState(device, f);
+  // (Pages where the water is, and no more. @see PAGED_SLOT)
+  const state = createGpuState(device, f, true);
+  if (carried) state.paging.inits.push({ name: "washNow", src: carried.now }, { name: "foamNow", src: carried.foam });
   // WHEN THE GPU STARTED AND STOPPED, where the device can be asked. Every
   // claim in this file about what a pass costs was inferred from a serialised
   // bench until these existed. BORROWED and not made here: the render is timed
@@ -395,10 +400,17 @@ export function createGpuWater(
   // is what lets `stepAwaited` and the live path share this code. It is cheap
   // slack now that they are sized for what is copied. @see stagingFloats
   const runs = runsOf(state);
-  const runOf = ([first, last]: readonly [FieldName, FieldName]) => ({
-    at: state.offset[first],
-    len: state.offset[last] + state.length[last] - state.offset[first],
-  });
+  /**
+   * WHERE FIELDS LIE, to copy them back: a field's own stretch, or — paged — its stretch of each chunk, for pages
+   * `p0` up to `p1` (all that are given, unsaid). Asked when a readback is, not once: pages are given as it runs.
+   */
+  const runsFor = (names: readonly FieldName[], p0 = 1, p1 = state.paging.used) =>
+    names.flatMap((name) => pagedKind(name)
+      ? pagedRuns(state, name, p0, p1)
+      : [{ at: state.offset[name], len: state.length[name] }]);
+  /** Every field of a stretch of the state's list, first to last. */
+  const namesOf = ([first, last]: readonly [FieldName, FieldName]) => FIELDS.slice(FIELDS.indexOf(first), FIELDS.indexOf(last) + 1);
+  const CARRIED_NAMES = CARRIED_BACK.flatMap(namesOf), WHOLE_NAMES = [...FALL_OUT_BACK, ...CARRIED_BACK].flatMap(namesOf);
   /**
    * WHETHER THE DEVICE IS FILLING THE MATERIAL TEXTURE.
    *
@@ -411,13 +423,15 @@ export function createGpuWater(
   const matFed = into.some((k) => k.name === "matByte");
   /** Whether the renderer's latch texture is filled from here. @see LATCH_ROW */
   const latchFed = into.some((k) => k.name === "fallByte");
-  const everyFrame = matFed
-    ? runs
-    : [...runs, runOf(["material", "material"] as const)];
+  /** Which tiles the device walked, and which it would have and could not for want of a page: read every frame, to give pages by. */
+  const tileRun = { at: state.offset.tileOn, len: state.length.tileOn };
+  const everyFrame = () => matFed
+    ? [...runs, tileRun]
+    : [...runs, tileRun, ...runsFor(["material"])];
   /** The whole maps the list replaced, for when the list is switched off. */
-  const wholeRuns = [...FALL_OUT_BACK, ...CARRIED_BACK].map(runOf);
+  const wholeRuns = () => runsFor(WHOLE_NAMES);
   /** The carried fields, for the slow refresh. @see CARRIED_BACK */
-  const carriedRuns = CARRIED_BACK.map(runOf);
+  const carriedRuns = () => runsFor(CARRIED_NAMES);
   /** Readbacks until the carried fields come back whole. @see CARRY_EVERY */
   /**
    * Which slice of rows the depth and the carried fields bring back next.
@@ -445,30 +459,12 @@ export function createGpuWater(
    * and carried fields on the list path, or the whole maps that replaced them
    * when the list is off.
    */
-  const lenOf = (rs: { len: number }[]) => rs.reduce((n, r) => n + r.len, 0);
-  const stagingFloats =
-    lenOf(everyFrame)
-    + SPAWN_MAX * SPAWN_STRIDE
-    // The depth band at its widest, ON EVERY STOREY: a band is rows and a
-    // column is a stack of them, so what comes back is one run per slot.
-    + state.nx * state.ny * state.layers
-    // And how fouled it is, the same rows of the same storeys. @see ColumnField.foul
-    + state.nx * state.ny * state.layers
-    // And its ice, the same again. @see ColumnField.ice
-    + state.nx * state.ny * state.layers
-    // And the water parked under its ice. @see ColumnField.under
-    + state.nx * state.ny * state.layers
-    // And the named cells beside it: a full readback carries both. @see requestFull
-    + WANT_MAX
-    + Math.max(
-      FALL_OUT_MAX * FALL_OUT_STRIDE + lenOf(carriedRuns),
-      lenOf(wholeRuns),
-    );
+  // (No ceiling any more: what is paged is as long as the pages are many, and those are given as it runs.)
   // AS BIG AS WHAT IS ASKED FOR, not as the worst frame: a frame asks for a megabyte or two, and two buffers made
   // for the worst were 374 MB on a map of a thousand tiles, held for a readback that may never be asked. Made
   // bigger when one asks for more than it holds, and small again after. @see stagingFor
   const stagingField = (floats: number) => device.createBuffer({
-    size: Math.min(stagingFloats, Math.max(1024, floats)) * 4,
+    size: Math.max(1024, floats) * 4,
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     label: "readback field",
   });
@@ -505,7 +501,7 @@ export function createGpuWater(
    * for one only when none is outstanding, and what the last one left is
    * consumed before the next is issued.
    */
-  const rawSeen = new Float32Array(state.floats);
+  let rawSeen = new Float32Array(state.floats);
   /**
    * THE QUESTIONS THIS READBACK ASKED, kept because the answers come back
    * three to five frames later and the list has been rewritten several times
@@ -578,7 +574,7 @@ export function createGpuWater(
   let seq = 0;
   /** The last batch the readback in flight is known to contain. */
   let issued = -1;
-  const scratch = new Float32Array(f.depth.length * ARRIVE_STRIDE);
+  const scratch = new Float32Array(state.length.arrive);
 
   /**
    * HOW MANY LIP ROWS THE NEXT READBACK ASKS FOR.
@@ -614,7 +610,8 @@ export function createGpuWater(
    */
   let spawnCap = 256;
 
-  type Band = { y0: number; y1: number };
+  /** Rows of the map, and — for what is paged — which pages: only those rows of those pages. */
+  type Band = { y0: number; y1: number; p0: number; p1: number; all: number };
   let pending: {
     raw: Float32Array; red: Int32Array; carriedFull: boolean;
     lipsFresh: boolean; band: Band; sparse: boolean; wantN: number; carry: Band | null;
@@ -693,6 +690,8 @@ export function createGpuWater(
     const put = (name: (typeof FIELDS)[number], dst: {
       set: (a: Float32Array) => void; length: number;
     }) => {
+      // (A paged field: out of every page there was when this was asked. @see PAGED_SLOT)
+      if (pagedKind(name)) { pullPaged(state, raw, name, dst as unknown as Float32Array, 1, band.all); return; }
       const at = state.offset[name];
       dst.set(raw.subarray(at, at + dst.length));
     };
@@ -715,6 +714,15 @@ export function createGpuWater(
     // this says — so it is needed before the arrays are filled rather than
     // after, which is where it used to sit.
     const r0 = readReduce(red);
+    // A PAGE FOR EVERY BLOCK THE DEVICE WALKED A TILE OF, OR WOULD HAVE, and for the blocks round it: water is a
+    // block and more from where there is no page, and it does not come to one before this hears of it. Sent at
+    // the next step. @see PAGED_SLOT, tiles
+    {
+      const at = state.offset.tileOn, across = Math.ceil(state.nx / TILE), n = state.length.tileOn, per = PAGE / TILE;
+      const near = new Set<number>();
+      for (let t = 0; t < n; t++) if (raw[at + t] !== 0) near.add((((t / across) | 0) / per | 0) * state.paging.bx + ((t % across) / per | 0));
+      if (near.size) givePagesNear(state, near);
+    }
     // THE BAND, AND ONLY THE BAND. Every row outside it is untouched, which is
     // both cheaper and RIGHT: the device cannot have changed them, and the
     // host's copy may hold a pour that has not been acknowledged yet, which
@@ -724,8 +732,6 @@ export function createGpuWater(
     // are offsets WITHIN a plane, and everything that tests them takes the
     // slot index modulo the column count first. @see cells
     const cells = into.nx * into.ny;
-    const from = band.y0 * into.nx;
-    const upto = (band.y1 + 1) * into.nx;
     if (sparse) {
       // THE NAMED CELLS, which this frame is reading. The rest of the map
       // keeps what the rolling slice last left it. @see DEPTH_ROLL
@@ -744,29 +750,23 @@ export function createGpuWater(
       // device inventing water: `__frameCompare(12, false, true)` had the
       // mirror climbing 3628.6 to 3634.1 while the device's OWN tally sat flat
       // at 3627.99 for all twelve frames. @see trace, which now prints both.
-      for (let a = 0; a < into.layers; a++) {
-        const base = a * cells;
-        into.depth.set(
-          raw.subarray(
-            state.offset.depth + base + from, state.offset.depth + base + upto,
-          ),
-          base + from,
-        );
-        // And how fouled those rows are; any of it at all says there is some to look at.
-        const fouling = raw.subarray(state.offset.foul + base + from, state.offset.foul + base + upto);
-        into.foul.set(fouling, base + from);
-        if (!into.fouled) for (let k = 0; k < fouling.length; k++) if (fouling[k] > 0) { into.fouled = true; break; }
-        // And their ice. Any of it says there is some to look at; none of it in as many readings as go round the
-        // whole map, and warm, says there is none. @see ColumnField.iced
-        const frozen = raw.subarray(state.offset.ice + base + from, state.offset.ice + base + upto);
-        into.ice.set(frozen, base + from);
-        let some = false;
-        for (let k = 0; k < frozen.length; k++) if (frozen[k] > 0) { some = true; break; }
-        // And the water parked under its sheets. @see ColumnField.under
-        into.under.set(raw.subarray(state.offset.under + base + from, state.offset.under + base + upto), base + from);
-        if (some) { into.iced = true; iceless = 0; }
-        else if (into.iced && into.iceTemp >= 0 && ++iceless > ICE_ROUNDS * into.layers) { into.iced = false; into.overed = false; }
-      }
+      // (Out of the pages that came back, the rows of the band: every storey of each. @see pullPaged)
+      const pull = (name: "depth" | "foul" | "ice" | "under") => pullPaged(state, raw, name, into[name], band.p0, band.p1, band.y0, band.y1);
+      const any = (name: FieldName) => {
+        for (const r of pagedRuns(state, name, band.p0, band.p1)) for (let k = r.at; k < r.at + r.len; k++) if (raw[k] > 0) return true;
+        return false;
+      };
+      pull("depth");
+      // And how fouled they are; any of it at all says there is some to look at.
+      pull("foul");
+      if (!into.fouled && any("foul")) into.fouled = true;
+      // And their ice. Any of it says there is some to look at; none of it in as many readings as go round the
+      // whole map, and warm, says there is none. @see ColumnField.iced
+      pull("ice");
+      // And the water parked under its sheets. @see ColumnField.under
+      pull("under");
+      if (any("ice")) { into.iced = true; iceless = 0; }
+      else if (into.iced && into.iceTemp >= 0 && (iceless += into.layers) > ICE_ROUNDS * into.layers) { into.iced = false; into.overed = false; }
     }
     // OFF THE DEVICE'S OWN TALLY. @see GpuFrame.deviceWater
     frame.deviceWater = r0.depth;
@@ -783,13 +783,9 @@ export function createGpuWater(
       if (carried) { put("washNow", carried.now); put("foamNow", carried.foam); }
     } else if (carry) {
       // ONE SLICE OF ROWS, plane by plane, at its own place. @see CARRY_ROLL
-      const lo = carry.y0 * into.nx, hi = (carry.y1 + 1) * into.nx;
-      const slice = (name: (typeof FIELDS)[number], dst: Float32Array | Uint8Array, planes: number) => {
-        for (let p = 0; p < planes; p++) {
-          const at = state.offset[name] + p * cells;
-          dst.set(raw.subarray(at + lo, at + hi), p * cells + lo);
-        }
-      };
+      // (A slice of the PAGES now, every row of each: these fields are paged. @see PAGED_SLOT)
+      const slice = (name: (typeof FIELDS)[number], dst: Float32Array | Uint8Array, _planes: number) =>
+        pullPaged(state, raw, name, dst as { set: (a: ArrayLike<number>, at: number) => void; length: number }, carry.p0, carry.p1);
       if (matFed) slice("material", into.material, into.layers);
       slice("fx", into.fx, into.layers * into.layers);
       slice("fy", into.fy, into.layers * into.layers);
@@ -965,7 +961,10 @@ export function createGpuWater(
         // WITHIN ITS OWN PLANE, since the band covers the same rows on each.
         const c = i % cells;
         // IN THE SLICE OF ROWS, OR NAMED: both came back this time.
-        if ((c < from || c >= upto) && !(sparse && wroteDepth[i])) continue;
+        // (In the band: in its rows, and in one of the pages that came back.)
+        const cy = (c / into.nx) | 0, page = state.paging.pageOf[blockOfColumn(state, c)];
+        const reached = cy >= band.y0 && cy <= band.y1 && page >= band.p0 && page < band.p1;
+        if (!reached && !(sparse && wroteDepth[i])) continue;
         const next = Math.max(0, into.depth[i] + b.depth[k]);
         if (b.mat[k] && b.depth[k] > 0) into.material[i] = b.mat[k];
         into.depth[i] = next;
@@ -1058,17 +1057,22 @@ export function createGpuWater(
     // flight may be applied to. @see depthBand
     const reg = frame.region as
       { x0: number; y0: number; x1: number; y1: number } | null;
+    const used = state.paging.used;
     const whole = depthBand && reg
-      ? { y0: Math.max(0, reg.y0), y1: Math.min(state.ny - 1, reg.y1) }
-      : { y0: 0, y1: state.ny - 1 };
+      ? { y0: Math.max(0, reg.y0), y1: Math.min(state.ny - 1, reg.y1), p0: 1, p1: used, all: used }
+      : { y0: 0, y1: state.ny - 1, p0: 1, p1: used, all: used };
     /** Rows `k` of `n` slices of the map, clipped to it. */
     // SPREAD EVENLY, not a ceiling's worth each: 816 rows in 120 slices of
     // seven ran off the map at the 117th, and those slices came out with a
     // negative length the copy refused. A map with fewer rows than slices
     // gets empty ones, which ask for nothing.
+    // (Slices of the PAGES, every row of each: what rolls is paged, and a page is where the water is — a slice
+    // of the map's rows was mostly rows with none.)
     const sliceOf = (k: number, n: number): Band => ({
-      y0: Math.floor((k * state.ny) / n),
-      y1: Math.floor(((k + 1) * state.ny) / n) - 1,
+      y0: 0, y1: state.ny - 1,
+      p0: 1 + Math.floor((k * (used - 1)) / n),
+      p1: 1 + Math.floor(((k + 1) * (used - 1)) / n),
+      all: used,
     });
     // THE DEPTH: the cells named this frame, and ONE SLICE OF ROWS. The named
     // cells are what is read now — drops, pipe mouths, the cursor — and the
@@ -1092,44 +1096,14 @@ export function createGpuWater(
     // AND ONE RUN PER STOREY, because a band is rows and a column is a stack
     // of them. The named cells are already slot indices and need no such
     // thing. @see slots, scatter
-    const bandRows = (band.y1 - band.y0 + 1) * state.nx;
     const depthRuns = [
       ...(sparse ? [{ at: state.offset.wantOut, len: flightWantN }] : []),
-      ...Array.from({ length: state.layers }, (_, a) => ({
-        at: state.offset.depth + a * state.cells + band.y0 * state.nx,
-        len: bandRows,
-      })),
-      // HOW FOULED IT IS, by the same rows: the game reads it a tile at a
-      // time, a few times a second, and the overlay draws it. @see pollution
-      ...Array.from({ length: state.layers }, (_, a) => ({
-        at: state.offset.foul + a * state.cells + band.y0 * state.nx,
-        len: bandRows,
-      })),
-      // ITS ICE, by the same rows: the boats and the intakes read it, and it is what is saved. @see fluid/ice
-      ...Array.from({ length: state.layers }, (_, a) => ({
-        at: state.offset.ice + a * state.cells + band.y0 * state.nx,
-        len: bandRows,
-      })),
-      // And the water parked under it, the same.
-      ...Array.from({ length: state.layers }, (_, a) => ({
-        at: state.offset.under + a * state.cells + band.y0 * state.nx,
-        len: bandRows,
-      })),
+      ...runsFor(["depth", "foul", "ice", "under"], band.p0, band.p1),
     ];
     // A carried field's slice, plane by plane: material per slot, the fluxes
     // per slot pair, the wash and the foam per column.
-    const planesOf = (name: FieldName, planes: number, rows: Band) =>
-      Array.from({ length: planes }, (_, p) => ({
-        at: state.offset[name] + p * state.cells + rows.y0 * state.nx,
-        len: (rows.y1 - rows.y0 + 1) * state.nx,
-      }));
     const carrySlice = carry
-      ? [
-        ...(matFed ? planesOf("material", state.layers, carry) : []),
-        ...planesOf("fx", state.layers * state.layers, carry),
-        ...planesOf("fy", state.layers * state.layers, carry),
-        ...(carried ? [...planesOf("washNow", 1, carry), ...planesOf("foamNow", 1, carry)] : []),
-      ]
+      ? runsFor([...(matFed ? ["material" as const] : []), "fx", "fy", ...(carried ? ["washNow" as const, "foamNow" as const] : [])], carry.p0, carry.p1)
       : [];
     // THE LIPS, AND WHETHER ANYONE IS STILL READING THEM.
     //
@@ -1152,10 +1126,10 @@ export function createGpuWater(
       len: Math.min(lipCap, FALL_OUT_MAX) * FALL_OUT_STRIDE,
     };
     const asked = fallList
-      ? [...everyFrame, spawnRun, ...depthRuns,
+      ? [...everyFrame(), spawnRun, ...depthRuns,
         ...(lipsNow ? [lipRun] : []),
-        ...(carryNow ? carriedRuns : carrySlice)]
-      : [...everyFrame, spawnRun, ...depthRuns, ...wholeRuns];
+        ...(carryNow ? carriedRuns() : carrySlice)]
+      : [...everyFrame(), spawnRun, ...depthRuns, ...wholeRuns()];
     // PACKED, NOT AT THEIR OWN OFFSETS. `off` is where each run lands in the
     // staging buffer; the host unpacks by it below. @see stagingFloats
     let off = 0;
@@ -1204,6 +1178,8 @@ export function createGpuWater(
       // OUT OF WHERE IT LANDED and into where it belongs — the runs are packed
       // in the staging buffer and `rawSeen` is laid out like the field, so
       // everything downstream goes on indexing it by the field's own offsets.
+      // (The pool may have grown since the copy this is of was made.)
+      if (rawSeen.length < state.floats) rawSeen = new Float32Array(state.floats);
       for (const r of packed) {
         rawSeen.set(new Float32Array(mapped, r.off * 4, r.len), r.at);
       }
@@ -1288,12 +1264,8 @@ export function createGpuWater(
         device.queue.writeBuffer(
           state.field, state.offset.washSeed * 4, carried.seed,
         );
-        device.queue.writeBuffer(
-          state.field, state.offset.washNow * 4, carried.now,
-        );
-        device.queue.writeBuffer(
-          state.field, state.offset.foamNow * 4, carried.foam,
-        );
+        putField(state, "washNow", carried.now);
+        putField(state, "foamNow", carried.foam);
       }
       primed = true;
     }
@@ -1302,6 +1274,15 @@ export function createGpuWater(
     // `unacked` — and then forgotten.
     const a = field.arrivals;
     let arriveN = 0;
+    // A PAGE FOR WHAT THE HOST POURED ON, and for the blocks round it, before it is poured. @see PAGED_SLOT
+    if (a && a.n > 0) {
+      const near = new Set<number>();
+      for (let k = 0; k < a.n; k++) near.add(blockOfColumn(state, a.cell[k] % state.cells));
+      givePagesNear(state, near);
+    }
+    // (And by the box, or the whole map, every column is walked: every block its page.)
+    if (wholeMap || byBox) givePages(state, Array.from(state.paging.pageOf, (_, b) => b));
+    flushPages(state);
     if (a && a.n > 0) {
       arriveN = uploadArrivals(state, field, a, scratch);
       // KEYED BY THE ENTRY AND NOT BY THE CELL. `Arrivals` is a sparse set of
@@ -1310,7 +1291,8 @@ export function createGpuWater(
       // kilobytes every frame anybody poured, to carry a few dozen numbers,
       // while the cell list beside it was already sliced. Re-keyed to the
       // list, a batch is as big as the pour.
-      const n = a.n;
+      // (As many as went up: the rest stay listed and go next frame.)
+      const n = arriveN;
       const cell = a.cell.slice(0, n);
       const depth = new Float32Array(n);
       const fx = new Float32Array(n);
@@ -1324,7 +1306,7 @@ export function createGpuWater(
         mat[k] = a.mat[i];
       }
       unacked.push({ seq: seq++, cell, n, depth, fx, fy, mat });
-      clearArrivals(a);
+      clearArrivals(a, n);
     }
     // THE GROUND AND THE SPLASH MARKS, which the device never writes, so
     // sending them whole cannot rewind anything the way sending the water did.
@@ -1671,6 +1653,7 @@ export function createGpuWater(
     },
     last: () => frame,
     fallPlaces: () => ({ given: state.slotN - 1, room: state.slotEdge.length - 1, full: state.fallFull }),
+    pages: () => ({ given: state.paging.used - 1, room: state.paging.chunks * CHUNK_PAGES - 1, all: state.paging.pageOf.length }),
     deviceField: (name) => readField(state, name),
     requestFull: () => { fullAsked = true; },
     stamp: (label) => (dead ? undefined : state.stamps?.take(label)),

@@ -38,7 +38,7 @@ import { createGpuWaterLayer, destroyGpuWaterLayer } from "../render/water-gpu";
 import { createFoam, stepFoam } from "../render/foam";
 import { createFlowWash, stepFlowWash } from "../render/flow-wash";
 import { createSheet } from "../../fluid/gpu/sheet";
-import { createGpuState, upload, writeConsts } from "../../fluid/gpu/state";
+import { createGpuState, putField, upload, writeConsts } from "../../fluid/gpu/state";
 import { reduceSeed } from "../../fluid/gpu/apply";
 import { FALL_MIN } from "../../fluid/falls";
 import { dripRoom } from "../../fluid/drips";
@@ -140,7 +140,7 @@ function frame(root: Container, size: number, px: number) {
 
 export async function compareSheetPaths(
   renderer: Renderer, device: GPUDevice,
-  { size = 24, px = 640, seconds = 2, tolerance = 5, span = false, limit = 10 } = {},
+  { size = 24, px = 640, seconds = 2, tolerance = 5, span = false, limit = 10, lazy = false } = {},
 ): Promise<SheetComparison> {
   const { field } = cliffScene(size, span);
   const c = field.columns;
@@ -205,17 +205,28 @@ export async function compareSheetPaths(
   device.queue.writeBuffer(state.reduce, 0, reduceSeed(c.nx, c.ny));
   // The carried fields are not in `upload` — they belong to the renderer, and
   // the sheet samples both at the lips. Written straight in.
-  device.queue.writeBuffer(state.field, state.offset.washNow * 4, wash.now);
-  device.queue.writeBuffer(state.field, state.offset.foamNow * 4, foam.now);
+  putField(state, "washNow", wash.now);
+  putField(state, "foamNow", foam.now);
 
   const sys = renderer as unknown as {
     buffer: { getGPUBuffer: (b: unknown) => GPUBuffer };
     texture: { getGpuSource: (s: unknown) => GPUTexture };
   };
-  const sheet = createSheet(device, bands.bands.length, SHEET_CAP);
+  // (`lazy`: rows of quads only to the bands that ask, as on a long map — so a round first, for the counts that
+  // say which do. @see createSheet)
+  const sheet = createSheet(device, bands.bands.length, SHEET_CAP, !lazy);
   sheet.bind(sys.texture.getGpuSource(water.tint).createView());
   sheet.say(HW, HH, HEIGHT_UNIT, scale, bands.bands.length, SHEET_CAP,
     COLUMNS_PER_TILE, size);
+  if (lazy) {
+    const first = device.createCommandEncoder({ label: "sheet compare: counts" });
+    sheet.encode(first, state, c.falls.cliffN);
+    sheet.copy(first);
+    device.queue.submit([first.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    sheet.fetch();
+    for (let n = 0; n < 200 && !sheet.says(); n++) await new Promise((r) => setTimeout(r, 4));
+  }
 
   const enc = device.createCommandEncoder({ label: "sheet compare" });
   sheet.encode(enc, state, c.falls.cliffN);

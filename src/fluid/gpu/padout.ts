@@ -20,7 +20,7 @@
  * would be the one every texture got. @see copyOut
  */
 import type { GpuState, Sink } from "./state";
-import { beginPass } from "./state";
+import { beginPass, pagedKind } from "./state";
 import { shaderModule } from "./state";
 
 const WORKGROUP = 64;
@@ -34,6 +34,8 @@ struct Pad {
   dstAt: u32,
   dstRow: u32,
   rows: u32,
+  // Where each column's place in the source is kept, plus one; nought: the source lies as the map does.
+  via: u32,
 }
 @group(0) @binding(0) var<storage, read> src: array<u32>;
 @group(0) @binding(1) var<storage, read_write> dst: array<u32>;
@@ -44,13 +46,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let x = gid.x;
   let y = gid.y;
   if (x >= pad.srcRow || y >= pad.rows) { return; }
-  dst[pad.dstAt + y * pad.dstRow + x] = src[pad.srcAt + y * pad.srcRow + x];
+  var k = y * pad.srcRow + x;
+  if (pad.via != 0u) { k = src[pad.via - 1u + k]; }
+  dst[pad.dstAt + y * pad.dstRow + x] = src[pad.srcAt + k];
 }
 `;
 
 /** Whether a row of this sink can be copied as the field lays it out. */
+// (And a paged field never fits: its rows are not rows of the buffer. @see PAGED_SLOT)
 export const rowFits = (s: GpuState, sink: Sink) =>
-  ((sink.width ?? s.nx) * (sink.texel ?? 4)) % 256 === 0;
+  !pagedKind(sink.name) && ((sink.width ?? s.nx) * (sink.texel ?? 4)) % 256 === 0;
 
 /** Where one sink's rows are put, in words. */
 type Region = { sink: Sink; at: number; row: number; rows: number; param: number };
@@ -73,7 +78,7 @@ export function createPadOut(device: GPUDevice): PadOut {
       { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: "storage" } },
       {
         binding: 2, visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 20 },
+        buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 24 },
       },
     ],
   });
@@ -90,6 +95,8 @@ export function createPadOut(device: GPUDevice): PadOut {
   type Built = {
     s: GpuState; sinks: readonly Sink[]; regions: Region[];
     scratch: GPUBuffer; params: GPUBuffer; bound: GPUBindGroup;
+    /** Which of the state's buffers the group is over. @see growPool */
+    rev: number;
   };
   let built: Built | null = null;
 
@@ -101,7 +108,7 @@ export function createPadOut(device: GPUDevice): PadOut {
       const texel = sink.texel ?? 4;
       const across = sink.width ?? s.nx;
       const rows = Math.min(
-        Math.floor((s.length[sink.name] * 4) / (across * texel)),
+        Math.floor((s.paging.virtual[sink.name] * 4) / (across * texel)),
         sink.texture.height,
       );
       if (rows <= 0) continue;
@@ -129,6 +136,8 @@ export function createPadOut(device: GPUDevice): PadOut {
       words[o + 2] = r.at;
       words[o + 3] = r.row;
       words[o + 4] = r.rows;
+      const kind = pagedKind(r.sink.name);
+      words[o + 5] = kind === 1 ? s.offset.slotAt + 1 : kind === 2 ? s.offset.pairAt + 1 : 0;
     }
     device.queue.writeBuffer(params, 0, words);
     const bound = device.createBindGroup({
@@ -137,10 +146,10 @@ export function createPadOut(device: GPUDevice): PadOut {
       entries: [
         { binding: 0, resource: { buffer: s.field } },
         { binding: 1, resource: { buffer: scratch } },
-        { binding: 2, resource: { buffer: params, size: 20 } },
+        { binding: 2, resource: { buffer: params, size: 24 } },
       ],
     });
-    return { s, sinks, regions, scratch, params, bound };
+    return { s, sinks, regions, scratch, params, bound, rev: s.paging.rev };
   };
 
   const free = () => {
@@ -152,7 +161,7 @@ export function createPadOut(device: GPUDevice): PadOut {
   return {
     encode: (enc, s, sinks) => {
       const out = new Map<Sink, { buffer: GPUBuffer; offset: number; bytesPerRow: number; rows: number }>();
-      if (!built || built.s !== s || built.sinks !== sinks) {
+      if (!built || built.s !== s || built.sinks !== sinks || built.rev !== s.paging.rev) {
         free();
         const b = build(s, sinks);
         if (!b) return out;

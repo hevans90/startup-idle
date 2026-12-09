@@ -76,7 +76,7 @@ const num = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
  * compare harness is what caught it. @see CONSTS_STRIDE, which is a multiple
  * of 256 and has plenty of room.
  */
-const CONSTS_BYTES = 432;
+const CONSTS_BYTES = 448;
 
 /**
  * How far apart one substep's constants sit from the next.
@@ -287,6 +287,8 @@ export const WATER_SCALE = 256;
 
 /** Floats per arrival: cell, depth, fx, fy, material. @see Arrivals */
 export const ARRIVE_STRIDE = 5;
+/** How many arrivals go up in a frame: an eighth of the map's columns, or 65,536, whichever is more — and no more than there are columns. */
+export const arriveRoom = (cells: number) => Math.min(cells, Math.max(65536, cells >> 3));
 
 /**
  * How many drops the spray may ask for in ONE step, and what each one costs.
@@ -444,8 +446,54 @@ export const FIELDS = [
   // WHERE EACH EDGE KEEPS ITS FALL, or nought for an edge that has none: a place in the eight arrays a fall is
   // made of, which are as long as the cliffs are many and not as the map is wide. The host's, sent. @see FALL_FIELDS
   "edgeSlot",
+  // WHERE EACH COLUMN'S PAGED NUMBERS ARE: a place in the pool for every slot and for every pair of slots, nought
+  // for a column with no page. Then the pool, LAST, so that it can be made longer with nothing else moved.
+  // @see PAGED_SLOT
+  "slotAt", "pairAt", "pool",
 ] as const;
 export type FieldName = (typeof FIELDS)[number];
+
+/**
+ * THE FIELDS KEPT ONLY WHERE THERE IS WATER, a page of columns at a time.
+ *
+ * Nearly all of the state was a number for every column of the map, and nearly all of a map is dry: thirty four
+ * words a column, a hundred and forty megabytes of a thousand tiles, for a river five thousand columns wet. So
+ * these live in a POOL. The map is cut into blocks of {@link PAGE} columns a side; a block that holds water, or is
+ * near some, is given a page of the pool, and `slotAt` says for each column where in the pool it is (nought: no
+ * page). A column with no page reads as a column at rest (the pool's first place, never written), and a write to
+ * it is not made; the tiles pass does not walk a tile with no page, and a tile not walked is a wall to its
+ * neighbours, as it always was — so water waits at a block with no page and is never lost into one.
+ *
+ * The pool is made of CHUNKS of {@link CHUNK_PAGES} pages, each holding every field's stretch for its pages one
+ * after another: a field's place for a column is the column's place plus a constant, a field of a chunk is one
+ * run to read back, and a longer pool is the same buffer with chunks after it. @see givePages, growPool
+ *
+ * What is not here is what is not the water's: the ground, the roofs, which storeys a column has, the wash's seed
+ * and the splash marks the host sends.
+ */
+export const PAGED_SLOT = [
+  "depth", "material", "scale", "delta", "bestMat", "rate", "breakAge", "broke", "throwX", "throwY", "cliffCol",
+  "foul", "foulIn", "volIn", "washNow", "washNext", "foamNow", "foamNext", "splashNow",
+  "ice", "iceIn", "over", "under", "underIn", "shown",
+] as const;
+/** And those kept for every PAIR of storeys. */
+export const PAGED_PAIR = ["fx", "fy", "velo", "iterA", "iterB", "kickX", "kickY", "capX", "capY"] as const;
+/** Columns a side of a block. Two of the solver's tiles: a tile is all in one block. @see TILE */
+export const PAGE = 16;
+const PAGE_COLS = PAGE * PAGE;
+/** Pages a chunk of the pool. */
+export const CHUNK_PAGES = 64;
+const CHUNK_COLS = CHUNK_PAGES * PAGE_COLS;
+/** What a field holds in a column at rest, where it is not nought. */
+const REST: Partial<Record<FieldName, number>> = { breakAge: -1 };
+const restOf = (name: FieldName) => REST[name] ?? 0;
+/** Whether a field is paged: 1 by the slot, 2 by the pair of slots, 0 not. */
+export const pagedKind = (name: FieldName): 0 | 1 | 2 =>
+  (PAGED_SLOT as readonly string[]).includes(name) ? 1 : (PAGED_PAIR as readonly string[]).includes(name) ? 2 : 0;
+/** Words of the pool a column, and chunks enough for every block of a map (and the first page, which is nobody's). */
+const poolWords = (layers: number) => PAGED_SLOT.length * layers + PAGED_PAIR.length * layers * layers;
+const blocksOf = (nx: number, ny: number) => Math.ceil(nx / PAGE) * Math.ceil(ny / PAGE);
+const chunksForAll = (nx: number, ny: number) => Math.ceil((blocksOf(nx, ny) + 1) / CHUNK_PAGES);
 
 /**
  * THE ARRAYS A FALL IS MADE OF, KEPT ONLY WHERE THERE IS A CLIFF.
@@ -490,7 +538,7 @@ export type GpuState = {
    * this on times all of them and forgetting one is not possible. @see Stamps
    */
   stamps: Stamps | null;
-  /** Every array, back to back. @see FIELDS */
+  /** Every array, back to back. Made again, longer, when the pool grows. @see FIELDS, growPool */
   field: GPUBuffer;
   /**
    * The numbers that are not per cell: the box, the deepest column, whether
@@ -540,7 +588,31 @@ export type GpuState = {
   slotN: number;
   /** Whether an edge wanted a place and there was none left: the state is to be made again, with room. */
   fallFull: boolean;
+  /** The pages. @see PAGED_SLOT */
+  paging: Paging;
   destroy: () => void;
+};
+
+export type Paging = {
+  /** Storeys, words of the pool a column, blocks across and down. */
+  L: number; W: number; bx: number; by: number;
+  /** Chunks the pool has, and the most it could ever want. */
+  chunks: number; most: number;
+  /** Each block's page (nought: none), each page's block, and pages given — the first, nobody's, counted. */
+  pageOf: Int32Array; blockOf: Int32Array; used: number;
+  /** The tables as the device has them: a place for each slot, and for each pair where there is more than one storey. */
+  slotTab: Int32Array; pairTab: Int32Array | null;
+  /** Each paged field's start within a chunk, how many planes it has, and how long it is to one reading it whole. */
+  sub: Partial<Record<FieldName, number>>; planes: Partial<Record<FieldName, number>>; virtual: Record<FieldName, number>;
+  /** What a page is given when it is made, past nought: a value, or the host's own numbers for its columns. */
+  inits: { name: FieldName; value?: number; src?: ArrayLike<number> }[];
+  /** Pages given and not yet sent. @see flushPages */
+  fresh: number[];
+  /** Whether pages are given only where there is water. Not: every block has one from the first. */
+  sparse: boolean;
+  /** Counts the buffers the state has had: a group made over an older one is stale. @see growPool */
+  rev: number;
+  restSent: boolean;
 };
 
 export type PassUniforms = {
@@ -585,6 +657,21 @@ export function fieldSizes(
   nx: number, ny: number, layers: number, wind: number,
   /** Places for falls, the unwritten first among them; every edge's, where it is not said. @see FALL_FIELDS */
   fallCap = nx * ny * layers * layers * 2 + 1,
+  /** Chunks of the pool; enough for the whole map, where it is not said. @see PAGED_SLOT */
+  chunks = chunksForAll(nx, ny),
+): Record<FieldName, number> {
+  const sizes = virtualSizes(nx, ny, layers, wind, fallCap);
+  // (A paged field has no stretch of its own: its numbers are in the pool.)
+  for (const name of FIELDS) if (pagedKind(name)) sizes[name] = 0;
+  sizes.slotAt = nx * ny * layers;
+  sizes.pairAt = layers > 1 ? nx * ny * layers * layers : 0;
+  sizes.pool = chunks * CHUNK_COLS * poolWords(layers);
+  return sizes;
+}
+/** {@link fieldSizes} with every field as long as the map makes it, paged or not: what a field is to one that reads it whole. */
+export function virtualSizes(
+  nx: number, ny: number, layers: number, wind: number,
+  fallCap = nx * ny * layers * layers * 2 + 1,
 ): Record<FieldName, number> {
   const cells = nx * ny;
   const slotCells = cells * layers;
@@ -614,7 +701,8 @@ export function fieldSizes(
     matByte: Math.ceil(slotCells / 4),
     foul: slotCells, foulIn: slotCells, volIn: slotCells,
     kickX: pairCells, kickY: pairCells, capX: pairCells, capY: pairCells,
-    arrive: cells * ARRIVE_STRIDE,
+    // (As many as a frame's pours come to and more, not one for every column: what does not fit waits a frame. @see arriveRoom)
+    arrive: arriveRoom(cells) * ARRIVE_STRIDE,
     washNow: cells, washNext: cells, washSeed: cells,
     // A PLANE PER STOREY for the foam and the splash, because both are born
     // in a SLOT — the solver's `broke` always was per slot, and a plunge lands
@@ -636,6 +724,7 @@ export function fieldSizes(
     tileOn: tileCount(nx, ny), tileList: tileCount(nx, ny),
     ice: slotCells, iceIn: slotCells, over: slotCells, under: slotCells, underIn: slotCells, shown: slotCells,
     edgeSlot: pairCells * 2,
+    slotAt: 0, pairAt: 0, pool: 0,
   };
 }
 
@@ -709,7 +798,7 @@ export function unpackFall(s: GpuState, packed: ArrayLike<number>, into: { fill:
   for (let n = 1; n < s.slotN; n++) into[s.slotEdge[n]] = packed[n];
 }
 
-export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
+export function createGpuState(device: GPUDevice, f: ColumnField, sparse = false): GpuState {
   const cells = f.nx * f.ny;
   // PER SLOT, and per slot PAIR. At one storey both are `cells` and every
   // index below is the index it always was — the same dimension-not-a-mode
@@ -730,13 +819,30 @@ export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
   const wind = f.windX.length;
   const edges = cells * layers * layers * 2;
   const fallCap = Math.min(edges + 1, Math.ceil(fallEdges(f) * FALL_SPARE) + Math.max(FALL_SPARE_MIN, Math.ceil(edges * FALL_SPARE_SHARE)));
-  const sizes = fieldSizes(f.nx, f.ny, layers, wind, fallCap);
+  // (Pages for every block where they are not given by the water; else a chunk, and more as they are wanted.)
+  const most = chunksForAll(f.nx, f.ny);
+  const chunks = sparse ? 1 : most;
+  const sizes = fieldSizes(f.nx, f.ny, layers, wind, fallCap, chunks);
   const offset = {} as Record<FieldName, number>;
   let at = 0;
   for (const name of FIELDS) {
     offset[name] = at;
     at += sizes[name];
   }
+  // A paged field "starts" where its stretch of the first chunk does: a column's place in the pool is added to it.
+  const W = poolWords(layers), sub: Paging["sub"] = {}, planes: Paging["planes"] = {};
+  PAGED_SLOT.forEach((name, j) => { sub[name] = j * CHUNK_COLS * layers; planes[name] = layers; });
+  PAGED_PAIR.forEach((name, m) => { sub[name] = PAGED_SLOT.length * CHUNK_COLS * layers + m * CHUNK_COLS * layers * layers; planes[name] = layers * layers; });
+  for (const name of FIELDS) if (pagedKind(name)) offset[name] = offset.pool + sub[name]!;
+  if (layers === 1) offset.pairAt = offset.slotAt;
+  const blocks = blocksOf(f.nx, f.ny);
+  const paging: Paging = {
+    L: layers, W, bx: Math.ceil(f.nx / PAGE), by: Math.ceil(f.ny / PAGE), chunks, most,
+    pageOf: new Int32Array(blocks), blockOf: new Int32Array(blocks + 1), used: 1,
+    slotTab: new Int32Array(cells * layers), pairTab: layers > 1 ? new Int32Array(cells * layers * layers) : null,
+    sub, planes, virtual: virtualSizes(f.nx, f.ny, layers, wind, fallCap),
+    inits: [{ name: "breakAge", value: -1 }], fresh: [], sparse, rev: 0, restSent: false,
+  };
 
   const field = device.createBuffer({
     size: at * 4,
@@ -764,7 +870,7 @@ export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
     label: "consts",
   });
 
-  return {
+  const made: GpuState = {
     device, nx: f.nx, ny: f.ny, cells, layers, field, reduce, acc, consts, constsAt: 0,
     bound: null,
     // Off unless the solver turns it on, so a harness that only wants an
@@ -772,10 +878,219 @@ export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
     stamps: null,
     offset, length: sizes, floats: at, blank: true,
     edgeSlot: new Int32Array(edges), slotEdge: new Int32Array(fallCap), slotN: 1, fallFull: false,
+    paging,
     destroy: () => {
-      field.destroy(); reduce.destroy(); acc.destroy(); consts.destroy();
+      made.field.destroy(); reduce.destroy(); acc.destroy(); consts.destroy();
     },
   };
+  return made;
+}
+
+/** A column's place in the pool, for plane `plane` of a field: page `page`, column `l` of its block. Never nought for a page given. */
+const placeOf = (pg: Paging, page: number, plane: number, l: number) =>
+  ((page / CHUNK_PAGES) | 0) * CHUNK_COLS * pg.W + plane * CHUNK_COLS + (page % CHUNK_PAGES) * PAGE_COLS + l;
+
+/**
+ * GIVE A PAGE to each of `blocks` that has none. On the host only: the tables and what a new page starts with go
+ * to the device at {@link flushPages}, which is also where the pool is made longer for them.
+ */
+export function givePages(s: GpuState, blocks: Iterable<number>): void {
+  const pg = s.paging, { nx, ny, cells } = s, L = pg.L;
+  for (const b of blocks) {
+    if (b < 0 || b >= pg.pageOf.length || pg.pageOf[b] !== 0) continue;
+    const page = pg.used++;
+    pg.pageOf[b] = page; pg.blockOf[page] = b; pg.fresh.push(page);
+    const x0 = (b % pg.bx) * PAGE, y0 = ((b / pg.bx) | 0) * PAGE;
+    for (let ly = 0; ly < PAGE && y0 + ly < ny; ly++) for (let lx = 0; lx < PAGE && x0 + lx < nx; lx++) {
+      const c = (y0 + ly) * nx + x0 + lx, l = ly * PAGE + lx;
+      for (let a = 0; a < L; a++) pg.slotTab[a * cells + c] = placeOf(pg, page, a, l);
+      if (pg.pairTab) for (let q = 0; q < L * L; q++) pg.pairTab[q * cells + c] = placeOf(pg, page, q, l);
+    }
+  }
+}
+/** A page for every block in `ring` blocks of one of `blocks`. */
+export function givePagesNear(s: GpuState, blocks: Iterable<number>, ring = 1): void {
+  const pg = s.paging, want: number[] = [];
+  for (const b of blocks) {
+    const x = b % pg.bx, y = (b / pg.bx) | 0;
+    for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+      const u = x + dx, v = y + dy;
+      if (u >= 0 && v >= 0 && u < pg.bx && v < pg.by && pg.pageOf[v * pg.bx + u] === 0) want.push(v * pg.bx + u);
+    }
+  }
+  if (want.length) givePages(s, want);
+}
+/** The block a column is in. */
+export const blockOfColumn = (s: GpuState, c: number) =>
+  (((c / s.nx) | 0) / PAGE | 0) * s.paging.bx + ((c % s.nx) / PAGE | 0);
+
+/**
+ * THE POOL MADE LONGER, to `chunks` chunks: a new buffer with the old one copied into the front of it. Nothing
+ * moves — the pool is last — so every offset stands, and only what was made over the old buffer is stale (the
+ * groups: `bound` let go here, the rest by `paging.rev`). Call it only with no encoder open over the old one.
+ */
+export function growPool(s: GpuState, chunks: number): void {
+  const pg = s.paging;
+  if (chunks <= pg.chunks) return;
+  const old = s.field, words = s.offset.pool + chunks * CHUNK_COLS * pg.W;
+  const next = s.device.createBuffer({
+    size: words * 4,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    label: "solver state",
+  });
+  const enc = s.device.createCommandEncoder({ label: "pool grows" });
+  enc.copyBufferToBuffer(old, 0, next, 0, s.floats * 4);
+  s.device.queue.submit([enc.finish()]);
+  old.destroy();
+  s.field = next; s.floats = words; s.length.pool = chunks * CHUNK_COLS * pg.W; pg.chunks = chunks;
+  s.bound = null; pg.rev++;
+}
+
+/**
+ * SEND WHAT {@link givePages} GAVE: the pool made longer if the pages do not fit it, the tables' new entries, and
+ * what each new page starts with. Before a frame's passes are encoded.
+ */
+export function flushPages(s: GpuState): void {
+  const pg = s.paging, q = s.device.queue, { nx, ny, cells } = s;
+  const need = Math.ceil(pg.used / CHUNK_PAGES);
+  if (need > pg.chunks) growPool(s, Math.min(pg.most, Math.max(need, pg.chunks * 2)));
+  if (!pg.restSent) {
+    pg.restSent = true;
+    // (The pool's first place is what a column with no page reads: a column at rest.)
+    for (const name of [...PAGED_SLOT, ...PAGED_PAIR]) if (restOf(name) !== 0) q.writeBuffer(s.field, s.offset[name] * 4, new Float32Array([restOf(name)]));
+  }
+  if (!pg.fresh.length) return;
+  const fresh = pg.fresh; pg.fresh = [];
+  const tabs: [number, Int32Array, number][] = [[s.offset.slotAt, pg.slotTab, pg.L]];
+  if (pg.pairTab) tabs.push([s.offset.pairAt, pg.pairTab, pg.L * pg.L]);
+  if (fresh.length > 24) {
+    // (Many: the rows they lie in, whole, a plane at a time.)
+    let lo = ny, hi = 0;
+    for (const page of fresh) { const y0 = ((pg.blockOf[page] / pg.bx) | 0) * PAGE; if (y0 < lo) lo = y0; if (y0 + PAGE > hi) hi = y0 + PAGE; }
+    hi = Math.min(hi, ny);
+    for (const [at, tab, planes] of tabs) for (let a = 0; a < planes; a++) {
+      const from = a * cells + lo * nx, n = (hi - lo) * nx;
+      q.writeBuffer(s.field, (at + from) * 4, tab.buffer, tab.byteOffset + from * 4, n * 4);
+    }
+  } else {
+    for (const page of fresh) {
+      const b = pg.blockOf[page], x0 = (b % pg.bx) * PAGE, y0 = ((b / pg.bx) | 0) * PAGE, n = Math.min(PAGE, nx - x0);
+      for (const [at, tab, planes] of tabs) for (let a = 0; a < planes; a++) for (let ly = 0; ly < PAGE && y0 + ly < ny; ly++) {
+        const from = a * cells + (y0 + ly) * nx + x0;
+        q.writeBuffer(s.field, (at + from) * 4, tab.buffer, tab.byteOffset + from * 4, n * 4);
+      }
+    }
+  }
+  // WHAT A NEW PAGE STARTS WITH, where that is not nought (the pool is made of noughts).
+  const row = new Float32Array(PAGE_COLS);
+  for (const init of pg.inits) {
+    const planes = pg.planes[init.name]!, src = init.src;
+    const has = src ? Math.min(planes, Math.floor(src.length / cells)) : planes;
+    for (const page of fresh) {
+      const b = pg.blockOf[page], x0 = (b % pg.bx) * PAGE, y0 = ((b / pg.bx) | 0) * PAGE;
+      for (let a = 0; a < has; a++) {
+        if (src) {
+          row.fill(restOf(init.name));
+          let any = false;
+          for (let ly = 0; ly < PAGE && y0 + ly < ny; ly++) for (let lx = 0; lx < PAGE && x0 + lx < nx; lx++) {
+            const v = src[a * cells + (y0 + ly) * nx + x0 + lx];
+            row[ly * PAGE + lx] = v;
+            if (v !== 0) any = true;
+          }
+          if (!any) continue;
+        } else row.fill(init.value ?? 0);
+        q.writeBuffer(s.field, (s.offset[init.name] + placeOf(pg, page, a, 0)) * 4, row);
+      }
+    }
+  }
+}
+
+/**
+ * SEND A WHOLE FIELD, as the host holds it (as long as the map makes it): where it lies if it is not paged, and
+ * into the pages if it is — what the host holds for a column with no page is not sent, and is that column at rest
+ * or there would be a page. `skipBlank`: nothing is sent of a chunk that is all rest, into a pool nothing has
+ * written yet.
+ */
+export function putField(s: GpuState, name: FieldName, data: ArrayLike<number> & { length: number }, skipBlank = false): void {
+  const q = s.device.queue;
+  if (!pagedKind(name)) {
+    if (skipBlank) {
+      let any = false;
+      for (let k = 0; k < data.length; k++) if (data[k] !== 0) { any = true; break; }
+      if (!any) return;
+    }
+    q.writeBuffer(s.field, s.offset[name] * 4, data instanceof Float32Array ? data : Float32Array.from(data));
+    return;
+  }
+  const pg = s.paging, { nx, ny, cells } = s, rest = restOf(name);
+  const planes = Math.min(pg.planes[name]!, Math.floor(data.length / cells));
+  const chunks = Math.ceil(pg.used / CHUNK_PAGES);
+  for (let K = 0; K < chunks; K++) {
+    const buf = new Float32Array(CHUNK_COLS * planes);
+    if (rest !== 0) buf.fill(rest);
+    let any = rest !== 0;
+    for (let page = Math.max(1, K * CHUNK_PAGES); page < Math.min(pg.used, (K + 1) * CHUNK_PAGES); page++) {
+      const b = pg.blockOf[page], x0 = (b % pg.bx) * PAGE, y0 = ((b / pg.bx) | 0) * PAGE, at = (page % CHUNK_PAGES) * PAGE_COLS;
+      for (let a = 0; a < planes; a++) for (let ly = 0; ly < PAGE && y0 + ly < ny; ly++) for (let lx = 0; lx < PAGE && x0 + lx < nx; lx++) {
+        const v = data[a * cells + (y0 + ly) * nx + x0 + lx];
+        if (v !== rest) { buf[a * CHUNK_COLS + at + ly * PAGE + lx] = v; any = true; }
+      }
+    }
+    if (skipBlank && !any) continue;
+    q.writeBuffer(s.field, (s.offset[name] + K * CHUNK_COLS * pg.W) * 4, buf);
+  }
+}
+
+/** Where pages `p0` up to `p1` of a paged field lie, a run for each chunk and plane: what to copy to read them back. */
+export function pagedRuns(s: GpuState, name: FieldName, p0 = 1, p1 = s.paging.used): { at: number; len: number }[] {
+  const pg = s.paging, planes = pg.planes[name]!, out: { at: number; len: number }[] = [];
+  for (let K = (p0 / CHUNK_PAGES) | 0; K * CHUNK_PAGES < p1; K++) {
+    const q0 = Math.max(p0, K * CHUNK_PAGES) - K * CHUNK_PAGES, q1 = Math.min(p1, (K + 1) * CHUNK_PAGES) - K * CHUNK_PAGES;
+    if (q1 <= q0) continue;
+    for (let a = 0; a < planes; a++) out.push({ at: s.offset[name] + K * CHUNK_COLS * pg.W + a * CHUNK_COLS + q0 * PAGE_COLS, len: (q1 - q0) * PAGE_COLS });
+  }
+  return out;
+}
+/**
+ * OUT OF A COPY OF THE STATE (`raw`, laid out as the buffer is) INTO THE HOST'S OWN ARRAY: pages `p0` up to `p1`
+ * of a paged field, each column where the map has it — only rows `y0`…`y1` of them, where those are said, and as
+ * many planes as `into` has. A column with no page is left as the host has it.
+ */
+export function pullPaged(
+  s: GpuState, raw: Float32Array, name: FieldName, into: { set: (a: ArrayLike<number>, at: number) => void; length: number },
+  p0 = 1, p1 = s.paging.used, y0 = 0, y1 = s.ny - 1,
+): void {
+  const pg = s.paging, { nx, ny, cells } = s;
+  const planes = Math.min(pg.planes[name]!, Math.floor(into.length / cells));
+  for (let page = Math.max(1, p0); page < p1; page++) {
+    const b = pg.blockOf[page], x0 = (b % pg.bx) * PAGE, by0 = ((b / pg.bx) | 0) * PAGE, n = Math.min(PAGE, nx - x0);
+    if (by0 > y1 || by0 + PAGE <= y0) continue;
+    for (let a = 0; a < planes; a++) {
+      const w = s.offset[name] + placeOf(pg, page, a, 0);
+      for (let ly = 0; ly < PAGE && by0 + ly < ny; ly++) {
+        const y = by0 + ly;
+        if (y < y0 || y > y1) continue;
+        into.set(raw.subarray(w + ly * PAGE, w + ly * PAGE + n), a * cells + y * nx + x0);
+      }
+    }
+  }
+}
+/** Every block in which the host holds anything but a column at rest, in the fields that are paged. */
+function restlessBlocks(s: GpuState, f: ColumnField): number[] {
+  const pg = s.paging, { nx, ny, cells } = s, on = new Uint8Array(pg.pageOf.length);
+  const look = (data: ArrayLike<number>, rest = 0) => {
+    const planes = Math.floor(data.length / cells);
+    for (let a = 0; a < planes; a++) for (let y = 0; y < ny; y++) {
+      const row = a * cells + y * nx, br = ((y / PAGE) | 0) * pg.bx;
+      for (let x = 0; x < nx; x++) if (data[row + x] !== rest) on[br + ((x / PAGE) | 0)] = 1;
+    }
+  };
+  look(f.depth); look(f.fx); look(f.fy); look(f.delta); look(f.rate); look(f.breakAge, -1); look(f.broke);
+  look(f.velo); look(f.iterA); look(f.iterB); look(f.falls.throwX); look(f.falls.throwY); look(f.material);
+  look(f.foul); look(f.ice); look(f.over); look(f.under); look(f.bestMat); look(f.falls.cliffCol);
+  const out: number[] = [];
+  for (let b = 0; b < on.length; b++) if (on[b]) out.push(b);
+  return out;
 }
 
 /** Widened once, so `material` can ride in the float buffer with the rest. */
@@ -1003,6 +1318,8 @@ export function copyOut(
     // is `length` floats, a row is `nx` texels, and the rest is division. At
     // one layer every one of these is the `ny` it used to be.
     const across = sink.width ?? s.nx;
+    // (A paged field has no rows to copy: it comes through the padding pass, always. @see rowFits)
+    if (pagedKind(sink.name)) continue;
     const rows = Math.min(
       Math.floor((s.length[sink.name] * 4) / (across * texel)),
       sink.texture.height,
@@ -1128,14 +1445,13 @@ export function upload(s: GpuState, f: ColumnField) {
   // an eighth of a second on a new 96 tile map. Only the first: after it the buffer holds whatever ran.
   const blank = s.blank;
   s.blank = false;
-  const put = (name: FieldName, data: Float32Array) => {
-    if (blank) {
-      let any = false;
-      for (let k = 0; k < data.length; k++) if (data[k] !== 0) { any = true; break; }
-      if (!any) return;
-    }
-    q.writeBuffer(s.field, s.offset[name] * 4, data);
-  };
+  // THE PAGES FIRST: one for every block, or for those the host holds water in and the blocks round them — what
+  // it holds anywhere else is a column at rest, which is what a column with no page is. @see PAGED_SLOT
+  if (s.paging.sparse) givePagesNear(s, restlessBlocks(s, f));
+  else givePages(s, Array.from(s.paging.pageOf, (_, b) => b));
+  flushPages(s);
+  void q;
+  const put = (name: FieldName, data: Float32Array) => putField(s, name, data, blank);
   put("ground", f.ground);
   put("depth", f.depth);
   put("roof", f.roof);
@@ -1293,6 +1609,7 @@ export function writeConsts(
   i32[92] = o.ice; i32[93] = u.iced ? 1 : 0; f32[94] = u.iceTemp ?? MILD; i32[95] = o.shown;
   i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.under; f32[99] = u.iceSnow ?? 0;
   i32[100] = o.underIn; f32[101] = u.iceSpeed ?? 1; i32[102] = o.edgeSlot; i32[103] = s.length.cliff;
+  i32[108] = o.slotAt; i32[109] = o.pairAt;
   // The gusts: each one's phase, how hard it blows (under nought: the wind as sent is read), tiles a wind cell.
   f32[104] = u.gusts?.phase[0] ?? 0; f32[105] = u.gusts?.phase[1] ?? 0; f32[106] = u.gusts ? u.gusts.amp : -1; f32[107] = u.gusts?.cell ?? 1;
   s.device.queue.writeBuffer(s.consts, (slot % CONSTS_SLOTS) * CONSTS_STRIDE, buf);
@@ -1317,13 +1634,13 @@ export function slotMaskOf(f: ColumnField): Float32Array {
 
 /** Copy any buffer back off the device, as raw bytes. */
 export async function readRaw(
-  device: GPUDevice, src: GPUBuffer, bytes: number,
+  device: GPUDevice, src: GPUBuffer, bytes: number, from = 0,
 ): Promise<ArrayBuffer> {
   const staging = device.createBuffer({
     size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
   const enc = device.createCommandEncoder();
-  enc.copyBufferToBuffer(src, 0, staging, 0, bytes);
+  enc.copyBufferToBuffer(src, from, staging, 0, bytes);
   device.queue.submit([enc.finish()]);
   await staging.mapAsync(GPUMapMode.READ);
   const out = staging.getMappedRange().slice(0);
@@ -1336,6 +1653,19 @@ export async function readRaw(
 export async function readField(
   s: GpuState, name: FieldName,
 ): Promise<Float32Array> {
+  if (pagedKind(name)) {
+    // (Out of the pool: every chunk's stretch of it, laid out as the map is, at rest where there is no page.)
+    const pg = s.paging, planes = pg.planes[name]!;
+    const dense = new Float32Array(pg.virtual[name]).fill(restOf(name));
+    const raw = new Float32Array(s.floats);
+    for (let K = 0; K * CHUNK_PAGES < pg.used; K++) {
+      const at = s.offset[name] + K * CHUNK_COLS * pg.W, n = CHUNK_COLS * planes;
+      const got = new Float32Array(await readRaw(s.device, s.field, n * 4, at * 4));
+      raw.set(got, at);
+    }
+    pullPaged(s, raw, name, dense);
+    return dense;
+  }
   const bytes = s.length[name] * 4;
   const staging = s.device.createBuffer({
     size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -1394,6 +1724,7 @@ struct Consts {
   o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, under; the snow lying (a float's bits)
   o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out); how hurried the ice is (a float's bits); edgeSlot: offset; how long the list of cliffs may be
   gust: vec4<f32>,       // the two gusts' phases, how hard the wind blows (under nought: read as sent), tiles a wind cell
+  o20: vec4<i32>,        // offsets: slotAt, pairAt (each column's place in the pool, by the slot and by the pair)
 };
 
 @group(0) @binding(0) var<uniform> consts : Consts;
@@ -1416,13 +1747,17 @@ fn tileMode() -> bool { return consts.o16.x != 0; }
 fn tilesAcross() -> i32 { return (nx() + ${TILE - 1}) / ${TILE}; }
 fn tilesDown() -> i32 { return (ny() + ${TILE - 1}) / ${TILE}; }
 fn tileReach() -> i32 { return consts.o16.w; }
-fn tileOnAt(t: i32) -> bool { return field[consts.o16.y + t] != 0.0; }
+fn tileOnAt(t: i32) -> bool { return field[consts.o16.y + t] == 1.0; }
 fn setTileOn(t: i32, v: f32) { field[consts.o16.y + t] = v; }
 fn tileListAt(k: i32) -> i32 { return i32(field[consts.o16.z + k]); }
 fn setTileList(k: i32, t: i32) { field[consts.o16.z + k] = f32(t); }
 // AN EDGE'S PLACE AMONG THE FALLS, nought for none: place nought of each of a fall's arrays is never written, so
 // it reads as nothing, and a write to it is not made. @see FALL_FIELDS
 fn fallAt(k: i32) -> i32 { return i32(field[consts.o19.z + k]); }
+// A COLUMN'S PLACE IN THE POOL, by the slot and by the pair of slots: nought for a column with no page, which is
+// the place of a column at rest and is never written. @see PAGED_SLOT
+fn sAt(i: i32) -> i32 { return bitcast<i32>(field[consts.o20.x + i]); }
+fn pAt(i: i32) -> i32 { return bitcast<i32>(field[consts.o20.y + i]); }
 fn tileOf(x: i32, y: i32) -> i32 { return (y / ${TILE}) * tilesAcross() + x / ${TILE}; }
 
 // WHETHER A NEIGHBOUR WAS WALKED this substep. One that was not carries
@@ -1465,13 +1800,13 @@ fn invWindDepth() -> f32 { return consts.b.z; }
 fn spread() -> f32 { return consts.b.w; }
 
 fn groundAt(i: i32) -> f32 { return field[consts.o0.x + i]; }
-fn depthAt(i: i32) -> f32 { return field[consts.o0.y + i]; }
+fn depthAt(i: i32) -> f32 { return field[consts.o0.y + sAt(i)]; }
 // Stored as a float because every material index is exact in f32 — see the
 // note at the top of state.ts.
-fn materialAt(i: i32) -> u32 { return u32(field[consts.o0.z + i]); }
-fn fxAt(i: i32) -> f32 { return field[consts.o0.w + i]; }
-fn fyAt(i: i32) -> f32 { return field[consts.o1.x + i]; }
-fn scaleAt(i: i32) -> f32 { return field[consts.o1.y + i]; }
+fn materialAt(i: i32) -> u32 { return u32(field[consts.o0.z + sAt(i)]); }
+fn fxAt(i: i32) -> f32 { return field[consts.o0.w + pAt(i)]; }
+fn fyAt(i: i32) -> f32 { return field[consts.o1.x + pAt(i)]; }
+fn scaleAt(i: i32) -> f32 { return field[consts.o1.y + sAt(i)]; }
 // THE WIND OVER A WIND CELL. Two gusts, each a plain wave across the map, summed: worked out HERE from their phases
 // — sent whole it was a quarter of a megabyte an array a substep on a map of a thousand tiles, to say two sines.
 // (Under a wind of less than nought, the wind as the host sent it. @see columns.ts stirWind, gustsNow)
@@ -1483,9 +1818,9 @@ ${GUSTS.map((g, k) => `  { let d = vec2<f32>(${g.dx}, ${g.dy}); v += d * (consts
   return v;
 }
 fn keepOfAt(i: u32) -> f32 { return field[consts.o2.x + i32(i)]; }
-fn deltaAt(i: i32) -> f32 { return field[consts.o2.y + i]; }
+fn deltaAt(i: i32) -> f32 { return field[consts.o2.y + sAt(i)]; }
 fn airAt(k: i32) -> f32 { return field[consts.o2.z + fallAt(k)]; }
-fn bestMatAt(i: i32) -> f32 { return field[consts.o2.w + i]; }
+fn bestMatAt(i: i32) -> f32 { return field[consts.o2.w + sAt(i)]; }
 fn dryDepth() -> f32 { return consts.c.x; }
 fn fallMin() -> f32 { return consts.c.y; }
 fn gravity() -> f32 { return consts.c.z; }
@@ -1549,16 +1884,16 @@ fn onSnow(depth: f32, temp: f32) -> f32 {
   let cold = clamp(max(iceSnow(), -temp / 8.0), 0.0, 1.0);
   return 1.0 + ${num(FILM_COLD - 1)} * (1.0 - depth / ${num(SNOW_DEEP)}) * cold;
 }
-fn iceAt(i: i32) -> f32 { return field[consts.o17.x + i]; }
-fn setIce(i: i32, v: f32) { field[consts.o17.x + i] = v; }
-fn iceInAt(i: i32) -> f32 { return field[consts.o18.x + i]; }
-fn setIceIn(i: i32, v: f32) { field[consts.o18.x + i] = v; }
+fn iceAt(i: i32) -> f32 { return field[consts.o17.x + sAt(i)]; }
+fn setIce(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o17.x + p] = v; } }
+fn iceInAt(i: i32) -> f32 { return field[consts.o18.x + sAt(i)]; }
+fn setIceIn(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o18.x + p] = v; } }
 // DRIFT: how freely ice of a thickness goes with the water, and what goes with a move of it. The twins of
 // fluid/ice driftOf and iceCarried.
 fn iceDrift(ice: f32) -> f32 { return clamp(1.0 - ice / ${num(LOCK)}, 0.0, 1.0); }
 fn iceCarried(amt: f32, src: i32, dst: i32) -> f32 {
   let ice = iceAt(src);
-  let depth = field[consts.o0.y + src];
+  let depth = field[consts.o0.y + sAt(src)];
   if (ice <= 0.0 || depth <= 0.0) { return 0.0; }
   return ice * min(1.0, amt / depth) * iceDrift(ice) * iceDrift(iceAt(dst));
 }
@@ -1568,12 +1903,12 @@ fn iceCover(ice: f32) -> f32 {
 }
 // (The colder, the faster water may run and still freeze. The twin of fluid/ice stillOf.)
 fn iceStill(speed: f32, temp: f32) -> f32 { let r = speed / (${num(V_STILL)} * (1.0 + max(0.0, -temp) / ${num(COLD_STILLS)})); return 1.0 / (1.0 + r * r); }
-fn foulAt(i: i32) -> f32 { return field[consts.o15.y + i]; }
-fn setFoul(i: i32, v: f32) { field[consts.o15.y + i] = v; }
-fn foulInAt(i: i32) -> f32 { return field[consts.o15.z + i]; }
-fn setFoulIn(i: i32, v: f32) { field[consts.o15.z + i] = v; }
-fn volInAt(i: i32) -> f32 { return field[consts.o15.w + i]; }
-fn setVolIn(i: i32, v: f32) { field[consts.o15.w + i] = v; }
+fn foulAt(i: i32) -> f32 { return field[consts.o15.y + sAt(i)]; }
+fn setFoul(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o15.y + p] = v; } }
+fn foulInAt(i: i32) -> f32 { return field[consts.o15.z + sAt(i)]; }
+fn setFoulIn(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o15.z + p] = v; } }
+fn volInAt(i: i32) -> f32 { return field[consts.o15.w + sAt(i)]; }
+fn setVolIn(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o15.w + p] = v; } }
 /** Whether column i has storey a: a slot whose roof is above its ground. */
 fn hasSlot(i: i32, a: i32) -> bool { return ((slotMaskAt(i) >> u32(a)) & 1u) != 0u; }
 /** The start of slot a's plane, which is a whole map of columns. */
@@ -1601,19 +1936,19 @@ fn openEdgeRim(i: i32) -> bool {
   let y = i / nx();
   return x == 0 || y == 0 || x == nx() - 1 || y == ny() - 1;
 }
-fn rateAt(i: i32) -> f32 { return field[consts.o3.x + i]; }
-fn breakAgeAt(i: i32) -> f32 { return field[consts.o3.y + i]; }
-fn brokeAt(i: i32) -> f32 { return field[consts.o3.z + i]; }
-fn setRate(i: i32, v: f32) { field[consts.o3.x + i] = v; }
-fn setBreakAge(i: i32, v: f32) { field[consts.o3.y + i] = v; }
-fn setBroke(i: i32, v: f32) { field[consts.o3.z + i] = v; }
+fn rateAt(i: i32) -> f32 { return field[consts.o3.x + sAt(i)]; }
+fn breakAgeAt(i: i32) -> f32 { return field[consts.o3.y + sAt(i)]; }
+fn brokeAt(i: i32) -> f32 { return field[consts.o3.z + sAt(i)]; }
+fn setRate(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o3.x + p] = v; } }
+fn setBreakAge(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o3.y + p] = v; } }
+fn setBroke(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o3.z + p] = v; } }
 // (And what is drawn of it with it: the water and its ice together. Set a slot's ice BEFORE its depth.)
 // A SHEET IS THE FLOOR: where a slot's ice is locked, what is parked under it and the ice are ground to the water
 // on it, and that water is its depth. Elsewhere the ice floats in the depth. The twins of fluid/columns.
-fn underAt(i: i32) -> f32 { return field[consts.o18.z + i]; }
-fn setUnder(i: i32, v: f32) { field[consts.o18.z + i] = v; }
-fn underInAt(i: i32) -> f32 { return field[consts.o19.x + i]; }
-fn setUnderIn(i: i32, v: f32) { field[consts.o19.x + i] = v; }
+fn underAt(i: i32) -> f32 { return field[consts.o18.z + sAt(i)]; }
+fn setUnder(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o18.z + p] = v; } }
+fn underInAt(i: i32) -> f32 { return field[consts.o19.x + sAt(i)]; }
+fn setUnderIn(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o19.x + p] = v; } }
 // UNDER THE SHEETS the water still runs. A slot's level for it (a sheet floats on what is under it), what of a
 // slot this rule may move (all that is parked; of open water a quarter), and what goes by one edge in a step.
 // The twins of fluid/ice underMoved and fluid/columns underFlow.
@@ -1639,20 +1974,23 @@ fn floatAt(i: i32) -> f32 {
   let ic = iceAt(i);
   return select(ic, 0.0, ic >= ${num(LOCK)});
 }
-fn shownAt(i: i32) -> f32 { return field[consts.o17.w + i]; }
-fn setShown(i: i32, v: f32) { field[consts.o17.w + i] = v; }
+fn shownAt(i: i32) -> f32 { return field[consts.o17.w + sAt(i)]; }
+fn setShown(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o17.w + p] = v; } }
 // (What is drawn of it goes with it. On a sheet: what is parked, the ice, and the water on it — and that water,
 // by itself, for the look. Under a skin or none: the water and its ice. Between the two the sheet is stiffening,
 // and what is drawn follows in the apply pass, held to a rate. Set a slot's ice and what is parked BEFORE its depth.)
 fn setDepth(i: i32, v: f32) {
-  field[consts.o0.y + i] = v;
-  let ic = field[consts.o17.x + i];
+  // (A column with no page holds no water, and none is put in it. @see PAGED_SLOT)
+  let p = sAt(i);
+  if (p == 0) { return; }
+  field[consts.o0.y + p] = v;
+  let ic = field[consts.o17.x + p];
   if (ic >= ${num(LOCK)}) {
-    field[consts.o17.w + i] = field[consts.o18.z + i] + ic + v;
-    field[consts.o18.y + i] = v;
+    field[consts.o17.w + p] = field[consts.o18.z + p] + ic + v;
+    field[consts.o18.y + p] = v;
   } else {
-    field[consts.o18.y + i] = 0.0;
-    if (ic < ${num(SKIN)}) { field[consts.o17.w + i] = v + ic; }
+    field[consts.o18.y + p] = 0.0;
+    if (ic < ${num(SKIN)}) { field[consts.o17.w + p] = v + ic; }
   }
 }
 // WATER THAT CAME DOWN ON A SLOT: what of it, and of what it set loose, joins the slot's depth. On a sheet it is
@@ -1674,13 +2012,13 @@ fn ontoIce(i: i32, came: f32, fell: bool) -> f32 {
   setIce(i, ic - m);
   return came + m;
 }
-fn setMaterial(i: i32, v: f32) { field[consts.o0.z + i] = v; }
-fn veloAt(i: i32) -> f32 { return field[consts.o3.w + i]; }
-fn iterAAt(i: i32) -> f32 { return field[consts.o4.x + i]; }
-fn iterBAt(i: i32) -> f32 { return field[consts.o4.y + i]; }
-fn setVelo(i: i32, v: f32) { field[consts.o3.w + i] = v; }
-fn setIterA(i: i32, v: f32) { field[consts.o4.x + i] = v; }
-fn setIterB(i: i32, v: f32) { field[consts.o4.y + i] = v; }
+fn setMaterial(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o0.z + p] = v; } }
+fn veloAt(i: i32) -> f32 { return field[consts.o3.w + pAt(i)]; }
+fn iterAAt(i: i32) -> f32 { return field[consts.o4.x + pAt(i)]; }
+fn iterBAt(i: i32) -> f32 { return field[consts.o4.y + pAt(i)]; }
+fn setVelo(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o3.w + p] = v; } }
+fn setIterA(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o4.x + p] = v; } }
+fn setIterB(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o4.y + p] = v; } }
 fn diffScale() -> f32 { return consts.d.x; }
 fn roomNow() -> f32 { return consts.d.y; }
 fn cellSize() -> f32 { return consts.d.z; }
@@ -1753,15 +2091,15 @@ fn throwOf(speed: f32) -> f32 {
   return clamp(speed, -${num(FALL_THROW)}, ${num(FALL_THROW)});
 }
 
-fn kickXAt(i: i32) -> f32 { return field[consts.o8.x + i]; }
-fn kickYAt(i: i32) -> f32 { return field[consts.o8.y + i]; }
-fn capXAt(i: i32) -> f32 { return field[consts.o8.z + i]; }
-fn capYAt(i: i32) -> f32 { return field[consts.o8.w + i]; }
-fn setKickX(i: i32, v: f32) { field[consts.o8.x + i] = v; }
-fn setKickY(i: i32, v: f32) { field[consts.o8.y + i] = v; }
-fn setCapX(i: i32, v: f32) { field[consts.o8.z + i] = v; }
-fn setCapY(i: i32, v: f32) { field[consts.o8.w + i] = v; }
-fn cliffColAt(i: i32) -> f32 { return field[consts.o9.x + i]; }
+fn kickXAt(i: i32) -> f32 { return field[consts.o8.x + pAt(i)]; }
+fn kickYAt(i: i32) -> f32 { return field[consts.o8.y + pAt(i)]; }
+fn capXAt(i: i32) -> f32 { return field[consts.o8.z + pAt(i)]; }
+fn capYAt(i: i32) -> f32 { return field[consts.o8.w + pAt(i)]; }
+fn setKickX(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o8.x + p] = v; } }
+fn setKickY(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o8.y + p] = v; } }
+fn setCapX(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o8.z + p] = v; } }
+fn setCapY(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o8.w + p] = v; } }
+fn cliffColAt(i: i32) -> f32 { return field[consts.o9.x + sAt(i)]; }
 /** Whether edge k was falling when the frame began. The latch, see FALL_STOP. */
 fn fallingAt(k: i32) -> f32 { return field[consts.o14.z + fallAt(k)]; }
 fn setFalling(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o14.z + n] = v; } }
@@ -1771,10 +2109,10 @@ fn arriveCount() -> i32 { return consts.o9.z; }
 fn arriveAt(n: i32, part: i32) -> f32 {
   return field[consts.o9.y + n * consts.o9.w + part];
 }
-fn washNowAt(i: i32) -> f32 { return field[consts.o10.x + i]; }
-fn setWashNow(i: i32, v: f32) { field[consts.o10.x + i] = v; }
-fn washNextAt(i: i32) -> f32 { return field[consts.o10.y + i]; }
-fn setWashNext(i: i32, v: f32) { field[consts.o10.y + i] = v; }
+fn washNowAt(i: i32) -> f32 { return field[consts.o10.x + sAt(i)]; }
+fn setWashNow(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o10.x + p] = v; } }
+fn washNextAt(i: i32) -> f32 { return field[consts.o10.y + sAt(i)]; }
+fn setWashNext(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o10.y + p] = v; } }
 fn washSeedAt(i: i32) -> f32 { return field[consts.o10.z + i]; }
 /**
  * THE ACTIVE BOX AS activeBox GIVES IT — the wet region padded by one, read
@@ -1811,18 +2149,18 @@ fn carriedCell(gid: vec3<u32>, wid: vec3<u32>, lid: vec3<u32>) -> vec2<i32> {
   return at;
 }
 
-fn foamNowAt(i: i32) -> f32 { return field[consts.o11.x + i]; }
-fn setFoamNow(i: i32, v: f32) { field[consts.o11.x + i] = v; }
-fn foamNextAt(i: i32) -> f32 { return field[consts.o11.y + i]; }
-fn setFoamNext(i: i32, v: f32) { field[consts.o11.y + i] = v; }
-fn splashNowAt(i: i32) -> f32 { return field[consts.o11.z + i]; }
-fn setSplashNow(i: i32, v: f32) { field[consts.o11.z + i] = v; }
+fn foamNowAt(i: i32) -> f32 { return field[consts.o11.x + sAt(i)]; }
+fn setFoamNow(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o11.x + p] = v; } }
+fn foamNextAt(i: i32) -> f32 { return field[consts.o11.y + sAt(i)]; }
+fn setFoamNext(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o11.y + p] = v; } }
+fn splashNowAt(i: i32) -> f32 { return field[consts.o11.z + sAt(i)]; }
+fn setSplashNow(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o11.z + p] = v; } }
 fn splashInAt(i: i32) -> f32 { return field[consts.o11.w + i]; }
 /** The WHOLE frame's dt, which the carried fields step on — not a substep's. */
 fn frameDt() -> f32 { return consts.d.w; }
 /** How many edges the cliff index holds, as the cliff pass left it. */
 fn cliffCount() -> i32 { return atomicLoad(&reduce[${CLIFFN_SLOT}]); }
-fn setCliffCol(i: i32, v: f32) { field[consts.o9.x + i] = v; }
+fn setCliffCol(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o9.x + p] = v; } }
 fn spawnBase() -> i32 { return consts.o7.x; }
 fn spawnMax() -> i32 { return consts.o7.y; }
 fn spawnStride() -> i32 { return consts.o7.z; }
@@ -1876,8 +2214,8 @@ fn frontSpeedAt(k: i32) -> f32 { return field[consts.o5.x + fallAt(k)]; }
 fn headSpeedAt(k: i32) -> f32 { return field[consts.o5.y + fallAt(k)]; }
 fn sinceAt(k: i32) -> f32 { return field[consts.o5.z + fallAt(k)]; }
 fn shedAt(k: i32) -> f32 { return field[consts.o5.w + fallAt(k)]; }
-fn throwXAt(i: i32) -> f32 { return field[consts.o6.x + i]; }
-fn throwYAt(i: i32) -> f32 { return field[consts.o6.y + i]; }
+fn throwXAt(i: i32) -> f32 { return field[consts.o6.x + sAt(i)]; }
+fn throwYAt(i: i32) -> f32 { return field[consts.o6.y + sAt(i)]; }
 fn cliffAt(n: i32) -> i32 { return i32(field[consts.o6.z + n]); }
 /** One word of four packed materials. @see createMatpack */
 fn setMatByte(n: i32, v: u32) { field[consts.o12.x + n] = bitcast<f32>(v); }
@@ -1893,16 +2231,16 @@ fn setFrontSpeed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.
 fn setHeadSpeed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.y + n] = v; } }
 fn setSince(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.z + n] = v; } }
 fn setShed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.w + n] = v; } }
-fn setThrowX(i: i32, v: f32) { field[consts.o6.x + i] = v; }
-fn setThrowY(i: i32, v: f32) { field[consts.o6.y + i] = v; }
+fn setThrowX(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o6.x + p] = v; } }
+fn setThrowY(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o6.y + p] = v; } }
 fn setAir(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o2.z + n] = v; } }
 
-fn setFx(i: i32, v: f32) { field[consts.o0.w + i] = v; }
-fn setFy(i: i32, v: f32) { field[consts.o1.x + i] = v; }
-fn setScale(i: i32, v: f32) { field[consts.o1.y + i] = v; }
-fn setDelta(i: i32, v: f32) { field[consts.o2.y + i] = v; }
+fn setFx(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o0.w + p] = v; } }
+fn setFy(i: i32, v: f32) { let p = pAt(i); if (p != 0) { field[consts.o1.x + p] = v; } }
+fn setScale(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o1.y + p] = v; } }
+fn setDelta(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o2.y + p] = v; } }
 fn addAir(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o2.z + n] = field[consts.o2.z + n] + v; } }
-fn setBestMat(i: i32, v: f32) { field[consts.o2.w + i] = v; }
+fn setBestMat(i: i32, v: f32) { let p = sAt(i); if (p != 0) { field[consts.o2.w + p] = v; } }
 
 /**
  * Where a neighbour's water, or failing that its ground, stands, and how far

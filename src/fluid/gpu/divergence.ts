@@ -133,7 +133,7 @@ fn main(
           if (drift && moved < 0.0 && !divertedAt(i - nx(), 1, b, a, moved)) { icein = icein - iceCarried(-moved, ia, slotBase(b) + i - nx()); }
           if (moved > bestIn) {
             bestIn = moved;
-            bestMat = field[consts.o0.z + slotBase(b) + i - nx()];
+            bestMat = field[consts.o0.z + sAt(slotBase(b) + i - nx())];
           }
         }
       }
@@ -148,7 +148,7 @@ fn main(
           if (drift && moved < 0.0 && !divertedAt(i - 1, 0, b, a, moved)) { icein = icein - iceCarried(-moved, ia, slotBase(b) + i - 1); }
           if (moved > bestIn) {
             bestIn = moved;
-            bestMat = field[consts.o0.z + slotBase(b) + i - 1];
+            bestMat = field[consts.o0.z + sAt(slotBase(b) + i - 1)];
           }
         }
       }
@@ -169,7 +169,7 @@ fn main(
           if (drift && moved > 0.0 && !divertedAt(i, 0, a, b, moved)) { icein = icein - iceCarried(moved, ia, slotBase(b) + i + 1); }
           if (moved < 0.0 && -moved > bestIn) {
             bestIn = -moved;
-            bestMat = field[consts.o0.z + slotBase(b) + i + 1];
+            bestMat = field[consts.o0.z + sAt(slotBase(b) + i + 1)];
           }
         }
       }
@@ -183,7 +183,7 @@ fn main(
           if (drift && moved > 0.0 && !divertedAt(i, 1, a, b, moved)) { icein = icein - iceCarried(moved, ia, slotBase(b) + i + nx()); }
           if (moved < 0.0 && -moved > bestIn) {
             bestIn = -moved;
-            bestMat = field[consts.o0.z + slotBase(b) + i + nx()];
+            bestMat = field[consts.o0.z + sAt(slotBase(b) + i + nx())];
           }
         }
       }
@@ -216,7 +216,7 @@ fn main(
               if (sheet) { unin = unin + q; }
               else {
                 d = d + q;
-                if (q > bestIn) { bestIn = q; bestMat = max(field[consts.o0.z + j], 1.0); }
+                if (q > bestIn) { bestIn = q; bestMat = max(field[consts.o0.z + sAt(j)], 1.0); }
               }
             }
           }

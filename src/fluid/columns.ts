@@ -1250,12 +1250,15 @@ export function noteFlux(a: Arrivals, i: number, dx: number, dy: number) {
 }
 
 /** Everything is on the device; start collecting again. @see Arrivals */
-export function clearArrivals(a: Arrivals) {
-  for (let k = 0; k < a.n; k++) {
+export function clearArrivals(a: Arrivals, upto = a.n) {
+  const n = Math.min(upto, a.n);
+  for (let k = 0; k < n; k++) {
     const i = a.cell[k];
     a.listed[i] = 0; a.depth[i] = 0; a.fx[i] = 0; a.fy[i] = 0; a.mat[i] = 0;
   }
-  a.n = 0;
+  // (Only the first of them went: the rest are kept, at the front, for the next time.)
+  if (n < a.n) a.cell.copyWithin(0, n, a.n);
+  a.n -= n;
 }
 
 /**
