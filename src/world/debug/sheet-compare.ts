@@ -219,7 +219,7 @@ export async function compareSheetPaths(
 
   const enc = device.createCommandEncoder({ label: "sheet compare" });
   sheet.encode(enc, state, c.falls.cliffN);
-  sheet.spill(enc, gfl.verts.map((v) => sys.buffer.getGPUBuffer(v)));
+  sheet.spill(enc, (b) => sys.buffer.getGPUBuffer(gfl.verts[b]), true);
   sheet.copy(enc);
   device.queue.submit([enc.finish()]);
   // WAIT ON THE QUEUE AND NOT ON A FRAME. The counts come back by a mapping,

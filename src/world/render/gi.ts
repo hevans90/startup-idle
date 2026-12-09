@@ -332,7 +332,7 @@ struct LocalUniforms {
 // The night's grade (a: the light alone); the light's reach in tiles, how far toward the eye to look for what
 // stands there (tiles), and how many heights; the heights; the map in tiles, its lowest ground, and how the
 // heights are packed.
-struct Sheet { uGrade: vec4<f32>, uMap: vec4<f32>, uHeights: vec4<f32>, uScene: vec4<f32> };
+struct Sheet { uGrade: vec4<f32>, uMap: vec4<f32>, uHeights: vec4<f32>, uScene: vec4<f32>, uBox: vec4<f32> };
 @group(2) @binding(0) var<uniform> sheet : Sheet;
 @group(2) @binding(1) var uLight : texture_2d<f32>;
 @group(2) @binding(2) var uLightSampler : sampler;
@@ -386,11 +386,14 @@ fn layerAt(q: vec2<f32>, l: f32) -> vec3<f32> {
   let n = sheet.uMap.w;
   let size = vec2<f32>(textureDimensions(uLight));
   let w = size.x / n;
-  let uv = q / sheet.uMap.xy;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { return vec3<f32>(0.0); }
+  // (The texture is of the box round the lamps and no more of the map: past it there is no light, and over the
+  // half texel either side of its edge the light runs out, as it did into the dark the whole map's texture held.)
+  let t = (q - sheet.uBox.xy) / sheet.uMap.xy * vec2<f32>(w, size.y);
+  let edge = clamp(t + vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(1.0)) * clamp(vec2<f32>(w, size.y) - t + vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+  if (edge.x * edge.y <= 0.0) { return vec3<f32>(0.0); }
   // (Kept half a texel inside its stretch: the next height's light is not blended in at the edge.)
-  let x = clamp(uv.x * w, 0.5, w - 0.5) + l * w;
-  return textureSampleLevel(uLight, uLightSampler, vec2<f32>(x / size.x, uv.y), 0.0).rgb;
+  let x = clamp(t.x, 0.5, w - 0.5) + l * w;
+  return textureSampleLevel(uLight, uLightSampler, vec2<f32>(x / size.x, clamp(t.y, 0.5, size.y - 0.5) / size.y), 0.0).rgb * (edge.x * edge.y);
 }
 // WHAT IS SEEN AT A PIXEL. The sheet lies on the map's plane, but what the eye sees through it may stand nearer
 // and higher: along the line of sight — a tile along both axes for every four half steps up — the nearest thing
@@ -920,15 +923,18 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       const finalBind = device.createBindGroup({ layout: finalPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: finalU } }, { binding: 1, resource: chain[0].view }] });
       return { emitU, emitBind, levels, finalU, finalBind };
     });
-    const light = new TextureSource({ width: px * heights.length, height: py, format: "rgba8unorm", scaleMode: "linear" });
+    // (As big as the box the light is worked out over, a stretch for each height: over the whole map it was 61 MB of a thousand tiles'.)
+    const light = new TextureSource({ width: bx * heights.length, height: by, format: "rgba8unorm", scaleMode: "linear" });
     const lightView = sys.texture!.getGpuSource(light).createView();
     // THE SHEET: the map's plane and as much again all round it, so the night reaches the screen's corners.
     const sheetU = new UniformGroup({
       uGrade: { value: new Float32Array([1, 1, 1, 0]), type: "vec4<f32>" },
-      // (The light's texture covers the probes' grid, which may run a little past the map: in tiles.)
-      uMap: { value: new Float32Array([(px * s0) / Q, (py * s0) / Q, 0, heights.length]), type: "vec4<f32>" },
+      // (The light's texture covers the box's probes: how far they run, and from where, in tiles.)
+      uMap: { value: new Float32Array([(bx * s0) / Q, (by * s0) / Q, 0, heights.length]), type: "vec4<f32>" },
       uHeights: { value: new Float32Array([heights[0] ?? 0, heights[1] ?? 0, heights[2] ?? 0, heights[3] ?? 0]), type: "vec4<f32>" },
       uScene: { value: new Float32Array([w, h, 0, 0]), type: "vec4<f32>" },
+      // (Last, as the shader's struct has it: the box's corner, tiles.)
+      uBox: { value: new Float32Array([box[0] / Q, box[1] / Q, 0, 0]), type: "vec4<f32>" },
     });
     const R = Math.max(w, h) * 3, corners = [[-R, -R], [w + R, -R], [w + R, h + R], [-R, h + R]];
     const verts = new Float32Array(corners.flatMap(([gu, gv]) => [(gu - 0.5 - (gv - 0.5)) * HW * scale, (gu - 0.5 + gv - 0.5) * HH * scale, gu, gv]));
@@ -1129,7 +1135,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       const clock = new Float32Array([f.clock, f.share, 0, 0]);
       s.layers.forEach((l, li) => {
         device.queue.writeBuffer(l.emitU, 32, clock);
-        device.queue.writeBuffer(l.finalU, 0, new Float32Array([options.gain * f.night, li * s.px + s.box[0] / options.spacing, s.box[1] / options.spacing, 0]));
+        device.queue.writeBuffer(l.finalU, 0, new Float32Array([options.gain * f.night, li * s.bx, 0, 0]));
       });
 
       // THE WATER GIVES THE LIGHT BACK: a second sheet over the first, added, where there is water to read.
@@ -1242,8 +1248,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
         const fin = pass(s.lightView, !(all && li === 0), false, li === lastDue && !fieldDue, `gi final ${li}`);
         // (Into the box's place in it, and no further than this height's stretch.)
         {
-          const x0 = Math.round(s.box[0] / options.spacing), y0 = Math.round(s.box[1] / options.spacing);
-          fin.setScissorRect(li * s.px + x0, y0, Math.max(1, Math.min(s.bx, s.px - x0)), Math.max(1, Math.min(s.by, s.py - y0)));
+          fin.setScissorRect(li * s.bx, 0, s.bx, s.by);
         }
         fin.setPipeline(finalPipe); fin.setBindGroup(0, l.finalBind); fin.draw(3);
         fin.end();

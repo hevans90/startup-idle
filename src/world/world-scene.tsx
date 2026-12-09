@@ -702,6 +702,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
    * once it appears rather than waiting for the next pointer move.
    */
   const [sceneEpoch, setSceneEpoch] = useState(0);
+  /** The solver whose falls' places last ran out, so the scene is made again once for it. */
+  const fallsFullFor = useRef<unknown>(null);
   /**
    * BUMPED WHEN THE WATER FIELD IS REPLACED UNDER THE SAME GRID, which is
    * what the first deck on a map does: a field's storeys are fixed when it is
@@ -3222,7 +3224,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const gfl = createGpuFallLayer(bl);
         gfRef.current = gfl;
         sr.sheetTo({
-          verts: () => gfl.verts.map((v) => rend.buffer!.getGPUBuffer(v)),
+          vert: (b) => rend.buffer!.getGPUBuffer(gfl.verts[b]),
           tint: rend.texture.getGpuSource(layer.tint).createView(),
           bands: bl.bands.length,
           cap: gfl.cap,
@@ -3481,6 +3483,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           const vpz = useWorldStore.getState().viewport?.scale.x ?? 1;
           solverRef.current?.sheetScale(scale, nappeStepsAt(2 * HW * scale * vpz));
           drawGpuFalls(gfRef.current, solverRef.current?.sheetCounts() ?? null);
+          // (The falls' places ran out — more new cliffs than the state was made with room for: it is made again, with room. @see FALL_FIELDS)
+          if (solverRef.current?.fallPlaces().full && fallsFullFor.current !== solverRef.current) { fallsFullFor.current = solverRef.current; setSceneEpoch((e) => e + 1); }
         } else {
           drawFalls(faRef.current, field.columns, box, white, drift);
         }

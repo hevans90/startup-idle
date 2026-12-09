@@ -90,7 +90,7 @@ import {
   CARRIED_BACK, CARRY_ROLL, DEPTH_ROLL, FALL_OUT_BACK, FALL_OUT_MAX, FALL_OUT_STRIDE,
   FIELDS, REDUCE_SLOTS, SPAWNED_SLOT, TILE, SPAWN_MAX, SPAWN_STRIDE, WANT_MAX,
   copyOut, createGpuState, runsOf,
-  readField, upload, uploadArrivals, writeConsts, type FieldName, type Sink,
+  readField, sendSlots, slotEdges, unpackFall, upload, uploadArrivals, writeConsts, type FieldName, type Sink,
 } from "./state";
 import { FALL_MIN } from "../falls";
 import { dripRoom } from "../drips";
@@ -255,7 +255,7 @@ export type SheetTo = {
    * copy went somewhere real and nothing drew it: sheets in the pass's own
    * buffer, zeroes in every buffer a mesh reads, and a map with no falls on it.
    */
-  verts: () => readonly GPUBuffer[];
+  vert: (band: number) => GPUBuffer;
   tint: GPUTextureView;
   bands: number;
   /** Quads a band may hold. @see createSheet */
@@ -340,6 +340,8 @@ export type GpuWater = {
    * nothing where the scale has not moved. @see SheetTo
    */
   sheetScale: (scale: number, steps?: number) => void;
+  /** The falls' places: how many edges have one, how many there is room for, and whether an edge wanted one and got none (the state is then to be made again, with room). @see FALL_FIELDS */
+  fallPlaces: () => { given: number; room: number; full: boolean };
   destroy: () => void;
 };
 
@@ -831,9 +833,8 @@ export function createGpuWater(
     /** How many lips the list actually carried. @see lipCap */
     let lips = 0;
     if (!fallList) {
-      put("air", s2.air);
-      put("front", s2.front);
-      put("head", s2.head);
+      // (These three come back by place, not by edge. @see FALL_FIELDS)
+      for (const name of ["air", "front", "head"] as const) unpackFall(state, raw.subarray(state.offset[name], state.offset[name] + state.slotN), s2[name]);
       put("throwX", s2.throwX);
       put("throwY", s2.throwY);
       // Whole arrays, from a source that keeps no record — so the first
@@ -1340,10 +1341,12 @@ export function createGpuWater(
       const spans = (rows: readonly [number, number] | null) => rows === null ? undefined
         : rows[0] > rows[1] ? [] : Array.from({ length: field.layers }, (_, a) => [(a * field.cells + rows[0] * field.nx) * 4, (a * field.cells + (rows[1] + 1) * field.nx) * 4 - 1] as const);
       if (field.groundRev !== sentGround) {
-        const within = spans(groundRowsSince(field, sentGround));
+        const rowsWere = groundRowsSince(field, sentGround), within = spans(rowsWere);
         sentGround = field.groundRev;
         // (The run of it that differs from what was sent: an edit moves a few columns. @see gpu-part)
         writeRun(device, state.field, state.offset.ground * 4, field.ground, sentOf.ground, within);
+        // (And a place among the falls for every edge the ground now makes a cliff of. @see slotEdges)
+        sendSlots(state, slotEdges(state, field, rowsWere));
       }
       // THE SAME DEAL FOR THE RIM, which moves when the map does: an inflow is
       // a level over the ground beneath it, so raising a river's mouth raises
@@ -1602,7 +1605,7 @@ export function createGpuWater(
     // last; nothing it writes is read here. @see createSheet
     if (sheet && on("sheet") && sheetAt) {
       sheet.encode(enc, state, lipCap);
-      sheet.spill(enc, sheetAt.verts());
+      sheet.spill(enc, sheetAt.vert);
     }
     // AND THE DEPTHS THE HOST ASKED FOR, off the water this frame ended with.
     // After every substep for the same reason the readout below is: an answer
@@ -1667,6 +1670,7 @@ export function createGpuWater(
       );
     },
     last: () => frame,
+    fallPlaces: () => ({ given: state.slotN - 1, room: state.slotEdge.length - 1, full: state.fallFull }),
     deviceField: (name) => readField(state, name),
     requestFull: () => { fullAsked = true; },
     stamp: (label) => (dead ? undefined : state.stamps?.take(label)),

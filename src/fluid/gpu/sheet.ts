@@ -467,7 +467,7 @@ export type SheetPass = {
    * Only as far as each band had quads LAST frame, padded, so this moves about
    * a quarter of a megabyte rather than the buffer's whole four and a half.
    */
-  spill: (enc: GPUCommandEncoder, dests: readonly GPUBuffer[]) => void;
+  spill: (enc: GPUCommandEncoder, dest: (band: number) => GPUBuffer, whole?: boolean) => void;
   /** How many quads each band holds, for the draw. */
   counts: GPUBuffer;
   /** What the pass wrote, before it was spilled per band. For a harness. */
@@ -643,20 +643,22 @@ export function createSheet(
       new Int32Array(buf, 32, 4).set([steps, groundMode() === "smooth" ? 1 : 0, 0, 0]);
       device.queue.writeBuffer(uniform, 0, buf);
     },
-    spill: (enc, dests) => {
+    spill: (enc, dest, whole = false) => {
       const per = cap * QUAD_WORDS * 4;
-      for (let b = 0; b < dests.length && b < bands; b++) {
+      for (let b = 0; b < bands; b++) {
         // PADDED, because the count is a frame old and this frame's band may
         // have grown. What is copied past its quads is what the clear left,
         // which draws nothing.
-        const had = seen ? (seen[b] ?? 0) : cap;
+        // (No count yet: none, unless the whole is asked for — a band's buffer is asked for only here, so a band
+        // that never holds a fall never has one on the device: two thousand of them were 70 MB at a thousand tiles.)
+        const had = seen ? (seen[b] ?? 0) : whole ? cap : 0;
         // AND A BAND WITH NONE IS NOT COPIED: its mesh draws what this count
         // says, so nothing would be read of it. Every band's spare copied,
         // every frame, was two hundred copies on a map with no fall on it.
         // @see drawGpuFalls
         if (had <= 0) continue;
         const want = Math.min(cap, had + 32);
-        enc.copyBufferToBuffer(quads, b * per, dests[b], 0, want * QUAD_WORDS * 4);
+        enc.copyBufferToBuffer(quads, b * per, dest(b), 0, want * QUAD_WORDS * 4);
       }
     },
     encode: (enc, s, lips) => {

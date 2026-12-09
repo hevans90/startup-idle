@@ -48,8 +48,10 @@ ${STATE_WGSL}
 
 /** Claim a slot in the index. Past the end, the edge is dropped. */
 fn claim(k: i32) {
+  // (An edge with no place among the falls cannot fall, and the list is as long as the places. @see FALL_FIELDS)
+  if (fallAt(k) == 0) { return; }
   let n = atomicAdd(&reduce[${CLIFFN_SLOT}], 1);
-  if (n < nx() * ny() * 2 * slots() * slots()) { setCliff(n, f32(k)); }
+  if (n < consts.o19.w) { setCliff(n, f32(k)); }
 }
 
 /** The smoothed launch for one slot — see the long note this carries. */

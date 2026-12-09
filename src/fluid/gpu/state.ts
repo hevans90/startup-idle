@@ -60,7 +60,7 @@ import {
   MATERIAL_SLOTS, MAX_FLOW_SPEED, rimLength, type Arrivals, type ColumnField,
   GUSTS,
 } from "../columns";
-import { FALL_STOP, FALL_THROW, LATCH_ROW } from "../falls";
+import { CLING, FALL_MIN, FALL_STOP, FALL_THROW, LATCH_ROW } from "../falls";
 import type { Stamps } from "./stamps";
 
 /** A number WGSL will read as an f32 — an integer needs its point. */
@@ -441,8 +441,26 @@ export const FIELDS = [
   // WHAT IS DRAWN OF A SLOT: its water and its ice together, which is where its surface is. Written with every
   // depth (@see setDepth), and what the depth's texture is filled from. @see copyOut
   "shown",
+  // WHERE EACH EDGE KEEPS ITS FALL, or nought for an edge that has none: a place in the eight arrays a fall is
+  // made of, which are as long as the cliffs are many and not as the map is wide. The host's, sent. @see FALL_FIELDS
+  "edgeSlot",
 ] as const;
 export type FieldName = (typeof FIELDS)[number];
+
+/**
+ * THE ARRAYS A FALL IS MADE OF, KEPT ONLY WHERE THERE IS A CLIFF.
+ *
+ * Each was a number for every edge of every pair of storeys — sixteen words a column at one storey, sixty four at
+ * two, a quarter of the whole state and then a third of it — and a fall can only be where the ground makes a cliff
+ * (@see createCliffs), which is a small share of any map's edges. So an edge that can fall is given a place by the
+ * host (`edgeSlot`: nought is none, and place nought of each array is never written, and holds a fall at rest), and
+ * the arrays are as long as there are places. A place once given is kept: water in the air over an edge the ground
+ * no longer makes a cliff of goes on falling. @see slotEdges
+ */
+export const FALL_FIELDS = ["air", "front", "head", "frontSpeed", "headSpeed", "since", "shed", "falling"] as const;
+const isFall = (name: FieldName): name is (typeof FALL_FIELDS)[number] => (FALL_FIELDS as readonly string[]).includes(name);
+/** Places over what the map's cliffs need when its state is made: for the cliffs an edit makes. Past them the state is made again. @see GpuState.fallFull */
+const FALL_SPARE = 1.5, FALL_SPARE_MIN = 16384, FALL_SPARE_SHARE = 1 / 16;
 
 export type GpuState = {
   device: GPUDevice;
@@ -516,6 +534,12 @@ export type GpuState = {
   floats: number;
   /** Whether nothing has been written to `field` yet: it is all nought, as the device made it. @see upload */
   blank: boolean;
+  /** Each edge's place among the falls (nought: none), the edge each place is of, and how many are given (the first, never given, counted). @see FALL_FIELDS */
+  edgeSlot: Int32Array;
+  slotEdge: Int32Array;
+  slotN: number;
+  /** Whether an edge wanted a place and there was none left: the state is to be made again, with room. */
+  fallFull: boolean;
   destroy: () => void;
 };
 
@@ -559,6 +583,8 @@ export type PassUniforms = {
  */
 export function fieldSizes(
   nx: number, ny: number, layers: number, wind: number,
+  /** Places for falls, the unwritten first among them; every edge's, where it is not said. @see FALL_FIELDS */
+  fallCap = nx * ny * layers * layers * 2 + 1,
 ): Record<FieldName, number> {
   const cells = nx * ny;
   const slotCells = cells * layers;
@@ -571,17 +597,18 @@ export function fieldSizes(
     windX: wind * CONSTS_SLOTS, windY: wind * CONSTS_SLOTS,
     keepOf: MATERIAL_SLOTS * CONSTS_SLOTS,
     // `air` is per EDGE of a slot PAIR — the CPU's own index, plane first.
-    delta: slotCells, air: pairCells * 2, bestMat: slotCells,
+    delta: slotCells, air: fallCap, bestMat: slotCells,
     rate: slotCells, breakAge: slotCells, broke: slotCells,
     // THE DIFFUSION'S SCRATCH, per slot PAIR: it runs on one plane's fluxes
     // at a time and the host walks the planes one at a time reusing a
     // column's worth. On the device every plane is in flight at once, so each
     // needs its own. @see diffuse
     velo: pairCells, iterA: pairCells, iterB: pairCells,
-    front: pairCells * 2, head: pairCells * 2, frontSpeed: pairCells * 2,
-    headSpeed: pairCells * 2, since: pairCells * 2, shed: pairCells * 2,
+    front: fallCap, head: fallCap, frontSpeed: fallCap,
+    headSpeed: fallCap, since: fallCap, shed: fallCap,
     throwX: slotCells, throwY: slotCells,
-    cliff: pairCells * 2, cliffCol: slotCells,
+    // (The list of cliffs is of edges with a place among the falls: no longer than those are many.)
+    cliff: fallCap, cliffCol: slotCells,
     fallOut: FALL_OUT_MAX * FALL_OUT_STRIDE,
     // A word to four columns, and the map's width is a multiple of four.
     matByte: Math.ceil(slotCells / 4),
@@ -603,17 +630,84 @@ export function fieldSizes(
     // ground it is the ceiling of. @see ColumnField.roof
     roof: slotCells,
     slotMask: cells,
-    falling: pairCells * 2,
+    falling: fallCap,
     // Whole rows of LATCH_ROW bytes, so the copy never reads past the field.
     fallByte: Math.ceil((pairCells * 2) / LATCH_ROW) * (LATCH_ROW / 4),
     tileOn: tileCount(nx, ny), tileList: tileCount(nx, ny),
     ice: slotCells, iceIn: slotCells, over: slotCells, under: slotCells, underIn: slotCells, shown: slotCells,
+    edgeSlot: pairCells * 2,
   };
 }
 
 /** The whole state buffer, in bytes. @see fieldSizes */
 export const stateBytes = (nx: number, ny: number, layers: number, wind: number) =>
   Object.values(fieldSizes(nx, ny, layers, wind)).reduce((a, n) => a + n, 0) * 4;
+
+/**
+ * Every edge the ground makes a cliff of, in rows `y0`…`y1` of the map: the device's own rule (@see createCliffs),
+ * a hair wider so that no edge it takes for one is left out.
+ */
+function cliffEdges(f: ColumnField, y0: number, y1: number, each: (k: number) => void) {
+  const { nx, ny, layers: L } = f, cells = nx * ny, g = f.ground, r = f.roof, min = FALL_MIN - 1e-4;
+  for (let a = 0; a < L; a++) for (let b = 0; b < L; b++) {
+    const pa = a * cells, pb = b * cells, pk = (a * L + b) * cells;
+    for (let y = Math.max(0, y0); y <= Math.min(ny - 1, y1); y++) for (let x = 0; x < nx; x++) {
+      const i = y * nx + x, ia = pa + i, ga = g[ia], ra = r[ia];
+      if (x + 1 < nx) { const j = pb + i + 1; if (Math.min(ra, r[j]) > Math.max(ga, g[j]) && Math.abs(ga - g[j]) >= min) each((pk + i) * 2); }
+      if (y + 1 < ny) { const j = pb + i + nx; if (Math.min(ra, r[j]) > Math.max(ga, g[j]) && Math.abs(ga - g[j]) >= min) each((pk + i) * 2 + 1); }
+    }
+  }
+}
+/** Every edge with anything of a fall on it, as the host holds them. */
+function fallingEdges(f: ColumnField, each: (k: number) => void) {
+  const s2 = f.falls, n = f.nx * f.ny * f.layers * f.layers * 2;
+  for (let k = 0; k < n; k++) if (s2.air[k] || s2.front[k] || s2.head[k] || s2.frontSpeed[k] || s2.headSpeed[k] || s2.since[k] < CLING || s2.shed[k] || s2.falling[k]) each(k);
+}
+/** How many edges of a field want a place among the falls. */
+function fallEdges(f: ColumnField): number {
+  let n = 0;
+  cliffEdges(f, 0, f.ny - 1, () => { n++; });
+  fallingEdges(f, () => { n++; });
+  return n;
+}
+/**
+ * GIVE A PLACE TO EVERY EDGE THAT CAN FALL and has none: those the ground makes a cliff of in rows `rows` (all of
+ * the map, unsaid), and with `held` those the host holds a fall on. @returns the edges newly placed, for sending.
+ */
+export function slotEdges(s: GpuState, f: ColumnField, rows?: readonly [number, number] | null, held = false): number[] {
+  const fresh: number[] = [], tab = s.edgeSlot, cap = s.slotEdge.length;
+  const want = (k: number) => {
+    if (tab[k] !== 0) return;
+    if (s.slotN >= cap) { s.fallFull = true; return; }
+    tab[k] = s.slotN; s.slotEdge[s.slotN++] = k; fresh.push(k);
+  };
+  // (A row's edges down are of it and the row after: a row that changed changes the edges of the row before too.)
+  cliffEdges(f, rows ? rows[0] - 1 : 0, rows ? rows[1] : f.ny - 1, want);
+  if (held) fallingEdges(f, want);
+  return fresh;
+}
+/** Send the places of `edges` (as slotEdges gave them): one write where they are few, their whole stretch where many. */
+export function sendSlots(s: GpuState, edges: readonly number[]) {
+  if (!edges.length) return;
+  const q = s.device.queue, at = s.offset.edgeSlot;
+  if (edges.length <= 256) { for (const k of edges) q.writeBuffer(s.field, (at + k) * 4, new Float32Array([s.edgeSlot[k]])); return; }
+  let lo = edges[0], hi = edges[0];
+  for (const k of edges) { if (k < lo) lo = k; if (k > hi) hi = k; }
+  q.writeBuffer(s.field, (at + lo) * 4, Float32Array.from(s.edgeSlot.subarray(lo, hi + 1)));
+}
+/** One of a fall's arrays as the device keeps it: by place. @see FALL_FIELDS */
+function packFall(s: GpuState, dense: ArrayLike<number>, rest = 0): Float32Array {
+  const out = new Float32Array(s.slotN);
+  // (The first place is what an edge with none reads: a fall at rest.)
+  out[0] = rest;
+  for (let n = 1; n < s.slotN; n++) out[n] = dense[s.slotEdge[n]];
+  return out;
+}
+/** And back: `packed` (from its place nought) laid out by edge into `into`, nought wherever no place is. */
+export function unpackFall(s: GpuState, packed: ArrayLike<number>, into: { fill: (v: number) => unknown; [k: number]: number }, rest = 0) {
+  into.fill(rest);
+  for (let n = 1; n < s.slotN; n++) into[s.slotEdge[n]] = packed[n];
+}
 
 export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
   const cells = f.nx * f.ny;
@@ -634,7 +728,9 @@ export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
   // slot goes into the OFFSET the constants already carry — so no shader
   // changes at all. @see CONSTS_SLOTS
   const wind = f.windX.length;
-  const sizes = fieldSizes(f.nx, f.ny, layers, wind);
+  const edges = cells * layers * layers * 2;
+  const fallCap = Math.min(edges + 1, Math.ceil(fallEdges(f) * FALL_SPARE) + Math.max(FALL_SPARE_MIN, Math.ceil(edges * FALL_SPARE_SHARE)));
+  const sizes = fieldSizes(f.nx, f.ny, layers, wind, fallCap);
   const offset = {} as Record<FieldName, number>;
   let at = 0;
   for (const name of FIELDS) {
@@ -675,6 +771,7 @@ export function createGpuState(device: GPUDevice, f: ColumnField): GpuState {
     // answer does not pay for a query set it never reads. @see createStamps
     stamps: null,
     offset, length: sizes, floats: at, blank: true,
+    edgeSlot: new Int32Array(edges), slotEdge: new Int32Array(fallCap), slotN: 1, fallFull: false,
     destroy: () => {
       field.destroy(); reduce.destroy(); acc.destroy(); consts.destroy();
     },
@@ -1059,26 +1156,29 @@ export function upload(s: GpuState, f: ColumnField) {
   put("iterA", f.iterA);
   put("iterB", f.iterB);
   const s2 = f.falls;
-  put("front", s2.front);
-  put("head", s2.head);
-  put("frontSpeed", s2.frontSpeed);
-  put("headSpeed", s2.headSpeed);
-  put("since", s2.since);
-  put("shed", s2.shed);
+  // (Every edge that can fall its place, before any fall is sent to one. @see FALL_FIELDS)
+  slotEdges(s, f, null, true);
+  put("edgeSlot", Float32Array.from(s.edgeSlot));
+  put("front", packFall(s, s2.front));
+  put("head", packFall(s, s2.head));
+  put("frontSpeed", packFall(s, s2.frontSpeed));
+  put("headSpeed", packFall(s, s2.headSpeed));
+  put("since", packFall(s, s2.since, CLING));
+  put("shed", packFall(s, s2.shed));
   put("throwX", s2.throwX);
   put("throwY", s2.throwY);
 
   // The cliff index is integers, and rides here as floats like `material`:
   // an index up to a few hundred thousand is exact in f32 to 2^24.
   let idx = cliffScratch.get(f);
-  if (!idx || idx.length !== s2.cliff.length) {
-    idx = new Float32Array(s2.cliff.length);
+  if (!idx || idx.length !== s.length.cliff) {
+    idx = new Float32Array(s.length.cliff);
     cliffScratch.set(f, idx);
   }
   idx.fill(-1);
-  for (let k = 0; k < s2.cliffN; k++) idx[k] = s2.cliff[k];
+  for (let k = 0; k < s2.cliffN && k < idx.length; k++) idx[k] = s2.cliff[k];
   put("cliff", idx);
-  put("air", f.falls.air);
+  put("air", packFall(s, f.falls.air));
   // `bestMat` is a Uint8Array on the CPU and rides here as floats, the same
   // way `material` does and for the same reason.
 
@@ -1104,7 +1204,7 @@ export function upload(s: GpuState, f: ColumnField) {
   // The fall latch, READ BEFORE IT IS WRITTEN for the same reason, and per
   // edge so it is longer than the scratch above. @see FALL_STOP
   // Bytes on the host, floats here, and the host's is padded to whole rows.
-  put("falling", Float32Array.from(s2.falling.subarray(0, s.length.falling)));
+  put("falling", packFall(s, s2.falling));
 }
 
 /**
@@ -1192,7 +1292,7 @@ export function writeConsts(
   // The ice: where it is kept, whether any of it is looked at, and how warm it is over the water. @see fluid/ice
   i32[92] = o.ice; i32[93] = u.iced ? 1 : 0; f32[94] = u.iceTemp ?? MILD; i32[95] = o.shown;
   i32[96] = o.iceIn; i32[97] = o.over; i32[98] = o.under; f32[99] = u.iceSnow ?? 0;
-  i32[100] = o.underIn; f32[101] = u.iceSpeed ?? 1;
+  i32[100] = o.underIn; f32[101] = u.iceSpeed ?? 1; i32[102] = o.edgeSlot; i32[103] = s.length.cliff;
   // The gusts: each one's phase, how hard it blows (under nought: the wind as sent is read), tiles a wind cell.
   f32[104] = u.gusts?.phase[0] ?? 0; f32[105] = u.gusts?.phase[1] ?? 0; f32[106] = u.gusts ? u.gusts.amp : -1; f32[107] = u.gusts?.cell ?? 1;
   s.device.queue.writeBuffer(s.consts, (slot % CONSTS_SLOTS) * CONSTS_STRIDE, buf);
@@ -1247,6 +1347,8 @@ export async function readField(
   const out = new Float32Array(staging.getMappedRange().slice(0));
   staging.unmap();
   staging.destroy();
+  // (A fall's array comes back by place: laid out by edge, as every reader of one has it. @see FALL_FIELDS)
+  if (isFall(name)) { const dense = new Float32Array(s.edgeSlot.length); unpackFall(s, out, dense, name === "since" ? CLING : 0); return dense; }
   return out;
 }
 
@@ -1290,7 +1392,7 @@ struct Consts {
   o16: vec4<i32>,        // tiles: whether walked, tileOn, tileList, reach
   o17: vec4<i32>,        // ice: offset, whether looked at, the warmth over the water (a float's bits); shown: offset
   o18: vec4<i32>,        // offsets: iceIn (what drifted into a slot, less what drifted out), over, under; the snow lying (a float's bits)
-  o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out); how hurried the ice is (a float's bits)
+  o19: vec4<i32>,        // offset: underIn (what ran in under a slot's sheet, less what ran out); how hurried the ice is (a float's bits); edgeSlot: offset; how long the list of cliffs may be
   gust: vec4<f32>,       // the two gusts' phases, how hard the wind blows (under nought: read as sent), tiles a wind cell
 };
 
@@ -1318,6 +1420,9 @@ fn tileOnAt(t: i32) -> bool { return field[consts.o16.y + t] != 0.0; }
 fn setTileOn(t: i32, v: f32) { field[consts.o16.y + t] = v; }
 fn tileListAt(k: i32) -> i32 { return i32(field[consts.o16.z + k]); }
 fn setTileList(k: i32, t: i32) { field[consts.o16.z + k] = f32(t); }
+// AN EDGE'S PLACE AMONG THE FALLS, nought for none: place nought of each of a fall's arrays is never written, so
+// it reads as nothing, and a write to it is not made. @see FALL_FIELDS
+fn fallAt(k: i32) -> i32 { return i32(field[consts.o19.z + k]); }
 fn tileOf(x: i32, y: i32) -> i32 { return (y / ${TILE}) * tilesAcross() + x / ${TILE}; }
 
 // WHETHER A NEIGHBOUR WAS WALKED this substep. One that was not carries
@@ -1379,7 +1484,7 @@ ${GUSTS.map((g, k) => `  { let d = vec2<f32>(${g.dx}, ${g.dy}); v += d * (consts
 }
 fn keepOfAt(i: u32) -> f32 { return field[consts.o2.x + i32(i)]; }
 fn deltaAt(i: i32) -> f32 { return field[consts.o2.y + i]; }
-fn airAt(k: i32) -> f32 { return field[consts.o2.z + k]; }
+fn airAt(k: i32) -> f32 { return field[consts.o2.z + fallAt(k)]; }
 fn bestMatAt(i: i32) -> f32 { return field[consts.o2.w + i]; }
 fn dryDepth() -> f32 { return consts.c.x; }
 fn fallMin() -> f32 { return consts.c.y; }
@@ -1658,8 +1763,8 @@ fn setCapX(i: i32, v: f32) { field[consts.o8.z + i] = v; }
 fn setCapY(i: i32, v: f32) { field[consts.o8.w + i] = v; }
 fn cliffColAt(i: i32) -> f32 { return field[consts.o9.x + i]; }
 /** Whether edge k was falling when the frame began. The latch, see FALL_STOP. */
-fn fallingAt(k: i32) -> f32 { return field[consts.o14.z + k]; }
-fn setFalling(k: i32, v: f32) { field[consts.o14.z + k] = v; }
+fn fallingAt(k: i32) -> f32 { return field[consts.o14.z + fallAt(k)]; }
+fn setFalling(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o14.z + n] = v; } }
 fn setFallByte(n: i32, v: u32) { field[consts.o14.w + n] = bitcast<f32>(v); }
 /** The arrivals list: how many, and the nth one's five numbers. */
 fn arriveCount() -> i32 { return consts.o9.z; }
@@ -1765,12 +1870,12 @@ fn scatterOf(k: i32, speed: f32, salt: i32) -> f32 {
 }
 fn cliffN() -> i32 { return consts.o6.w; }
 
-fn frontAt(k: i32) -> f32 { return field[consts.o4.z + k]; }
-fn headAt(k: i32) -> f32 { return field[consts.o4.w + k]; }
-fn frontSpeedAt(k: i32) -> f32 { return field[consts.o5.x + k]; }
-fn headSpeedAt(k: i32) -> f32 { return field[consts.o5.y + k]; }
-fn sinceAt(k: i32) -> f32 { return field[consts.o5.z + k]; }
-fn shedAt(k: i32) -> f32 { return field[consts.o5.w + k]; }
+fn frontAt(k: i32) -> f32 { return field[consts.o4.z + fallAt(k)]; }
+fn headAt(k: i32) -> f32 { return field[consts.o4.w + fallAt(k)]; }
+fn frontSpeedAt(k: i32) -> f32 { return field[consts.o5.x + fallAt(k)]; }
+fn headSpeedAt(k: i32) -> f32 { return field[consts.o5.y + fallAt(k)]; }
+fn sinceAt(k: i32) -> f32 { return field[consts.o5.z + fallAt(k)]; }
+fn shedAt(k: i32) -> f32 { return field[consts.o5.w + fallAt(k)]; }
 fn throwXAt(i: i32) -> f32 { return field[consts.o6.x + i]; }
 fn throwYAt(i: i32) -> f32 { return field[consts.o6.y + i]; }
 fn cliffAt(n: i32) -> i32 { return i32(field[consts.o6.z + n]); }
@@ -1782,21 +1887,21 @@ fn setFallOut(n: i32, part: i32, v: f32) {
 }
 fn setCliff(n: i32, v: f32) { field[consts.o6.z + n] = v; }
 
-fn setFront(k: i32, v: f32) { field[consts.o4.z + k] = v; }
-fn setHead(k: i32, v: f32) { field[consts.o4.w + k] = v; }
-fn setFrontSpeed(k: i32, v: f32) { field[consts.o5.x + k] = v; }
-fn setHeadSpeed(k: i32, v: f32) { field[consts.o5.y + k] = v; }
-fn setSince(k: i32, v: f32) { field[consts.o5.z + k] = v; }
-fn setShed(k: i32, v: f32) { field[consts.o5.w + k] = v; }
+fn setFront(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o4.z + n] = v; } }
+fn setHead(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o4.w + n] = v; } }
+fn setFrontSpeed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.x + n] = v; } }
+fn setHeadSpeed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.y + n] = v; } }
+fn setSince(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.z + n] = v; } }
+fn setShed(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o5.w + n] = v; } }
 fn setThrowX(i: i32, v: f32) { field[consts.o6.x + i] = v; }
 fn setThrowY(i: i32, v: f32) { field[consts.o6.y + i] = v; }
-fn setAir(k: i32, v: f32) { field[consts.o2.z + k] = v; }
+fn setAir(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o2.z + n] = v; } }
 
 fn setFx(i: i32, v: f32) { field[consts.o0.w + i] = v; }
 fn setFy(i: i32, v: f32) { field[consts.o1.x + i] = v; }
 fn setScale(i: i32, v: f32) { field[consts.o1.y + i] = v; }
 fn setDelta(i: i32, v: f32) { field[consts.o2.y + i] = v; }
-fn addAir(k: i32, v: f32) { field[consts.o2.z + k] = field[consts.o2.z + k] + v; }
+fn addAir(k: i32, v: f32) { let n = fallAt(k); if (n > 0) { field[consts.o2.z + n] = field[consts.o2.z + n] + v; } }
 fn setBestMat(i: i32, v: f32) { field[consts.o2.w + i] = v; }
 
 /**
@@ -1837,6 +1942,9 @@ fn dropAt(i: i32, axis: i32, a: i32, b: i32) -> f32 {
   let jx = select(x, x + 1, axis == 0);
   let jy = select(y + 1, y, axis == 0);
   if (jx >= nx() || jy >= ny()) { return 0.0; }
+  // (An edge with no place among the falls has nowhere to keep water in the air: it is no drop, and what crosses
+  // it runs as over any other edge. None is, that the ground makes a cliff of. @see FALL_FIELDS)
+  if (fallAt((pairBase(a, b) + i) * 2 + axis) == 0) { return 0.0; }
   let ia = slotBase(a) + i;
   let jb = slotBase(b) + jy * nx() + jx;
   // FALL_MIN TO START, FALL_STOP TO KEEP GOING, off the latch the cliffs pass
