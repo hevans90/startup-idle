@@ -1836,8 +1836,6 @@ const BLADE_F = 45.0;
 // must not be.
 var<private> gScreen: vec2<f32>;
 var<private> gScreenFp: f32;
-// Whether any rock, grass or sand was laid at this pixel: what the moving view's copy does not answer for. @see rockAt
-var<private> gRock: f32;
 
 // The ground point under a screen point, on level ground at height z (half steps).
 fn groundAt(sp: vec2<f32>, z: f32) -> vec2<f32> {
@@ -1886,9 +1884,6 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
 }
 // Grass at density dens (1 a lawn, 0 none) over under, the ground it thins out onto.
 fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
-  // (Not out of the moving view's copy: @see rockAt.)
-  gRock = 1.0;
-  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   var c = grassBase(p);
   // (Where flowers stand in drifts, how thick, and of what colour: set with the meadow, read by the flowers below.)
   var drift = 0.0; var driftCol = vec3<f32>(0.0);
@@ -1993,9 +1988,6 @@ fn dirtAt(p: vec2<f32>, fp: f32) -> vec3<f32> {
   return c;
 }
 fn sandAt(p: vec2<f32>, fp: f32) -> vec3<f32> {
-  // (Not out of the moving view's copy: @see rockAt.)
-  gRock = 1.0;
-  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   var c = vec3<f32>(216.0, 209.0, 158.0) / 255.0;
   c = c * (0.95 + 0.08 * vnoise(p * 0.6 + 23.0));
   // Ripples, wandering — as near as they show.
@@ -2107,13 +2099,6 @@ fn topColour(p: vec2<f32>, fp: f32) -> vec3<f32> {
 // and the sun; dark where it is shut in. (Reckoned from noise a pixel at a time it cost more and was a smooth
 // surface with lines on it.) Stains run down it; grain close up.
 fn rockAt(p: vec2<f32>, z: f32, groundFp: f32) -> vec3<f32> {
-  // NEVER OUT OF THE MOVING VIEW'S COPY. That copy has half the window's pixels each way, and rock has
-  // detail a pixel wide (and grass and sand their blades and grains: the same rule, there): read from it the rock was a size softer while the view moved and sharp
-  // again when it stopped — at every notch of a wheel, a flicker between two sizes of the same picture. So a pixel
-  // with rock in it is marked as one the copy cannot answer for (@see mainFragment) and is worked out here, at the
-  // window's own pixels, moving or still; in the copy itself it is not worked out at all.
-  gRock = 1.0;
-  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   // ITS PIXEL IS THE SCREEN'S: the rock is laid across the screen, so how much of it a pixel covers is how much of
   // the screen it does — not of the ground, which on a steep face hardly moves from one pixel to the next while the
   // face runs on up the screen (read off the ground, the picture was drawn several sizes too sharp and shimmered).
@@ -2223,14 +2208,11 @@ fn wallColour(p: vec2<f32>, kind: f32, depth: f32, fp: f32) -> vec3<f32> {
 fn mainFragment(@builtin(position) vAt: vec4<f32>, @location(0) vGround: vec2<f32>, @location(1) vWall: vec2<f32>, @location(2) vTint: vec4<f32>, @location(3) vWorld: vec2<f32>, @location(4) vSteep: f32) -> @location(0) vec4<f32> {
   let c = groundColour(vAt, vGround, vWall, vTint, vWorld, vSteep);
   let cm = gcache.uCacheMode.x;
-  // (Rock, in the moving view's copy: not a pixel it answers for. @see rockAt)
-  let own = gcache.uCacheMode.y < 0.5 || gRock < 0.5;
-  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 60.0 / 255.0, vWall.x <= 2.5 && c.a > 0.999 && own)); }
+  if (cm > 0.5 && cm < 1.5) { return vec4<f32>(c.rgb, select(1.0, 60.0 / 255.0, vWall.x <= 2.5 && c.a > 0.999)); }
   return c;
 }
 
 fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec4<f32>, vWorld: vec2<f32>, vSteep: f32) -> vec4<f32> {
-  gRock = 0.0;
   gScreen = vWorld * ground.uMap.z;
   let fs = fwidth(gScreen);
   gScreenFp = max(fs.x, fs.y) * 1.5;
@@ -2259,7 +2241,34 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
       // worked out where that was off the copy's edge. @see ground-cache REACH)
       if (solid) {
         let uv = (vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
-        let c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
+        var c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
+        // (ZOOMED, the copy is read between its pixels: a mean of the four round each point is soft, and the ground
+        // went soft at every notch of a zoom and sharp at its end. Read by a curve through sixteen — nine looks —
+        // it keeps its grain.)
+        if (gcache.uCacheShift.z != 1.0 && abs(c.a * 255.0 - 60.0) < 0.5) {
+          let px = vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy;
+          let p1 = floor(px - 0.5) + 0.5;
+          let f = px - p1;
+          let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+          let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+          let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+          let w3 = f * f * (-0.5 + 0.5 * f);
+          let w12 = w1 + w2;
+          let t0 = (p1 - 1.0) * gcache.uCacheMode.zw;
+          let t3 = (p1 + 2.0) * gcache.uCacheMode.zw;
+          let t12 = (p1 + w2 / w12) * gcache.uCacheMode.zw;
+          var s = textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t0.y), 0.0) * (w0.x * w0.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t0.y), 0.0) * (w12.x * w0.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t0.y), 0.0) * (w3.x * w0.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t12.y), 0.0) * (w0.x * w12.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t12.y), 0.0) * (w12.x * w12.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t12.y), 0.0) * (w3.x * w12.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t3.y), 0.0) * (w0.x * w3.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t3.y), 0.0) * (w12.x * w3.y);
+          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t3.y), 0.0) * (w3.x * w3.y);
+          // (All sixteen under one whole face, or the four's mean stands.)
+          if (abs(s.a * 255.0 - 60.0) < 0.25) { c = vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a); }
+        }
         let rim = gcache.uCacheMode.zw * 2.0;
         if (abs(c.a * 255.0 - 60.0) < 0.5 && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
       }

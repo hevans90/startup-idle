@@ -30,38 +30,34 @@
  * difference and that frame is worked out in full.
  */
 import {
-  Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader, type UniformGroup,
+  Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader,
 } from "pixi.js";
 import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
 import type { Ranged } from "./mesh-range";
 
 /** The least time between two copies made for the year's and the weather's small steps alone, ms. @see GroundMesh.drift */
 const DRIFT_EVERY = 10000;
-/** Frames a view must hold before it is copied: a pan's pause is not a stop. */
+/** Frames a view must hold before a copy is begun for the place it holds: a pan's pause is not a stop. */
 const STILL = 2;
 /**
- * And how long, ms: the whole copy is the ground worked out in full at every pixel of the window, in one frame —
- * a frame of twenty milliseconds, close in. Made after two frames held, it was made at every pause between two
- * notches of a wheel and between two cells of a stroke with a tool, and thrown away at the next: a zoom and an
- * edit stuttered by it. Till then the moving view's copy, made once for the place held, is read.
+ * A COPY IS MADE A STRIP A FRAME, this many to the window: the whole of it in one frame is the ground worked out
+ * in full at every pixel of the window — a frame of twenty milliseconds, close in — and it was made at every pause
+ * between two notches of a wheel. Till the last strip is in, the copy before it is read from where the view was.
  */
-const STILL_MS = 160;
-/** The moving view's copy against the window, pixels each way. */
-const LOW = 0.5;
+const STRIPS = 8;
 /**
- * How far the view may slide from where the moving view's copy was made and still read it, against the window's
- * shorter side. A pan moves the ground and changes nothing in it: the copy is read from where each pixel was, and
- * only the strip the pan uncovered is worked out. Past this the copy is made again. (Made again every frame of a
- * pan, it was two thousand draws a frame on a map of a thousand tiles.)
+ * How far the view may slide from where a copy was made and still read it, against the window's shorter side. A
+ * pan moves the ground and changes nothing in it: the copy is read from where each pixel was, a whole pixel for a
+ * whole pixel, and only the strip the pan uncovered is worked out. A new copy is begun once the view is
+ * {@link START} from the one it reads, and that one is read till the new is whole.
  */
-const REACH = 0.2;
+const REACH = 0.5, START = 0.06;
 /**
  * And how far it may ZOOM: the copy read bigger or smaller by no more than this, and only while no more than
- * {@link BARE} of the window lies off the copy's edge — that part is worked out in full, and past a little of it
- * the copy made again is the cheaper. On a map of many bands, far out, the making is the dear part (two thousand
- * draws) and most of the window is not ground at all: more may lie bare there.
+ * {@link BARE} of the window lies off the copy's edge — that part is worked out in full. A new copy is begun once
+ * the view is {@link ZSTART} times the size of the one it reads.
  */
-const ZOOM = 1.25, BARE = 0.15, BARE_FAR = 0.45, FAR_BANDS = 800;
+const ZOOM = 1.25, BARE = 0.4, ZSTART = 1.08;
 let moving = true;
 /** Whether the ground is drawn at fewer pixels while the view moves; off, a moving view is worked out in full. For measuring one against the other. */
 export const setGroundMoving = (on: boolean) => { moving = on; };
@@ -77,28 +73,27 @@ let wanted = true;
 /** Whether the ground may be copied at all; off, every frame is worked out. For measuring one against the other. */
 export const setGroundCache = (on: boolean) => { wanted = on; };
 
+/** One copy of the ground, the window's size, and what it was made of: the group's place, the ground's count of its changes, which of its meshes drew. */
+type Kept = { tex: RenderTexture | null; at: Matrix; rev: number; drift: number; far: boolean; valid: boolean };
 type Copy = {
   gm: GroundMesh;
-  colour: RenderTexture | null;
-  /** The moving view's copy: the ground at half the window's pixels each way, made again every frame the view is not still. @see late */
-  low: RenderTexture | null;
-  /** What that copy was made of: the group's place, the ground's count of its changes, and which bands showed. */
-  lowAt: Matrix; lowRev: number; lowDrift: number; lowBands: Float64Array; lowValid: boolean;
+  /** The copy read, and the one being made. @see late */
+  a: Kept; b: Kept;
+  /** What a strip of a copy is drawn into, sample by sample, before it is laid in its place. */
+  strip: RenderTexture | null;
+  /** Whether `b` is being made, and which strip of it is next. */
+  building: boolean; next: number;
   /** The meshes again, over the same quads, drawing the copy. */
   fill: Container;
   fillOf: Mesh<Geometry, Shader>[];
-  /** What the copies are filled by: its second number says the copy is the moving view's, which holds no rock. @see ground-mesh rockAt */
-  fillU: UniformGroup;
-  /** What the copy was made of, what the last frame was drawn from, and this frame's. @see signature */
-  made: Float64Array; seen: Float64Array; now: Float64Array;
+  /** What the last frame was drawn from, and this frame's. @see signature */
+  seen: Float64Array; now: Float64Array;
   /** Which of the ground's meshes `now` was last read from: the chunks' (far out) or the bands'. */
   far: boolean | null;
-  valid: boolean;
-  /** Frames the view has held. */
-  still: number;
+  /** Frames the view has held; and frames the ground itself has not changed. */
+  still: number; unchanged: number; revSeen: number;
   /** Whether every band showing is at full strength: a faded ground is not solid. */
   solid: boolean;
-  at: Matrix;
 };
 
 export type GroundCache = {
@@ -107,7 +102,7 @@ export type GroundCache = {
   /** Once a frame, after the view has been moved and just before it is drawn. @see createGroundCache `late` */
   late: () => void;
   /** How many copies have been made, and whether the last frame read one. */
-  says: () => { made: number; reading: boolean };
+  says: () => { made: number; reading: boolean; strips: number; modes: number[] };
   destroy: () => void;
 };
 
@@ -124,53 +119,57 @@ const same = (a: Float64Array, b: Float64Array) => {
  */
 export function createGroundCache(renderer: Renderer, ground: () => GroundMesh | null): GroundCache {
   if (renderer.type !== RendererType.WEBGPU) {
-    return { step: () => {}, late: () => {}, says: () => ({ made: 0, reading: false }), destroy: () => {} };
+    return { step: () => {}, late: () => {}, says: () => ({ made: 0, reading: false, strips: 0, modes: [] }), destroy: () => {} };
   }
   let copy: Copy | null = null;
   let driftSeen = -1, driftAt = -1e9;
-  /** When the picture last changed, by the clock. @see STILL_MS */
-  let heldSince = performance.now();
   let filling = false;
   /**
    * Whether the map has been drawn into some other texture since the window was last drawn: the water's strip of
    * the town over the screen's top, every fifteenth frame of a still view. Pixi leaves the ground's place as THAT
-   * drawing had it until the window is drawn again — so the next frame's ground looked moved, was worked out in
-   * full, and a still view stuttered four times a second. Till the window is drawn the place is taken as it was.
+   * drawing had it until the window is drawn again — so the next frame's ground looked moved. Till the window is
+   * drawn the place is taken as it was.
    */
   let elsewhere = false;
   const held = (c: Copy) => { if (elsewhere) for (let k = 0; k < 6; k++) c.now[k] = c.seen[k]; };
   let made = 0;
   let reading = false;
+  /** Strips drawn, and frames drawn each way (worked out, a copy in place, a copy slid or scaled): for measuring. */
+  let strips = 0;
+  const modes = [0, 0, 0, 0];
+  const gpu = renderer as unknown as { gpu: { device: GPUDevice }; texture: { getGpuSource: (s: unknown) => GPUTexture } };
+
+  const reads = (c: Copy, t: RenderTexture | null) => {
+    const src = t ? t.source : c.gm.blank;
+    if (c.gm.shader.resources.uCache !== src) c.gm.shader.resources.uCache = src;
+  };
+  const setMode = (gm: GroundMesh, mode: number, sx = 0, sy = 0, sk = 1) => {
+    const u = gm.cacheU.uniforms.uCacheMode as Float32Array, sh = gm.cacheU.uniforms.uCacheShift as Float32Array;
+    // (And one over the window's size in pixels: a copy slid or scaled is read by where on the window, not by which pixel.)
+    const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
+    modes[mode]++;
+    if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy && sh[2] === sk) return;
+    u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy; sh[2] = sk;
+    gm.cacheU.update();
+  };
+  /** A texture gone: out of the ground's shader first — one destroyed while a shader holds it takes the shader's whole set of bindings with it. */
+  const free = (c: Copy, t: RenderTexture | null) => {
+    if (!t) return;
+    if (c.gm.drawn.length && c.gm.shader.groups?.[2]?.resources && c.gm.shader.resources.uCache === t.source) { setMode(c.gm, 0); c.gm.shader.resources.uCache = c.gm.blank; }
+    t.destroy(true);
+  };
 
   const drop = () => {
     if (!copy) return;
     const c = copy;
     copy = null;
     setMode(c.gm, 0);
-    // Out of the ground's shader before they go, if the ground is still there. @see sized
-    if (c.gm.drawn.length && c.gm.shader.groups?.[2]?.resources) {
-      c.gm.shader.resources.uCache = c.gm.blank;
-    }
     // The quads are the ground's own: the meshes go, the geometry stays.
     for (const m of c.fillOf) { m.parent?.removeChild(m); m.destroy(); }
     c.fill.destroy();
-    if (c.colour) { giveBack(c.colour); c.colour.destroy(true); }
-    if (c.low) c.low.destroy(true);
+    free(c, c.a.tex); free(c, c.b.tex); free(c, c.strip);
   };
 
-  const setMode = (gm: GroundMesh, mode: number, sx = 0, sy = 0, sk = 1) => {
-    const u = gm.cacheU.uniforms.uCacheMode as Float32Array, sh = gm.cacheU.uniforms.uCacheShift as Float32Array;
-    // (And one over the window's size in pixels: the moving view's copy is read by where on the window, not by which pixel.)
-    const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
-    if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy && sh[2] === sk) return;
-    u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy; sh[2] = sk;
-    gm.cacheU.update();
-  };
-  /** Which copy the ground's shader reads: set only when it changes. */
-  const reads = (c: Copy, t: RenderTexture | null) => {
-    const src = t ? t.source : c.gm.blank;
-    if (c.gm.shader.resources.uCache !== src) c.gm.shader.resources.uCache = src;
-  };
   /**
    * WHERE THE GROUND'S GROUP IS DRAWN THIS FRAME, worked out from its own place and everything it hangs from. Pixi
    * works that out as it draws: asked before, its own answer is last frame's — a frame behind the view while the
@@ -184,19 +183,18 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     for (let i = chain.length - 1; i >= 0; i--) { chain[i].updateLocalTransform(); out.append(chain[i].localTransform); }
     return out;
   };
-  const placed = new Matrix();
+  const placed = new Matrix(), stripAt = new Matrix();
   const groupOf = (c: Copy): Container | null => {
     for (let b = 0; b < c.gm.drawn.length; b++) if (c.now[12 + b] >= 0) return c.gm.drawn[b].parentRenderGroup?.root ?? null;
     return null;
   };
-  const sameBands = (c: Copy) => { for (let b = 0; b < c.lowBands.length; b++) if (c.lowBands[b] !== c.now[12 + b]) return false; return true; };
   /**
    * Whether the view at `a` can read the copy made at `b`: the same view slid by no more than {@link REACH}, or
    * zoomed by no more than {@link ZOOM} with little of the window off the copy. `slide` is then where a pixel of
    * this frame was in the copy: its place times `k`, plus `x`, `y`, in the window's points.
    */
   const slide = { x: 0, y: 0, k: 1 };
-  const near = (a: Matrix, b: Matrix, bands: number) => {
+  const near = (a: Matrix, b: Matrix) => {
     const W = renderer.screen.width, H = renderer.screen.height;
     if (a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d) {
       const reach = REACH * Math.min(W, H);
@@ -211,11 +209,20 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     // How much of this frame's window the copy holds.
     const w = Math.min(W, x + W * k) - Math.max(0, x), h = Math.min(H, y + H * k) - Math.max(0, y);
     if (w <= 0 || h <= 0) return false;
-    if (1 - (w * h) / (W * H * k * k) > (bands >= FAR_BANDS ? BARE_FAR : BARE)) return false;
+    if (1 - (w * h) / (W * H * k * k) > BARE) return false;
     slide.k = k; slide.x = x; slide.y = y;
     return true;
   };
-  const shownBands = (c: Copy) => { let n = 0; for (let b = 0; b < c.lowBands.length; b++) if (c.now[12 + b] >= 0) n++; return n; };
+  const fits = (t: RenderTexture | null) =>
+    !!t && t.width === renderer.screen.width && t.height === renderer.screen.height && t.source.resolution === renderer.resolution;
+  /**
+   * Whether `k` is a picture of the ground as it is: the same ground, the same kind of mesh. (Not the same bands:
+   * a band comes into the view and goes out of it as the view slides, and where it was not drawn the copy holds
+   * nothing of it — off the copy's edge, which is worked out. Nor the year's small steps: a copy a step behind is
+   * read till the one begun for the step is whole.)
+   */
+  const good = (c: Copy, k: Kept) => k.valid && fits(k.tex) && k.rev === c.gm.rev && k.far === c.gm.far;
+  const exact = () => slide.k === 1 && slide.x === 0 && slide.y === 0;
 
   const adopt = (gm: GroundMesh): Copy => {
     const fillGroup = cacheUniforms();
@@ -232,17 +239,17 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       fillOf.push(a);
     }
     const n = 12 + gm.drawn.length;
+    const kept = (): Kept => ({ tex: null, at: new Matrix(), rev: -1, drift: -1, far: false, valid: false });
     const c: Copy = {
-      gm, colour: null, fill, fillOf, fillU: fillGroup,
-      made: new Float64Array(n), seen: new Float64Array(n), now: new Float64Array(n),
-      valid: false, far: null, still: 0, solid: false, at: new Matrix(),
-      low: null, lowAt: new Matrix(), lowRev: -1, lowDrift: -1, lowBands: new Float64Array(gm.drawn.length), lowValid: false,
+      gm, a: kept(), b: kept(), strip: null, building: false, next: 0, fill, fillOf,
+      seen: new Float64Array(n), now: new Float64Array(n),
+      far: null, still: 0, unchanged: 0, revSeen: -1, solid: false,
     };
     gm.gone.push(() => { if (copy === c) drop(); });
     return c;
   };
 
-  /** Everything the ground's picture depends on, into `c.now`. @see Copy.made */
+  /** Everything the ground's picture depends on, into `c.now`. */
   const signature = (c: Copy) => {
     const { gm, now } = c;
     let k = 12;
@@ -269,19 +276,11 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     }
     c.solid = solid && first !== null;
     const t = first?.worldTransform;
-    // THE GROUP'S OWN PLACE, which is what the window's drawing hands the shader, with each mesh's place in the
-    // group beside it. The copy is drawn through the same two, not through their product: the sums come out a
-    // last bit apart otherwise, and the ground's finest grain turns on a last bit.
-    const group = first?.parentRenderGroup;
-    if (group) c.at.copyFrom(group.worldTransform);
     now[0] = t?.a ?? 0; now[1] = t?.b ?? 0; now[2] = t?.c ?? 0; now[3] = t?.d ?? 0;
     now[4] = t?.tx ?? 0; now[5] = t?.ty ?? 0;
     now[6] = renderer.screen.width; now[7] = renderer.screen.height; now[8] = renderer.resolution;
-    // (A uniform written is counted by the ground itself: not read off the group's own dirty mark, which is set
-    // before every render now and cleared at the first draw — it changed with how many renders a frame had.)
     // THE YEAR'S AND THE WEATHER'S SMALL STEPS, taken up no oftener than every few seconds: each is too small to
-    // see, they come every second or two, and a copy made again for each was the ground worked out in full for
-    // three frames of every sixty.
+    // see, they come every second or two, and a copy made again for each was the ground worked out again for each.
     const clock = performance.now();
     if (gm.drift !== driftSeen && clock - driftAt >= DRIFT_EVERY) { driftSeen = gm.drift; driftAt = clock; }
     now[9] = gm.rev; now[10] = driftSeen;
@@ -296,8 +295,8 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     return copy;
   };
 
-  // BEFORE EVERY FRAME IS DRAWN, whoever draws it: the copy is read only by a frame of the very picture it was
-  // made of, on the window itself. A view that moved, an edit, a frame drawn into some other texture — worked out.
+  // BEFORE EVERY FRAME IS DRAWN, whoever draws it: a copy is read only by a frame drawn on the window itself, of
+  // the ground the copy is of. An edit, a frame drawn into some other texture — worked out.
   const guard = {
     prerender: (o: { target?: unknown }) => {
       if (filling) return;
@@ -308,141 +307,125 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       held(c);
       elsewhere = false;
       if (same(c.now, c.seen)) c.still++;
-      else { c.still = 0; c.seen.set(c.now); heldSince = performance.now(); }
-      reading = c.valid && c.solid && same(c.now, c.made);
-      if (reading) { reads(c, c.colour); setMode(c.gm, 2); return; }
-      // THE MOVING VIEW'S COPY, if one was made for this very frame: the same place, the same ground, the same bands.
-      const root = c.lowValid && c.solid && c.low && c.lowRev === c.gm.rev && sameBands(c) ? groupOf(c) : null;
-      if (root && near(placeNow(root, placed), c.lowAt, shownBands(c))) {
-        reads(c, c.low);
-        // (Where this frame's pixel was in the copy, in the window's own pixels.)
-        setMode(c.gm, 3, slide.x * renderer.resolution, slide.y * renderer.resolution, slide.k);
-      } else setMode(c.gm, 0);
+      else { c.still = 0; c.seen.set(c.now); }
+      reading = false;
+      const root = c.solid && good(c, c.a) ? groupOf(c) : null;
+      if (!root || !near(placeNow(root, placed), c.a.at)) { setMode(c.gm, 0); return; }
+      // THE VERY PLACE the copy was made at: a pixel for a pixel.
+      if (exact()) { reads(c, c.a.tex); setMode(c.gm, 2); reading = true; return; }
+      if (!moving) { setMode(c.gm, 0); return; }
+      reads(c, c.a.tex);
+      const r = renderer.resolution;
+      // SLID: by whole pixels, so what is read is the copy's own pixel and not a mean of four. (Where this frame's
+      // pixel was in the copy, in the window's own pixels.) Zoomed, it is read between them.
+      if (slide.k === 1) setMode(c.gm, 3, Math.round(slide.x * r), Math.round(slide.y * r), 1);
+      else setMode(c.gm, 3, slide.x * r, slide.y * r, slide.k);
     },
   };
   renderer.runners.prerender.add(guard);
 
-  // DRAWN THROUGH THE WINDOW'S OWN SAMPLES. A texture drawn sample by sample keeps a second one four times its
-  // size to draw into, used only while it is drawn — and the window has one exactly like it, which holds nothing
-  // between two frames (a frame clears it) and a copy is made between two frames. So the copy's is destroyed and
-  // the window's stands in for it: the window's size, four samples a pixel, not held twice. Taken out again
-  // before the copy is destroyed, or the window's would go with it. With no samples on the window (`?noaa`), or
-  // a window of another size for a moment, the copy keeps its own.
-  type Samples = { pixelWidth: number; pixelHeight: number; destroy: () => void };
-  type Target = { msaaTextures: Samples[] };
-  const targets = renderer.renderTarget as unknown as { getGpuRenderTarget: (t: unknown) => Target; getRenderTarget: (t: unknown) => unknown };
-  const lent = new WeakSet<RenderTexture>();
-  const borrow = (t: RenderTexture) => {
-    if (lent.has(t)) return;
-    const own = targets.getGpuRenderTarget(targets.getRenderTarget(t)), view = targets.getGpuRenderTarget(renderer.view.renderTarget);
-    const mine = own.msaaTextures[0], theirs = view.msaaTextures[0];
-    if (!mine || !theirs || own.msaaTextures.length !== 1 || mine === theirs) return;
-    if (mine.pixelWidth !== theirs.pixelWidth || mine.pixelHeight !== theirs.pixelHeight) return;
-    mine.destroy();
-    own.msaaTextures[0] = theirs;
-    lent.add(t);
-  };
-  const giveBack = (t: RenderTexture) => {
-    if (!lent.delete(t)) return;
-    targets.getGpuRenderTarget(targets.getRenderTarget(t)).msaaTextures.length = 0;
-  };
-
+  /** The textures, the window's size: two copies, and a strip of one drawn sample by sample as the window is. */
   const sized = (c: Copy) => {
     const w = renderer.screen.width, h = renderer.screen.height, resolution = renderer.resolution;
-    const fits = (t: RenderTexture | null) =>
-      !!t && t.width === w && t.height === h && t.source.resolution === resolution;
-    if (fits(c.colour)) return;
-    const old = c.colour;
-    // SAMPLE BY SAMPLE, as the window is drawn: an edge is then the part of a pixel it is, in the colour and in
-    // the count.
-    c.colour = RenderTexture.create({ width: w, height: h, resolution, antialias: true, scaleMode: "nearest" });
-    setMode(c.gm, 0);
-    reads(c, c.colour);
-    // THE OLD ONE AFTER THE NEW IS IN: a texture destroyed while a shader still holds it takes the shader's
-    // whole set of bindings with it.
-    if (old) { giveBack(old); old.destroy(true); }
+    for (const k of [c.a, c.b]) {
+      if (fits(k.tex)) continue;
+      const old = k.tex;
+      k.tex = RenderTexture.create({ width: w, height: h, resolution, antialias: false, scaleMode: "linear" });
+      k.valid = false;
+      free(c, old);
+    }
+    const rows = Math.ceil(Math.round(h * resolution) / STRIPS);
+    const s = c.strip;
+    if (!s || s.width !== w || s.source.pixelHeight !== rows || s.source.resolution !== resolution) {
+      c.strip = RenderTexture.create({ width: w, height: rows / resolution, resolution, antialias: true, scaleMode: "nearest" });
+      free(c, s);
+    }
+    return rows;
   };
 
   return {
-    step: () => {
+    step: () => {},
+    /**
+     * ONCE A FRAME, AFTER everything that moves the view and just before the frame is drawn. THE GROUND IS KEPT IN
+     * TWO COPIES THE WINDOW'S SIZE: one read, one being made. The one read is read from where the view was when it
+     * was made — a pixel for a pixel while the view is there, slid by whole pixels through a pan, between pixels
+     * through a zoom — wherever a pixel is under one whole face; the edges of faces, and what the view has
+     * uncovered since, are worked out as ever. The other is begun when the view has left the first a little way
+     * behind, or has come to rest somewhere else, and is drawn a strip of the window a frame; whole, the two change
+     * places. (A copy at half the window's pixels, made in one frame, was soft while the view moved and sharp when
+     * it stopped: grass and rock flickered at every notch of a zoom. Worked out in full every moving frame, the
+     * ground was most of the frame on a screen of many pixels.)
+     */
+    late: () => {
       const c = copy;
-      if (!wanted || !c || filling) return;
-      if (c.still < STILL || !c.solid || performance.now() - heldSince < STILL_MS) return;
+      if (!wanted || !c || filling || !c.gm.drawn.length) return;
       signature(c);
-      // Held, and not the picture the copy is of.
-      if (!same(c.now, c.seen) || (c.valid && same(c.now, c.made))) return;
-      sized(c);
-      // (Asked before every copy till it is had: the window's own are not its new size till it has drawn at it.)
-      borrow(c.colour!);
-      for (let b = 0; b < c.gm.drawn.length; b++) {
-        const shown = c.now[12 + b] >= 0;
-        const m = c.fillOf[b];
+      held(c);
+      if (c.gm.rev === c.revSeen) c.unchanged++; else { c.unchanged = 0; c.revSeen = c.gm.rev; }
+      const root = c.solid ? groupOf(c) : null;
+      if (!root) { c.building = false; return; }
+      placeNow(root, placed);
+      const { a, b } = c;
+      // (The one being made: given up if the ground has changed under it or the view has gone where it cannot be read.)
+      let bHere = false;
+      if (c.building) {
+        if (b.rev !== c.gm.rev || b.far !== c.gm.far || !fits(b.tex) || !near(placed, b.at)) c.building = false;
+        else bHere = exact();
+      }
+      const aGood = good(c, a) && near(placed, a.at);
+      const here = aGood && exact();
+      if (here && a.drift === c.now[10]) return;
+      const rest = c.still >= STILL;
+      // (Come to rest away from where the one being made was begun: that one is given up for one of this place.)
+      if (c.building && rest && !bHere && c.still === STILL) c.building = false;
+      if (!c.building) {
+        if (c.unchanged < 1) return;
+        const W = renderer.screen.width, H = renderer.screen.height;
+        const far = !aGood || (slide.k === 1
+          ? Math.max(Math.abs(slide.x), Math.abs(slide.y)) > START * Math.min(W, H)
+          : slide.k > ZSTART || slide.k < 1 / ZSTART);
+        if (!(rest || (moving && far))) return;
+        sized(c);
+        b.at.copyFrom(placed); b.rev = c.gm.rev; b.drift = c.now[10]; b.far = c.gm.far; b.valid = false;
+        c.building = true; c.next = 0;
+      }
+      const rows = sized(c);
+      for (let i = 0; i < c.gm.drawn.length; i++) {
+        const shown = c.now[12 + i] >= 0, m = c.fillOf[i];
         if (m.visible !== shown) m.visible = shown;
         if (!shown) continue;
-        const rel = c.gm.drawn[b].relativeGroupTransform;
+        const rel = c.gm.drawn[i].relativeGroupTransform;
         // A shift alone is set as one, so nothing is taken apart and put together again.
         if (rel.a === 1 && rel.b === 0 && rel.c === 0 && rel.d === 1) {
           if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
         } else m.setFromMatrix(rel);
       }
-      filling = true;
-      try {
-        { const u = c.fillU.uniforms.uCacheMode as Float32Array; if (u[1] !== 0) { u[1] = 0; c.fillU.update(); } }
-        renderer.render({ container: c.fill, target: c.colour!, clear: true, clearColor: [0, 0, 0, 0], transform: c.at });
-      } finally { filling = false; }
-      c.made.set(c.now);
-      c.valid = true;
-      made++;
-    },
-    /**
-     * THE MOVING VIEW, once a frame, AFTER everything that moves the view and just before the frame is drawn: while
-     * the view is not still the ground is drawn into a copy at HALF THE WINDOW'S PIXELS each way — a quarter of the
-     * shading — and the frame's own ground reads it, smoothed, wherever a pixel is under one whole face; the edges
-     * of faces, where the copy cannot say, are worked out as ever, so the ground's outline stays sharp. A little
-     * soft while it moves; the still view's copy, whole, as soon as it stops. (Worked out in full every frame of a
-     * pan, a zoom or an edit, the ground was most of the frame on a screen of many pixels.)
-     */
-    late: () => {
-      const c = copy;
-      if (!wanted || !moving || !c || filling || !c.gm.drawn.length) return;
-      signature(c);
-      held(c);
-      c.lowValid = false;
-      // (Still, and its copy made: that is read. Faded: nothing is.)
-      if (!c.solid || (c.valid && same(c.now, c.made))) return;
-      const root = groupOf(c);
-      if (!root) return;
-      const w = renderer.screen.width, h = renderer.screen.height, resolution = renderer.resolution * LOW;
-      // THE COPY MADE LAST FRAME IS THIS FRAME'S TOO where nothing moved and nothing changed: a view held — a pause
-      // in a zoom, the moment before the whole copy is made — reads it again and is not drawn into it again.
-      if (c.low && c.low.width === w && c.low.height === h && c.low.source.resolution === resolution && c.lowRev === c.gm.rev && c.lowDrift === c.now[10] && sameBands(c) && near(placeNow(root, placed), c.lowAt, shownBands(c))) { c.lowValid = true; return; }
-      if (!c.low || c.low.width !== w || c.low.height !== h || c.low.source.resolution !== resolution) {
-        const old = c.low;
-        c.low = RenderTexture.create({ width: w, height: h, resolution, antialias: true, scaleMode: "linear" });
-        if (old) { if (c.gm.shader.resources.uCache === old.source) { setMode(c.gm, 0); reads(c, null); } old.destroy(true); }
+      // A STRIP: drawn as the window is, sample by sample and averaged, then laid in its place in the copy. (Two a
+      // frame while there is no copy to read at all — after an edit — and every pixel is being worked out.)
+      for (let n = aGood ? 1 : 2; n > 0 && c.building; n--) {
+        const y0 = c.next * rows, strip = c.strip!, tex = b.tex!;
+        stripAt.copyFrom(b.at);
+        stripAt.ty -= y0 / renderer.resolution;
+        filling = true;
+        try {
+          renderer.render({ container: c.fill, target: strip, clear: true, clearColor: [0, 0, 0, 0], transform: stripAt });
+        } finally { filling = false; }
+        strips++;
+        const high = Math.min(rows, tex.source.pixelHeight - y0);
+        if (high > 0) {
+          const enc = gpu.gpu.device.createCommandEncoder();
+          enc.copyTextureToTexture({ texture: gpu.texture.getGpuSource(strip.source) }, { texture: gpu.texture.getGpuSource(tex.source), origin: { x: 0, y: y0 } }, { width: Math.min(strip.source.pixelWidth, tex.source.pixelWidth), height: high });
+          gpu.gpu.device.queue.submit([enc.finish()]);
+        }
+        if (++c.next < STRIPS) continue;
+        // WHOLE: the two change places.
+        b.valid = true;
+        c.a = b; c.b = a;
+        c.building = false;
+        made++;
       }
-      // (Not the copy the shader may be holding from the last frame: a texture is not drawn into and read at once.)
-      if (c.gm.shader.resources.uCache === c.low.source) { setMode(c.gm, 0); reads(c, c.colour); }
-      for (let b = 0; b < c.gm.drawn.length; b++) {
-        const shown = c.now[12 + b] >= 0, m = c.fillOf[b];
-        if (m.visible !== shown) m.visible = shown;
-        if (!shown) continue;
-        const rel = c.gm.drawn[b].relativeGroupTransform;
-        if (rel.a === 1 && rel.b === 0 && rel.c === 0 && rel.d === 1) {
-          if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
-        } else m.setFromMatrix(rel);
-      }
-      placeNow(root, c.lowAt);
-      filling = true;
-      try {
-        { const u = c.fillU.uniforms.uCacheMode as Float32Array; if (u[1] !== 1) { u[1] = 1; c.fillU.update(); } }
-        renderer.render({ container: c.fill, target: c.low, clear: true, clearColor: [0, 0, 0, 0], transform: c.lowAt });
-      } finally { filling = false; }
-      c.lowRev = c.gm.rev; c.lowDrift = c.now[10];
-      for (let b = 0; b < c.lowBands.length; b++) c.lowBands[b] = c.now[12 + b];
-      c.lowValid = true;
     },
-    says: () => ({ made, reading }),
+    says: () => ({ made, reading, strips, modes }),
     destroy: () => { renderer.runners.prerender.remove(guard); drop(); },
   };
 }
