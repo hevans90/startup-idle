@@ -15,12 +15,13 @@
  * bytes four to a word, the copy never looks inside them. The tail of each
  * padded row is never written and never copied — the copy is `nx` texels wide.
  *
- * A REGION PER SINK, not one scratch reused, because every pad is a dispatch
- * in one pass and every copy comes after it: reused, the last field padded
- * would be the one every texture got. @see copyOut
+ * ONE SCRATCH, AS BIG AS THE BIGGEST FIELD, and a pass a sink with its copy
+ * straight after: a region a sink, all padded in one pass and copied after it,
+ * was six fields' worth held for nothing — 24 MB on a map of a thousand tiles.
+ * The copies are made here, so {@link copyOut} is told which sinks are done.
  */
 import type { GpuState, Sink } from "./state";
-import { beginPass, pagedKind } from "./state";
+import { pagedKind } from "./state";
 import { shaderModule } from "./state";
 
 const WORKGROUP = 64;
@@ -62,11 +63,10 @@ type Region = { sink: Sink; at: number; row: number; rows: number; param: number
 
 export type PadOut = {
   /**
-   * Pad every sink that needs it, in one pass, and say where each one went.
+   * Pad every sink that needs it and fill its texture, a pass and a copy each, and say which were.
    * A sink whose rows already fit is not in the answer and is copied as is.
    */
-  encode: (enc: GPUCommandEncoder, s: GpuState, sinks: readonly Sink[]) =>
-    Map<Sink, { buffer: GPUBuffer; offset: number; bytesPerRow: number; rows: number }>;
+  encode: (enc: GPUCommandEncoder, s: GpuState, sinks: readonly Sink[]) => Set<Sink>;
   destroy: () => void;
 };
 
@@ -113,8 +113,8 @@ export function createPadOut(device: GPUDevice): PadOut {
       );
       if (rows <= 0) continue;
       const rowBytes = Math.ceil((across * texel) / 256) * 256;
-      regions.push({ sink, at, row: rowBytes / 4, rows, param: regions.length * PARAM_STRIDE });
-      at += (rowBytes / 4) * rows;
+      regions.push({ sink, at: 0, row: rowBytes / 4, rows, param: regions.length * PARAM_STRIDE });
+      at = Math.max(at, (rowBytes / 4) * rows);
     }
     if (regions.length === 0) return null;
     const scratch = device.createBuffer({
@@ -160,26 +160,34 @@ export function createPadOut(device: GPUDevice): PadOut {
 
   return {
     encode: (enc, s, sinks) => {
-      const out = new Map<Sink, { buffer: GPUBuffer; offset: number; bytesPerRow: number; rows: number }>();
+      const out = new Set<Sink>();
       if (!built || built.s !== s || built.sinks !== sinks || built.rev !== s.paging.rev) {
         free();
         const b = build(s, sinks);
         if (!b) return out;
         built = b;
       }
-      const pass = beginPass(enc, s, "padout");
-      pass.setPipeline(pipeline);
-      for (const r of built.regions) {
-        // Every source word is a whole number of 32-bit words: a float, or
-        // four of the material's bytes on a row a multiple of four wide.
+      // (Timed as one: the first pass takes the start, the last the end.)
+      const tw = s.stamps?.take("padout"), last = built.regions.length - 1;
+      built.regions.forEach((r, k) => {
+        const stamp = !tw || (k !== 0 && k !== last) ? undefined : {
+          querySet: tw.querySet,
+          ...(k === 0 ? { beginningOfPassWriteIndex: tw.beginningOfPassWriteIndex } : {}),
+          ...(k === last ? { endOfPassWriteIndex: tw.endOfPassWriteIndex } : {}),
+        };
+        const pass = enc.beginComputePass(stamp ? { label: "padout", timestampWrites: stamp } : { label: "padout" });
+        pass.setPipeline(pipeline);
         const srcRow = ((r.sink.width ?? s.nx) * (r.sink.texel ?? 4)) / 4;
-        pass.setBindGroup(0, built.bound, [r.param]);
+        pass.setBindGroup(0, built!.bound, [r.param]);
         pass.dispatchWorkgroups(Math.ceil(srcRow / WORKGROUP), r.rows);
-        out.set(r.sink, {
-          buffer: built.scratch, offset: r.at * 4, bytesPerRow: r.row * 4, rows: r.rows,
-        });
-      }
-      pass.end();
+        pass.end();
+        enc.copyBufferToTexture(
+          { buffer: built!.scratch, offset: 0, bytesPerRow: r.row * 4, rowsPerImage: r.rows },
+          { texture: r.sink.texture },
+          { width: r.sink.width ?? s.nx, height: r.rows, depthOrArrayLayers: 1 },
+        );
+        out.add(r.sink);
+      });
       return out;
     },
     destroy: free,

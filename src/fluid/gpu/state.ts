@@ -1284,20 +1284,13 @@ export type Sink = {
  */
 export function copyOut(
   enc: GPUCommandEncoder, s: GpuState, sinks: readonly Sink[],
-  padded?: ReadonlyMap<Sink, { buffer: GPUBuffer; offset: number; bytesPerRow: number; rows: number }>,
+  /** The sinks already filled, by the padding pass. @see createPadOut */
+  padded?: ReadonlySet<Sink>,
 ) {
   for (const sink of sinks) {
     const texel = sink.texel ?? 4;
     // ROWS THE WRONG WIDTH were put somewhere they are not. @see createPadOut
-    const p = padded?.get(sink);
-    if (p) {
-      enc.copyBufferToTexture(
-        { buffer: p.buffer, offset: p.offset, bytesPerRow: p.bytesPerRow, rowsPerImage: p.rows },
-        { texture: sink.texture },
-        { width: sink.width ?? s.nx, height: p.rows, depthOrArrayLayers: 1 },
-      );
-      continue;
-    }
+    if (padded?.has(sink)) continue;
     // AS MANY ROWS AS THE FIELD HAS, which is not `ny` on a map with storeys.
     //
     // Every per-slot field is a stack of planes — depth and the material are

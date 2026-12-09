@@ -24,7 +24,7 @@
  * WebGPU only, as the map's light is (@see ../gi): null elsewhere.
  */
 import { submitLater } from "../gpu-queue";
-import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Mesh, Shader, UniformGroup, type Container, type Renderer } from "pixi.js";
+import { Buffer, BufferUsage, Geometry, GpuProgram, Mesh, Shader, TextureSource, UniformGroup, type Container, type Renderer } from "pixi.js";
 
 import type { Light } from "../../daylight";
 import { HH, HW } from "../../iso";
@@ -475,9 +475,10 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
 
   const edgeSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
   // THE CLOUD AS SEEN: three copies side by side — the last whole one, the newest, and the one being made.
-  const seenSrc = new BufferImageSource({ resource: new Uint16Array(side * 3 * side * 4), width: side * 3, height: side, format: "rgba16float", scaleMode: "linear" });
+  // (No table behind these or the land's: the device draws into them, and a table was as much memory again here.)
+  const seenSrc = new TextureSource({ width: side * 3, height: side, format: "rgba16float", scaleMode: "linear" });
   const seenView = sys.texture.getGpuSource(seenSrc).createView();
-  const moreSrc = new BufferImageSource({ resource: new Uint8Array(side * 3 * side * 4), width: side * 3, height: side, format: "rgba8unorm", scaleMode: "linear" });
+  const moreSrc = new TextureSource({ width: side * 3, height: side, format: "rgba8unorm", scaleMode: "linear" });
   const moreView = sys.texture.getGpuSource(moreSrc).createView();
   const mod = device.createShaderModule({ code: MARCH_WGSL });
   const pipe = device.createRenderPipeline({ layout: "auto", vertex: { module: mod, entryPoint: "vs" }, fragment: { module: mod, entryPoint: "fs", targets: [{ format: "rgba16float" }, { format: "rgba8unorm" }] } });
@@ -493,7 +494,7 @@ export function createClouds(renderer: Renderer, world: Container, zIndex: numbe
 
   // WHERE EACH LINE OF SIGHT LANDS, made again as the town changes.
   const landSide = Math.min(SIDE_MAX, Math.round(reach * LAND_PER_TILE));
-  const landSrc = new BufferImageSource({ resource: new Uint16Array(landSide * landSide * 4), width: landSide, height: landSide, format: "rgba16float", scaleMode: "linear" });
+  const landSrc = new TextureSource({ width: landSide, height: landSide, format: "rgba16float", scaleMode: "linear" });
   const landView = sys.texture.getGpuSource(landSrc).createView();
   const landMod = device.createShaderModule({ code: LAND_WGSL });
   const landPipe = device.createRenderPipeline({ layout: "auto", vertex: { module: landMod, entryPoint: "vs" }, fragment: { module: landMod, entryPoint: "fs", targets: [{ format: "rgba16float" }] } });

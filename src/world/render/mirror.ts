@@ -20,7 +20,7 @@
  *    The same lookup, on the map's plane past the grade. @see MIRROR_GLOW_WGSL
  */
 import { submitLater } from "./gpu-queue";
-import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Matrix, Mesh, RenderTexture, Shader, TextureStyle, type Container, type Renderer, type TextureSource, type UniformGroup } from "pixi.js";
+import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Matrix, Mesh, RenderTexture, Shader, TextureSource, TextureStyle, type Container, type Renderer, type UniformGroup } from "pixi.js";
 
 import { HEIGHT_UNIT, HH, HW } from "../iso";
 import { differs } from "./gpu-part";
@@ -33,7 +33,7 @@ const REACH = 48;
 /** What the water's shader reads: the map's answer, the heights it was asked of, and last frame. */
 export type MirrorSources = {
   /** A texel a column: how far the mirrored line went before it met something, tiles (red, weighted by green), and whether it did (green); the face there, half steps — the water's, or dry, what stands (blue); and whether it is water (alpha). */
-  hit: BufferImageSource;
+  hit: TextureSource;
   /** A texel a column, half steps: the ground (red: read filtered, it is the smooth face the ground is drawn as), a
    * deck's height or far below (green), and the top of what is built there or far below (blue: a box, read as is). */
   heights: BufferImageSource;
@@ -47,7 +47,8 @@ export type MirrorSources = {
 
 export function createMirrorSources(nx: number, ny: number): MirrorSources {
   return {
-    hit: new BufferImageSource({ resource: new Uint16Array(nx * ny * 4), width: nx, height: ny, format: "rgba16float", scaleMode: "linear" }),
+    // (No table behind the first: the device draws into it.)
+    hit: new TextureSource({ width: nx, height: ny, format: "rgba16float", scaleMode: "linear" }),
     heights: new BufferImageSource({ resource: new Uint16Array(nx * ny * 4), width: nx, height: ny, format: "rgba16float", scaleMode: "linear" }),
     frame: RenderTexture.create({ width: 4, height: 4, resolution: 1, format: navigatorFormat(), antialias: false }).source,
     wide: RenderTexture.create({ width: 4, height: 4, resolution: 1, antialias: false }).source,

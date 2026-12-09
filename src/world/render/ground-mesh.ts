@@ -30,7 +30,7 @@ import { structureDef } from "../structures/def";
 import { BAND_CHUNK, type BandLayer } from "./bands";
 import type { Ranged } from "./mesh-range";
 import { terrainName } from "../terrain-names";
-import { fillRows, updateRows, updateRun } from "./gpu-part";
+import { updateRows, updateRun } from "./gpu-part";
 import { built, cornerShift, cornerZ, cornersRev, cornersSince, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
 import { ROCK_H, ROCK_W, rockPicture } from "./rock-texture";
 import { groundMode } from "./ground-mode";
@@ -205,8 +205,6 @@ export type GroundMesh = {
   shadeSource: BufferImageSource;
   /** The grass's own green, field by field. @see bakeTint */
   tintSource: TextureSource;
-  /** Whether the grass's green is still to be given to the device: a big map's, which keeps no table of it. @see tintOwedStep */
-  tintOwed: boolean;
   /** The tiles whose heights are out of date, as a box (x0 > x1: none). */
   stale: [number, number, number, number];
   /** The cells told they changed since the bands were last made (x0, y0, x1, y1; none while x0 > x1). @see flushGround */
@@ -587,10 +585,10 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   const shade = new Uint8Array(grid.w * SHADE * grid.h * SHADE);
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
-  const tintOwed = grid.w * grid.h > TINT_KEPT_UPTO;
-  const tintSource: TextureSource = tintOwed ? new TextureSource({ width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" })
-    : new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, chunks: [], index: new Buffer({ data: quadIndices(ROOM), usage: BufferUsage.INDEX | BufferUsage.COPY_DST }), indexQuads: ROOM, wide: [], drawn: [], far: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, tintOwed, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  // (No bigger than {@link TINT_SPAN} tiles a side: past it the shader reads it folded back. @see bakeTint)
+  const tw = Math.min(grid.w, TINT_SPAN), th = Math.min(grid.h, TINT_SPAN);
+  const tintSource: TextureSource = new BufferImageSource({ resource: bakeTint(tw, th), width: tw * SHADE, height: th * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, chunks: [], index: new Buffer({ data: quadIndices(ROOM), usage: BufferUsage.INDEX | BufferUsage.COPY_DST }), indexQuads: ROOM, wide: [], drawn: [], far: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -658,7 +656,7 @@ const stepOf = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 /**
  * THE GRASS'S OWN GREEN, FIELD BY FIELD, as a texture: worn and dry here, damp and dark there, lusher in patches —
  * all of it far broader than a pixel, and it was worked out afresh at every one. Once a map, `SHADE` texels a tile
- * a side; the shader blends the four round a point.
+ * a side; the shader blends the four round a point. @see TINT_SPAN
  */
 let tinted: { w: number; h: number; out: Uint8Array } | null = null;
 function bakeTint(w: number, h: number): Uint8Array {
@@ -683,21 +681,12 @@ function tintRows(w: number, j0: number, j1: number, out: Uint8Array) {
     out[o] = Math.round(Math.min(1, r * k) * 255); out[o + 1] = Math.round(Math.min(1, g * k) * 255); out[o + 2] = Math.round(Math.min(1, b * k) * 255); out[o + 3] = 255;
   }
 }
-/** A map of more cells than this keeps no table of its grass's green: sixty megabytes of it at a thousand tiles, only ever read by the device. @see tintOwedStep */
-const TINT_KEPT_UPTO = 256 * 256;
 /**
- * THE GRASS'S GREEN OF A BIG MAP, GIVEN TO THE DEVICE: worked out a strip at a time and sent, once, when there is a
- * renderer to send it to. Where the renderer has no device of that kind the whole table is made after all.
+ * Tiles a side the grass's green is worked out for. A longer map reads it folded back on itself, there and back
+ * again — the same green on both sides of a fold, so no seam — and not a texture as big as the map: sixty megabytes
+ * at a thousand tiles. A map up to this size reads it as it always did.
  */
-export function tintOwedStep(gm: GroundMesh) {
-  if (!gm.tintOwed) return;
-  const done = fillRows(gm.tintSource, 4, (j0, j1, out) => tintRows(gm.w, j0, j1, out));
-  if (done === null) return;
-  gm.tintOwed = false;
-  if (done) return;
-  const src = gm.tintSource as TextureSource & { resource: unknown; uploadMethodId: string };
-  src.resource = bakeTint(gm.w, gm.h); src.uploadMethodId = "buffer"; src.update();
-}
+const TINT_SPAN = 256;
 
 /** How finely the ground's shadow is kept, a side of a tile: the grid the continuous surface is meshed on. */
 const SHADE = 4;
@@ -1503,10 +1492,11 @@ fn relit(col: vec3<f32>, p: vec2<f32>, h: f32, foot: bool) -> vec3<f32> {
   if (foot) { c = c * (1.0 - 0.34 * contactAt(p, h)); }
   return c;
 }
-fn tintAt(c: vec2<i32>, n: vec2<i32>) -> vec3<f32> { return textureLoad(uTint, clamp(c, vec2<i32>(0), n - vec2<i32>(1)), 0).rgb; }
+// (Folded back past the texture's end: a texel off either end is the one at it, as a clamp had it. @see TINT_SPAN)
+fn tintAt(c: vec2<i32>, n: vec2<i32>) -> vec3<f32> { let m = ((c % (n * 2)) + n * 2) % (n * 2); return textureLoad(uTint, min(m, n * 2 - vec2<i32>(1) - m), 0).rgb; }
 // The grass's own green here, field by field: worked out once a map (@see bakeTint), the four answers round the point blended.
 fn grassBase(p: vec2<f32>) -> vec3<f32> {
-  let n = vec2<i32>(i32(ground.uMap.x), i32(ground.uMap.y)) * ${SHADE};
+  let n = vec2<i32>(textureDimensions(uTint));
   let q = p * ${SHADE}.0 - 0.5;
   let c = vec2<i32>(floor(q)); let f = q - floor(q);
   return seasonGrass(mix(mix(tintAt(c, n), tintAt(c + vec2<i32>(1, 0), n), f.x), mix(tintAt(c + vec2<i32>(0, 1), n), tintAt(c + vec2<i32>(1, 1), n), f.x), f.y), p);
@@ -2572,7 +2562,7 @@ vec3 relit(vec3 col, vec2 p, float h, bool foot) {
   if (foot) c *= 1.0 - 0.34 * contactAt(p, h);
   return c;
 }
-vec3 tintAt(ivec2 c, ivec2 n) { return texelFetch(uTint, clamp(c, ivec2(0), n - ivec2(1)), 0).rgb; }
+vec3 tintAt(ivec2 c, ivec2 n) { ivec2 m = (c + n * 2) % (n * 2); return texelFetch(uTint, min(m, n * 2 - ivec2(1) - m), 0).rgb; }
 vec3 seasonGrass(vec3 c, vec2 p) {
   vec4 s = uSeason;
   if (s.x + s.y + s.z <= 0.0) return c;
@@ -2759,7 +2749,7 @@ vec3 forestFloor(vec2 p, float fp) {
   return c * (1.0 + (vnoise(p * 16.0) - 0.5) * 0.16 * shows(16.0, fp));
 }
 vec3 grassBase(vec2 p) {
-  ivec2 n = ivec2(int(uMap.x), int(uMap.y)) * ${SHADE};
+  ivec2 n = textureSize(uTint, 0);
   vec2 q = p * ${SHADE}.0 - 0.5;
   ivec2 c = ivec2(floor(q)); vec2 f = q - floor(q);
   return seasonGrass(mix(mix(tintAt(c, n), tintAt(c + ivec2(1, 0), n), f.x), mix(tintAt(c + ivec2(0, 1), n), tintAt(c + ivec2(1, 1), n), f.x), f.y), p);

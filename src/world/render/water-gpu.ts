@@ -3383,7 +3383,8 @@ export function createGpuWaterLayer(columns: ColumnField, bands: BandLayer, scal
   const cornerRow = nx + 1;
   // (Buffers the corner pass writes and the meshes read, as they are: storage on the device, nothing on the host.)
   const cornerTex = new Buffer({
-    data: new Uint32Array(cornerRow * (ny + 1) * 4), usage: BufferUsage.STORAGE | BufferUsage.COPY_DST,
+    // (By its size alone: a table of noughts to make it from was sixteen megabytes on a map of a thousand tiles.)
+    size: cornerRow * (ny + 1) * 16, usage: BufferUsage.STORAGE | BufferUsage.COPY_DST,
   });
   const spareTex = new Buffer({
     data: new Uint32Array(SPARE_CORNERS * 4 * 4), usage: BufferUsage.STORAGE | BufferUsage.COPY_DST,
