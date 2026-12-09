@@ -1836,7 +1836,7 @@ const BLADE_F = 45.0;
 // must not be.
 var<private> gScreen: vec2<f32>;
 var<private> gScreenFp: f32;
-// Whether any rock was laid at this pixel. @see rockAt
+// Whether any rock, grass or sand was laid at this pixel: what the moving view's copy does not answer for. @see rockAt
 var<private> gRock: f32;
 
 // The ground point under a screen point, on level ground at height z (half steps).
@@ -1886,6 +1886,9 @@ fn blades(base: vec3<f32>, tuft: f32, dens: f32, under: vec3<f32>, fringe: bool,
 }
 // Grass at density dens (1 a lawn, 0 none) over under, the ground it thins out onto.
 fn grassAt(p: vec2<f32>, fp: f32, dens: f32, under: vec3<f32>) -> vec3<f32> {
+  // (Not out of the moving view's copy: @see rockAt.)
+  gRock = 1.0;
+  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   var c = grassBase(p);
   // (Where flowers stand in drifts, how thick, and of what colour: set with the meadow, read by the flowers below.)
   var drift = 0.0; var driftCol = vec3<f32>(0.0);
@@ -1990,6 +1993,9 @@ fn dirtAt(p: vec2<f32>, fp: f32) -> vec3<f32> {
   return c;
 }
 fn sandAt(p: vec2<f32>, fp: f32) -> vec3<f32> {
+  // (Not out of the moving view's copy: @see rockAt.)
+  gRock = 1.0;
+  if (gcache.uCacheMode.x > 0.5 && gcache.uCacheMode.x < 1.5 && gcache.uCacheMode.y > 0.5) { return vec3<f32>(0.0); }
   var c = vec3<f32>(216.0, 209.0, 158.0) / 255.0;
   c = c * (0.95 + 0.08 * vnoise(p * 0.6 + 23.0));
   // Ripples, wandering — as near as they show.
@@ -2101,8 +2107,8 @@ fn topColour(p: vec2<f32>, fp: f32) -> vec3<f32> {
 // and the sun; dark where it is shut in. (Reckoned from noise a pixel at a time it cost more and was a smooth
 // surface with lines on it.) Stains run down it; grain close up.
 fn rockAt(p: vec2<f32>, z: f32, groundFp: f32) -> vec3<f32> {
-  // NEVER OUT OF THE MOVING VIEW'S COPY. That copy has half the window's pixels each way, and rock is the one thing
-  // on the ground with detail a pixel wide: read from it the rock was a size softer while the view moved and sharp
+  // NEVER OUT OF THE MOVING VIEW'S COPY. That copy has half the window's pixels each way, and rock has
+  // detail a pixel wide (and grass and sand their blades and grains: the same rule, there): read from it the rock was a size softer while the view moved and sharp
   // again when it stopped — at every notch of a wheel, a flicker between two sizes of the same picture. So a pixel
   // with rock in it is marked as one the copy cannot answer for (@see mainFragment) and is worked out here, at the
   // window's own pixels, moving or still; in the copy itself it is not worked out at all.
