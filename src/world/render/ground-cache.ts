@@ -45,19 +45,23 @@ const STILL = 2;
  * between two notches of a wheel. Till the last strip is in, the copy before it is read from where the view was.
  */
 const STRIPS = 8;
+/** Frames a zoom waits between one copy made and the next begun: a copy always being made was a tenth of the ground drawn again every frame of a zoom, for a grain hardly nearer the view's. */
+const IDLE = 4;
+let idleLeft = 0;
 /**
  * How far the view may slide from where a copy was made and still read it, against the window's shorter side. A
  * pan moves the ground and changes nothing in it: the copy is read from where each pixel was, a whole pixel for a
- * whole pixel, and only the strip the pan uncovered is worked out. A new copy is begun once the view is
- * {@link START} from the one it reads, and that one is read till the new is whole.
+ * whole pixel, and only the strip the pan uncovered is worked out. A new copy is begun once the view is half a
+ * strip from the one it reads: that one laid into it where it was, and the uncovered strip drawn.
  */
-const REACH = 0.5, START = 0.06;
+const REACH = 0.5;
 /**
  * And how far it may ZOOM: the copy read bigger or smaller by no more than this, and only while no more than
- * {@link BARE} of the window lies off the copy's edge — that part is worked out in full. A new copy is begun once
- * the view is {@link ZSTART} times the size of the one it reads.
+ * {@link BARE} of the window lies off the copy's edge — that part is worked out in full. Through a zoom a new copy
+ * is made every few frames; one for a zoom in is made no more than {@link ZAHEAD} ahead of the view, and two strips a
+ * frame are drawn while the copy read is more than {@link HURRY} from the view's size.
  */
-const ZOOM = 1.25, BARE = 0.4, ZSTART = 1.08;
+const ZOOM = 1.25, BARE = 0.4, ZAHEAD = 1.15, HURRY = 1.03;
 let moving = true;
 /** Whether the ground is drawn at fewer pixels while the view moves; off, a moving view is worked out in full. For measuring one against the other. */
 export const setGroundMoving = (on: boolean) => { moving = on; };
@@ -81,6 +85,10 @@ type Copy = {
   a: Kept; b: Kept;
   /** What a strip of a copy is drawn into, sample by sample, before it is laid in its place. */
   strip: RenderTexture | null;
+  /** And an upright one, for what a pan to the side uncovers. */
+  post: RenderTexture | null;
+  /** What is left to draw of the copy being made: strips, each from row or column `o`, `n` of them wide. */
+  tasks: { post: boolean; o: number; n: number }[];
   /** Whether `b` is being made, and which strip of it is next. */
   building: boolean; next: number;
   /** The meshes again, over the same quads, drawing the copy. */
@@ -102,7 +110,7 @@ export type GroundCache = {
   /** Once a frame, after the view has been moved and just before it is drawn. @see createGroundCache `late` */
   late: () => void;
   /** How many copies have been made, and whether the last frame read one. */
-  says: () => { made: number; reading: boolean; strips: number; modes: number[] };
+  says: () => { made: number; reading: boolean; strips: number };
   destroy: () => void;
 };
 
@@ -119,7 +127,7 @@ const same = (a: Float64Array, b: Float64Array) => {
  */
 export function createGroundCache(renderer: Renderer, ground: () => GroundMesh | null): GroundCache {
   if (renderer.type !== RendererType.WEBGPU) {
-    return { step: () => {}, late: () => {}, says: () => ({ made: 0, reading: false, strips: 0, modes: [] }), destroy: () => {} };
+    return { step: () => {}, late: () => {}, says: () => ({ made: 0, reading: false, strips: 0 }), destroy: () => {} };
   }
   let copy: Copy | null = null;
   let driftSeen = -1, driftAt = -1e9;
@@ -134,9 +142,8 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
   const held = (c: Copy) => { if (elsewhere) for (let k = 0; k < 6; k++) c.now[k] = c.seen[k]; };
   let made = 0;
   let reading = false;
-  /** Strips drawn, and frames drawn each way (worked out, a copy in place, a copy slid or scaled): for measuring. */
+  /** Strips drawn: for measuring. */
   let strips = 0;
-  const modes = [0, 0, 0, 0];
   const gpu = renderer as unknown as { gpu: { device: GPUDevice }; texture: { getGpuSource: (s: unknown) => GPUTexture } };
 
   const reads = (c: Copy, t: RenderTexture | null) => {
@@ -147,7 +154,6 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     const u = gm.cacheU.uniforms.uCacheMode as Float32Array, sh = gm.cacheU.uniforms.uCacheShift as Float32Array;
     // (And one over the window's size in pixels: a copy slid or scaled is read by where on the window, not by which pixel.)
     const iw = 1 / Math.max(1, renderer.screen.width * renderer.resolution), ih = 1 / Math.max(1, renderer.screen.height * renderer.resolution);
-    modes[mode]++;
     if (u[0] === mode && u[2] === iw && u[3] === ih && sh[0] === sx && sh[1] === sy && sh[2] === sk) return;
     u[0] = mode; u[2] = iw; u[3] = ih; sh[0] = sx; sh[1] = sy; sh[2] = sk;
     gm.cacheU.update();
@@ -167,7 +173,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     // The quads are the ground's own: the meshes go, the geometry stays.
     for (const m of c.fillOf) { m.parent?.removeChild(m); m.destroy(); }
     c.fill.destroy();
-    free(c, c.a.tex); free(c, c.b.tex); free(c, c.strip);
+    free(c, c.a.tex); free(c, c.b.tex); free(c, c.strip); free(c, c.post);
   };
 
   /**
@@ -183,7 +189,8 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     for (let i = chain.length - 1; i >= 0; i--) { chain[i].updateLocalTransform(); out.append(chain[i].localTransform); }
     return out;
   };
-  const placed = new Matrix(), stripAt = new Matrix();
+  const placed = new Matrix(), stripAt = new Matrix(), was = new Matrix(), wasNext = new Matrix();
+  let frameNo = 0, wasAt = -9;
   const groupOf = (c: Copy): Container | null => {
     for (let b = 0; b < c.gm.drawn.length; b++) if (c.now[12 + b] >= 0) return c.gm.drawn[b].parentRenderGroup?.root ?? null;
     return null;
@@ -241,7 +248,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     const n = 12 + gm.drawn.length;
     const kept = (): Kept => ({ tex: null, at: new Matrix(), rev: -1, drift: -1, far: false, valid: false });
     const c: Copy = {
-      gm, a: kept(), b: kept(), strip: null, building: false, next: 0, fill, fillOf,
+      gm, a: kept(), b: kept(), strip: null, post: null, tasks: [], building: false, next: 0, fill, fillOf,
       seen: new Float64Array(n), now: new Float64Array(n),
       far: null, still: 0, unchanged: 0, revSeen: -1, solid: false,
     };
@@ -327,21 +334,33 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
   /** The textures, the window's size: two copies, and a strip of one drawn sample by sample as the window is. */
   const sized = (c: Copy) => {
     const w = renderer.screen.width, h = renderer.screen.height, resolution = renderer.resolution;
+    let changed = false;
     for (const k of [c.a, c.b]) {
       if (fits(k.tex)) continue;
+      changed = true;
       const old = k.tex;
       k.tex = RenderTexture.create({ width: w, height: h, resolution, antialias: false, scaleMode: "linear" });
       k.valid = false;
       free(c, old);
     }
-    const rows = Math.ceil(Math.round(h * resolution) / STRIPS);
+    const rows = Math.ceil(Math.round(h * resolution) / STRIPS), cols = Math.ceil(Math.round(w * resolution) / STRIPS);
     const s = c.strip;
     if (!s || s.width !== w || s.source.pixelHeight !== rows || s.source.resolution !== resolution) {
       c.strip = RenderTexture.create({ width: w, height: rows / resolution, resolution, antialias: true, scaleMode: "nearest" });
       free(c, s);
+      changed = true;
     }
-    return rows;
+    const q = c.post;
+    if (!q || q.height !== h || q.source.pixelWidth !== cols || q.source.resolution !== resolution) {
+      c.post = RenderTexture.create({ width: cols / resolution, height: h, resolution, antialias: true, scaleMode: "nearest" });
+      free(c, q);
+      changed = true;
+    }
+    dims.rows = rows; dims.cols = cols;
+    // (A window of another size: what was being made is of the old one.)
+    if (changed) c.building = false;
   };
+  const dims = { rows: 1, cols: 1 };
 
   return {
     step: () => {},
@@ -349,14 +368,16 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
      * ONCE A FRAME, AFTER everything that moves the view and just before the frame is drawn. THE GROUND IS KEPT IN
      * TWO COPIES THE WINDOW'S SIZE: one read, one being made. The one read is read from where the view was when it
      * was made — a pixel for a pixel while the view is there, slid by whole pixels through a pan, between pixels
-     * through a zoom — wherever a pixel is under one whole face; the edges of faces, and what the view has
-     * uncovered since, are worked out as ever. The other is begun when the view has left the first a little way
-     * behind, or has come to rest somewhere else, and is drawn a strip of the window a frame; whole, the two change
-     * places. (A copy at half the window's pixels, made in one frame, was soft while the view moved and sharp when
-     * it stopped: grass and rock flickered at every notch of a zoom. Worked out in full every moving frame, the
-     * ground was most of the frame on a screen of many pixels.)
+     * through a zoom — wherever a pixel is under whole faces; the edges of faces, and what the view has uncovered
+     * since, are worked out as ever. The other is made a strip a frame: through a pan, the first laid into it
+     * where it was and only the uncovered strip drawn; through a zoom, drawn whole, an eighth of the window a
+     * frame; and at rest, for the very place. Whole, the two change places. (A copy at half the window's pixels,
+     * made in one frame, was soft while the view moved and sharp when it stopped: grass and rock flickered at
+     * every notch of a zoom. Worked out in full every moving frame, the ground was most of the frame on a screen
+     * of many pixels.)
      */
     late: () => {
+      frameNo++;
       const c = copy;
       if (!wanted || !c || filling || !c.gm.drawn.length) return;
       signature(c);
@@ -365,31 +386,72 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       const root = c.solid ? groupOf(c) : null;
       if (!root) { c.building = false; return; }
       placeNow(root, placed);
+      const wasOk = wasAt === frameNo - 1;
+      wasNext.copyFrom(was); was.copyFrom(placed); wasAt = frameNo;
       const { a, b } = c;
       // (The one being made: given up if the ground has changed under it or the view has gone where it cannot be read.)
       let bHere = false;
+      if (c.building) sized(c);
       if (c.building) {
         if (b.rev !== c.gm.rev || b.far !== c.gm.far || !fits(b.tex) || !near(placed, b.at)) c.building = false;
         else bHere = exact();
       }
       const aGood = good(c, a) && near(placed, a.at);
       const here = aGood && exact();
+      const hurry = !aGood || slide.k > HURRY || slide.k < 1 / HURRY || c.still >= STILL;
       if (here && a.drift === c.now[10]) return;
       const rest = c.still >= STILL;
       // (Come to rest away from where the one being made was begun: that one is given up for one of this place.)
       if (c.building && rest && !bHere && c.still === STILL) c.building = false;
       if (!c.building) {
         if (c.unchanged < 1) return;
-        const W = renderer.screen.width, H = renderer.screen.height;
-        const far = !aGood || (slide.k === 1
-          ? Math.max(Math.abs(slide.x), Math.abs(slide.y)) > START * Math.min(W, H)
-          : slide.k > ZSTART || slide.k < 1 / ZSTART);
-        if (!(rest || (moving && far))) return;
         sized(c);
-        b.at.copyFrom(placed); b.rev = c.gm.rev; b.drift = c.now[10]; b.far = c.gm.far; b.valid = false;
-        c.building = true; c.next = 0;
+        const r = renderer.resolution;
+        // (How far the view has slid from the copy read, in whole pixels; and whether it has slid by nothing else.)
+        const sx = Math.round(slide.x * r), sy = Math.round(slide.y * r);
+        const slid = aGood && slide.k === 1 && a.drift === c.now[10];
+        const even = slid && Math.abs(slide.x * r - sx) < 1e-3 && Math.abs(slide.y * r - sy) < 1e-3;
+        const far = !aGood || slide.k !== 1 || Math.abs(sx) > dims.cols / 2 || Math.abs(sy) > dims.rows / 2;
+        if (!(rest || (moving && far))) return;
+        if (!rest && aGood && slide.k !== 1 && idleLeft-- > 0) return;
+        c.tasks.length = 0; c.next = 0;
+        // A PAN UNCOVERS A STRIP AND CHANGES NOTHING ELSE: the copy read is laid into the new one where it was, a
+        // pixel for a pixel, and only the strip is drawn. (At rest, if the view lies on the copy's own pixels;
+        // if it lies between them the copy for the place is drawn whole.)
+        if (slid && (rest ? even : true) && (sx !== 0 || sy !== 0)) {
+          const pw = a.tex!.source.pixelWidth, ph = a.tex!.source.pixelHeight;
+          if (even) b.at.copyFrom(placed); else { b.at.copyFrom(a.at); b.at.tx -= sx / r; b.at.ty -= sy / r; }
+          b.rev = c.gm.rev; b.drift = c.now[10]; b.far = c.gm.far; b.valid = false;
+          const enc = gpu.gpu.device.createCommandEncoder();
+          enc.copyTextureToTexture(
+            { texture: gpu.texture.getGpuSource(a.tex!.source), origin: { x: Math.max(0, sx), y: Math.max(0, sy) } },
+            { texture: gpu.texture.getGpuSource(b.tex!.source), origin: { x: Math.max(0, -sx), y: Math.max(0, -sy) } },
+            { width: pw - Math.abs(sx), height: ph - Math.abs(sy) });
+          gpu.gpu.device.queue.submit([enc.finish()]);
+          const y0 = sy > 0 ? ph - sy : 0, x0 = sx > 0 ? pw - sx : 0;
+          for (let o = 0; o < Math.abs(sy); o += dims.rows) c.tasks.push({ post: false, o: y0 + o, n: Math.min(dims.rows, Math.abs(sy) - o) });
+          for (let o = 0; o < Math.abs(sx); o += dims.cols) c.tasks.push({ post: true, o: x0 + o, n: Math.min(dims.cols, Math.abs(sx) - o) });
+          c.building = true;
+        } else {
+          b.at.copyFrom(placed);
+          // MADE AHEAD OF A ZOOM IN: of the view as it will be when the copy is whole, by how the view went from
+          // the last frame to this — so the copy is read at about its own size, and not from a size behind with
+          // the ground's grain of a size behind: softer, at every stretch of a zoom. (Not ahead of a zoom out: the
+          // bands above and below the window are not drawn, and a copy of more than the window would lack them.)
+          if (!rest && wasOk && wasNext.b === 0 && wasNext.c === 0 && placed.b === 0 && placed.c === 0 && wasNext.a > 0) {
+            const z = placed.a / wasNext.a;
+            if (z > 1.0005 && Math.abs(placed.d / wasNext.d - z) < 1e-6 * z) {
+              const Z = Math.min(Math.pow(z, STRIPS), ZAHEAD), g = (Z - 1) / (z - 1);
+              const dx = placed.tx - z * wasNext.tx, dy = placed.ty - z * wasNext.ty;
+              b.at.set(placed.a * Z, 0, 0, placed.d * Z, Z * placed.tx + dx * g, Z * placed.ty + dy * g);
+            }
+          }
+          b.rev = c.gm.rev; b.drift = c.now[10]; b.far = c.gm.far; b.valid = false;
+          const ph = b.tex!.source.pixelHeight;
+          for (let o = 0; o < ph; o += dims.rows) c.tasks.push({ post: false, o, n: Math.min(dims.rows, ph - o) });
+          c.building = true;
+        }
       }
-      const rows = sized(c);
       for (let i = 0; i < c.gm.drawn.length; i++) {
         const shown = c.now[12 + i] >= 0, m = c.fillOf[i];
         if (m.visible !== shown) m.visible = shown;
@@ -400,32 +462,32 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
           if (m.position.x !== rel.tx || m.position.y !== rel.ty) m.position.set(rel.tx, rel.ty);
         } else m.setFromMatrix(rel);
       }
-      // A STRIP: drawn as the window is, sample by sample and averaged, then laid in its place in the copy. (Two a
-      // frame while there is no copy to read at all — after an edit — and every pixel is being worked out.)
-      for (let n = aGood ? 1 : 2; n > 0 && c.building; n--) {
-        const y0 = c.next * rows, strip = c.strip!, tex = b.tex!;
+      // A STRIP A FRAME: drawn as the window is, sample by sample and averaged, then laid in its place in the copy.
+      // (Two while there is no copy to read at all — after an edit — and every pixel is being worked out; and
+      // while the one read is a good way off the view's size, at a zoom's start.)
+      for (let n = hurry ? 2 : 1; n > 0 && c.next < c.tasks.length; n--) {
+        const t = c.tasks[c.next++], into = t.post ? c.post! : c.strip!, tex = b.tex!;
         stripAt.copyFrom(b.at);
-        stripAt.ty -= y0 / renderer.resolution;
+        if (t.post) stripAt.tx -= t.o / renderer.resolution; else stripAt.ty -= t.o / renderer.resolution;
         filling = true;
         try {
-          renderer.render({ container: c.fill, target: strip, clear: true, clearColor: [0, 0, 0, 0], transform: stripAt });
+          renderer.render({ container: c.fill, target: into, clear: true, clearColor: [0, 0, 0, 0], transform: stripAt });
         } finally { filling = false; }
         strips++;
-        const high = Math.min(rows, tex.source.pixelHeight - y0);
-        if (high > 0) {
-          const enc = gpu.gpu.device.createCommandEncoder();
-          enc.copyTextureToTexture({ texture: gpu.texture.getGpuSource(strip.source) }, { texture: gpu.texture.getGpuSource(tex.source), origin: { x: 0, y: y0 } }, { width: Math.min(strip.source.pixelWidth, tex.source.pixelWidth), height: high });
-          gpu.gpu.device.queue.submit([enc.finish()]);
-        }
-        if (++c.next < STRIPS) continue;
-        // WHOLE: the two change places.
-        b.valid = true;
-        c.a = b; c.b = a;
-        c.building = false;
-        made++;
+        const enc = gpu.gpu.device.createCommandEncoder();
+        enc.copyTextureToTexture({ texture: gpu.texture.getGpuSource(into.source) }, { texture: gpu.texture.getGpuSource(tex.source), origin: t.post ? { x: t.o, y: 0 } : { x: 0, y: t.o } },
+          t.post ? { width: t.n, height: Math.min(into.source.pixelHeight, tex.source.pixelHeight) } : { width: Math.min(into.source.pixelWidth, tex.source.pixelWidth), height: t.n });
+        gpu.gpu.device.queue.submit([enc.finish()]);
       }
+      if (c.next < c.tasks.length) return;
+      // WHOLE: the two change places.
+      b.valid = true;
+      c.a = b; c.b = a;
+      c.building = false;
+      made++;
+      idleLeft = IDLE;
     },
-    says: () => ({ made, reading, strips, modes }),
+    says: () => ({ made, reading, strips }),
     destroy: () => { renderer.runners.prerender.remove(guard); drop(); },
   };
 }

@@ -2234,18 +2234,30 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
   if (cm > 0.5) {
     let solid = vWall.x <= 2.5;
     if (cm > 2.5) {
-      // (THE MOVING VIEW'S COPY, at fewer pixels than the window: read smoothed, by where on the window this is —
-      // and only where all four of its points round here are under one whole face, which the smoothing says of
-      // itself: any other count among them and the sum is not that one's. @see ground-cache late)
-      // (SLID AND SCALED, when the view has only slid or zoomed a little since the copy was made: read from where this pixel was then, and
-      // worked out where that was off the copy's edge. @see ground-cache REACH)
-      if (solid) {
+      // (THE COPY OF ANOTHER PLACE, when the view has slid or zoomed a little since it was made: read from where
+      // this pixel was then, and worked out where that was off the copy's edge. @see ground-cache late)
+      // SLID, by whole pixels: the copy's own pixel, by the rule of the copy in place below — what lay over what
+      // at a pixel has not changed for the ground having moved.
+      if (solid && gcache.uCacheShift.z == 1.0) {
+        let at = vec2<i32>(vAt.xy) + vec2<i32>(gcache.uCacheShift.xy);
+        let dim = vec2<i32>(textureDimensions(uCache));
+        if (at.x >= 0 && at.y >= 0 && at.x < dim.x && at.y < dim.y) {
+          let c = textureLoad(uCache, at, 0);
+          let k = c.a * 255.0;
+          let q = k / 15.0;
+          if (k > 59.5 && k < 180.5 && abs(q - round(q)) < 0.034) { return vec4<f32>(c.rgb, 1.0); }
+        }
+      } else if (solid) {
+        // ZOOMED: read between the copy's pixels, and only where the four round the point all count the same —
+        // one whole face, or two or three one over another — which the smoothing says of itself.
         let uv = (vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
         var c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
+        let n = c.a * 255.0 / 60.0;
+        let whole = n > 0.99 && n < 3.01 && abs(n - round(n)) * 60.0 < 0.5;
         // (ZOOMED, the copy is read between its pixels: a mean of the four round each point is soft, and the ground
         // went soft at every notch of a zoom and sharp at its end. Read by a curve through sixteen — nine looks —
         // it keeps its grain.)
-        if (gcache.uCacheShift.z != 1.0 && abs(c.a * 255.0 - 60.0) < 0.5) {
+        if (whole) {
           let px = vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy;
           let p1 = floor(px - 0.5) + 0.5;
           let f = px - p1;
@@ -2266,11 +2278,11 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
           s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t3.y), 0.0) * (w0.x * w3.y);
           s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t3.y), 0.0) * (w12.x * w3.y);
           s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t3.y), 0.0) * (w3.x * w3.y);
-          // (All sixteen under one whole face, or the four's mean stands.)
-          if (abs(s.a * 255.0 - 60.0) < 0.25) { c = vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a); }
+          // (All sixteen counting the same, or the four's mean stands.)
+          if (abs(s.a - c.a) * 255.0 < 0.25) { c = vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a); }
         }
         let rim = gcache.uCacheMode.zw * 2.0;
-        if (abs(c.a * 255.0 - 60.0) < 0.5 && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
+        if (whole && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
       }
     } else if (cm > 1.5) {
       if (solid) {
