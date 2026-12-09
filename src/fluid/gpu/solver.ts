@@ -345,6 +345,8 @@ export type GpuWater = {
   fallPlaces: () => { given: number; room: number; full: boolean };
   /** The pages of the pool: how many blocks have one, how many the pool has room for, and how many blocks the map is. @see PAGED_SLOT */
   pages: () => { given: number; room: number; all: number };
+  /** Each block's page (nought: none), how many are given, and whether every block has one: for what is laid out by them. @see water-gpu quadLayout */
+  pageMap: () => { pageOf: Int32Array; used: number; all: boolean };
   destroy: () => void;
 };
 
@@ -1653,6 +1655,7 @@ export function createGpuWater(
     },
     last: () => frame,
     fallPlaces: () => ({ given: state.slotN - 1, room: state.slotEdge.length - 1, full: state.fallFull }),
+    pageMap: () => ({ pageOf: state.paging.pageOf, used: state.paging.used, all: state.paging.used - 1 >= state.paging.pageOf.length }),
     pages: () => ({ given: state.paging.used - 1, room: state.paging.chunks * CHUNK_PAGES - 1, all: state.paging.pageOf.length }),
     deviceField: (name) => readField(state, name),
     requestFull: () => { fullAsked = true; },

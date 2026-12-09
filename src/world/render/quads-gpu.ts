@@ -65,6 +65,7 @@ struct Say {
   c: vec4<i32>,           // where the roofed tier's list begins (0: one tier), bands, zoomed out, culled to the screen
   d: vec4<i32>,           // the bands to gather, first and last, when culled; cheap gradient; the water as one smooth field
   e: vec4<i32>,           // the corner table's row, whether it is kept, the water as one smooth field, deck slots
+  f: vec4<i32>,           // tiles a side of a block of the slots' table, blocks across, spare, spare
 };
 @group(0) @binding(0) var<uniform> say : Say;
 @group(0) @binding(1) var uDepth : texture_2d<f32>;
@@ -221,7 +222,21 @@ fn main(
   let quad = ((tileIdx * cpt * cpt + sub) * ${PARTS} + part) * L + a;
 
   let here = slice[band];
-  if (quad >= i32(here.y)) { return; }
+  // WHERE IN ITS BAND'S STRETCH THE TILE'S SLOTS ARE, by the table kept after the bands' pairs: an entry for each
+  // block of tiles and each band that crosses it — where the block's first tile on that band has its slots — and
+  // none for a block with no water near it, whose quads have nowhere to go and are not looked at. A band's stretch
+  // was room for every tile on it, wet or dry: 19 MB of marks and as much of list on a map of a thousand tiles.
+  // @see water-gpu quadLayout
+  let T = say.f.x;
+  let bX = tx / T;
+  let bY = ty / T;
+  let entry = (bY * say.f.y + bX) * (2 * T - 1) + (band - (bX + bY) * T);
+  let pair = slice[u32(say.c.y) + u32(entry >> 1u)];
+  let base = select(pair.x, pair.y, (entry & 1) == 1);
+  if (base == 0xffffffffu) { return; }
+  let txFirst = max(bX * T, band - min(bY * T + T - 1, say.dims.w - 1));
+  let slot = base + u32((((tx - txFirst) * cpt * cpt + sub) * ${PARTS} + part) * L + a);
+  if (slot >= here.y) { return; }
   // OFF THE SIDES OF THE SCREEN. A band is a diagonal of the map and the
   // camera culls whole bands above and below it — but a visible band on a big
   // map runs the map's whole width, and a tile's x on screen is tx - ty and
@@ -284,7 +299,7 @@ fn main(
   // And a surface to shade cheaply, when its tiles are small on screen.
   // @see GRAD_TILE_PX
   let cheap = select(0u, 1u, say.d.z == 1 && part == 2);
-  marks[here.x + u32(quad)] = u32(quad + 1) | (roofed << 31u) | (whole << 30u) | (cheap << 29u);
+  marks[here.x + slot] = u32(quad + 1) | (roofed << 31u) | (whole << 30u) | (cheap << 29u);
 }
 
 // A THREAD PER BLOCK of ${BLOCK} columns a side: whether any column of it, on any storey, holds water. Then, a
@@ -424,7 +439,7 @@ fn compact(
   // BANDS GATHERED AS ONE, far out: a group of them is one list, in band order, drawn by its last band, and each
   // entry says how many bands back of that one its own is. One band a group, close in. @see bandsAsOne
   let K = max(1, say.c.z >> 8);
-  let nb = i32(arrayLength(&slice));
+  let nb = say.c.y;
   let first = i32(wid.x) * K;
   if (first >= nb) { return; }
   let band = min(nb - 1, first + K - 1);
@@ -516,8 +531,11 @@ export type QuadsPass = {
     decks?: { at: GPUBuffer; meta: GPUBuffer; slots: number; field: boolean } | null,
   ) => void;
   /** Where the ids go, for the copy into the shader's texture. */
+  /** The list as gathered. Another buffer after {@link relay} has made it longer. */
   list: GPUBuffer;
   counts: GPUBuffer;
+  /** Another layout of the slots, and how many there is room for: the list and the marks made again if that is more. */
+  relay: (slices: Slices, slots: number) => void;
   say: (
     nx: number, ny: number, cpt: number, tilesHigh: number,
     dryDepth: number, fallMin: number, faces: boolean, slots: number,
@@ -531,7 +549,8 @@ export type QuadsPass = {
 };
 
 /** Offset and length per band, as the shader wants them. @see quadList */
-export type Slices = { offsets: Uint32Array; caps: Uint32Array; total: number; second: number };
+/** Where each band's slots are, and each block of tiles' within its bands'. @see water-gpu quadLayout */
+export type Slices = { offsets: Uint32Array; caps: Uint32Array; total: number; second: number; table: Uint32Array; T: number; bx: number };
 
 export function createQuadsPass(
   device: GPUDevice, slices: Slices, slots: number, drawdown: number, tiles: number,
@@ -622,14 +641,15 @@ export function createQuadsPass(
     compute: { module, entryPoint: "compact" },
   });
   const uniform = device.createBuffer({
-    size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     label: "quads say",
   });
-  const list = device.createBuffer({
+  let room = slots;
+  const makeList = () => device.createBuffer({
     // As long as the TEXTURE is, not as long as the quads are: the copy out
     // moves whole rows, so the last row has to exist even where nothing in the
     // map reaches it.
-    size: slots * 4,
+    size: Math.max(16, room * 4),
     // COPY_DST is for the CLEAR, which is a copy as far as the API is
     // concerned — without it the clear is invalid, and an invalid command
     // takes the whole command buffer with it: no gathering, no copy, and a
@@ -639,13 +659,18 @@ export function createQuadsPass(
     label: "quad list",
   });
   // WHERE MAIN MARKS, for compact to squeeze into `list`. @see compact
-  const marks = device.createBuffer({
-    size: slots * 4,
+  const makeMarks = () => device.createBuffer({
+    size: Math.max(16, room * 4),
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     label: "quad marks",
   });
+  let list = makeList(), marks = makeMarks();
+  let now = slices;
+  /** Whether the list, the marks and the counts are to be emptied before the next gathering: another layout's. */
+  let stale = false;
   // A COUNT PER BAND PER TIER. @see QuadList.second
-  const tiers = slices.second ? 2 : 1;
+  // (Room for two tiers whether or not this layout has both: a layout with nothing in it has no second to tell by.)
+  const tiers = 2;
   const counts = device.createBuffer({
     size: Math.max(16, bands * tiers * 4),
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
@@ -661,19 +686,23 @@ export function createQuadsPass(
   });
   // The layout, uploaded once: it is a function of the map's shape and the map
   // is rebuilt rather than resized.
+  // (The bands' pairs, then the table of the blocks' slots, two to an element.)
+  const tableLen = slices.table.length + (slices.table.length & 1);
   const slice = device.createBuffer({
-    size: Math.max(16, bands * 8),
+    size: Math.max(16, bands * 8 + tableLen * 4),
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     label: "quad list slices",
   });
-  {
-    const pairs = new Uint32Array(bands * 2);
+  const sendSlices = () => {
+    const pairs = new Uint32Array(bands * 2 + tableLen);
     for (let b = 0; b < bands; b++) {
-      pairs[b * 2] = slices.offsets[b];
-      pairs[b * 2 + 1] = slices.caps[b];
+      pairs[b * 2] = now.offsets[b];
+      pairs[b * 2 + 1] = now.caps[b];
     }
+    pairs.set(now.table, bands * 2);
     device.queue.writeBuffer(slice, 0, pairs);
-  }
+  };
+  sendSlices();
 
   let group: GPUBindGroup | null = null;
   // (Something to bind where there is no corner table to mark for.)
@@ -696,10 +725,25 @@ export function createQuadsPass(
   let watch = 4;
   let grouped = 1;
 
-  return {
+  let bound: Parameters<QuadsPass["bind"]> | null = null;
+  const old: GPUBuffer[] = [];
+  const out: QuadsPass = {
     layout, list, counts,
 
+    relay: (next, slots2) => {
+      now = next;
+      sendSlices();
+      stale = true;
+      if (slots2 <= room) return;
+      // (Let go once the frame that may still name them is gone.)
+      old.push(list, marks);
+      room = slots2;
+      list = makeList(); marks = makeMarks();
+      out.list = list;
+      if (bound) out.bind(...bound);
+    },
     bind: (depth, ground, roof, brink, falling, need = null, row = 0, decks = null) => {
+      bound = [depth, ground, roof, brink, falling, need, row, decks];
       needOn = need !== null;
       needRow = row;
       deckSlots = decks?.slots ?? 0;
@@ -728,14 +772,15 @@ export function createQuadsPass(
     },
     say: (nx, ny, cpt, tilesHigh, dryDepth, fallMin, faces, slots, brinkOn, latchOn, zoomedOut, cull, cheap = false, group = 1) => {
       grouped = Math.max(1, group);
-      const buf = new ArrayBuffer(96);
+      const buf = new ArrayBuffer(112);
+      new Int32Array(buf, 96, 4).set([now.T, now.bx, 0, 0]);
       new Int32Array(buf, 0, 4).set([nx, ny, cpt, tilesHigh]);
       // The fourth was the cap, which is per band now and comes from `slice`.
       new Float32Array(buf, 16, 4).set([dryDepth, fallMin, faces ? 1 : 0, slots]);
       new Float32Array(buf, 32, 4).set([
         brinkOn ? 1 : 0, latchOn ? 1 : 0, cull?.from ?? 0, cull?.to ?? 0,
       ]);
-      new Int32Array(buf, 48, 4).set([slices.second, bands, (zoomedOut ? 1 : 0) | (grouped << 8), cull ? 1 : 0]);
+      new Int32Array(buf, 48, 4).set([now.second, bands, (zoomedOut ? 1 : 0) | (grouped << 8), cull ? 1 : 0]);
       // Gathered a margin beyond the bands on screen. @see BAND_MARGIN
       new Int32Array(buf, 64, 4).set([
         (cull?.lo ?? 0) - BAND_MARGIN, (cull?.hi ?? bands) + BAND_MARGIN, cheap ? 1 : 0, groundMode() === "smooth" ? 2 : fieldWater() ? 1 : 0,
@@ -745,6 +790,8 @@ export function createQuadsPass(
     },
     encode: (enc, cells) => {
       if (!group) return;
+      for (const b of old.splice(0)) b.destroy();
+      if (stale) { stale = false; enc.clearBuffer(list); enc.clearBuffer(marks); enc.clearBuffer(counts); }
       watch = Math.max(0, watch - 1);
       // (Nothing is cleared first: what a band held last frame, compact takes away. @see compact)
       // THREE PASSES, EACH TIMED, where there was one untimed: the gathering
@@ -781,10 +828,12 @@ export function createQuadsPass(
     },
     regroup: (enc) => { enc.clearBuffer(list); enc.clearBuffer(counts); },
     destroy: () => {
+      for (const b of old.splice(0)) b.destroy();
       uniform.destroy(); list.destroy(); counts.destroy(); slice.destroy(); tileFlat.destroy();
       marks.destroy(); noNeed.destroy(); noDeckAt.destroy(); noDeckMeta.destroy();
     },
   };
+  return out;
 }
 
 export const quadsSource = (drawdown = 0) => QUADS_WGSL(drawdown);

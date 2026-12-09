@@ -3452,6 +3452,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             && !(import.meta.env.DEV && (window as unknown as { __gradOff?: boolean }).__gradOff),
           // And far out, bands of it as one. @see bandsAsOne
           (import.meta.env.DEV && (window as unknown as { __groupOff?: boolean }).__groupOff) ? 1 : bandsAsOne(scale * (vp?.scale.x ?? 1), gpu.gather.k),
+          // (The list laid out for the blocks the solver holds pages for. @see quadLayout)
+          solver ? solver.pageMap() : undefined,
         );
       }
       sw(); sw = section("water: draw surface");

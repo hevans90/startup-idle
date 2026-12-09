@@ -85,7 +85,7 @@ import { NOON, type Light } from "../daylight";
 import type { BandLayer } from "./bands";
 import { createFlowWash, stepFlowWash, type FlowWash } from "./flow-wash";
 import {
-  stateBytes, type FieldName, type Sink,
+  PAGE, stateBytes, type FieldName, type Sink,
 } from "../../fluid/gpu/state";
 import { createFoam, stepFoam, type FoamField } from "./foam";
 import { createMirrorSources, MIRROR_RISE, type MirrorSources } from "./mirror";
@@ -187,7 +187,7 @@ const FOUL_MOST = 0.85;
  * were the STOREY sitting outside the part in a quad's id, which is the same
  * mistake one level up. @see quadRuleSource, mainVertex
  */
-const PARTS = 5;
+export const PARTS = 5;
 /** How much brighter a light's image in the water is at night than the picture holds it: a lamp is far past white. @see MIRROR_GLOW_WGSL */
 const MIRROR_LAMP = 38;
 /** How many corners the spare table has room for — four entries each. @see cornerTableSource */
@@ -328,6 +328,42 @@ export function quadList(w: number, h: number, layers = 1): QuadList {
   const second = layers > 1 ? at : 0;
   const total = layers > 1 ? at * 2 : at;
   return { caps, offsets, total, rows: Math.max(1, Math.ceil(total / LIST_W)), second };
+}
+
+/** A layout of the list for the gathering: each band's stretch, and where in it each block of tiles has its slots. */
+export type QuadLayout = QuadList & { table: Uint32Array; T: number; bx: number };
+
+/**
+ * THE LIST LAID OUT FOR THE BLOCKS THAT MAY HOLD WATER, and no others: a band's stretch is room for its tiles in
+ * those blocks, in the order they lie along it. The blocks are the solver's — sixteen columns a side, a page of
+ * its fields each (@see fluid/gpu/state PAGE) — so a tile with no slots is one the solver holds dry. With every
+ * block (`paged` left out) it is {@link quadList}'s own layout, a tile's slots where they always were.
+ *
+ * `table`: for each block and each of the `2T − 1` bands that cross it, where in the band's stretch the block's
+ * first tile on that band has its slots; all ones for a block with none. @see quads-gpu main
+ */
+export function quadLayout(w: number, h: number, layers = 1, paged?: (block: number) => boolean): QuadLayout {
+  const T = Math.max(1, Math.floor(PAGE / COLUMNS_PER_TILE)), bx = Math.ceil(w / T), by = Math.ceil(h / T);
+  const bands = w + h - 1, D = 2 * T - 1, per = PER_TILE * PARTS * layers;
+  const caps = new Uint32Array(bands), offsets = new Uint32Array(bands);
+  const table = new Uint32Array(bx * by * D).fill(0xffffffff);
+  // (Along a band the tiles run with x: so the blocks across, and of those in one column the lower first.)
+  for (let X = 0; X < bx; X++) for (let Y = by - 1; Y >= 0; Y--) {
+    const block = Y * bx + X;
+    if (paged && !paged(block)) continue;
+    for (let d = 0; d < D; d++) {
+      const b = (X + Y) * T + d;
+      if (b >= bands) break;
+      const lo = Math.max(X * T, b - Math.min(Y * T + T - 1, h - 1)), hi = Math.min(X * T + T - 1, b - Y * T, w - 1);
+      if (hi < lo) continue;
+      table[block * D + d] = caps[b];
+      caps[b] += (hi - lo + 1) * per;
+    }
+  }
+  let at = 0;
+  for (let b = 0; b < bands; b++) { offsets[b] = at; at += caps[b]; }
+  const second = layers > 1 ? at : 0, total = layers > 1 ? at * 2 : at;
+  return { caps, offsets, total, rows: Math.max(1, Math.ceil(total / LIST_W)), second, table, T, bx };
 }
 
 /**
@@ -3654,6 +3690,10 @@ export type QuadGather = {
   layer: GpuWaterLayer;
   /** Where the ids land, in the shader's own texture. */
   into: GPUTexture;
+  /** How the renderer's texture of a source is had. */
+  get: (s: TextureSource) => GPUTexture;
+  /** Whether the list's texture is one made here, with no table of the host's behind it. @see relayQuads */
+  listOwn?: boolean;
   /**
    * The last counts to come back, padded and clamped when they are used: one
    * per band for the open tier, then one per band for the roofed tier where
@@ -3715,7 +3755,9 @@ export type QuadGather = {
    */
   brink: { pass: BrinkPass; into: GPUTexture; slots: number } | null;
   /** Where each band's quads live. @see quadList */
-  list: QuadList;
+  list: QuadLayout;
+  /** The solver's count of its pages when the list was last laid out (−1: never; −2: for every block), and the frame it was. @see relayQuads */
+  paged: number; relaidAt: number; frame: number;
   /** The pass that works each corner of the smooth field out once. @see cornerTableSource */
   corners: CornerPass | null;
 };
@@ -3986,7 +4028,7 @@ function regroup(g: QuadGather, k: number, bands: number) {
   for (let b = 0; b < bands; b++) {
     const first = k > 1 ? firstOf(b, k) : b;
     let most = 0;
-    for (let q = first; q <= b; q++) most += wl.most[q];
+    for (let q = first; q <= b; q++) most += g.list.caps[q];
     g.mostNow[b] = most;
     const say = (m: Mesh<Geometry, Shader> | undefined, base: number) => {
       const u = m?.shader?.resources.water as UniformGroup | undefined;
@@ -4005,10 +4047,11 @@ export function attachQuadGather(
   const sys = renderer as Partial<GetGpu>;
   if (!device || typeof sys?.texture?.getGpuSource !== "function") return null;
   const get = sys.texture.getGpuSource.bind(sys.texture);
-  const list = quadList(w, h, wl.layers);
+  // (Laid out for no block yet: the first gathering lays it out for those that hold water. @see relayQuads)
+  const list = quadLayout(w, h, wl.layers, () => false);
   const bands = wl.meshes.length;
   // A COUNT PER BAND PER TIER: the open ones, then the roofed. @see QuadList.second
-  const tiers = list.second ? 2 : 1;
+  const tiers = wl.layers > 1 ? 2 : 1;
   // THE ROW RULE IS NOW SATISFIED BY CONSTRUCTION. A buffer-to-texture row has
   // to be a multiple of 256 bytes, and it used to be a band's STRIDE — so a map
   // whose shorter side was not a multiple of four lost its gathering outright
@@ -4053,7 +4096,7 @@ export function attachQuadGather(
   return {
     pass,
     layer: wl,
-    into: get(wl.quads),
+    into: get(wl.quads), get,
     count: new Uint32Array(bands * tiers),
     grew: new Int32Array(bands * tiers),
     was: new Uint32Array(bands * tiers),
@@ -4065,7 +4108,8 @@ export function attachQuadGather(
     busy: false,
     gathered: false,
     now: null, took: null, sent: null, counted: null,
-    k: 1, mostNow: Uint32Array.from(wl.most),
+    k: 1, mostNow: new Uint32Array(wl.most.length),
+    paged: -1, relaidAt: -1e9, frame: 0,
     watch: 4,
     brink,
     list,
@@ -4081,12 +4125,53 @@ export function attachQuadGather(
  * copy on the end of the solver's frame. Run before it, this would gather
  * last frame's water.
  */
+/** Frames between two layings out of the list as the solver's pages grow: a block's water is not drawn till the next. */
+const RELAY_EVERY = 12;
+/**
+ * THE LIST LAID OUT AGAIN, for the blocks the solver now holds pages for: each band's stretch, the table, where each
+ * band's draw begins in the list, and — when it no longer fits — a longer list, marks and texture. What a band
+ * holds is gathered afresh every frame, so nothing is moved: the old layout's is emptied. @see quadLayout
+ */
+function relayQuads(g: QuadGather, w: number, h: number, pages: QuadPages | undefined) {
+  const wl = g.layer, bands = w + h - 1;
+  const whole = !pages || pages.all;
+  g.paged = whole ? -2 : pages.used; g.relaidAt = g.frame;
+  const next = quadLayout(w, h, wl.layers, whole ? undefined : (b) => pages.pageOf[b] !== 0);
+  let rows = g.listOwn ? wl.quads.pixelHeight : 0;
+  if (next.rows > rows) {
+    // (Rows to spare, so that a page more is not a texture more; never more than every block's.)
+    rows = Math.min(quadList(w, h, wl.layers).rows, Math.ceil(next.rows * 1.5));
+    // A TEXTURE OF ITS OWN, with no table of the host's behind it: the one the layer was made with holds every
+    // quad of the map by its number, for a draw with nothing gathering, and that was 19 MB here and 19 there.
+    const was = wl.quads;
+    wl.quads = new TextureSource({ width: LIST_W, height: rows, format: "r32uint", scaleMode: "nearest" });
+    for (const m of [...wl.meshes, ...wl.under]) if (m.shader) m.shader.resources.uQuads = wl.quads;
+    g.into = g.get(wl.quads); g.listOwn = true;
+    // (A moment later: the frame that drew with it may still be reading it. @see batches-keep-destroyed-sources)
+    setTimeout(() => was.destroy(), 1000);
+  }
+  g.list = { ...next, rows };
+  g.pass.relay(next, LIST_W * rows);
+  g.copied = undefined;
+  // (Where each band's draw begins, and the most it can hold: as a regrouping leaves them.)
+  regroup(g, g.k, bands);
+}
+/** The solver's pages, as the list is laid out by them: each block's page (nought: none), how many are given, and whether every block has one. */
+export type QuadPages = { pageOf: Int32Array; used: number; all: boolean };
+
 export function gatherQuads(
   g: QuadGather, device: GPUDevice, columns: ColumnField,
   w: number, h: number, faces: boolean, zoomedOut = false,
   cull: { from: number; to: number; lo?: number; hi?: number } | null = null,
   cheap = false, group = 1,
+  /** The solver's pages, where it keeps its fields by the page: the list is laid out for those blocks alone. */
+  pages?: QuadPages,
 ) {
+  g.frame++;
+  {
+    const want = !pages || pages.all ? -2 : pages.used;
+    if (want !== g.paged && (g.paged === -1 || want === -2 || g.frame - g.relaidAt >= RELAY_EVERY)) relayQuads(g, w, h, pages);
+  }
   // WHAT THIS FRAME NEEDS, and a GATHERING WIDER THAN IT, so a count from a
   // frame or two back still covers a view that has moved since. @see trusted
   const all = { lo: -Infinity, hi: Infinity, from: -Infinity, to: Infinity };
@@ -4524,7 +4609,7 @@ export function drawGpuWater(
   const K = g && g.gathered ? g.k : 1, B = wl.meshes.length;
   for (let b = 0; b < B; b++) {
     const first = K > 1 ? firstOf(b, K) : b, leads = K === 1 || b === leaderOf(b, K, B);
-    const most = g && K > 1 ? g.mostNow[b] : wl.most[b];
+    const most = g && g.gathered ? g.mostNow[b] : wl.most[b];
     const show = wl.drawing && leads && b >= lo && first <= hi;
     // HOW MANY QUADS THIS BAND DRAWS. What the gathering found, with room to
     // grow, or every quad it could hold when nothing has gathered. @see roomFor
