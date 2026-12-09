@@ -127,6 +127,26 @@ export function updateRows(source: TextureSource & { resource: Numbers }, within
 }
 
 /**
+ * A TEXTURE WITH NO TABLE OF ITS OWN HERE, filled by rows: `make` writes rows `y0` up to `y1` into the bytes it is
+ * given, and they go to the device a strip at a time — a table as big as a big map is never held, here or on the
+ * way. `null` where there is no renderer yet (ask again); `false` where it has no device of that kind (the caller
+ * keeps a table, as ever).
+ */
+export function fillRows(source: TextureSource, texel: number, make: (y0: number, y1: number, out: Uint8Array) => void, strip = 1 << 20): boolean | null {
+  if (!renderer) return null;
+  const dev = device();
+  if (!dev) return false;
+  const tex = (renderer as unknown as { texture: { getGpuSource: (s: TextureSource) => GPUTexture } }).texture.getGpuSource(source);
+  const W = source.pixelWidth, H = source.pixelHeight, rows = Math.max(1, Math.floor(strip / (W * texel))), out = new Uint8Array(rows * W * texel);
+  for (let y = 0; y < H; y += rows) {
+    const n = Math.min(rows, H - y);
+    make(y, y + n, out);
+    dev.queue.writeTexture({ texture: tex, origin: [0, y] }, out.buffer as ArrayBuffer, { offset: 0, bytesPerRow: W * texel }, [W, n]);
+  }
+  return true;
+}
+
+/**
  * A buffer's numbers are now `next`: where it is as long as it was, the stretches of them that differ are put into
  * the buffer's own array and sent, or nothing where none does; of another length, the whole is, as ever.
  */

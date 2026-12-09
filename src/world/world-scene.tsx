@@ -91,7 +91,7 @@ import {
 } from "./render/bands";
 import { boundsCentre, fitScale, visibleBandRange, worldBounds } from "./render/camera";
 import { buildTerrain, createTerrainLayer, flushTerrain, type TerrainLayer } from "./render/terrain";
-import { canopyGround, castGround, destroyGroundMesh, seasonGround, setGroundFar, rimeGround, shadeOwed, shadeOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
+import { canopyGround, castGround, destroyGroundMesh, seasonGround, setGroundFar, rimeGround, shadeOwed, shadeOwedStep, tintOwedStep, sunShadeBusy, sunShadeStart, sunShadeStep, surfaceOf, takeMovedRows, type GroundFront } from "./render/ground-mesh";
 import { setSunSeason, shadowRev, shadowSeason, sunHome, sunRev } from "./light";
 import { relightHouses } from "./houses/house-light";
 import { housesLoaded } from "./houses/houses-sheet";
@@ -108,9 +108,10 @@ import { PREVAILING, coolingThirst, floodOdds, frontLag, groundAt, groundOver, r
 import { catchmentBy, stepRain, type Catchment } from "./water/rain";
 import { skipHiddenGroups } from "./render/skip-hidden-groups";
 import { meshRanges } from "./render/mesh-range";
+import { stripWrites } from "./render/strip-writes";
 import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded, strandedAt, type Stranded } from "./water/stranded";
 import { useCalendarStore } from "../state/calendar.store";
-import { CLIFF, SURFACE_FINE, drawnSampler, restCorners, withCorners } from "./render/drawn";
+import { CLIFF, SURFACE_FINE, cornersHeld, drawnSampler, restCorners, withCorners } from "./render/drawn";
 import { groundMode } from "./render/ground-mode";
 import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, ploughPaved, syncPaved, type PavedLayer } from "./render/paved";
 import { lodFor } from "./render/road-paint";
@@ -729,6 +730,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   useEffect(() => (app?.renderer ? skipHiddenGroups(app.renderer) : undefined), [app]);
   // (And a mesh may draw a stretch of its quads: the ground's bands share a chunk's buffers. @see meshRanges)
   useEffect(() => (app?.renderer ? meshRanges(app.renderer) : undefined), [app]);
+  // (And a big table goes to the device a strip at a time: the browser keeps memory as big as the biggest write. @see stripWrites)
+  useEffect(() => stripWrites((app?.renderer as unknown as { gpu?: { device?: { queue?: unknown } } } | undefined)?.gpu?.device?.queue), [app]);
   // THE LATTICE'S HOLD on the meter, where the company's AI is at work to
   // build it: not in the editor, a fixture, or The Model's own runs. @see LATTICE_AT
   useEffect(() => setLatticeReader(() =>
@@ -875,6 +878,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // And the rivers' traffic, with the ports' yards. @see boats/traffic
         (window as unknown as { __traffic?: () => unknown }).__traffic = () => getTraffic();
         window.__renderer = app.renderer;
+        // How many pages of the surface's readings are kept. @see restCorners
+        (window as unknown as { __cornersHeld?: () => unknown }).__cornersHeld = cornersHeld;
         // And the app, to step its clock by hand where frames are not coming: `__app.ticker.update(t)`. A hidden tab's do not. @see hidden-tab-fakes-perf
         (window as unknown as { __app?: unknown }).__app = app;
         // The ground's mesh: its baked shade, to look at. @see sunShadeStep
@@ -4805,6 +4810,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         if (!sunShadeBusy(gm) && shadeOwed(gm)) shadeOwedStep(gm, grid, SHADE_OWED_MS);
         // (And a big map's kept readings of its surface let go, once nothing has asked for them for a while. @see restCorners)
         restCorners();
+        // (And a big map's grass's green given to the device, the once. @see tintOwedStep)
+        tintOwedStep(gm);
         if (sunShadeBusy(gm)) { const e = section("sun: ground lit again"); sunShadeStep(gm, grid, useWorldStore.getState().palette, sunAtRef.current.rough ? SUN_BUDGET_MS / 2 : SUN_BUDGET_MS); e(); }
       }
     }

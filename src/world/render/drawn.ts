@@ -164,13 +164,14 @@ export const SURFACE_FINE = 4;
 /**
  * READINGS KEPT A PAGE AT A TIME, a page made when one of its points is first asked for: a map of a thousand tiles
  * has sixteen million points of each kind, a hundred and twenty megabytes of doubles each, and after the map is
- * first made an edit asks for a few thousand of them. Let go whole when nothing has asked for a while (@see
+ * first made an edit asks for a few thousand of them. Each let go when nothing has asked it for a while (@see
  * restCorners): what is asked for after that is worked out again, and only that.
  */
 type Pages = (Float64Array | undefined)[];
 const PAGE_BITS = 13, PAGE = 1 << PAGE_BITS, PAGE_MASK = PAGE - 1;
 const pagesFor = (n: number): Pages => new Array(Math.ceil(n / PAGE));
-const blankPage = () => new Float64Array(PAGE).fill(NaN);
+/** (And one number past its points: the turn it was last asked at. @see restCorners) */
+const blankPage = () => new Float64Array(PAGE + 1).fill(NaN);
 /** Forget the readings `a` up to `b` (not `b` itself), where any are kept. */
 function forgetRun(pages: Pages, a: number, b: number) {
   for (let p = a >> PAGE_BITS, last = (b - 1) >> PAGE_BITS; p <= last; p++) {
@@ -178,18 +179,31 @@ function forgetRun(pages: Pages, a: number, b: number) {
     if (page) page.fill(NaN, Math.max(0, a - p * PAGE), Math.min(PAGE, b - p * PAGE));
   }
 }
-/** When the readings were last asked for, by the clock. @see restCorners */
-let keptUsed = 0;
+/** The turns of letting go so far, and when the last was, by the clock. @see restCorners */
+let turn = 0, turnAt = 0;
+/** Turns a page is kept unasked. */
+const KEPT_TURNS = 4;
 /**
- * LET THE READINGS OF A BIG MAP GO once nothing has asked for them for `idle` ms: they are a quarter of a gigabyte
- * on a map of a thousand tiles, kept for edits that may never come. What is true of the map stays; only what was
- * worked out from it goes, and is worked out again where it is next asked for. @returns whether any went.
+ * LET THE READINGS OF A BIG MAP GO, a page at a time, once nothing has asked that page for about `idle` ms: they are
+ * a quarter of a gigabyte on a map of a thousand tiles, kept for edits that may never come. By the page and not all
+ * at once: a town that grows asks for the ground round its new house every few seconds, and by that the whole map's
+ * were never let go. What is true of the map stays; only what was worked out from it goes, and is worked out again
+ * where it is next asked for. Called every frame; looks a few times in `idle`. @returns whether any went.
  */
 export function restCorners(idle = 10000): boolean {
-  if (kept === null || lattice !== null || kept.grid.w * kept.grid.h <= BY_REV_OVER || (!kept.at && !kept.mids) || performance.now() - keptUsed < idle) return false;
-  kept.at = null; kept.mids = null;
-  return true;
+  if (kept === null || lattice !== null || kept.grid.w * kept.grid.h <= BY_REV_OVER || (!kept.at && !kept.mids)) return false;
+  const now = performance.now();
+  if (now - turnAt < idle / KEPT_TURNS) return false;
+  turnAt = now; turn++;
+  let any = false;
+  for (const pages of [kept.at, kept.mids]) {
+    if (!pages) continue;
+    for (let p = 0; p < pages.length; p++) { const page = pages[p]; if (page && !(turn - page[PAGE] <= KEPT_TURNS)) { pages[p] = undefined; any = true; } }
+  }
+  return any;
 }
+/** How many pages of readings are kept now, of each kind, and the turns so far: for looking at. @see restCorners */
+export const cornersHeld = () => ({ at: kept?.at?.reduce((n, p) => n + (p ? 1 : 0), 0) ?? 0, mids: kept?.mids?.reduce((n, p) => n + (p ? 1 : 0), 0) ?? 0, turn });
 type Kept = {
   grid: Grid; mode: string; fine: number; across: number; down: number;
   /** What the surface is read from, a cell: its height, its ramp, its deck's height, and whether it is void, paved, decked, on a main, under a building. The readings are kept for as long as none of it has changed. */
@@ -249,7 +263,6 @@ let lattice: Kept | null = null;
 const BY_REV_OVER = 256 * 256;
 export function withCorners<T>(grid: Grid, fine: number, make: () => T): T {
   const was = lattice;
-  keptUsed = performance.now();
   // (ON A BIG MAP, BY THE MAP'S OWN COUNT where that has not moved: comparing a million cells, each time anything
   // asks — the sun's shade asks every frame — was four milliseconds of every frame at a thousand tiles. A map of
   // ordinary size is still compared cell by cell, below.)
@@ -438,6 +451,7 @@ export function drawnHeight(grid: Grid, fx: number, fy: number): number {
       if (i === Math.floor(i) && j === Math.floor(j) && i >= 0 && j >= 0 && i < n && j < grid.h * l.fine) {
         const k = j * n + i, mids = l.mids ??= pagesFor(n * grid.h * l.fine);
         const page = mids[k >> PAGE_BITS] ??= blankPage();
+        page[PAGE] = turn;
         let z = page[k & PAGE_MASK];
         if (z !== z) { z = smoothAt(grid, fx, fy); page[k & PAGE_MASK] = z; }
         return z;
@@ -766,6 +780,7 @@ export function smoothAt(grid: Grid, fx: number, fy: number): number {
     if (i === Math.floor(i) && j === Math.floor(j) && i >= 0 && j >= 0 && i < l.across && j < l.down) {
       const k = j * l.across + i, at = l.at ??= pagesFor(l.across * l.down);
       const page = at[k >> PAGE_BITS] ??= blankPage();
+      page[PAGE] = turn;
       let z = page[k & PAGE_MASK];
       if (z !== z) { z = smoothRead(grid, fx, fy); page[k & PAGE_MASK] = z; }
       return z;

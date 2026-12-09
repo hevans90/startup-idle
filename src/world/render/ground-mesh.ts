@@ -22,7 +22,7 @@
  * clears it. @see groundDraws
  */
 import { oncePerRender, syncOnce } from "./frame-uniforms";
-import { BufferImageSource, Buffer, BufferUsage, Geometry, GlProgram, GpuProgram, Mesh, Shader, UniformGroup } from "pixi.js";
+import { BufferImageSource, Buffer, BufferUsage, Geometry, GlProgram, GpuProgram, Mesh, Shader, TextureSource, UniformGroup } from "pixi.js";
 
 import { HEIGHT_UNIT, HH, HW, bandOf } from "../iso";
 import { RAMP, VOID, idx, inBounds, rampDir, rampRise, structureOf, type Grid } from "../grid";
@@ -30,7 +30,7 @@ import { structureDef } from "../structures/def";
 import { BAND_CHUNK, type BandLayer } from "./bands";
 import type { Ranged } from "./mesh-range";
 import { terrainName } from "../terrain-names";
-import { updateRows, updateRun } from "./gpu-part";
+import { fillRows, updateRows, updateRun } from "./gpu-part";
 import { built, cornerShift, cornerZ, cornersRev, cornersSince, drawnCentre, drawnCorner, drawnFlat, drawnHeight, pinned, shelfOf, smoothAt, withCorners } from "./drawn";
 import { ROCK_H, ROCK_W, rockPicture } from "./rock-texture";
 import { groundMode } from "./ground-mode";
@@ -204,7 +204,9 @@ export type GroundMesh = {
   shadeTop: number;
   shadeSource: BufferImageSource;
   /** The grass's own green, field by field. @see bakeTint */
-  tintSource: BufferImageSource;
+  tintSource: TextureSource;
+  /** Whether the grass's green is still to be given to the device: a big map's, which keeps no table of it. @see tintOwedStep */
+  tintOwed: boolean;
   /** The tiles whose heights are out of date, as a box (x0 > x1: none). */
   stale: [number, number, number, number];
   /** The cells told they changed since the bands were last made (x0, y0, x1, y1; none while x0 > x1). @see flushGround */
@@ -242,12 +244,15 @@ export type GroundMesh = {
   gone: (() => void)[];
   meshes: Mesh<Geometry, Shader>[];
   /**
-   * A CHUNK OF BANDS' QUADS IN ONE PAIR OF BUFFERS, band after band: each band's mesh draws its own stretch of them
+   * A CHUNK OF BANDS’ QUADS IN ONE BUFFER, band after band: each band's mesh draws its own stretch of them
    * (@see mesh-range), and `wide[c]` draws the lot — shown in the bands' place far out, where a band is under a
    * point of the screen and two thousand of them were two thousand calls. `caps` is the quads each band has room
    * for. @see layBand, setGroundFar
    */
-  chunks: { vb: Buffer; ib: Buffer; caps: number[] }[];
+  chunks: { vb: Buffer; caps: number[] }[];
+  /** The index every chunk draws by, and how many quads it is long. @see indexFor */
+  index: Buffer;
+  indexQuads: number;
   wide: Mesh<Geometry, Shader>[];
   /** Every mesh that may draw: the bands', then the chunks'. */
   drawn: Mesh<Geometry, Shader>[];
@@ -582,8 +587,10 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
   const shade = new Uint8Array(grid.w * SHADE * grid.h * SHADE);
   // (Filtered, not fetched: the shader takes the four texels round a point blended by the sampler. @see shadowAt)
   const shadeSource = new BufferImageSource({ resource: shade, width: grid.w * SHADE, height: grid.h * SHADE, format: "r8unorm", scaleMode: "linear", addressMode: "clamp-to-edge" });
-  const tintSource = new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
-  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, chunks: [], wide: [], drawn: [], far: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
+  const tintOwed = grid.w * grid.h > TINT_KEPT_UPTO;
+  const tintSource: TextureSource = tintOwed ? new TextureSource({ width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" })
+    : new BufferImageSource({ resource: bakeTint(grid.w, grid.h), width: grid.w * SHADE, height: grid.h * SHADE, format: "rgba8unorm", scaleMode: "nearest" });
+  const gm: GroundMesh = { touched: [1, 1, 0, 0], marks: new Set(), movedRows: null, rowCount: 0, rowLog: [], owes: false, chunks: [], index: new Buffer({ data: quadIndices(ROOM), usage: BufferUsage.INDEX | BufferUsage.COPY_DST }), indexQuads: ROOM, wide: [], drawn: [], far: false, owed: [], readAt: -1, quadCache: new Map(), cells, source, edges, edgeSource, grid, heights: new Float32Array(shade.length), shade, casts: new Float32Array(shade.length), tops: new Float32Array(grid.w * grid.h), cast: new Map(), castTop: 0, shadeRev: 0, shadeTop: NaN, shadeSource, tintSource, tintOwed, stale: [0, 0, grid.w - 1, grid.h - 1], uniforms, cacheU: cacheUniforms(), blank: new BufferImageSource({ resource: new Uint8Array(4), width: 1, height: 1, format: "rgba8unorm", scaleMode: "nearest" }), shader: null as unknown as Shader, rev: 0, drift: 0, gone: [], meshes: [], dirty: new Set(), scale, w: grid.w, h: grid.h };
   for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) writeCell(gm, grid, palette, x, y);
   source.update();
   edgeSource.update();
@@ -602,7 +609,7 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
     const all = new Float32Array(caps.reduce((n, k) => n + k, 0) * QUAD);
     for (let k = 0, o = 0; k < parts.length; o += caps[k++] * QUAD) all.set(parts[k], o);
     const vb = new Buffer({ data: all, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
-    const ib = new Buffer({ data: quadIndices(all.length / QUAD), usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
+    indexFor(gm, all.length / QUAD);
     const geometry = new Geometry({
       attributes: {
         aPosition: { buffer: vb, format: "float32x2", stride: STRIDE, offset: 0 },
@@ -610,10 +617,12 @@ function makeGroundMesh(grid: Grid, bl: BandLayer, palette: Palette, scale: numb
         aWall: { buffer: vb, format: "float32x2", stride: STRIDE, offset: 16 },
         aSteep: { buffer: vb, format: "float32", stride: STRIDE, offset: 24 },
       },
-      indexBuffer: ib,
+      indexBuffer: gm.index,
     });
-    gm.chunks.push({ vb, ib, caps });
+    gm.chunks.push({ vb, caps });
     const wide = new Mesh<Geometry, Shader>({ geometry, shader });
+    // (All of the chunk's quads, and no more of the index all the chunks share.)
+    (wide as Ranged).range = { start: 0, size: (all.length / QUAD) * 6 };
     wide.eventMode = "none";
     wide.visible = false;
     gm.wide.push(wide);
@@ -657,17 +666,37 @@ function bakeTint(w: number, h: number): Uint8Array {
   if (tinted !== null && tinted.w === w && tinted.h === h) return tinted.out;
   const W = w * SHADE, H = h * SHADE, out = new Uint8Array(W * H * 4);
   tinted = { w, h, out };
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+  tintRows(w, 0, H, out);
+  return out;
+}
+/** Rows `j0` up to `j1` of the grass's green on a map `w` tiles across, into `out` from its start. Pure. @see bakeTint */
+function tintRows(w: number, j0: number, j1: number, out: Uint8Array) {
+  const W = w * SHADE;
+  for (let j = j0; j < j1; j++) for (let i = 0; i < W; i++) {
     const x = (i + 0.5) / SHADE, y = (j + 0.5) / SHADE;
     let r = 112 / 255, g = 156 / 255, b = 68 / 255;
     const mixTo = (tr: number, tg: number, tb: number, k: number) => { r += (tr - r) * k; g += (tg - g) * k; b += (tb - b) * k; };
     mixTo(0.55, 0.62, 0.30, stepOf(0.45, 0.8, noiseOf((x * 0.8 - y * 0.6) * 0.17 + 3, (x * 0.6 + y * 0.8) * 0.17 + 3)) * 0.5);
     mixTo(0.31, 0.49, 0.24, stepOf(0.45, 0.8, noiseOf(x * 0.11 + 61, y * 0.11 + 61)) * 0.5);
     mixTo(0.60, 0.70, 0.30, stepOf(0.55, 0.85, fbmOf(x * 0.45, y * 0.45)) * 0.25);
-    const k = 0.96 + 0.08 * noiseOf(x * 0.9 + 5, y * 0.9 + 5), o = (j * W + i) * 4;
+    const k = 0.96 + 0.08 * noiseOf(x * 0.9 + 5, y * 0.9 + 5), o = ((j - j0) * W + i) * 4;
     out[o] = Math.round(Math.min(1, r * k) * 255); out[o + 1] = Math.round(Math.min(1, g * k) * 255); out[o + 2] = Math.round(Math.min(1, b * k) * 255); out[o + 3] = 255;
   }
-  return out;
+}
+/** A map of more cells than this keeps no table of its grass's green: sixty megabytes of it at a thousand tiles, only ever read by the device. @see tintOwedStep */
+const TINT_KEPT_UPTO = 256 * 256;
+/**
+ * THE GRASS'S GREEN OF A BIG MAP, GIVEN TO THE DEVICE: worked out a strip at a time and sent, once, when there is a
+ * renderer to send it to. Where the renderer has no device of that kind the whole table is made after all.
+ */
+export function tintOwedStep(gm: GroundMesh) {
+  if (!gm.tintOwed) return;
+  const done = fillRows(gm.tintSource, 4, (j0, j1, out) => tintRows(gm.w, j0, j1, out));
+  if (done === null) return;
+  gm.tintOwed = false;
+  if (done) return;
+  const src = gm.tintSource as TextureSource & { resource: unknown; uploadMethodId: string };
+  src.resource = bakeTint(gm.w, gm.h); src.uploadMethodId = "buffer"; src.update();
 }
 
 /** How finely the ground's shadow is kept, a side of a tile: the grid the continuous surface is meshed on. */
@@ -1051,6 +1080,16 @@ function rows(gm: GroundMesh, source: BufferImageSource) {
  * A band's quads are now `verts`: put in its place in its chunk's buffer, and only what differs sent. Where it
  * needs more room, or less, than it had, the bands after it in the chunk move and the chunk goes whole.
  */
+/**
+ * THE ONE INDEX EVERY CHUNK DRAWS BY: a quad's six are the same in each, counted from the chunk's own first corner,
+ * so one as long as the longest chunk serves them all (each had its own: a fifth as much again as the corners).
+ * Made longer, with room over, when a chunk outgrows it.
+ */
+function indexFor(gm: GroundMesh, quads: number) {
+  if (quads <= gm.indexQuads) return;
+  gm.indexQuads = Math.ceil(quads * 1.25 / ROOM) * ROOM;
+  gm.index.data = quadIndices(gm.indexQuads);
+}
 function layBand(gm: GroundMesh, b: number, verts: Float32Array) {
   const c = Math.floor(b / BAND_CHUNK), k = b - c * BAND_CHUNK, ch = gm.chunks[c];
   const was = ch.vb.data as Float32Array, n = verts.length / QUAD, cap = roomFor(n);
@@ -1066,7 +1105,8 @@ function layBand(gm: GroundMesh, b: number, verts: Float32Array) {
     next.set(was.subarray(0, at * QUAD), 0);
     next.set(was.subarray(after), (at + cap) * QUAD);
     ch.caps[k] = cap;
-    ch.ib.data = quadIndices(next.length / QUAD);
+    indexFor(gm, next.length / QUAD);
+    (gm.wide[c] as Ranged).range!.size = (next.length / QUAD) * 6;
     for (let i = k + 1, o = at + cap; i < ch.caps.length; o += ch.caps[i++]) (gm.meshes[c * BAND_CHUNK + i] as Ranged).range!.start = o * 6;
   }
   next.set(verts, at * QUAD);

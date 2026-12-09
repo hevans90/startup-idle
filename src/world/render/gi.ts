@@ -19,7 +19,7 @@
  * @see light.ts, ground-mesh castGround, lights.ts lightsOf
  */
 import { rowsMovedSince, type GroundMesh } from "./ground-mesh";
-import { BufferImageSource, Buffer, BufferUsage, Geometry, GpuProgram, Mesh, Shader, UniformGroup, type Container, type Renderer, type TextureSource } from "pixi.js";
+import { BufferImageSource, Buffer, BufferUsage, Geometry, GpuProgram, Mesh, Shader, UniformGroup, type Container, type Renderer, TextureSource } from "pixi.js";
 import { HH, HW } from "../iso";
 
 /** What the spike can be asked for, live. @see setGi */
@@ -760,8 +760,10 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
   const RT = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
   // THE SCENE: what is built (red) and the ground under it (green), half steps to a byte — read by the cascades
   // for their walls, and by the sheet for what stands at each pixel. Pixi's texture, written here.
-  const sceneBytes = new Uint8Array(SW * SH * 4);
-  const scene = new BufferImageSource({ resource: sceneBytes, width: SW, height: SH, format: "rgba8unorm", scaleMode: "linear" });
+  // (With no table of its own here: it is written a strip at a time below, and a table as big as the map sent
+  // once to make it was as much memory again, here and in the browser's own carrying of it. The beams' and the
+  // light's likewise: the device draws into them.)
+  const scene = new TextureSource({ width: SW, height: SH, format: "rgba8unorm", scaleMode: "linear" });
   const sceneGpu = sys.texture.getGpuSource(scene);
   const linear = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
   const lightData = new Float32Array(MAX_LIGHTS * FLOATS);
@@ -792,7 +794,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
   const BT = Math.max(4, Math.min(8, Math.floor(1024 / Math.max(w, h))));
   // (Nowhere water, until the water's mirror gives its face. @see GiFrame.face)
   const noFace = new BufferImageSource({ resource: new Uint16Array(4), width: 1, height: 1, format: "rgba16float", scaleMode: "linear" });
-  const beamTex = new BufferImageSource({ resource: new Uint8Array(w * BT * h * BT), width: w * BT, height: h * BT, format: "r8unorm", scaleMode: "linear" });
+  const beamTex = new TextureSource({ width: w * BT, height: h * BT, format: "r8unorm", scaleMode: "linear" });
   const beamView = sys.texture.getGpuSource(beamTex).createView();
   const beamMod = device.createShaderModule({ code: BEAM_WGSL });
   const beamPipe = device.createRenderPipeline({
@@ -861,7 +863,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     emit: GPUTexture; emitViews: GPUTextureView[]; shrinkBinds: GPUBindGroup[];
     chain: { view: GPUTextureView; texture: GPUTexture }[];
     layers: { emitU: GPUBuffer; emitBind: GPUBindGroup; levels: { u: GPUBuffer; bind: GPUBindGroup }[]; finalU: GPUBuffer; finalBind: GPUBindGroup }[];
-    light: BufferImageSource; lightView: GPUTextureView; mesh: Mesh<Geometry, Shader>; sheetU: UniformGroup;
+    light: TextureSource; lightView: GPUTextureView; mesh: Mesh<Geometry, Shader>; sheetU: UniformGroup;
     /** The water's reflections: a second sheet, added. Made when there is water to read. */
     glint: Mesh<Geometry, Shader> | null; glintU: UniformGroup; glintOf: unknown;
     /** What the water gives back, on the map: Pixi's texture, written here. @see FIELD_WGSL */
@@ -918,7 +920,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       const finalBind = device.createBindGroup({ layout: finalPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: finalU } }, { binding: 1, resource: chain[0].view }] });
       return { emitU, emitBind, levels, finalU, finalBind };
     });
-    const light = new BufferImageSource({ resource: new Uint8Array(px * heights.length * py * 4), width: px * heights.length, height: py, format: "rgba8unorm", scaleMode: "linear" });
+    const light = new TextureSource({ width: px * heights.length, height: py, format: "rgba8unorm", scaleMode: "linear" });
     const lightView = sys.texture!.getGpuSource(light).createView();
     // THE SHEET: the map's plane and as much again all round it, so the night reaches the screen's corners.
     const sheetU = new UniformGroup({

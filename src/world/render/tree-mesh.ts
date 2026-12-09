@@ -107,6 +107,8 @@ function shadeBand(S: TreesSheet, kind: string, turn: number, size: number, u: n
 
 /** The numbers a cell's trees are made from: the canopy on it and the eight round it, a hedge's joins, what is built and what it is made of, what grows, its four corners. */
 const KEY = 24;
+/** The cells a page of keys is of, as bits and as a mask. */
+const KEY_BITS = 10, KEY_MASK = (1 << KEY_BITS) - 1;
 const HEDGE_SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 const NO_CELLS: ReadonlySet<number> = new Set();
 
@@ -230,7 +232,9 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   /** Each cell near a wood: its trees, and what they were stood up for. */
   const cells = new Map<number, { trees: Tree[] }>();
   /** What each cell's trees were last made from, `KEY` numbers a cell: compared as numbers — spelt as text, a map's worth of them was most of going over it. */
-  let keys = new Float32Array(0);
+  // (A page of cells at a time, and only where something grows: most of a big map grows nothing, and a number for
+  // every cell of it was the most this kept.)
+  let keys: (Float32Array | undefined)[] = [], keysFor = 0;
   const kk = new Float32Array(KEY);
   /** Every cell's canopy, as last worked out; and the vegetation's count it was worked out at. */
   let can = new Float32Array(0), vegSeen = -1;
@@ -353,7 +357,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
         // and the cells whose growth changed with those within two of them — a cell's canopy is its own wood and
         // its neighbours', and its trees are by the canopy round it. Water spreading over a big map was the whole
         // map gone over every two seconds, and one tile raised the whole map too.
-        const part = mk === key && now.moved !== null && now.soil !== null && (g.veg.rev === vegSeen || grown !== undefined) && keys.length === g.w * g.h * KEY && can.length === g.w * g.h;
+        const part = mk === key && now.moved !== null && now.soil !== null && (g.veg.rev === vegSeen || grown !== undefined) && keysFor === g.w * g.h && can.length === g.w * g.h;
         // (What a cell is made of changing is its growth changing: a cell takes its fields from its ground afresh.)
         const some = part ? [...(grown ?? NO_CELLS), ...now.soil!] : null, moved = part ? now.moved : undefined;
         key = mk; vegSeen = g.veg.rev; groundSeen = now.ground; groundOf = g;
@@ -399,7 +403,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
         }
         const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= g.h ? 0 : can[y * W + x]);
         if (scale !== scaleNow) { scaleNow = scale; for (const c of cells.values()) touch(c.trees); touch(plantedTrees); cells.clear(); }
-        if (keys.length !== W * g.h * KEY) { keys = new Float32Array(W * g.h * KEY); if (cells.size) changed = true; for (const c of cells.values()) touch(c.trees); cells.clear(); }
+        if (keysFor !== W * g.h) { keys = []; keysFor = W * g.h; if (cells.size) changed = true; for (const c of cells.values()) touch(c.trees); cells.clear(); }
         const seen = new Uint8Array(W * g.h);
         for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
           if (region !== null && !region[y * W + x]) continue;
@@ -422,11 +426,11 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
           kk[q++] = g.veg.cover[i]; kk[q++] = g.veg.density[i]; kk[q++] = ageStep(g.veg.age[i]); kk[q++] = g.veg.health[i] >> 5;
           kk[q++] = drawnCorner(g, x, y, 0, 0); kk[q++] = drawnCorner(g, x, y, 1, 0); kk[q++] = drawnCorner(g, x, y, 1, 1); kk[q++] = drawnCorner(g, x, y, 0, 1);
           seen[i] = 1;
-          const was = cells.get(i), o = i * KEY;
-          let same = was !== undefined;
-          for (let k = 0; k < KEY && same; k++) same = keys[o + k] === kk[k];
+          const was = cells.get(i), o = (i & KEY_MASK) * KEY, page = keys[i >> KEY_BITS];
+          let same = was !== undefined && page !== undefined;
+          for (let k = 0; k < KEY && same; k++) same = page![o + k] === kk[k];
           if (same) continue;
-          keys.set(kk, o);
+          (page ?? (keys[i >> KEY_BITS] = new Float32Array((KEY_MASK + 1) * KEY))).set(kk, o);
           changed = true;
           if (was) touch(was.trees);
           const b = bandOf(x, y);
@@ -456,14 +460,16 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
         if (check && region !== null) {
           check.parts++;
           for (let y = 0; y < g.h; y++) for (let x = 0; x < W; x++) {
-            const i = y * W + x, o = i * KEY;
+            const i = y * W + x, o = (i & KEY_MASK) * KEY;
             if (can[i] !== Math.fround(canopyOf(g, palette, x, y))) check.bad++;
             if (!cells.has(i)) continue;
+            const kp = keys[i >> KEY_BITS];
+            if (!kp) { check.bad++; continue; }
             let q = 0, ok = true;
-            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) ok &&= keys[o + q++] === Math.round(at(x + dx, y + dy) * 72);
-            ok &&= keys[o + 16] === g.veg.cover[i] && keys[o + 17] === g.veg.density[i] && keys[o + 18] === ageStep(g.veg.age[i]) && keys[o + 19] === g.veg.health[i] >> 5;
-            ok &&= keys[o + 10] === g.paved[i] && keys[o + 12] === (g.structureAt[i] >= 0 ? 1 : 0) && keys[o + 13] === g.deck[i] && keys[o + 14] === g.main[i];
-            ok &&= keys[o + 20] === Math.fround(drawnCorner(g, x, y, 0, 0)) && keys[o + 21] === Math.fround(drawnCorner(g, x, y, 1, 0)) && keys[o + 22] === Math.fround(drawnCorner(g, x, y, 1, 1)) && keys[o + 23] === Math.fround(drawnCorner(g, x, y, 0, 1));
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) ok &&= kp[o + q++] === Math.round(at(x + dx, y + dy) * 72);
+            ok &&= kp[o + 16] === g.veg.cover[i] && kp[o + 17] === g.veg.density[i] && kp[o + 18] === ageStep(g.veg.age[i]) && kp[o + 19] === g.veg.health[i] >> 5;
+            ok &&= kp[o + 10] === g.paved[i] && kp[o + 12] === (g.structureAt[i] >= 0 ? 1 : 0) && kp[o + 13] === g.deck[i] && kp[o + 14] === g.main[i];
+            ok &&= kp[o + 20] === Math.fround(drawnCorner(g, x, y, 0, 0)) && kp[o + 21] === Math.fround(drawnCorner(g, x, y, 1, 0)) && kp[o + 22] === Math.fround(drawnCorner(g, x, y, 1, 1)) && kp[o + 23] === Math.fround(drawnCorner(g, x, y, 0, 1));
             if (!ok) check.bad++;
           }
         }
