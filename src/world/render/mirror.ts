@@ -164,6 +164,7 @@ export function createMirror(
   // how far above the screen it starts (framebuffer pixels), its size; when it was last drawn.
   const stripRt = RenderTexture.create({ width: 4, height: 4, resolution: 1, antialias: false });
   let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripShare = 1, stripOk = false;
+  const stripWin = [0, 0];
   let frameNo = 0, stripAt = -1e9, drawingStrip = false;
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
   /** How many points the heights were last worked out for; the decks they were worked out from; and the lowest ground of each row of them. */
@@ -205,8 +206,8 @@ export function createMirror(
    * whatever it meets stands high; close up, that is far past the screen's top, and last frame's picture stops there
    * — zoomed in on a lake, the towers' reflections faded to nothing. So the bands over the screen's top are drawn on
    * their own, as high up as anything on the map can be mirrored from, at a share of the screen's pixels (it is seen
-   * blurred, through ripples), into a texture the water reads; again every other frame while the camera moves, and
-   * every quarter second while it does not (a window lit, a car gone by).
+   * blurred, through ripples), into a texture the water reads; again every quarter second (a window lit, a car gone by),
+   * and sooner when the camera is leaving what the last one took in.
    */
   // ONLY THE WINDOW'S OWN FRAME. Anything drawn into a texture — the roads' paint, a house's light, the ground's copy —
   // runs these too, and the canvas taken then, before the frame was drawn, was one of the window's old ones from some
@@ -232,15 +233,24 @@ export function createMirror(
     // well on it: what is built is drawn taller than the shade it casts says, roofs and all, and a tower's top went
     // off the screen with no strip yet to show it, its reflection dark for those frames.)
     if (m.ty + m.d * (-3 * HH - Math.max(0, highest) * 1.5 * HEIGHT_UNIT) * scale >= 0) { stripOk = false; return; }
-    const moved = !stripCam || stripCam[0] !== m.a || Math.abs(stripCam[1] - m.tx) > 0.5 || Math.abs(stripCam[2] - m.ty) > 0.5;
     // (BY THE CLOCK, not by frames: on a screen drawn twice as often the strip was drawn twice as often — the map
-    // again, its ground worked out in full — for a reflection that changes no faster. Thirty a second while the
-    // camera moves, four while it does not.)
+    // again, its ground worked out in full — for a reflection that changes no faster. Four a second, a window lit,
+    // a car gone by; and under a moving camera ONLY WHEN THE CAMERA IS LEAVING IT: the water reads the strip by the
+    // strip's own camera, so one drawn a while back is right wherever it reaches, and it is drawn wider and taller
+    // than the screen needs. Drawn thirty a second for any move at all, it was a millisecond and a half of every
+    // frame of a pan or a zoom.)
     const clock = performance.now();
-    if (clock - stripAt < (moved ? 30 : 250)) return;
-    stripAt = clock;
-    // (And a little into the screen, to cross from one picture to the other over.)
     const over = 0.1 * H;
+    const since = clock - stripAt;
+    if (since < 30) return;
+    if (since < 250 && stripCam && stripOk && stripWin[0] === W && stripWin[1] === H) {
+      // (This camera's screen in the strip's: its size against the strip's, its sides within the strip's, the
+      // highest it reads below where the strip fades out, the strip's foot still on the screen.)
+      const r = stripCam[0] / m.a;
+      const x0 = stripCam[1] - r * m.tx, top = stripCam[2] - r * (need + m.ty), foot = (over - stripCam[2]) / r + m.ty;
+      if (r < 1.12 && r > 1 / 1.12 && x0 >= -stripMx / 2 && x0 + r * W <= W + stripMx / 2 && top >= -stripE + 0.12 * (stripE + over) && foot >= 0.05 * H) return;
+    }
+    stripAt = clock;
     // ITS TEXTURES ARE AS BIG AS THE TALLEST STRIP, AND KEPT; a shorter one is drawn into their top. Sized to the
     // strip, they were made again at every eighth of the screen a zoom took it through — two textures let go and two
     // made, and a new binding for every stretch of water that reads them: a stall in the GPU's process, a zoom's
@@ -270,7 +280,7 @@ export function createMirror(
     const enc = device!.createCommandEncoder({ label: "mirror strip" });
     enc.copyTextureToTexture({ texture: sys.texture!.getGpuSource(stripRt.source) }, { texture: sys.texture!.getGpuSource(src.wide) }, [w, h]);
     device!.queue.submit([enc.finish()]);
-    stripCam = [m.a, m.tx, m.ty]; stripMx = mx; stripK = k; stripE = E; stripW = w; stripH = h; stripShare = h / hMost; stripOk = true;
+    stripCam = [m.a, m.tx, m.ty]; stripWin[0] = W; stripWin[1] = H; stripMx = mx; stripK = k; stripE = E; stripW = w; stripH = h; stripShare = h / hMost; stripOk = true;
   }
 
   return {

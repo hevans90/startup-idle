@@ -2248,41 +2248,55 @@ fn groundColour(vAt: vec4<f32>, vGround: vec2<f32>, vWall: vec2<f32>, vTint: vec
           if (k > 59.5 && k < 180.5 && abs(q - round(q)) < 0.034) { return vec4<f32>(c.rgb, 1.0); }
         }
       } else if (solid) {
-        // ZOOMED: read between the copy's pixels, and only where the four round the point all count the same —
-        // one whole face, or two or three one over another — which the smoothing says of itself.
-        let uv = (vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy) * gcache.uCacheMode.zw;
-        var c = textureSampleLevel(uCache, uShadeSampler, uv, 0.0);
-        let n = c.a * 255.0 / 60.0;
-        let whole = n > 0.99 && n < 3.01 && abs(n - round(n)) * 60.0 < 0.5;
-        // (ZOOMED, the copy is read between its pixels: a mean of the four round each point is soft, and the ground
-        // went soft at every notch of a zoom and sharp at its end. Read by a curve through sixteen — nine looks —
-        // it keeps its grain.)
-        if (whole) {
-          let px = vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy;
-          let p1 = floor(px - 0.5) + 0.5;
-          let f = px - p1;
-          let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-          let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-          let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-          let w3 = f * f * (-0.5 + 0.5 * f);
-          let w12 = w1 + w2;
-          let t0 = (p1 - 1.0) * gcache.uCacheMode.zw;
-          let t3 = (p1 + 2.0) * gcache.uCacheMode.zw;
-          let t12 = (p1 + w2 / w12) * gcache.uCacheMode.zw;
-          var s = textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t0.y), 0.0) * (w0.x * w0.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t0.y), 0.0) * (w12.x * w0.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t0.y), 0.0) * (w3.x * w0.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t12.y), 0.0) * (w0.x * w12.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t12.y), 0.0) * (w12.x * w12.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t12.y), 0.0) * (w3.x * w12.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t3.y), 0.0) * (w0.x * w3.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t3.y), 0.0) * (w12.x * w3.y);
-          s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t3.y), 0.0) * (w3.x * w3.y);
-          // (All sixteen counting the same, or the four's mean stands.)
-          if (abs(s.a - c.a) * 255.0 < 0.25) { c = vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a); }
-        }
+        // ZOOMED: read between the copy's pixels, and only where the four round the point are each under whole faces
+        // and nothing else — by the rule of the copy in place below, each asked on its own. (Asked of their mean,
+        // only four counting the same would do: every outline of a hill against the land behind was worked out in
+        // full, a millisecond of a zoom's frame on hilly ground.)
+        let px = vAt.xy * gcache.uCacheShift.z + gcache.uCacheShift.xy;
+        let uv = px * gcache.uCacheMode.zw;
         let rim = gcache.uCacheMode.zw * 2.0;
-        if (whole && uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) { return vec4<f32>(c.rgb, 1.0); }
+        if (uv.x > rim.x && uv.y > rim.y && uv.x < 1.0 - rim.x && uv.y < 1.0 - rim.y) {
+          let g = textureGather(3, uCache, uShadeSampler, uv) * 255.0;
+          let q = g / 15.0;
+          if (all(g > vec4<f32>(59.5)) && all(g < vec4<f32>(180.5)) && all(abs(q - round(q)) < vec4<f32>(0.034))) {
+            // (A mean of the four is soft, and the ground went soft at every notch of a zoom and sharp at its end.
+            // Read by a curve through sixteen — nine looks — it keeps its grain.)
+            let p1 = floor(px - 0.5) + 0.5;
+            let f = px - p1;
+            let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+            let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+            let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+            let w3 = f * f * (-0.5 + 0.5 * f);
+            let w12 = w1 + w2;
+            let t0 = (p1 - 1.0) * gcache.uCacheMode.zw;
+            let t3 = (p1 + 2.0) * gcache.uCacheMode.zw;
+            let t12 = (p1 + w2 / w12) * gcache.uCacheMode.zw;
+            var s = textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t0.y), 0.0) * (w0.x * w0.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t0.y), 0.0) * (w12.x * w0.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t0.y), 0.0) * (w3.x * w0.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t12.y), 0.0) * (w0.x * w12.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t12.y), 0.0) * (w12.x * w12.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t12.y), 0.0) * (w3.x * w12.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t0.x, t3.y), 0.0) * (w0.x * w3.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t12.x, t3.y), 0.0) * (w12.x * w3.y);
+            s += textureSampleLevel(uCache, uShadeSampler, vec2<f32>(t3.x, t3.y), 0.0) * (w3.x * w3.y);
+            // (All sixteen counting the same, or the four's mean stands.)
+            if (max(max(g.x, g.y), max(g.z, g.w)) - min(min(g.x, g.y), min(g.z, g.w)) < 0.5 && abs(s.a * 255.0 - g.x) < 0.25) {
+              return vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+            }
+            // (Or all sixteen under whole faces, some more of them than others — a hill's outline near: each asked,
+            // four at a look. Any other among them, and the four's mean stands.)
+            var all16 = true;
+            for (var j = 0; j < 4; j++) {
+              let o = vec2<f32>(f32(j & 1), f32(j >> 1)) * 2.0 - 0.5;
+              let h = textureGather(3, uCache, uShadeSampler, (p1 + o) * gcache.uCacheMode.zw) * 255.0;
+              let hq = h / 15.0;
+              all16 = all16 && all(h > vec4<f32>(59.5)) && all(h < vec4<f32>(180.5)) && all(abs(hq - round(hq)) < vec4<f32>(0.034));
+            }
+            if (all16) { return vec4<f32>(clamp(s.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0); }
+            return vec4<f32>(textureSampleLevel(uCache, uShadeSampler, uv, 0.0).rgb, 1.0);
+          }
+        }
       }
     } else if (cm > 1.5) {
       if (solid) {
