@@ -1246,6 +1246,9 @@ export const syncAvailableUpgrades = () => {
     return satisfied && !unlockedIds.includes(upg.id);
   }).sort((a, b) => a.cost - b.cost);
 
+  // (Only when the list is another: set again the same at every hire, everything that reads the store was drawn again.)
+  const had = useUpgradeStore.getState().availableUpgrades;
+  if (had.length === available.length && had.every((u, k) => u === available[k])) return;
   useUpgradeStore.setState({ availableUpgrades: available });
 };
 

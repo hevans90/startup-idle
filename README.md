@@ -76,7 +76,7 @@ src/
     ai/              The company AI; ai/pilot/ is AI mode
     vegetation/ farms/  Plants, crops and seasons; farms
     render/          Everything drawn: ground, water, trees, lights, effects
-    play/            In-game map UI: build bar, panels, cards (each drawn again only for what it shows: the dock's people counts tick on their own, a landmark's card only when its state changes)
+    play/            In-game map UI: build bar, panels, cards (each drawn again only for what it shows: the dock's people counts tick on their own, a landmark's card only when its state changes, the money counter apart from its toolbar; panels on a timer each tick on their own part of the second)
     edit/ debug/     The editor's tools; fixtures and perf harnesses
     io/              Map files and saves
 dev/               Art bake scripts and preview galleries

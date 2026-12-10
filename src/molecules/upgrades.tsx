@@ -110,7 +110,8 @@ export const Upgrades = () => {
     [availableUpgrades],
   );
 
-  const { money } = useMoneyStore();
+  // (Which of them the money covers, not the money: that moves every second, and the whole list was drawn again for it.)
+  const covered = useMoneyStore((s) => visibleUpgrades.map((u) => (s.money.gte(u.cost) ? "1" : "0")).join(""));
   // UNDER AI MODE each is a readout: the pilot buys them. @see useAiDriving
   const driving = useAiDriving();
   // WHAT OPENS NEXT, when there is nothing to buy: the cheapest still locked.
@@ -121,8 +122,8 @@ export const Upgrades = () => {
     <Panel title="Upgrades" className="mx-2" hint="upgrades" controls={<Label>{unlockedUpgrades.length} bought</Label>}>
       {visibleUpgrades.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
-          {visibleUpgrades.map((upg) => {
-            const can = money.gte(upg.cost);
+          {visibleUpgrades.map((upg, k) => {
+            const can = covered[k] === "1";
             return (
               <Popover key={upg.id} openOnHover={true} placement="bottom">
                 <PopoverTrigger asChild>

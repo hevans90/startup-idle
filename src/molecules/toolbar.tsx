@@ -19,9 +19,24 @@ const COUNTER = "shrink-0";
 /** The rate beneath it, gone when the bar is very short. */
 const RATE = "@max-4xl:hidden";
 
-export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
+/** The money, its own: it moves every second, and the whole strip was drawn again for it. */
+const ToolbarMoneyCounter = () => {
   const money = useMoneyStore((state) => state.money);
   const mps = useGeneratorStore((state) => state.getMoneyPerSecond());
+  return (
+    <ResourceCounter
+      label="Money"
+      value={formatCurrency(money, { steady: true })}
+      rate={`${formatCurrency(mps, { steady: true })}/s`}
+      role="money"
+      popover={<MoneySummary />}
+      className={COUNTER}
+      rateClassName={RATE}
+    />
+  );
+};
+
+export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
   // VALUATION, whenever its tab is shown. @see useValuationVisible
   const valuationUnlocked = useValuationVisible();
 
@@ -45,15 +60,7 @@ export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
         <CompanyTimer className="hidden shrink-0 justify-center border-r border-line-quiet px-3 @3xl:flex" />
 
         <div className="mx-auto flex h-12 shrink-0 items-stretch divide-x divide-line-quiet border-x border-line-quiet">
-          <ResourceCounter
-            label="Money"
-            value={formatCurrency(money, { steady: true })}
-            rate={`${formatCurrency(mps, { steady: true })}/s`}
-            role="money"
-            popover={<MoneySummary />}
-            className={COUNTER}
-            rateClassName={RATE}
-          />
+          <ToolbarMoneyCounter />
           <ToolbarInnovationCounter className={COUNTER} rateClassName={RATE} />
           {valuationUnlocked && (
             <ToolbarValuationCounter className={COUNTER} rateClassName={RATE} />

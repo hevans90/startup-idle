@@ -61,7 +61,8 @@ export function sludgedHouses(field: WaterField, g: Grid): Set<number> {
   for (const s of g.structures.values()) {
     if (!housedBy(s.def)) continue;
     for (const t of [...ring(g, s), { x: s.x, y: s.y }]) {
-      if (!inPit(g, t.x, t.y) && sludgeAt(field, t.x, t.y) > SLUDGED) { out.add(s.id); break; }
+      // (The sludge first: it is two typed arrays read, and almost never there; the pit is three lookups a tile.)
+      if (sludgeAt(field, t.x, t.y) > SLUDGED && !inPit(g, t.x, t.y)) { out.add(s.id); break; }
     }
   }
   return out;
