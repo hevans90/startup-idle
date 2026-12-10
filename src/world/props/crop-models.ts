@@ -1,7 +1,7 @@
 /**
  * THE CROPS, as models: a half-tile PATCH of each crop in its rows, through its year — shoots coming up, grown,
  * ripe, stubble after the cut, and under snow — baked with the trees (`bun run bake:trees`) and drawn by their mesh,
- * so a field turns, sways and takes the snow as a wood does. Hay is the ground's own (@see render/ground-mesh).
+ * so a field turns and takes the snow as a wood does. Hay is the ground's own (@see render/ground-mesh).
  *
  * A patch stands on its FRONT corner, every plant behind it: four to a field tile, each drawn in its own cell's
  * band and never under the ground in front. Its rows lie where the shader ploughs them (@see vegetation/crops

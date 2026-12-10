@@ -1,7 +1,7 @@
 /**
  * TREES SOMETHING ELSE PLANTED: a street's trees in their pits, a park's — stood by whatever planted them (@see
  * street-props, structures/project-renderer placeProps) and drawn by the woods' mesh with everything that grows,
- * through the year, swaying, under snow (@see tree-mesh). On the continuous surface only: the stepped ground draws
+ * through the year, under snow (@see tree-mesh). On the continuous surface only: the stepped ground draws
  * them from the props sheet as before.
  */
 import { groundMode } from "./ground-mode";

@@ -6,12 +6,11 @@
  *   dissolves one into the other over that time, clump by clump, and each tree has a lag of its own — a wood turns
  *   over weeks and not at once. A band is written again only when a tree in it finishes a turn.
  * - **The leaves' colour**: a ramp a kind through the year (`LEAF_YEAR`), read where the tree is in its year.
- * - **The wind**: the crown sways and the foot does not; a gust rolls across the map. Calm motion stills it.
+ * - **No wind**: the trees stand still, each one record on the GPU and a quad of four corners.
  *
  * Painter's order is kept: a band's mesh in its band, its trees back to front. @see world/calendar, dev/bake-trees.ts
  */
 import { updateRun } from "./gpu-part";
-import { windStrength } from "../weather";
 import { sceneryLoad } from "../load-progress";
 import "./ktx";
 import { deviceLost } from "./device";
@@ -23,7 +22,6 @@ import { idx, type Grid } from "../grid";
 import { bandOf, HEIGHT_UNIT, HH, HW } from "../iso";
 import type { TreeFrame, TreesSheet } from "../props/trees-format";
 import { useCalendarStore } from "../../state/calendar.store";
-import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import type { BandLayer, ReachUp } from "./bands";
 import { SURFACE_FINE, cornersRev, cornersSince, drawnCorner, drawnHeight, withCorners } from "./drawn";
 import { canopyOf, forestTrees, scattered } from "./forest";
@@ -62,10 +60,10 @@ const sheetNow = () => { if (!loading) loading = load().then((s) => (loaded = s)
 
 /**
  * A tree as the mesh keeps it: the forest's (@see forest.ts), stood where the ground is drawn; its lag in the year,
- * its tint and its sway; the band it stands in, and the band its shadow lies in. @see shadeBand
+ * its tint; the band it stands in, and the band its shadow lies in. @see shadeBand
  */
 type Tree = {
-  kind: string; u: number; v: number; z: number; turn: number; size: number; lag: number; tint: [number, number, number]; phase: number;
+  kind: string; u: number; v: number; z: number; turn: number; size: number; lag: number; tint: [number, number, number];
   band: number; shade: number;
   /** How burnt, 0–1: a snag, drawn bare and blackened. @see vegetation/wildfire */
   char: number;
@@ -74,8 +72,17 @@ type Tree = {
 const hash = (x: number, y: number, k: number, salt: number) =>
   ((Math.imul(Math.imul(x, 0x2c1b3c6d) ^ Math.imul(y, 0x297a2d39) ^ Math.imul(k + 1, 0x9e3779b1) ^ salt, 0x85ebca6b) >>> 8) & 0xffff) / 0x10000;
 
-/** Floats a vertex. */
+/**
+ * Floats a tree: ONE RECORD OF IT, read by each of its quad's four corners — not the four corners written out, each
+ * with all of it again, which was a hundred and thirty megabytes of a wooded map read through every frame.
+ */
 const F = 40;
+/** The quad every tree is drawn as: its corners across and down its box, and the two triangles of them. Shared. */
+let quad: { corners: Buffer; index: Buffer } | null = null;
+const quadNow = () => (quad ??= {
+  corners: new Buffer({ data: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), usage: BufferUsage.VERTEX | BufferUsage.COPY_DST }),
+  index: new Buffer({ data: new Uint32Array([0, 1, 3, 0, 3, 2]), usage: BufferUsage.INDEX | BufferUsage.COPY_DST }),
+});
 
 /** A frame of a kind's look at a turn; a look it was not baked in, its leaves. */
 function frameOf(S: TreesSheet, kind: string, state: TreeState, turn: number): TreeFrame | undefined {
@@ -113,13 +120,12 @@ const HEDGE_SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 const NO_CELLS: ReadonlySet<number> = new Set();
 
 /**
- * Write one band's part of its trees for the year `t` — their BODIES, top to foot, swaying; or the SHADOWS that
- * fall in it, foot down — and the year at which the first of them finishes its turn.
+ * Write one band's part of its trees for the year `t` — their BODIES, top to foot; or the SHADOWS that fall in it,
+ * foot down — a record a tree; the year at which the first of them finishes its turn; and the top of the tallest.
  */
-function writePart(S: Sheet, trees: readonly Tree[], t: number, scale: number, shadows: boolean): { verts: Float32Array; idx: Uint32Array; next: number } {
-  const rows = shadows ? 2 : 3;
-  const verts = new Float32Array(trees.length * rows * 2 * F), ix = new Uint32Array(trees.length * (rows - 1) * 6);
-  let next = Infinity, n = 0, m = 0;
+function writePart(S: Sheet, trees: readonly Tree[], t: number, scale: number, shadows: boolean): { verts: Float32Array; next: number; top: number } {
+  const verts = new Float32Array(trees.length * F);
+  let next = Infinity, n = 0, highest = Infinity;
   const gap = S.sheet.gap, res = S.sheet.res;
   for (const tr of trees) {
     const r = treeTurn(tr.kind, t, tr.lag);
@@ -134,39 +140,26 @@ function writePart(S: Sheet, trees: readonly Tree[], t: number, scale: number, s
     // Texels to world px; the foot on the screen.
     const k = (scale * tr.size) / res;
     const fx = (tr.u - tr.v) * HW * scale, fy = (tr.u + tr.v) * HH * scale - tr.z * HEIGHT_UNIT * scale;
-    // The box, local px about the foot, both looks fit in.
-    const x0 = Math.min(-A[5], -B[5], -C[5]) * k, x1 = Math.max(A[3] - A[5], B[3] - B[5], C[3] - C[5]) * k;
-    const top = Math.min(-A[6], -B[6], -C[6]) * k, bot = Math.max(A[4] - A[6], B[4] - B[6], C[4] - C[6]) * k;
-    const ys = shadows ? [0, Math.max(bot, 0.5)] : [top, top * 0.45, 0];
-    // How far its crown sways, px: by how tall it is. (Its shadow lies still.)
-    const amp = shadows ? 0 : -top * 0.022;
-    const v0 = n;
-    for (let row = 0; row < rows; row++) {
-      const ly = ys[row], w = ly < 0 ? Math.pow(ly / top, 1.6) : 0;
-      for (const lx of [x0, x1]) {
-        const o = n * F;
-        verts[o] = fx + lx; verts[o + 1] = fy + ly;
-        verts[o + 2] = amp * w; verts[o + 3] = tr.phase; verts[o + 4] = lx / k; verts[o + 5] = ly / k;
-        // Texels in each look's first layer.
-        verts[o + 6] = A[1] + A[5] + lx / k; verts[o + 7] = A[2] + A[6] + ly / k;
-        verts[o + 8] = B[1] + B[5] + lx / k; verts[o + 9] = B[2] + B[6] + ly / k;
-        verts[o + 10] = A[1]; verts[o + 11] = A[2]; verts[o + 12] = A[1] + A[3]; verts[o + 13] = A[2] + A[4];
-        verts[o + 14] = B[1]; verts[o + 15] = B[2]; verts[o + 16] = B[1] + B[3]; verts[o + 17] = B[2] + B[4];
-        verts[o + 18] = A[0]; verts[o + 19] = B[0]; verts[o + 20] = A[3] + gap; verts[o + 21] = B[3] + gap;
-        verts[o + 22] = r.t0; verts[o + 23] = r.t1; verts[o + 24] = KINDS.indexOf(tr.kind as (typeof KINDS)[number]); verts[o + 25] = tr.lag;
-        verts[o + 26] = tr.tint[0]; verts[o + 27] = tr.tint[1]; verts[o + 28] = tr.tint[2];
-        verts[o + 29] = C[1] + C[5] + lx / k; verts[o + 30] = C[2] + C[6] + ly / k;
-        verts[o + 32] = C[1]; verts[o + 33] = C[2]; verts[o + 34] = C[1] + C[3]; verts[o + 35] = C[2] + C[4];
-        verts[o + 36] = C[0]; verts[o + 37] = C[3] + gap; verts[o + 38] = tr.char;
-        n++;
-      }
-    }
-    for (let row = 0; row + 1 < rows; row++) {
-      const a = v0 + row * 2;
-      ix[m++] = a; ix[m++] = a + 1; ix[m++] = a + 3; ix[m++] = a; ix[m++] = a + 3; ix[m++] = a + 2;
-    }
+    // The box, texels about the foot, both looks fit in.
+    const x0 = Math.min(-A[5], -B[5], -C[5]), x1 = Math.max(A[3] - A[5], B[3] - B[5], C[3] - C[5]);
+    const top = Math.min(-A[6], -B[6], -C[6]), bot = Math.max(A[4] - A[6], B[4] - B[6], C[4] - C[6]);
+    const y0 = shadows ? 0 : top, y1 = shadows ? Math.max(bot, 0.5 / k) : 0;
+    if (fy + y0 * k < highest) highest = fy + y0 * k;
+    const o = n * F;
+    verts[o] = fx; verts[o + 1] = fy; verts[o + 2] = k; verts[o + 3] = tr.char;
+    verts[o + 4] = x0; verts[o + 5] = y0; verts[o + 6] = x1; verts[o + 7] = y1;
+    // Each look's texel at the foot, in its first layer; its box; its page and the step from its leaves to the rest.
+    verts[o + 8] = A[1] + A[5]; verts[o + 9] = A[2] + A[6]; verts[o + 10] = B[1] + B[5]; verts[o + 11] = B[2] + B[6];
+    verts[o + 12] = A[1]; verts[o + 13] = A[2]; verts[o + 14] = A[1] + A[3]; verts[o + 15] = A[2] + A[4];
+    verts[o + 16] = B[1]; verts[o + 17] = B[2]; verts[o + 18] = B[1] + B[3]; verts[o + 19] = B[2] + B[4];
+    verts[o + 20] = A[0]; verts[o + 21] = B[0]; verts[o + 22] = A[3] + gap; verts[o + 23] = B[3] + gap;
+    verts[o + 24] = r.t0; verts[o + 25] = r.t1; verts[o + 26] = KINDS.indexOf(tr.kind as (typeof KINDS)[number]); verts[o + 27] = tr.lag;
+    verts[o + 28] = C[1] + C[5]; verts[o + 29] = C[2] + C[6]; verts[o + 30] = C[0]; verts[o + 31] = C[3] + gap;
+    verts[o + 32] = C[1]; verts[o + 33] = C[2]; verts[o + 34] = C[1] + C[3]; verts[o + 35] = C[2] + C[4];
+    verts[o + 36] = tr.tint[0]; verts[o + 37] = tr.tint[1]; verts[o + 38] = tr.tint[2];
+    n++;
   }
-  return { verts: n * F < verts.length ? verts.slice(0, n * F) : verts, idx: m < ix.length ? ix.slice(0, m) : ix, next };
+  return { verts: n * F < verts.length ? verts.slice(0, n * F) : verts, next, top: highest };
 }
 
 export type TreeMesh = {
@@ -263,28 +256,26 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   let viewSeen: TreeView | undefined;
   /** The trees something else planted, as last stood up, and the count they were stood up for. @see planted */
   let plantedTrees: Tree[] = [], plantedSeen = -1;
-  const t0 = performance.now();
 
   const drop = (p: number) => {
     const have = meshes.get(p);
     if (!have) return;
     have.mesh.parent?.removeChild(have.mesh);
     // (Its buffers a moment later: the frame that drew it may still be reading them. @see batches-keep-destroyed-sources)
-    const geo = have.mesh.geometry; have.mesh.destroy(); setTimeout(() => geo.destroy(true), 500);
+    // (Its own buffer only: the quad is every tree's.)
+    const geo = have.mesh.geometry, own = geo.attributes.iFoot.buffer; have.mesh.destroy(); setTimeout(() => { geo.destroy(false); own.destroy(); }, 500);
     meshes.delete(p);
   };
   const write = (S: Sheet, p: number, t: number) => {
     const trees = parts.get(p) ?? [], have = meshes.get(p);
     if (!trees.length) { drop(p); return; }
-    const { verts, idx: ix, next } = writePart(S, trees, t, scaleNow, p % 2 === SHADE);
+    const { verts, next, top } = writePart(S, trees, t, scaleNow, p % 2 === SHADE);
     // (The top of its tallest tree, for the cull: Pixi cannot measure a mesh of ours. @see bands updateReach)
-    let top = Infinity;
-    for (let o = 1; o < verts.length; o += F) if (verts[o] < top) top = verts[o];
     if (have) {
       // (Assigning `data` resizes the buffer in place: the geometry, and so the render group's instructions, stay.)
       // (Only the trees of it that moved are sent: an edit near a wood sent the whole wood's. @see gpu-part)
-      updateRun(have.mesh.geometry.attributes.aPos.buffer, verts);
-      updateRun(have.mesh.geometry.indexBuffer, ix);
+      updateRun(have.mesh.geometry.attributes.iFoot.buffer, verts);
+      have.mesh.geometry.instanceCount = verts.length / F;
       (have.mesh as ReachUp).topY = top;
       have.next = next;
       return;
@@ -292,15 +283,15 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
     const b = p >> 1, layer = p % 2 === SHADE ? bands.pavedOf[b] : bands.structureOf[b];
     if (!layer) return;
     const vb = new Buffer({ data: verts, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
-    const ib = new Buffer({ data: ix, usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
-    const at = (o: number, format: "float32x2" | "float32x4") => ({ buffer: vb, format, stride: F * 4, offset: o * 4 });
+    const at = (o: number) => ({ buffer: vb, format: "float32x4" as const, stride: F * 4, offset: o * 4, instance: true });
+    const Q = quadNow();
     const geometry = new Geometry({
       attributes: {
-        aPos: at(0, "float32x2"), aMove: at(2, "float32x4"), aUv: at(6, "float32x4"), aRectA: at(10, "float32x4"), aRectB: at(14, "float32x4"),
-        aPage: at(18, "float32x4"), aTurn: at(22, "float32x4"), aTint: at(26, "float32x4"),
-        aUvC: at(29, "float32x2"), aRectC: at(32, "float32x4"), aPageC: at(36, "float32x4"),
+        aCorner: { buffer: Q.corners, format: "float32x2", stride: 8, offset: 0 },
+        iFoot: at(0), iBox: at(4), iOrg: at(8), iRectA: at(12), iRectB: at(16), iPage: at(20), iTurn: at(24), iOrgC: at(28), iRectC: at(32), iTint: at(36),
       },
-      indexBuffer: ib,
+      indexBuffer: Q.index,
+      instanceCount: verts.length / F,
     });
     shader ??= treeShader(S, uniforms);
     const mesh = new Mesh<Geometry, Shader>({ geometry, shader });
@@ -317,9 +308,9 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
       // (The device gone, the canvas with it: a buffer asked of it throws — "too large", of all things — every frame.)
       if (deviceLost() !== null) return;
       const t = useCalendarStore.getState().now();
-      // THE WIND AND THE YEAR, every frame: uniforms only.
+      // THE YEAR AND THE SNOW, every frame: uniforms only. (The trees stand still: none sways.)
       const u = uniforms.uniforms.uYear as Float32Array, pg = uniforms.uniforms.uPages as Float32Array;
-      u[0] = t; u[1] = (performance.now() - t0) / 1000; u[2] = useGlobalSettingsStore.getState().motion === "calm" ? 0 : 0.55 + 1.3 * windStrength(t); u[3] = snow;
+      u[0] = t; u[3] = snow;
       const pg2 = uniforms.uniforms.uPages2 as Float32Array;
       S.sheet.pages.forEach((pp, k) => { const a = k < 2 ? pg : pg2, o = (k % 2) * 2; a[o] = pp.w; a[o + 1] = pp.h; });
       uniforms.update();
@@ -446,7 +437,6 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
               lag: w.lag ?? (h(3) - 0.5) * 0.05,
               tint: [t0[0] * (1 + 0.25 * ill), t0[1] * (1 - 0.22 * ill), t0[2] * (1 - 0.6 * ill)],
               char: w.char ?? 0,
-              phase: h(4) * Math.PI * 2,
               band: b, shade: shadeBand(S.sheet, w.kind, w.turn, w.size, w.u, w.v, b),
             };
           });
@@ -474,7 +464,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
           }
         }
         });
-        // WHAT SOMETHING ELSE PLANTED: a street's trees, a park's. Each its own tint and sway, by where it stands.
+        // WHAT SOMETHING ELSE PLANTED: a street's trees, a park's. Each its own tint, by where it stands.
         if (sown.rev !== plantedSeen) {
           touch(plantedTrees);
           plantedTrees = sown.trees.map((w: PlantedTree): Tree => {
@@ -483,7 +473,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
             return {
               kind: w.kind, u: w.u, v: w.v, z: w.z, turn: w.turn, size: w.size, lag: (h(3) - 0.5) * 0.04,
               tint: greener ? [1 + how * 0.3, 1 + how * 0.15, 1 - how * 0.5] : [1 - how * 0.5, 1 - how * 0.35, 1 - how * 0.45],
-              char: 0, phase: h(4) * Math.PI * 2, band: b, shade: shadeBand(S.sheet, w.kind, w.turn, w.size, w.u, w.v, b),
+              char: 0, band: b, shade: shadeBand(S.sheet, w.kind, w.turn, w.size, w.u, w.v, b),
             };
           });
           touch(plantedTrees);
@@ -552,10 +542,11 @@ function treeShader(S: Sheet, uniforms: UniformGroup): Shader {
 }
 
 /*
- * The same in both languages. A vertex carries: its place (aPos); its sway, px at rest, the tree's phase, and where
- * it is on the tree in texels about its foot (aMove); each look's texel (aUv: A then B); each look's box (aRectA,
- * aRectB); each look's page and the step from its leaves to the rest (aPage); the turn's start and end, the kind's
- * row in the ramp and the tree's lag (aTurn); and the tree's own tint (aTint).
+ * The same in both languages. A corner of the quad (aCorner), and the tree, once for all four: its foot, texels to
+ * px and how burnt (iFoot); its box in texels about the foot (iBox); each look's texel at the foot (iOrg: A then B;
+ * iOrgC, with C's page and step); each look's box (iRectA, iRectB, iRectC); each look's page and the step from its
+ * leaves to the rest (iPage); the turn's start and end, the kind's row in the ramp and the tree's lag (iTurn); and
+ * the tree's own tint (iTint).
  */
 const WGSL = /* wgsl */ `
 struct GlobalUniforms { uProjectionMatrix: mat3x3<f32>, uWorldTransformMatrix: mat3x3<f32>, uWorldColorAlpha: vec4<f32>, uResolution: vec2<f32> };
@@ -601,24 +592,22 @@ fn rampAt(row: i32, y: f32) -> vec3<f32> {
 }
 
 @vertex
-fn mainVertex(@location(0) aPos: vec2<f32>, @location(1) aMove: vec4<f32>, @location(2) aUv: vec4<f32>, @location(3) aRectA: vec4<f32>,
-  @location(4) aRectB: vec4<f32>, @location(5) aPage: vec4<f32>, @location(6) aTurn: vec4<f32>, @location(7) aTint: vec4<f32>,
-  @location(8) aUvC: vec2<f32>, @location(9) aRectC: vec4<f32>, @location(10) aPageC: vec4<f32>) -> VSOutput {
+fn mainVertex(@location(0) aCorner: vec2<f32>, @location(1) iFoot: vec4<f32>, @location(2) iBox: vec4<f32>, @location(3) iOrg: vec4<f32>,
+  @location(4) iRectA: vec4<f32>, @location(5) iRectB: vec4<f32>, @location(6) iPage: vec4<f32>, @location(7) iTurn: vec4<f32>,
+  @location(8) iOrgC: vec4<f32>, @location(9) iRectC: vec4<f32>, @location(10) iTint: vec4<f32>) -> VSOutput {
   let mvp = globalUniforms.uProjectionMatrix * globalUniforms.uWorldTransformMatrix * localUniforms.uTransformMatrix;
-  // THE WIND: a slow swing of its own, and a gust that rolls across the map.
-  let tw = trees.uYear.y;
-  let gust = 0.5 + 0.5 * sin(tw * 0.35 - aPos.x * 0.0025 - aPos.y * 0.0012);
-  let sway = (sin(tw * 1.3 + aMove.y) * 0.55 + sin(tw * 2.9 + aMove.y * 1.7) * 0.2) * (0.35 + 0.65 * gust * gust) + gust * 0.5;
-  let p = aPos + vec2<f32>(aMove.x * sway * trees.uYear.z, 0.0);
+  // Where on the tree this corner is, texels about its foot.
+  let local = mix(iBox.xy, iBox.zw, aCorner);
+  let p = iFoot.xy + local * iFoot.z;
   var out: VSOutput;
   out.position = vec4<f32>((mvp * vec3<f32>(p, 1.0)).xy, 0.0, 1.0);
-  out.vUv = aUv; out.vRectA = aRectA; out.vRectB = aRectB; out.vPage = aPage; out.vLocal = aMove.zw;
-  out.vBlend = clamp((trees.uYear.x - aTurn.x) / max(aTurn.y - aTurn.x, 1e-5), 0.0, 1.0);
-  out.vLeaf = rampAt(i32(aTurn.z + 0.5), trees.uYear.x + aTurn.w) * aTint.rgb;
+  out.vUv = iOrg + local.xyxy; out.vRectA = iRectA; out.vRectB = iRectB; out.vPage = iPage; out.vLocal = local;
+  out.vBlend = clamp((trees.uYear.x - iTurn.x) / max(iTurn.y - iTurn.x, 1e-5), 0.0, 1.0);
+  out.vLeaf = rampAt(i32(iTurn.z + 0.5), trees.uYear.x + iTurn.w) * iTint.rgb;
   out.vTint = localUniforms.uColor * globalUniforms.uWorldColorAlpha;
-  out.vUvC = aUvC; out.vRectC = aRectC; out.vPageC = aPageC.xy;
+  out.vUvC = iOrgC.xy + local; out.vRectC = iRectC; out.vPageC = iOrgC.zw;
   // (Burnt: blackened. @see vegetation/wildfire)
-  out.vTint = vec4<f32>(out.vTint.rgb * (1.0 - 0.78 * aPageC.z), out.vTint.a);
+  out.vTint = vec4<f32>(out.vTint.rgb * (1.0 - 0.78 * iFoot.w), out.vTint.a);
   return out;
 }
 
@@ -654,8 +643,8 @@ fn mainFragment(@location(0) vUv: vec4<f32>, @location(1) vRectA: vec4<f32>, @lo
 
 const GLSL_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
-in vec2 aPos; in vec4 aMove; in vec4 aUv; in vec4 aRectA; in vec4 aRectB; in vec4 aPage; in vec4 aTurn; in vec4 aTint;
-in vec2 aUvC; in vec4 aRectC; in vec4 aPageC;
+in vec2 aCorner; in vec4 iFoot; in vec4 iBox; in vec4 iOrg; in vec4 iRectA; in vec4 iRectB; in vec4 iPage; in vec4 iTurn;
+in vec4 iOrgC; in vec4 iRectC; in vec4 iTint;
 out vec4 vUv; out vec4 vRectA; out vec4 vRectB; out vec4 vPage; out vec2 vLocal; out float vBlend; out vec3 vLeaf; out vec4 vTint;
 out vec2 vUvC; out vec4 vRectC; out vec2 vPageC;
 uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform vec4 uWorldColorAlpha; uniform vec2 uResolution;
@@ -668,17 +657,15 @@ vec3 rampAt(int row, float y) {
 }
 void main() {
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
-  float tw = uYear.y;
-  float gust = 0.5 + 0.5 * sin(tw * 0.35 - aPos.x * 0.0025 - aPos.y * 0.0012);
-  float sway = (sin(tw * 1.3 + aMove.y) * 0.55 + sin(tw * 2.9 + aMove.y * 1.7) * 0.2) * (0.35 + 0.65 * gust * gust) + gust * 0.5;
-  vec2 p = aPos + vec2(aMove.x * sway * uYear.z, 0.0);
+  vec2 local = mix(iBox.xy, iBox.zw, aCorner);
+  vec2 p = iFoot.xy + local * iFoot.z;
   gl_Position = vec4((mvp * vec3(p, 1.0)).xy, 0.0, 1.0);
-  vUv = aUv; vRectA = aRectA; vRectB = aRectB; vPage = aPage; vLocal = aMove.zw;
-  vBlend = clamp((uYear.x - aTurn.x) / max(aTurn.y - aTurn.x, 1e-5), 0.0, 1.0);
-  vLeaf = rampAt(int(aTurn.z + 0.5), uYear.x + aTurn.w) * aTint.rgb;
+  vUv = iOrg + local.xyxy; vRectA = iRectA; vRectB = iRectB; vPage = iPage; vLocal = local;
+  vBlend = clamp((uYear.x - iTurn.x) / max(iTurn.y - iTurn.x, 1e-5), 0.0, 1.0);
+  vLeaf = rampAt(int(iTurn.z + 0.5), uYear.x + iTurn.w) * iTint.rgb;
   vTint = uColor * uWorldColorAlpha;
-  vUvC = aUvC; vRectC = aRectC; vPageC = aPageC.xy;
-  vTint = vec4(vTint.rgb * (1.0 - 0.78 * aPageC.z), vTint.a);
+  vUvC = iOrgC.xy + local; vRectC = iRectC; vPageC = iOrgC.zw;
+  vTint = vec4(vTint.rgb * (1.0 - 0.78 * iFoot.w), vTint.a);
 }
 `;
 
