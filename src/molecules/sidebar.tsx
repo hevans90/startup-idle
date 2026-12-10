@@ -37,10 +37,11 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
   const managersOpen = useInnovationStore((s) => s.unlocks.managers?.unlocked ?? false);
   const leadersOpen = useInnovationStore((s) => s.unlocks.leaders?.unlocked ?? false);
   const valuationVisible = useValuationVisible();
-  const accruedThisRun = useValuationStore((s) => s.accruedThisRun);
+  // (Whether, not how much: the sum moves every second, and the whole sidebar was drawn again for each.)
+  const anyAccrued = useValuationStore((s) => s.accruedThisRun.gte(100));
   const everEarnedEquity = usePrestigeStore((s) => s.everEarnedEquity);
   // ONCE THERE IS SOMETHING TO SELL on a first run; from the start once any Equity has ever been earned.
-  const acquisitionVisible = accruedThisRun.gte(100) || everEarnedEquity;
+  const acquisitionVisible = anyAccrued || everEarnedEquity;
   // THE AI: once the Data Centre stands, the AI has reached the singularity, or any Ascension has been made.
   const generation = useGenerationStore((s) => s.generation);
   const aiVisible = useAiSingularityStore((s) => s.everCompleted) || generation > 1 || (projectReading()?.built.has("datacentre") ?? false);

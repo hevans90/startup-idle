@@ -2,6 +2,7 @@
  * World v2 — THE SLOP CARD, on the map beside the landmarks: what the vibe
  * coders make and each workplace's tank. @see LandmarksPanel, world/slop/tanks
  */
+import { memo } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { useTicking } from "../../hooks/use-ticking";
@@ -25,7 +26,7 @@ const SLOP_ROWS = 5, SLOP_WORST = 3;
  * CONDENSES: how many spill, fill and are sewered, and only the worst few
  * tanks. How it all works is on the title, on hover. @see world/slop/tanks
  */
-export function SlopCard() {
+export const SlopCard = memo(function SlopCard() {
   useTicking(500);
   const grid = useWorldStore((s) => s.grid);
   const tanks = tanksOf(grid);
@@ -78,5 +79,5 @@ export function SlopCard() {
       ))}
     </div>
   );
-}
+});
 const SMALL = "w-56 border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-[11px] text-fg";

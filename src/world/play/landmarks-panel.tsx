@@ -9,7 +9,7 @@
  * has become ready you have not looked at yet; opening it marks that seen.
  * @see Session.seenProjects
  */
-import { useEffect, useMemo, type ReactNode } from "react";
+import { memo, useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import {
@@ -62,7 +62,9 @@ function nextUp(built: ReadonlySet<string>, offered: (p: ProjectDef) => boolean)
 }
 
 export function LandmarksPanel({ className }: { className?: string }) {
-  useTicking(250);
+  // (Looked at again at every edit of the map, every hire and every upgrade as each happens; and once a second for the rest.)
+  useTicking(1000);
+  useWorldStore((s) => s.revision);
   const grid = useWorldStore((s) => s.grid);
   const generators = useGeneratorStore((s) => s.generators);
   const only = useFounderStore((s) => s.onlyGenerator);
@@ -151,7 +153,9 @@ export function LandmarksPanel({ className }: { className?: string }) {
  * ONE LANDMARK TIER, the same shape in every state: the picture and what it
  * is on top, and under them what to do about it.
  */
-function Landmark({ p, state }: { p: ProjectDef; state: "going" | "ready" | "waiting" }) {
+// (Kept between the panel's own looks, four a second: drawn again only when its state changes. What moves on its own
+// under it — a cost, a site going up — keeps its own time. @see ReadyFoot, GoingFoot)
+const Landmark = memo(function Landmark({ p, state }: { p: ProjectDef; state: "going" | "ready" | "waiting" }) {
   const picture = useLandmarkPicture(p.structure);
   const waiting = state === "waiting";
   const or = p.rival ? projectDef(p.rival) : null;
@@ -181,7 +185,7 @@ function Landmark({ p, state }: { p: ProjectDef; state: "going" | "ready" | "wai
       )}
     </div>
   );
-}
+});
 
 /** Under a tier: a quiet label at the left, and what it says beside it. */
 function Foot({ label, children }: { label: string; children: ReactNode }) {
@@ -195,6 +199,8 @@ function Foot({ label, children }: { label: string; children: ReactNode }) {
 
 /** Ready: what it costs and who builds it, and the button — a site to choose, or built where the last tier stands. */
 function ReadyFoot({ p }: { p: ProjectDef }) {
+  // (Its cost follows the company's income.)
+  useTicking(1000);
   const grid = useWorldStore((s) => s.grid);
   const placing = useWorldStore((s) => s.placingProject);
   const placeProject = useWorldStore((s) => s.placeProject);
@@ -231,6 +237,7 @@ function ReadyFoot({ p }: { p: ProjectDef }) {
 
 /** Going up: how far, who and what is on site, what is wrong if anything, and how much of the company it takes. */
 function GoingFoot({ p }: { p: ProjectDef }) {
+  useTicking(250);
   const grid = useWorldStore((s) => s.grid);
   const setPriority = useWorldStore((s) => s.setProjectPriority);
   const generators = useGeneratorStore((s) => s.generators);

@@ -41,7 +41,7 @@ import { DESKS, liveSeating, workplaceKind } from "../agents/commute";
 import type { ToolId } from "../edit/tools";
 import { allStructureDefs, structureDef, type StructureDef } from "../structures/def";
 import { KIND_COLOUR, saleName } from "./building-info";
-import { liveMeter, stageNow, useAiSingularityStore } from "../../state/ai-singularity.store";
+import { liveMeter, stageNow } from "../../state/ai-singularity.store";
 import { INTERVAL } from "../ai/planner";
 import { aiHoldsRoads } from "../ai/district";
 import { keystone } from "../../game/machine";
@@ -200,6 +200,89 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 const BUILD_TONE = "#e8a83e";
 
+/** What `read` says, asked again every second: whoever uses it is drawn again only when the answer is another. */
+function usePolled<T>(read: () => T): T {
+  const [v, set] = useState(read);
+  const latest = useRef(read);
+  latest.current = read;
+  useEffect(() => {
+    set(latest.current());
+    const id = setInterval(() => set(latest.current()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return v;
+}
+
+/** THE PEOPLE: a chip a district, its figures as icons — its own, so the second's tick that moves them draws these and not the whole dock. @see Stat */
+function PeopleStats() {
+  useTicking(1000);
+  const grid = useWorldStore((s) => s.grid);
+  const revision = useWorldStore((s) => s.revision);
+  const generators = useGeneratorStore((s) => s.generators);
+  const hireable = new Set(generators.map((g) => g.id));
+  // As the economy counts beds: built on the map, and off it. Worked out here
+  // rather than asked of the economy, whose reader is registered after the
+  // first render and answers "unlimited" until it is. @see useFoundWorld
+  const remote = useSessionStore((s) => s.remoteBeds);
+  // Beds change with what is built, so with the revision as well as the grid.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const beds = useMemo(() => addBeds(housingCapacity(grid), remote ?? {}), [grid, revision, remote]);
+  // WITHOUT A DESK, by kind: who the workplaces could not seat. @see seat
+  const net = getNetwork();
+  const deskless: Partial<Record<GeneratorId, number>> = {};
+  if (net) {
+    for (const [house, c] of liveSeating(grid, net).commutes) {
+      const kind = housedBy(grid.structures.get(house)?.def ?? "")?.id;
+      if (kind && c.deskless) deskless[kind] = (deskless[kind] ?? 0) + c.deskless;
+    }
+  }
+
+  return (
+          <div className="flex shrink-0 items-center gap-3 px-1.5 font-mono text-[11px] tabular-nums">
+          {KINDS.filter((id) => hireable.has(id)).map((id) => {
+            const g = generators.find((x) => x.id === id)!;
+            const have = beds[id] ?? 0;
+            const full = g.amount >= have;
+            const st = getArrivals().status[id];
+            const by = { bus: "bus", car: "car", limo: "limo" }[VEHICLE[id]];
+            const name = KIND_TITLE[id];
+            const blocked = st?.blocked ? BLOCKED[st.blocked] : null;
+            return (
+              <span key={id} className="flex items-center gap-1.5">
+                <span className="size-1.5" style={{ background: hex(KIND_COLOUR[id]) }} />
+                <Stat icon={ICONS.people} value={`${g.amount}/${have === Infinity ? INFINITY : have}`} tone={full ? "text-bad" : undefined}
+                  title={`${name}: ${g.amount} employed, ${have === Infinity ? INFINITY : have} beds`}>
+                  {full
+                    ? "Every bed is taken, so you can't hire more until you build housing for them."
+                    : "People employed against beds, on lots on the map and off it. A new hire works once they've moved in."}
+                </Stat>
+                {deskless[id] ? (
+                  <Stat icon={ICONS.desk} value={deskless[id]} tone="text-warn" title={`${deskless[id]} without a desk`}>
+                    Every desk is taken, so they work at a third of the pace. An office adds desks.
+                  </Stat>
+                ) : null}
+                {st?.riding ? (
+                  <Stat icon={ICONS.bus} value={`+${st.riding}`} tone="text-good" title={`${st.riding} on the way`}>
+                    Hired, and coming in by {by}.
+                  </Stat>
+                ) : null}
+                {st?.waiting ? (
+                  <Stat icon={ICONS.waiting} value={st.waiting}
+                    tone={blocked ? "text-warn" : "text-fg-muted"}
+                    title={blocked ? `${st.waiting} waiting: ${blocked.title.toLowerCase()}` : `${st.waiting} waiting`}>
+                    {blocked ? blocked.why : "Hired, and waiting for their ride in."}
+                  </Stat>
+                ) : null}
+                {blocked ? (
+                  <Stat icon={blocked.icon} tone="text-warn" title={blocked.title}>{blocked.why}</Stat>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+  );
+}
+
 export function BuildBar({ className }: { className?: string }) {
   const tool = useWorldStore((s) => s.tool);
   const structureDefId = useWorldStore((s) => s.structureDefId);
@@ -210,7 +293,8 @@ export function BuildBar({ className }: { className?: string }) {
   const setBrush = useWorldStore((s) => s.setBrush);
   const setBrushRadius = useWorldStore((s) => s.setBrushRadius);
   const grid = useWorldStore((s) => s.grid);
-  const revision = useWorldStore((s) => s.revision);
+  // (Drawn again at every edit of the map, as it was when its beds were counted here.)
+  useWorldStore((s) => s.revision);
   const labels = useWorldStore((s) => s.labels);
   const setLabels = useWorldStore((s) => s.setLabels);
   // AI MODE, a view on The Model's runs: its switch here, and while it drives the tools give way to its bar. @see PilotBar
@@ -230,10 +314,16 @@ export function BuildBar({ className }: { className?: string }) {
     useTeamLeadersEmployeesStore.getState().setPlacing(null);
     setPicking(false);
   }, [handsOff]);
-  const money = useMoneyStore((s) => s.money);
-  const generators = useGeneratorStore((s) => s.generators);
+  // (Which kinds there are, and whether the coders make slop yet — not how many of each, which moves with every hire.)
+  const kinds = useGeneratorStore((s) => s.generators.map((g) => g.id).join(","));
+  const sewersOpen = useGeneratorStore((s) => (s.generators.find((g) => g.id === "vibe_coder")?.amount ?? 0) >= SLOP_FROM);
   const [picking, setPicking] = useState(false);
   const picker = usePresence(picking && !handsOff);
+  // (The money only while the picker that shows it is open: read always, the whole bar was drawn again every time it moved.)
+  const liveMoney = useMoneyStore((s) => (picker.shown ? s.money : null));
+  const lastMoney = useRef(useMoneyStore.getState().money);
+  if (liveMoney) lastMoney.current = liveMoney;
+  const money = liveMoney ?? lastMoney.current;
   const plants = usePresence(tool === "plant" && !handsOff);
   const phone = isPhone();
   const [viewsOpen, setViewsOpen] = useState(false);
@@ -258,37 +348,18 @@ export function BuildBar({ className }: { className?: string }) {
   const setSewerView = useWorldStore((s) => s.setSewerView);
 
   // Who the company can hire: the generators it has unlocked. @see getUnlockedGeneratorIds
-  const hireable = new Set(generators.map((g) => g.id));
+  const hireable = new Set(kinds ? kinds.split(",") : []);
   // Not memoised: prices follow the economy. @see buildCost
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const river = useMemo(() => hasRiver(grid), [grid, grid.rev]);
   const sale = sections(hireable, river);
-  // As the economy counts beds: built on the map, and off it. Worked out here
-  // rather than asked of the economy, whose reader is registered after the
-  // first render and answers "unlimited" until it is. @see useFoundWorld
-  const remote = useSessionStore((s) => s.remoteBeds);
-  // Beds change with what is built, so with the revision as well as the grid.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const beds = useMemo(() => addBeds(housingCapacity(grid), remote ?? {}), [grid, revision, remote]);
-  // WITHOUT A DESK, by kind: who the workplaces could not seat. @see seat
-  const net = getNetwork();
-  const deskless: Partial<Record<GeneratorId, number>> = {};
-  if (net) {
-    for (const [house, c] of liveSeating(grid, net).commutes) {
-      const kind = housedBy(grid.structures.get(house)?.def ?? "")?.id;
-      if (kind && c.deskless) deskless[kind] = (deskless[kind] ?? 0) + c.deskless;
-    }
-  }
-
   // THE AI AT WORK: from the Colleague on, while agents run; at the Overseer its district's streets are its own. @see stepAi, aiHoldsRoads
-  useTicking(1000);
-  useAiSingularityStore((s) => s.value);
+  // (Asked once a second, and the bar drawn again only when an answer changes: drawn again every second for the asking, it was the whole dock, tools and all.)
   const notModel = useFounderStore((s) => s.selectedFounderId) !== "model";
   // By the stage as the game reads it — asleep, air-gapped, Hard Takeoff's early Overseer — not by fixed numbers. @see stageNow, aiHoldsRoads
-  const aiBuilding = notModel && !!INTERVAL[stageNow().stage] && !keystone("airgap") && runningAgents() > 0;
-  const aiRoads = notModel && aiHoldsRoads() && liveMeter() > 0;
-  const aiLog = getAiRunner().log;
-  const aiMemo = aiLog[aiLog.length - 1]?.text;
+  const aiBuilding = usePolled(() => notModel && !!INTERVAL[stageNow().stage] && !keystone("airgap") && runningAgents() > 0);
+  const aiRoads = usePolled(() => notModel && aiHoldsRoads() && liveMeter() > 0);
+  const aiMemo = usePolled(() => { const l = getAiRunner().log; return l[l.length - 1]?.text; });
   const choose = (id: ToolId) => {
     setTool(id);
     // Road goes down in a line, as a road does; everything else is a click.
@@ -309,7 +380,6 @@ export function BuildBar({ className }: { className?: string }) {
   // make slop. @see game/cooling, game/slop
   // (In the `harbour` fixture, from the first: it is where the works are looked at, and it has no Data Centre to wait for.)
   const mainsOpen = agentsOpen() || startFixture() === "harbour";
-  const sewersOpen = (generators.find((g) => g.id === "vibe_coder")?.amount ?? 0) >= SLOP_FROM;
   // THE TOOLS ON OFFER, and their keys: 1 to 5, as shown on each. Not while typing in a field, nor with a modifier.
   // DREDGING opens with the first port big enough for a coaster. @see SHIP_CLASSES
   const dredgeOpen = useWorldStore((s) => { void s.revision; for (const b of s.grid.structures.values()) if ((structureDef(b.def)?.port?.berths ?? 0) >= 2 && !b.build) return true; return false; });
@@ -440,48 +510,7 @@ export function BuildBar({ className }: { className?: string }) {
 
       <DockBar ai={driving} aria-label="build tools">
         {/* THE PEOPLE: a chip a district, its figures as icons. @see Stat */}
-        {KINDS.some((id) => hireable.has(id)) && <><div className="flex shrink-0 items-center gap-3 px-1.5 font-mono text-[11px] tabular-nums">
-          {KINDS.filter((id) => hireable.has(id)).map((id) => {
-            const g = generators.find((x) => x.id === id)!;
-            const have = beds[id] ?? 0;
-            const full = g.amount >= have;
-            const st = getArrivals().status[id];
-            const by = { bus: "bus", car: "car", limo: "limo" }[VEHICLE[id]];
-            const name = KIND_TITLE[id];
-            const blocked = st?.blocked ? BLOCKED[st.blocked] : null;
-            return (
-              <span key={id} className="flex items-center gap-1.5">
-                <span className="size-1.5" style={{ background: hex(KIND_COLOUR[id]) }} />
-                <Stat icon={ICONS.people} value={`${g.amount}/${have === Infinity ? INFINITY : have}`} tone={full ? "text-bad" : undefined}
-                  title={`${name}: ${g.amount} employed, ${have === Infinity ? INFINITY : have} beds`}>
-                  {full
-                    ? "Every bed is taken, so you can't hire more until you build housing for them."
-                    : "People employed against beds, on lots on the map and off it. A new hire works once they've moved in."}
-                </Stat>
-                {deskless[id] ? (
-                  <Stat icon={ICONS.desk} value={deskless[id]} tone="text-warn" title={`${deskless[id]} without a desk`}>
-                    Every desk is taken, so they work at a third of the pace. An office adds desks.
-                  </Stat>
-                ) : null}
-                {st?.riding ? (
-                  <Stat icon={ICONS.bus} value={`+${st.riding}`} tone="text-good" title={`${st.riding} on the way`}>
-                    Hired, and coming in by {by}.
-                  </Stat>
-                ) : null}
-                {st?.waiting ? (
-                  <Stat icon={ICONS.waiting} value={st.waiting}
-                    tone={blocked ? "text-warn" : "text-fg-muted"}
-                    title={blocked ? `${st.waiting} waiting: ${blocked.title.toLowerCase()}` : `${st.waiting} waiting`}>
-                    {blocked ? blocked.why : "Hired, and waiting for their ride in."}
-                  </Stat>
-                ) : null}
-                {blocked ? (
-                  <Stat icon={blocked.icon} tone="text-warn" title={blocked.title}>{blocked.why}</Stat>
-                ) : null}
-              </span>
-            );
-          })}
-        </div><Rule /></>}
+        {KINDS.some((id) => hireable.has(id)) && <><PeopleStats /><Rule /></>}
 
         {/* THE TOOLS: a rail that scrolls, on a phone. */}
         <div className="dock-scroll flex min-w-0 items-center max-md:overflow-x-auto">
