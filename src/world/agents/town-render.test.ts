@@ -81,4 +81,19 @@ describe("a band's movers are sorted again only where it would show", () => {
     const other = new Container(); other.x = 900; other.zIndex = 0.2;
     expect(misordered([at(0, 0.1, 0.3)], [other], 1)).toBe(true);
   });
+  test("asked of children in the order of their depths, it answers as it does asked of each in turn", () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    let yes = 0;
+    for (let n = 0; n < 400; n++) {
+      const movers = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => { const z = rnd(); return at(rnd() * 300, rnd() < 0.5 ? z : z + (rnd() - 0.5) * 0.1, z); });
+      const others = Array.from({ length: Math.floor(rnd() * 30) }, () => { const o = rnd() < 0.8 ? new Sprite() : new Container(); o.x = rnd() * 300; o.zIndex = rnd() < 0.1 ? movers[0].z : rnd(); return o; });
+      const children = [...others, ...movers.map((m) => m.c)].sort((a, b) => a.zIndex - b.zIndex);
+      const want = misordered(movers, children, 1);
+      expect(misordered(movers, children, 1, true)).toBe(want);
+      if (want) yes++;
+    }
+    expect(yes).toBeGreaterThan(40);
+    expect(yes).toBeLessThan(360);
+  });
 });

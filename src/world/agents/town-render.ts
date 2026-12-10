@@ -408,7 +408,8 @@ export function createTownLayer(bands: BandLayer, renderer: Renderer, standsAt?:
       stack(l, band);
       for (const tuck of [false, true]) {
         const tier = l.filter((d) => !!d.tucked === tuck);
-        if (tier.length && misordered(tier, (tuck ? bands.tuckedOf : bands.dynamicOf)[band].children, scale)) for (const d of tier) if (d.c.zIndex !== d.z) d.c.zIndex = d.z;
+        const layer = (tuck ? bands.tuckedOf : bands.dynamicOf)[band];
+        if (tier.length && misordered(tier, layer.children, scale, layer.sortableChildren && !layer.sortDirty)) for (const d of tier) if (d.c.zIndex !== d.z) d.c.zIndex = d.z;
       }
       l.length = 0;
     }
@@ -828,10 +829,25 @@ export function stack(l: { z: number; foot?: Foot }[], band: number): void {
  * standing in the band, that it is near enough across the screen to be drawn over. Two a street apart may be drawn
  * in either order — and each sort is the band's draw list made again, so a busy street's was, every frame.
  */
-export function misordered(movers: readonly Filed[], children: readonly Container[], scale: number): boolean {
+export function misordered(movers: readonly Filed[], children: readonly Container[], scale: number, sorted = false): boolean {
   const mine = new Set<Container>();
   for (const d of movers) mine.add(d.c);
-  for (const o of children) {
+  // (`sorted`: the children lie in the order of their depths, as a layer's do once it has been sorted. Then only
+  // those between where a mover is sorted and where it now is are looked at — none, most frames — and not every
+  // sprite of the band for every mover in it: a third of a millisecond a frame, in a town.)
+  if (sorted) {
+    for (const d of movers) {
+      const lo = Math.min(d.z, d.c.zIndex), hi = Math.max(d.z, d.c.zIndex);
+      let a = 0, b = children.length;
+      while (a < b) { const m = (a + b) >> 1; if (children[m].zIndex < lo) a = m + 1; else b = m; }
+      for (let k = a; k < children.length; k++) {
+        const o = children[k];
+        if (o.zIndex > hi) break;
+        if (o.zIndex === d.z || mine.has(o)) continue;
+        if (!(o instanceof Sprite) || Math.abs(o.x - d.c.x) < (d.reach + 2 * HW) * scale) return true;
+      }
+    }
+  } else for (const o of children) {
     if (mine.has(o)) continue;
     // (A sprite's place is where it is drawn; anything else may be drawn anywhere.)
     const placed = o instanceof Sprite;
