@@ -1002,10 +1002,17 @@ fn sidePart(cx: i32, cy: i32, axis: i32, corner: i32, fx0: f32, fy0: f32, step: 
   // count of nought. The twin of water.ts's sideFace.
   let ownTop = min(bed + d, roofAt(cx, cy, a));
   let theirTop = select(bedJ, min(bedJ + depthAt(jx, jy, a), roofAt(jx, jy, a)), wetJ);
-  let cA = cornerFor(vax, vay, cx, cy, a);
-  let cB = cornerFor(cx + 1, cy + 1, cx, cy, a);
-  let oA = cornerFor(vax, vay, jx, jy, a);
-  let oB = cornerFor(cx + 1, cy + 1, jx, jy, a);
+  // (The four of them — this column's at each end, then the neighbour's — from one call in a loop. @see fieldLit)
+  var cs = array<vec4<f32>, 4>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
+  for (var k = 0; k < 4; k++) {
+    let endB = (k & 1) == 1;
+    let theirs = k >= 2;
+    cs[k] = cornerFor(select(vax, cx + 1, endB), select(vay, cy + 1, endB), select(cx, jx, theirs), select(cy, jy, theirs), a);
+  }
+  let cA = cs[0];
+  let cB = cs[1];
+  let oA = cs[2];
+  let oB = cs[3];
   let s = resolveSide(
     bed, bedJ, wetJ,
     select(ownTop, cA.x, cA.w > 0.0), select(theirTop, oA.x, oA.w > 0.0),
@@ -1232,15 +1239,23 @@ fn fieldCorner(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
   if (rise > ${POUR_FACE}) {
     let gx = gq[1] + gq[3] - gq[0] - gq[2];
     let gy = gq[2] + gq[3] - gq[0] - gq[1];
-    var pour = 0.0;
+    // (Where the two walks start and which way they go; then both from one call in a loop. @see fieldLit)
+    var start = vec2<i32>(0, 0);
+    var next = vec2<i32>(0, 0);
+    var way = vec2<i32>(0, 0);
     if (abs(gx) >= abs(gy)) {
       let dx = select(1, -1, gx > 0.0);
       let lx = select(vx, vx - 1, gx > 0.0);
-      pour = max(pouredFrom(lx, vy - 1, dx, 0, a), pouredFrom(lx, vy, dx, 0, a));
+      start = vec2<i32>(lx, vy - 1); next = vec2<i32>(0, 1); way = vec2<i32>(dx, 0);
     } else {
       let dy = select(1, -1, gy > 0.0);
       let ly = select(vy, vy - 1, gy > 0.0);
-      pour = max(pouredFrom(vx - 1, ly, 0, dy, a), pouredFrom(vx, ly, 0, dy, a));
+      start = vec2<i32>(vx - 1, ly); next = vec2<i32>(1, 0); way = vec2<i32>(0, dy);
+    }
+    var pour = 0.0;
+    for (var k = 0; k < 2; k++) {
+      let p = pouredFrom(start.x + next.x * k, start.y + next.y * k, way.x, way.y, a);
+      pour = select(max(pour, p), p, k == 0);
     }
     // (So far as the lip feeds it: as that runs dry the pour thins, and its edge draws in, to nothing.)
     if (pour > 0.0 && a == 0) {
@@ -1256,9 +1271,17 @@ fn fieldCorner(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
 // (Of its DEPTH where it is thin — it lies on the ground, whose own slope is no chop — and of its surface where it is
 // deep and stands level over a bed that is not.)
 fn fieldLit(c: FieldCorner, vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> f32 {
-  return fieldLitOf(c,
-    fieldHeight(vx - 1, vy, cx, cy, a) - fieldHeight(vx + 1, vy, cx, cy, a),
-    fieldHeight(vx, vy - 1, cx, cy, a) - fieldHeight(vx, vy + 1, cx, cy, a));
+  // ASKED IN A LOOP, FROM ONE PLACE, and so everywhere below that a helper is wanted more than once: Direct3D's
+  // compiler writes a function out again at every place it is called, and what it then has to compile grows with
+  // the square of that — four calls written out took seven times as long to build as the same four in a loop, and
+  // this shader two minutes. The ways: -x, +x, -y, +y.
+  var hs = array<vec2<f32>, 4>(vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0));
+  for (var k = 0; k < 4; k++) {
+    let ox = select(select(1, -1, k == 0), 0, k >= 2);
+    let oy = select(0, select(1, -1, k == 2), k >= 2);
+    hs[k] = fieldHeight(vx + ox, vy + oy, cx, cy, a);
+  }
+  return fieldLitOf(c, hs[0] - hs[1], hs[2] - hs[3]);
 }
 // …given the falls across it, in x and in y.
 fn fieldLitOf(c: FieldCorner, g2x: vec2<f32>, g2y: vec2<f32>) -> f32 {
@@ -1283,11 +1306,14 @@ fn deckCorner(ccx: i32, ccy: i32, vcx: i32, vcy: i32, flat: bool, a: i32) -> Dec
   // this vertex asks of this corner is asked with it. @see render/sheet-group
   let mine = cornerMask(vcx, vcy, contribOf(vcx, vcy, ccx, ccy, a));
   let c = cornerOf(vcx, vcy, mine);
-  let g = vec4<f32>(
-    deckSlope(vcx, vcy, -1, 0, flat, a, mine, c.x), deckSlope(vcx, vcy, 1, 0, flat, a, mine, c.x),
-    deckSlope(vcx, vcy, 0, -1, flat, a, mine, c.x), deckSlope(vcx, vcy, 0, 1, flat, a, mine, c.x),
-  );
-  return deckCornerOf(ccx, ccy, vcx, vcy, a, mine, c, g);
+  // (The four ways, -x, +x, -y, +y, from one call in a loop. @see fieldLit)
+  var g = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+  for (var k = 0; k < 4; k++) {
+    let dx = select(select(1, -1, k == 0), 0, k >= 2);
+    let dy = select(0, select(1, -1, k == 2), k >= 2);
+    g[k] = deckSlope(vcx, vcy, dx, dy, flat, a, mine, c.x);
+  }
+  return deckCornerOf(ccx, ccy, vcx, vcy, a, mine, c, vec4<f32>(g[0], g[1], g[2], g[3]));
 }
 // ZOOMED OUT AND WHOLE, the gradient off the columns; otherwise off the
 // sheet, as the column-by-column mesh and the host builder have it — one way of four.
@@ -1384,14 +1410,6 @@ fn tableCorner(vx: i32, vy: i32, cx: i32, cy: i32) -> TableCorner {
   o.lit = unpack2x16float(t.w).y;
   return o;
 }
-// Either way: from the table where it has it, worked out here where it has not.
-fn fieldCornerAt(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
-  if (a == 0) {
-    let t = tableCorner(vx, vy, cx, cy);
-    if (t.ok) { return t.c; }
-  }
-  return fieldCorner(vx, vy, cx, cy, a);
-}
 
 // AS ONE SMOOTH FIELD, A FACE DOWN A STEP THE FIELD PARTS AT — a kerb, a quay, a road's edge: the field has no
 // sides, and where the ground parts the water the high side's surface stopped at the step with nothing under it.
@@ -1399,8 +1417,12 @@ fn fieldCornerAt(vx: i32, vy: i32, cx: i32, cy: i32, a: i32) -> FieldCorner {
 // piece has it there) or its foot (2, 3: the water, or the ground, of the piece across). Where the two are one
 // piece they agree and the face is nothing. Not into a channel under a span: that is the bridge's. @see quad-rule's fieldStep
 struct FieldFace { ok: bool, fx: f32, fy: f32, h: f32, fall: f32, d: f32, foam: f32 };
-fn fieldFace(cx: i32, cy: i32, axis: i32, corner: i32, a: i32) -> FieldFace {
-  var o: FieldFace;
+// IN TWO HALVES — whether there is one and where, then the face given the corner it is at — so that the corner is
+// worked out where every other corner of the field a quad asks for is: from one call, in quadCorner. @see fieldLit
+// WHETHER THERE IS ONE, and then the corner of the grid it is at, and the column across the step.
+struct FaceAt { ok: bool, vx: i32, vy: i32, jx: i32, jy: i32 };
+fn fieldFaceAt(cx: i32, cy: i32, axis: i32, corner: i32, a: i32) -> FaceAt {
+  var o: FaceAt;
   o.ok = false;
   let jx = cx + select(0, 1, axis == 0);
   let jy = cy + select(1, 0, axis == 0);
@@ -1414,14 +1436,20 @@ fn fieldFace(cx: i32, cy: i32, axis: i32, corner: i32, a: i32) -> FieldFace {
   let builtB = (i32(textureLoad(uShore, vec2<i32>(bx * 2 + 1, by), 0).w + 0.5) & 16) != 0;
   if (!builtA && !builtB && water.uList.w > 0.5) { return o; }
   let far = corner == 1 || corner == 2;
-  let vx = cx + select(select(0, 1, far), 1, axis == 0);
-  let vy = cy + select(1, select(0, 1, far), axis == 0);
-  let c = fieldCornerAt(vx, vy, cx, cy, a);
+  o.vx = cx + select(select(0, 1, far), 1, axis == 0);
+  o.vy = cy + select(1, select(0, 1, far), axis == 0);
+  o.jx = jx;
+  o.jy = jy;
+  o.ok = true;
+  return o;
+}
+// …and the face, given that corner as this column's own piece has it (c) and as the piece across the step has it (q).
+fn fieldFaceOf(at: FaceAt, corner: i32, c: FieldCorner, q: FieldCorner) -> FieldFace {
+  var o: FieldFace;
   let top = c.g + c.d;
-  let q = fieldCornerAt(vx, vy, jx, jy, a);
-  let step = 1.0 / f32(cpt);
-  o.fx = f32(vx) * step - 0.5;
-  o.fy = f32(vy) * step - 0.5;
+  let step = 1.0 / f32(i32(water.uGrid.z));
+  o.fx = f32(at.vx) * step - 0.5;
+  o.fy = f32(at.vy) * step - 0.5;
   o.h = select(top, min(top, q.g + q.d), corner >= 2);
   o.fall = c.brink;
   o.d = c.d;
@@ -1432,7 +1460,7 @@ fn fieldFace(cx: i32, cy: i32, axis: i32, corner: i32, a: i32) -> FieldFace {
 
 // HOW A FACE DOWN A STEP IS SHADED: where the water is going over it, as the surface's own water pouring down a
 // face (the pour flag over one in the cover, the look a thin film's); where it only stands at it, as the body of
-// the water cut through, as at the map's edge. @see fieldFace, mainFragment
+// the water cut through, as at the map's edge. @see fieldFaceOf, mainFragment
 struct StepLook { rgb: vec3<f32>, alpha: f32, cover: f32, look: vec2<f32> };
 fn stepLook(cx: i32, cy: i32, f: FieldFace, a: i32) -> StepLook {
   var o: StepLook;
@@ -1555,24 +1583,54 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
   var h = 0.0;
   var rgb = vec3<f32>(0.0);
   var alpha = 0.0;
+  // WHICH CORNERS OF THE SMOOTH FIELD THIS QUAD ASKS FOR — none, one, or two at one place (a step's face: this
+  // column's and the one across) — and what it is, so they are all worked out in one place below: 1 a face down a
+  // step, 2 a face at the map's edge, 3 the surface. @see fieldLit
+  var mode = 0;
+  var askN = 0;
+  var askLit = false;
+  var askV = vec2<i32>(0, 0);
+  var askC = array<vec2<i32>, 2>(vec2<i32>(0, 0), vec2<i32>(0, 0));
+  var face: FaceAt;
 
-  if (back) {
-    // The far-edge face of the column BEHIND this one, filed into this band
-    // because that is the diamond it hangs into, and drawn FIRST because it
-    // belongs to water further from the camera — see PARTS.
-    //
-    // ocx/ocy ARE that column, and the tier gate above has already been asked
-    // about it, once, where every part asks.
+  if (part != 2) {
+    // A FACE, OF EITHER KIND, and both through here so that each helper below is called from one place and not from
+    // a branch apiece (@see fieldLit):
+    //  - (parts 0, 1) the far-edge face of the column BEHIND this one, filed into this band because that is the
+    //    diamond it hangs into, and drawn FIRST because it belongs to water further from the camera — see PARTS.
+    //    ocx/ocy ARE that column, and the tier gate above has already been asked about it, once, where every part
+    //    asks;
+    //  - (parts 3, 4) a SIDE of this column — ocx/ocy are then this column. Hung from the very corners the surface
+    //    quad used, so the two share vertices and there is no seam between them. Skipped where it is filed FORWARD
+    //    instead — see PARTS.
     if (SLIM) { return out; }
+    if (!back && d <= water.uBand.z) { return out; }
     if (!facesOn()) { return out; }
-    // (As one smooth field the water has no sides but at the map's edge, which are the column's own, and down a
-    // step the field parts at, filed forward as any face is.)
+    let axis = select(part - 3, part, back);
     if (fieldOn() && a == 0) {
-      let f = fieldFace(ocx, ocy, part, corner, a);
-      if (!f.ok) { return out; }
-      fx = f.fx; fy = f.fy; h = f.h;
-      let st = stepLook(ocx, ocy, f, a);
-      rgb = st.rgb; alpha = st.alpha; out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, st.cover); out.look = st.look;
+      // (As one smooth field the water has no sides but at the map's edge, which are the column's own, and down a
+      // step the field parts at, filed forward as any face is.)
+      let jx = ocx + select(0, 1, axis == 0);
+      let jy = ocy + select(1, 0, axis == 0);
+      if (!back && !inside(jx, jy)) {
+        // THE MAP'S EDGE cuts the water through: a face from its surface down to the ground, corner for corner.
+        // Along the edge: its two ends, each at the top (corners 0, 1) or the foot (2, 3). @see below
+        let far = corner == 1 || corner == 2;
+        mode = 2;
+        askN = 1;
+        askV = vec2<i32>(cx + select(select(0, 1, far), 1, axis == 0), cy + select(1, select(0, 1, far), axis == 0));
+        askC[0] = vec2<i32>(cx, cy);
+      } else {
+        // (DOWN A STEP the field parts at; a column's own, unless filed forward into the band in front. @see fieldFaceAt)
+        if (!back && forward(ocx, ocy, axis, cpt, a)) { return out; }
+        face = fieldFaceAt(ocx, ocy, axis, corner, a);
+        if (!face.ok) { return out; }
+        mode = 1;
+        askN = 2;
+        askV = vec2<i32>(face.vx, face.vy);
+        askC[0] = vec2<i32>(ocx, ocy);
+        askC[1] = vec2<i32>(face.jx, face.jy);
+      }
     } else {
     // (A shelf has no sides: its water is cut to the ground, not stood on a bed. @see mainFragment)
     let okind = groundKind(ocx / cpt, ocy / cpt, a);
@@ -1581,13 +1639,14 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
     if (bd <= water.uBand.z) { return out; }
     // (Thin water on sloped ground lies on it and has no sides: there is no step there for one to stand on.)
     if (okind == 2 && bd < ${THIN_ON_SLOPE}) { return out; }
-    if (!forward(ocx, ocy, part, cpt, a)) { return out; }
-    let p = sidePart(ocx, ocy, part, corner,
-      fx0 - select(0.0, step, part == 0), fy0 - select(step, 0.0, part == 0), step, bd, a);
+    // (The column behind's, only where it is filed forward; this column's own, only where it is not.)
+    if (forward(ocx, ocy, axis, cpt, a) != back) { return out; }
+    let p = sidePart(ocx, ocy, axis, corner,
+      fx0 - select(0.0, select(0.0, step, part == 0), back), fy0 - select(0.0, select(step, 0.0, part == 0), back), step, bd, a);
     if (!p.ok) { return out; }
     fx = p.fx; fy = p.fy; h = p.h; rgb = p.colour; alpha = p.alpha;
     }
-  } else if (part == 2 && fieldOn() && a == 0) {
+  } else if (fieldOn() && a == 0) {
     // THE SURFACE, AS ONE SMOOTH FIELD: of a wet column, or of a dry one beside water (its edge runs through it).
     let ox = ((corner + 1) >> 1) & 1;
     let oy = corner >> 1;
@@ -1596,29 +1655,12 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
     let ccy = cy + oy * (span - 1);
     fx = fx0 + f32(ox * span) * step;
     fy = fy0 + f32(oy * span) * step;
-    // FROM THE CORNER TABLE where it has this corner — the same corner, worked out once and not by each quad that
-    // meets there — and where it has not, worked out here as it always was. @see cornerTableSource
-    var hx = ccx;
-    var hy = ccy;
-    let t = tableCorner(ccx + ox, ccy + oy, ccx, ccy);
-    if (t.ok) {
-      h = t.c.g + t.c.d;
-      out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, t.c.cover);
-      alpha = clamp(t.lit, 0.0, 1.0);
-      hx = t.c.hx; hy = t.c.hy;
-      out.look = vec2<f32>(t.c.d, t.c.foam);
-    } else {
-      if (SLIM) { return out; }
-      let c = fieldCorner(ccx + ox, ccy + oy, ccx, ccy, a);
-      h = c.g + c.d;
-      out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, c.cover);
-      alpha = clamp(fieldLit(c, ccx + ox, ccy + oy, ccx, ccy, a), 0.0, 1.0);
-      hx = c.hx; hy = c.hy;
-      out.look = vec2<f32>(c.d, c.foam);
-    }
-    let mat = i32(textureLoad(uMaterial, vec2<i32>(hx, slotRow(hy, a)), 0).r * 255.0 + 0.5) & 15;
-    rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, hx, hy, a);
-  } else if (part == 2) {
+    mode = 3;
+    askN = 1;
+    askLit = true;
+    askV = vec2<i32>(ccx + ox, ccy + oy);
+    askC[0] = vec2<i32>(ccx, ccy);
+  } else {
     // THE SURFACE.
     if (SLIM) { return out; }
     if (d <= water.uBand.z) { return out; }
@@ -1651,50 +1693,47 @@ fn quadCorner(raw: u32, deckSlot: i32, corner: i32) -> QuadOut {
     out.look = dc.look;
     // (At a shelf, the surface as it stood before it was laid on a slope: the fragment cuts it to the shore.)
     out.shore = select(vec4<f32>(fx + 0.5, fy + 0.5, h, 1.0), vec4<f32>(fx + 0.5, fy + 0.5, dc.hs, 2.0), dc.shelf);
-  } else {
-    // A SIDE of this column. Hung from the very corners the surface quad
-    // used, so the two share vertices and there is no seam between them.
-    // Skipped where it is filed FORWARD instead — see PARTS.
-    if (SLIM) { return out; }
-    if (d <= water.uBand.z) { return out; }
-    if (!facesOn()) { return out; }
-    if (fieldOn() && a == 0) {
-      // THE MAP'S EDGE cuts the water through: a face from its surface down to the ground, corner for corner.
-      let axis = part - 3;
-      let jx = cx + select(0, 1, axis == 0);
-      let jy = cy + select(1, 0, axis == 0);
-      if (inside(jx, jy)) {
-        // (DOWN A STEP the field parts at, unless filed forward into the band in front. @see fieldFace)
-        if (forward(cx, cy, axis, cpt, a)) { return out; }
-        let f = fieldFace(cx, cy, axis, corner, a);
-        if (!f.ok) { return out; }
-        fx = f.fx; fy = f.fy; h = f.h;
-        let st = stepLook(cx, cy, f, a);
-        rgb = st.rgb; alpha = st.alpha; out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, st.cover); out.look = st.look;
-      } else {
-      // Along the edge: its two ends, each at the top (corners 0, 1) or the foot (2, 3).
-      let far = corner == 1 || corner == 2;
-      let vx = cx + select(select(0, 1, far), 1, axis == 0);
-      let vy = cy + select(1, select(0, 1, far), axis == 0);
-      let c = fieldCornerAt(vx, vy, cx, cy, a);
-      fx = f32(tx) - 0.5 + f32(vx - tx * cpt) * step;
-      fy = f32(ty) - 0.5 + f32(vy - ty * cpt) * step;
-      h = c.g + select(c.d, 0.0, corner >= 2);
-      // (As dark as the body of deep water is: it is that water, cut through, not a pale veil. @see waterLook)
-      alpha = 0.86;
-      let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
-      rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, cx, cy, a) * vec3<f32>(0.2, 0.3, 0.42);
-      }
-    } else {
-    let kind = groundKind(cx / cpt, cy / cpt, a);
-    if (kind == 1) { return out; }
-    if (kind == 2 && d < ${THIN_ON_SLOPE}) { return out; }
-    let axis = part - 3;
-    if (forward(cx, cy, axis, cpt, a)) { return out; }
-    let p = sidePart(cx, cy, axis, corner, fx0, fy0, step, d, a);
-    if (!p.ok) { return out; }
-    fx = p.fx; fy = p.fy; h = p.h; rgb = p.colour; alpha = p.alpha;
+  }
+
+  // THE CORNERS OF THE FIELD IT ASKED FOR. FROM THE CORNER TABLE where it has the corner — the same corner, worked
+  // out once and not by each quad that meets there — and where it has not, worked out here as it always was.
+  // @see cornerTableSource
+  var got: array<FieldCorner, 2>;
+  var lit = 0.0;
+  for (var k = 0; k < askN; k++) {
+    var have = false;
+    if (a == 0) {
+      let t = tableCorner(askV.x, askV.y, askC[k].x, askC[k].y);
+      if (t.ok) { got[k] = t.c; lit = t.lit; have = true; }
     }
+    if (!have) {
+      if (SLIM) { return out; }
+      got[k] = fieldCorner(askV.x, askV.y, askC[k].x, askC[k].y, a);
+      if (askLit) { lit = fieldLit(got[k], askV.x, askV.y, askC[k].x, askC[k].y, a); }
+    }
+  }
+  if (mode == 1) {
+    let f = fieldFaceOf(face, corner, got[0], got[1]);
+    fx = f.fx; fy = f.fy; h = f.h;
+    let st = stepLook(ocx, ocy, f, a);
+    rgb = st.rgb; alpha = st.alpha; out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, st.cover); out.look = st.look;
+  } else if (mode == 2) {
+    let c = got[0];
+    fx = f32(tx) - 0.5 + f32(askV.x - tx * cpt) * step;
+    fy = f32(ty) - 0.5 + f32(askV.y - ty * cpt) * step;
+    h = c.g + select(c.d, 0.0, corner >= 2);
+    // (As dark as the body of deep water is: it is that water, cut through, not a pale veil. @see waterLook)
+    alpha = 0.86;
+    let mat = i32(textureLoad(uMaterial, vec2<i32>(cx, slotRow(cy, a)), 0).r * 255.0 + 0.5) & 15;
+    rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, cx, cy, a) * vec3<f32>(0.2, 0.3, 0.42);
+  } else if (mode == 3) {
+    let c = got[0];
+    h = c.g + c.d;
+    out.shore = vec4<f32>(fx + 0.5, fy + 0.5, h, c.cover);
+    alpha = clamp(lit, 0.0, 1.0);
+    out.look = vec2<f32>(c.d, c.foam);
+    let mat = i32(textureLoad(uMaterial, vec2<i32>(c.hx, slotRow(c.hy, a)), 0).r * 255.0 + 0.5) & 15;
+    rgb = fouled(textureLoad(uTint, vec2<i32>(0, mat), 0).rgb, c.hx, c.hy, a);
   }
 
   out.ok = true;
@@ -1827,7 +1866,7 @@ fn entryFor(vx: i32, vy: i32, sx: i32, sy: i32) -> vec4<u32> {
 }
 fn entryOf(vx: i32, vy: i32, c: FieldCorner, lit: f32) -> vec4<u32> {
   // (The brink in the bits between the flags and the light, rounded up: a corner going over a lip, however little,
-  // still is. @see fieldFace)
+  // still is. @see fieldFaceOf)
   var flags = 1u | (u32(ceil(clamp(c.brink, 0.0, 1.0) * 2047.0)) << 5u);
   if (wet(depthAt(c.hx, c.hy, 0))) {
     flags = flags | 2u | (u32((c.hx - vx + 1) + 2 * (c.hy - vy + 1)) << 2u);
