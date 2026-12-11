@@ -281,7 +281,12 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
     have.mesh.parent?.removeChild(have.mesh);
     // (Its buffers a moment later: the frame that drew it may still be reading them. @see batches-keep-destroyed-sources)
     // (Its own buffer only: the quad is every tree's.)
-    const geo = have.mesh.geometry, own = geo.attributes.iFoot.buffer; have.mesh.destroy(); setTimeout(() => { geo.destroy(false); own.destroy(); }, 500);
+    const geo = have.mesh.geometry, own = geo.attributes.iFoot.buffer; have.mesh.destroy(); setTimeout(() => {
+      // (THE QUAD IS EVERY MESH'S: a geometry destroyed takes its index buffer with it whatever it is told, and the
+      // first wood dropped took the corners' order from all the rest — the map then drawn black.)
+      (geo as { indexBuffer: unknown }).indexBuffer = null;
+      geo.destroy(false); own.destroy();
+    }, 500);
     meshes.delete(p);
   };
   const write = (S: Sheet, p: number, t: number) => {
