@@ -1,6 +1,7 @@
 import { useFounderStore } from "../state/founder.store";
 import { IconCode, IconHeadphones, IconSchool, IconUser } from "@tabler/icons-react";
 import { KIND_COLOUR } from "../game/kind-colours";
+import { useTicking } from "../hooks/use-ticking";
 import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { usePrestigeStore } from "../state/prestige.store";
 import { twMerge } from "tailwind-merge";
@@ -30,6 +31,8 @@ function KindMark({ id }: { id: string }) {
 }
 
 export const Generators = () => {
+  // (What each earns moves with morale: looked at again each second, on this panel's own part of it.)
+  useTicking(1000);
   const generators = useGeneratorStore((s) => s.generators);
   // Full multiplier chain (globals + founder passives), so the displayed output
   // matches actual earnings.

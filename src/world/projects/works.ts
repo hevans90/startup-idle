@@ -183,8 +183,17 @@ export function startUpgradeCommand(g: Grid, p: ProjectDef, rules: PlaceRules, n
 }
 
 /** The site of a project, if it has been started and is not finished. */
-export const siteOf = (g: Grid, p: ProjectDef): Structure | null =>
-  [...g.structures.values()].find((s) => s.def === p.structure && s.build) ?? null;
+export function siteOf(g: Grid, p: ProjectDef): Structure | null {
+  // (Looked for among them as they are, not in a list made of them all: a town is thousands, asked of every project.)
+  for (const s of g.structures.values()) if (s.build && s.def === p.structure) return s;
+  return null;
+}
+/** The defs going up now, each a site: all of {@link siteOf} in one look over the map. */
+export function sitesNow(g: Grid): Set<string> {
+  const out = new Set<string>();
+  for (const s of g.structures.values()) if (s.build) out.add(s.def);
+  return out;
+}
 
 /**
  * Whether a project is RULED OUT by its fork: its rival stands, or is being

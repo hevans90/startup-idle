@@ -65,7 +65,8 @@ function MoraleBar({ score }: { score: number }) {
 /** Each kind's morale, its effective score, and its parts, now. */
 function useMorale() {
   useTicking(1000);
-  const scores = useGeneratorStore((s) => s.satisfactionScores);
+  // (Read at the tick above, not listened for: they move every second, and that was the strip drawn twice a second.)
+  const scores = useGeneratorStore.getState().satisfactionScores;
   const deck = useGeneratorStore((s) => s.employeeManagement.deck);
   const generators = useGeneratorStore((s) => s.generators);
   const effective = useGeneratorStore((s) => s.getEffectiveSatisfaction);

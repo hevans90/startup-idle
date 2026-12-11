@@ -84,7 +84,7 @@ export type Generator = {
 
 export type OwnedGenerator = Generator & {
   amount: number; // amount owned
-  lastTick: number; // timestamp of last tick
+  lastTick: number; // when it was hired or loaded: kept for old saves, not stamped by the tick
   multiplier: number; // persistent multiplier from upgrades
   costMultiplier: number; // persistent multiplier from upgrades
   innovationMultiplier: number; // persistent multiplier from upgrades
@@ -709,14 +709,10 @@ export const useGeneratorStore = create<GeneratorState>()(
           // And their cards: Hackathon Culture ships faster, and dirtier. @see CARDS
           setSlopRate(slopPerCoder(amounts.vibe_coder, m.effectiveScores.vibe_coder ?? 0, get().getCultureEffects("vibe_coder").slop));
 
-          // Track which gens fire this tick; stamp lastTick after auto-buy so
-          // increaseGenerator's set() calls are not overwritten by ours.
-          const firingGenIds = new Set<string>();
           for (const gen of get().generators) {
             if (gen.amount === 0) continue;
             const ticks = Math.floor(globalTickInterval / gen.interval);
             if (ticks === 0) continue;
-            firingGenIds.add(gen.id);
             accrueGeneratorIncome(gen, m, get().getEmployeeOutputMults(gen.id), ticks);
           }
 
@@ -741,10 +737,12 @@ export const useGeneratorStore = create<GeneratorState>()(
 
           // ── Commit all four mutations in a single set() call ─────────────────
           // Read generators NOW (after auto-buy) so purchased units are preserved.
-          const generators = get().generators.map((gen) =>
-            firingGenIds.has(gen.id) ? { ...gen, lastTick: now } : gen,
-          );
-          set({ globalLastTick: now, satisfactionScores, generators, employeeManagement });
+          // (THE LIST LEFT AS IT IS: each kind was stamped with the second here, a stamp nothing reads, and for it
+          // the list was a new one every second — every panel that shows the staff drawn again in the one frame.
+          // Morale too, where no score has moved.)
+          const before = get().satisfactionScores;
+          const moved = (Object.keys(satisfactionScores) as GeneratorId[]).some((id) => satisfactionScores[id] !== before[id]);
+          set({ globalLastTick: now, satisfactionScores: moved ? satisfactionScores : before, employeeManagement });
 
           syncUnlockedGenerators();
           syncAvailableUpgrades();

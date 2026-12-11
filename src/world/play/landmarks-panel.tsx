@@ -26,7 +26,7 @@ import { Badge, Button, Segmented } from "../../ui/console";
 import { InfoPop } from "../../ui/InfoPop";
 import { formatCurrency } from "../../utils/money-utils";
 import { hasRiver } from "../boats/river";
-import { builtProjects, materialCap, ruledOut, siteOf, STALL_GRACE, upgradeFrom } from "../projects/works";
+import { builtProjects, materialCap, ruledOut, siteOf, sitesNow, STALL_GRACE, upgradeFrom } from "../projects/works";
 import { structureDef } from "../structures/def";
 import { opensText } from "./building-info";
 import { GateChips } from "./gate-chips";
@@ -83,7 +83,8 @@ export function LandmarksPanel({ className }: { className?: string }) {
   // with no river; not a fork taken the other way. @see ruledOut
   const next = nextUp(built, (p) => !(only && p.unlocks) && !(p.needsMap === "river" && !river) && !ruledOut(grid, p));
   // ONE AT A TIME: while one goes up, nothing else is ready. @see projectUnderWay
-  const going = PROJECTS.filter((p) => siteOf(grid, p));
+  const sites = sitesNow(grid);
+  const going = PROJECTS.filter((p) => sites.has(p.structure));
   const busy = going.length > 0;
   const ready = busy ? [] : next.filter((p) => p.ready(owned, unlocked));
   // WAITING, ONE: the tier nearest to opening (the game's order between equals); not what waits on a building not yet standing, two steps off.
