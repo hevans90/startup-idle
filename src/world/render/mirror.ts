@@ -19,6 +19,7 @@
  *    the grade is laid over the water after it, so a lamp mirrored under it is never brighter than the grade's blue.
  *    The same lookup, on the map's plane past the grade. @see MIRROR_GLOW_WGSL
  */
+import { pipelinesMayLag } from "./pipelines-soon";
 import { submitLater } from "./gpu-queue";
 import { Buffer, BufferImageSource, BufferUsage, Geometry, GpuProgram, Matrix, Mesh, RenderTexture, Shader, TextureSource, TextureStyle, type Container, type Renderer, type UniformGroup } from "pixi.js";
 
@@ -271,7 +272,8 @@ export function createMirror(
     m1[2] = 0; look.update();
     try {
       cull?.(E / m.a);
-      renderer.render({ container: world, target: stripRt, clear: true, clearColor: renderer.background.colorRgba, transform: t });
+      // (Drawn again four times a second: what it is drawn with may come late, as the window's may. @see pipelines-soon)
+      pipelinesMayLag(() => renderer.render({ container: world, target: stripRt, clear: true, clearColor: renderer.background.colorRgba, transform: t }));
     } finally {
       cull?.(0);
       m1[2] = was; look.update();

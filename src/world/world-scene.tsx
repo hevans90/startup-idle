@@ -106,6 +106,7 @@ import { harvestPay } from "../game/vegetation-cost";
 import { groundSeason, yearPart, YEAR_SECONDS } from "./calendar";
 import { PREVAILING, coolingThirst, floodOdds, frontLag, groundAt, groundOver, roadGrip, weatherAt, weatherMood, windAt, windStrength, type Lying, type Sky } from "./weather";
 import { catchmentBy, stepRain, type Catchment } from "./water/rain";
+import { buildSoon, pipelinesPending, pipelinesSoon, pixiPipelinesSoon } from "./render/pipelines-soon";
 import { skipHiddenGroups } from "./render/skip-hidden-groups";
 import { meshRanges } from "./render/mesh-range";
 import { stripWrites } from "./render/strip-writes";
@@ -733,6 +734,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   useEffect(() => { app.stage.visible = !mapHidden; }, [app, mapHidden]);
   // (Render groups that are hidden are not gone over each frame. @see skipHiddenGroups)
   useEffect(() => (app?.renderer ? skipHiddenGroups(app.renderer) : undefined), [app]);
+  // PIXI'S PIPELINES BUILT IN THE BACKGROUND while the map loads. @see pipelines-soon
+  useEffect(() => (app?.renderer ? pixiPipelinesSoon(app.renderer) : undefined), [app]);
   // (And a mesh may draw a stretch of its quads: the ground's bands share a chunk's buffers. @see meshRanges)
   useEffect(() => (app?.renderer ? meshRanges(app.renderer) : undefined), [app]);
   // (And a big table goes to the device a strip at a time: the browser keeps memory as big as the biggest write. @see stripWrites)
@@ -3097,7 +3100,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     if (useWorldStore.getState().gpuWater) useWorldStore.getState().setGpuWater(false);
   }), []);
 
+  /** Which asking for the water's solver this is: one whose pipelines come after the next has begun is let go. */
+  const waterAsk = useRef(0);
   useEffect(() => {
+    const ask = ++waterAsk.current;
     const field = useWorldStore.getState().getWaterField();
     const device = heldDevice();
     // A DEVICE THAT HAS GONE IS NOT A DEVICE. Checked here as well as in the
@@ -3155,10 +3161,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (gpuWater && field && device && deviceLost() === null && gpuRef.current) {
         const g0 = useWorldStore.getState().grid;
         // (The one it had goes first: left, its list and marks stayed on the device — 190 MB of a thousand tiles.)
-        destroyQuadGather(gpuRef.current.gather);
-        gpuRef.current.gather = attachQuadGather(
-          gpuRef.current, rendererRef.current, device, g0.w, g0.h,
-        );
+        // (And its pipelines in the background while the map loads: attached when they have come, if this is
+        // still the water it was asked for. Until then every band draws its whole complement. @see pipelines-soon)
+        const l = gpuRef.current;
+        destroyQuadGather(l.gather);
+        l.gather = null;
+        const made = buildSoon(() => attachQuadGather(l, rendererRef.current, device, g0.w, g0.h));
+        const attach = () => { if (waterAsk.current === ask && gpuRef.current === l) l.gather = made.value; else destroyQuadGather(made.value); };
+        if (made.ready) void made.ready.then(attach); else attach();
       }
       return;
     }
@@ -3167,8 +3177,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     // textures are views over. @see Carried
     const layer = gpuRef.current;
     solverField.current = field.columns;
+    // ITS FIFTY PIPELINES IN THE BACKGROUND while the map loads, and the gathering's with them: neither is handed
+    // over until all have come — a solver stepped with some of its passes missing is water half written.
+    // @see pipelines-soon buildSoon
+    let built: ReturnType<typeof buildSoon<GpuWater>>;
     try {
-    solverRef.current = createGpuWater(
+    built = buildSoon(() => createGpuWater(
       device, field.columns,
       layer
         ? { seed: layer.wash.seed, now: layer.wash.now, foam: layer.foam.now }
@@ -3179,7 +3193,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       layer && rendererRef.current
         ? deviceSinks(layer, rendererRef.current)
         : [],
-    );
+    ));
     } catch (e) {
       // A SOLVER THAT WOULD NOT BUILD on a device that is there: said, with
       // the error, rather than leaving the CPU to step the water unexplained.
@@ -3190,25 +3204,28 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       loadWaterReady();
       return;
     }
-    noSolver.current = null;
-    loadWaterReady();
-    // AND THE GATHERING, which only runs while the device owns the water: it
-    // reads the depth and ground TEXTURES, and those are only filled ahead of
-    // it by the solver's own copy. @see gatherQuads
+    const solver = built.value;
+    let gather: ReturnType<typeof attachQuadGather> = null;
+    let gatherReady: Promise<void> | null = null;
     if (layer) {
-      // Read rather than closed over, for the reason the field above is: this
-      // effect is keyed on the scene and not on the grid, and a grid it had
-      // captured could be a grid ago.
       const g = useWorldStore.getState().grid;
+      // (The one it had goes first: left, its list and marks stayed on the device.)
       destroyQuadGather(layer.gather);
-      layer.gather = attachQuadGather(
-        layer, rendererRef.current, device, g.w, g.h,
-      );
+      layer.gather = null;
+      const made = buildSoon(() => attachQuadGather(layer, rendererRef.current, device, g.w, g.h));
+      gather = made.value; gatherReady = made.ready;
+    }
+    // (And the sheets' passes with them: asked for now, the fall layer taken up when the solver is.)
+    let fallLayer: ReturnType<typeof createGpuFallLayer> | null = null;
+    let sheetsReady: Promise<void> | null = null;
+    if (layer) {
+      const g = useWorldStore.getState().grid;
+      sheetsReady = buildSoon(() => {
       // AND THE SHEETS, BUILT WHERE THE LIPS ARE. The falls' own layer keeps a
       // buffer the compute pass writes and the mesh draws, so `drawFalls` has
       // nothing left to do on this path. @see createSheet
       const bl = blRef.current;
-      const sr = solverRef.current;
+      const sr = solver;
       const rend = rendererRef.current as unknown as {
         buffer?: { getGPUBuffer: (b: unknown) => GPUBuffer };
         texture?: { getGpuSource: (s: unknown) => GPUTexture };
@@ -3225,7 +3242,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // @see compareSheetPaths
       if (bl && sr && rend?.buffer && rend?.texture) {
         const gfl = createGpuFallLayer(bl);
-        gfRef.current = gfl;
+        fallLayer = gfl;
         sr.sheetTo({
           vert: (b) => rend.buffer!.getGPUBuffer(gfl.verts[b]),
           tint: rend.texture.getGpuSource(layer.tint).createView(),
@@ -3237,11 +3254,34 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           cpt: COLUMNS_PER_TILE,
           tilesHigh: g.h,
         });
+      }
+      }).ready;
+    }
+    const adopt = () => {
+    solverRef.current = solver;
+    noSolver.current = null;
+    loadWaterReady();
+    // AND THE GATHERING, which only runs while the device owns the water: it
+    // reads the depth and ground TEXTURES, and those are only filled ahead of
+    // it by the solver's own copy. @see gatherQuads
+    if (layer) {
+      layer.gather = gather;
+      if (fallLayer) {
+        gfRef.current = fallLayer;
         // The host's sheets go quiet rather than being drawn twice.
         if (faRef.current) drawFalls(faRef.current, field.columns, null);
       }
     }
+    };
+    if (built.ready || gatherReady || sheetsReady) {
+      noSolver.current = "the GPU solver's shaders are compiling";
+      void Promise.all([built.ready, gatherReady, sheetsReady]).then(() => {
+        if (waterAsk.current === ask) adopt(); else { solver.destroy(); destroyQuadGather(gather); if (fallLayer) destroyGpuFallLayer(fallLayer); }
+      });
+    } else adopt();
     return () => {
+      // (One still waiting on its pipelines is let go when they come. @see waterAsk)
+      waterAsk.current++;
       solverRef.current?.destroy();
       solverRef.current = null;
       noSolver.current = "the scene is being rebuilt (sceneEpoch or the water toggle changed); the GPU solver goes with it";
@@ -3331,6 +3371,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     // missing all the way through the zoom. Idempotent; the tick after this
     // finds nothing to change. @see cullBandsRef
     cullBandsRef.current?.();
+    // NO WATER STEPPED OR DRAWN WHILE THE MAP'S PIPELINES ARE STILL COMING: the solver is not handed over till its
+    // own have, and the host is not to step a whole map's water in its place meanwhile. @see pipelines-soon
+    if (pipelinesPending() > 0) return null;
     const bl = blRef.current, fl = flRef.current;
     const field = useWorldStore.getState().getWaterField();
     const gpu = gpuRef.current;
@@ -4524,7 +4567,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const gm = tlRef.current?.ground, gpu = gpuRef.current, world = overlayRoot.current?.parent, g = useWorldStore.getState().grid;
         if (mirrorRef.current && mirrorRef.current.of !== gpu) { mirrorRef.current.off(); mirrorRef.current.m.destroy(); mirrorRef.current = null; }
         if (!mirrorRef.current && gpu && world) {
-          const m = createMirror(app.renderer, world, gpu.mirror, scale, waterLookGroup, MIRROR_GLOW_WGSL, 21, (above) => stripCullRef.current?.(above));
+          // (Its pipeline, the light's and the clouds' below, in the background while the map loads: each draws afresh every frame. @see pipelines-soon)
+          const m = pipelinesSoon(() => createMirror(app.renderer, world, gpu.mirror, scale, waterLookGroup, MIRROR_GLOW_WGSL, 21, (above) => stripCullRef.current?.(above)));
           if (m) {
             const r = app.renderer as unknown as { runners: { prerender: { add: (o: object) => void; remove: (o: object) => void }; postrender: { add: (o: object) => void; remove: (o: object) => void } } };
             const pre = { prerender: (o: { target?: unknown }) => m.before(o) }, post = { postrender: (o: { target?: unknown }) => m.after(o) };
@@ -4547,7 +4591,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           if (giRef.current && (giRef.current.w !== st.grid.w || giRef.current.h !== st.grid.h)) { giRef.current.gi.destroy(); giRef.current = null; }
           // (In the map's own container, over everything in it: they move with the map, in the frame it moves.)
           const world = overlayRoot.current?.parent;
-          if (!giRef.current && world) { const gi = createGi(app.renderer, world, 20, st.grid.w, st.grid.h, scale); if (gi) giRef.current = { gi, w: st.grid.w, h: st.grid.h }; }
+          if (!giRef.current && world) { const gi = pipelinesSoon(() => createGi(app.renderer, world, 20, st.grid.w, st.grid.h, scale)); if (gi) giRef.current = { gi, w: st.grid.w, h: st.grid.h }; }
           // (In the bands, each window over its own wall: a new map's bands, new windows. @see createLitWindows)
           if (litRef.current && litRef.current.bands !== blNow) { litRef.current.destroy(); litRef.current = null; }
           if (!litRef.current) litRef.current = createLitWindows(blNow);
@@ -4663,7 +4707,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         {
           const world = overlayRoot.current?.parent;
           if (cloudsRef.current && (cloudsRef.current.w !== st.grid.w || cloudsRef.current.h !== st.grid.h)) { cloudsRef.current.clouds.destroy(); cloudsRef.current = null; }
-          if (!cloudsRef.current && world && gm) { const clouds = createClouds(app.renderer, world, 19.5, st.grid.w, st.grid.h, scale); if (clouds) cloudsRef.current = { clouds, w: st.grid.w, h: st.grid.h }; }
+          if (!cloudsRef.current && world && gm) { const clouds = pipelinesSoon(() => createClouds(app.renderer, world, 19.5, st.grid.w, st.grid.h, scale)); if (clouds) cloudsRef.current = { clouds, w: st.grid.w, h: st.grid.h }; }
           if (cloudsRef.current) {
             const tCal = useCalendarStore.getState().now();
             // (A flood coming or here brings its own sky: a storm over the whole map, the rain hanging from it.)

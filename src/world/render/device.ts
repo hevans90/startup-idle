@@ -1,4 +1,5 @@
 import { loadDeviceOpen } from "../load-progress";
+import { installPipelinesSoon } from "./pipelines-soon";
 /**
  * The WebGPU device, made HERE rather than by Pixi.
  *
@@ -397,6 +398,8 @@ export function openDevice(): Promise<HeldGpu | null> {
       });
       if (whyWanted()) watchCreation(device);
       countPipelines(device);
+      // (And those a loading map asks for, built in the background. @see pipelines-soon)
+      installPipelinesSoon(device);
       held = { adapter, device };
       loadDeviceOpen();
       const info = (adapter as unknown as { info?: { vendor?: string; architecture?: string; description?: string } }).info;

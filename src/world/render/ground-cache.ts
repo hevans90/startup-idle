@@ -35,6 +35,7 @@ import {
 import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
 import { BAND_CHUNK } from "./bands";
 import type { Ranged } from "./mesh-range";
+import { pipelinesPending } from "./pipelines-soon";
 
 /** The least time between two copies made for the year's and the weather's small steps alone, ms. @see GroundMesh.drift */
 const DRIFT_EVERY = 10000;
@@ -323,7 +324,8 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
   const guard = {
     prerender: (o: { target?: unknown }) => {
       if (filling) return;
-      const c = wanted ? current() : (drop(), null);
+      // (No copy while the map's pipelines are still coming: it would be a copy of ground not yet drawn. @see pipelines-soon)
+      const c = wanted && pipelinesPending() === 0 ? current() : (drop(), null);
       if (!c) { reading = false; return; }
       if (o.target !== renderer.view.renderTarget) { setMode(c.gm, 0); elsewhere = true; return; }
       signature(c);
@@ -395,7 +397,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     late: () => {
       frameNo++;
       const c = copy;
-      if (!wanted || !c || filling || !c.gm.drawn.length) return;
+      if (!wanted || !c || filling || !c.gm.drawn.length || pipelinesPending() > 0) return;
       signature(c);
       held(c);
       if (c.gm.rev === c.revSeen) c.unchanged++; else { c.unchanged = 0; c.revSeen = c.gm.rev; }

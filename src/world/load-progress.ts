@@ -9,6 +9,8 @@
  * people's and the vehicles' sheets are four times all of those together, and a street its traffic drives into a
  * moment late is not a map popping in.
  */
+import { onPipelinesPending, pipelinesPending, pipelinesWarming } from "./render/pipelines-soon";
+
 export type LoadProgress = {
   /** The GPU's device is open (or there is none to wait for). */
   device: boolean;
@@ -19,9 +21,11 @@ export type LoadProgress = {
   /** Scenery pictures asked for, and how many of them have come. */
   asked: number;
   come: number;
+  /** Pipelines being built in the background that have not come. @see render/pipelines-soon */
+  pipes: number;
 };
 
-let now: LoadProgress = { device: false, frame: false, water: false, asked: 0, come: 0 };
+let now: LoadProgress = { device: false, frame: false, water: false, asked: 0, come: 0, pipes: 0 };
 const told = new Set<() => void>();
 const set = (p: Partial<LoadProgress>) => {
   now = { ...now, ...p };
@@ -32,7 +36,10 @@ export const loadProgress = (): LoadProgress => now;
 export const onLoadProgress = (fn: () => void): (() => void) => { told.add(fn); return () => told.delete(fn); };
 
 /** A map's canvas is being put up: its frame and its water are to come again. (What is fetched stays fetched.) */
-export const loadBegan = () => set({ frame: false, water: false });
+export const loadBegan = () => { pipelinesWarming(true); set({ frame: false, water: false }); };
+/** The screen over the map is lifting, or gone: what is asked for from here is built as it is asked for. */
+export const loadShown = () => pipelinesWarming(false);
+onPipelinesPending(() => { if (now.pipes !== pipelinesPending()) set({ pipes: pipelinesPending() }); });
 export const loadDeviceOpen = () => { if (!now.device) set({ device: true }); };
 export const loadFrameDrawn = () => { if (!now.frame) set({ frame: true }); };
 export const loadWaterReady = () => { if (!now.water) set({ water: true }); };
@@ -51,5 +58,6 @@ export function loadStage(p: LoadProgress): string | null {
   if (!p.frame) return "Building the map";
   if (p.come < p.asked) return `Loading sprites · ${p.come} of ${p.asked}`;
   if (!p.water) return "Starting the water";
+  if (p.pipes > 0) return "Compiling shaders";
   return null;
 }
