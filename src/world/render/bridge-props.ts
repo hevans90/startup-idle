@@ -262,6 +262,7 @@ export type BridgeProps = { sync(g: Grid, rev: number, scale: number, depth?: (x
 /** The bridges' pieces, in the bands. */
 export function createBridgeProps(bands: BandLayer): BridgeProps {
   let drawn: Container[] = [], key = "", level = "", tick = 0, made = "";
+  let found: Bridge[] = [], foundOf: Grid | null = null, foundRev = -1;
   const clear = () => { for (const c of drawn) { c.parent?.removeChild(c); c.destroy({ children: true }); } drawn = []; };
   return {
     sync(g, rev, scale, depth, force) {
@@ -273,7 +274,10 @@ export function createBridgeProps(bands: BandLayer): BridgeProps {
       // again now and then — how far each bridge's deck is over its water, at the least.
       if (still && tick++ % 45 === 0) {
         let sig = "";
-        for (const B of bridgesOf(g)) { let over = Infinity; for (const i of B.cells) { const w = Math.max(g.pool[i], still(i % g.w, (i / g.w) | 0)); if (w > 0) over = Math.min(over, g.deckZ[i] - g.height[i] - w); } sig += `${over},`; }
+        // (The bridges themselves, found again only when the map is edited: finding them is every tile of the map
+        // looked at, and on a big one that was three milliseconds of a frame, more than once a second.)
+        if (foundOf !== g || foundRev !== g.rev) { found = bridgesOf(g); foundOf = g; foundRev = g.rev; }
+        for (const B of found) { let over = Infinity; for (const i of B.cells) { const w = Math.max(g.pool[i], still(i % g.w, (i / g.w) | 0)); if (w > 0) over = Math.min(over, g.deckZ[i] - g.height[i] - w); } sig += `${over},`; }
         level = sig;
       }
       const k = `${rev}|${scale}|${force ?? ""}|${P ? "baked" : ""}|${level}`;

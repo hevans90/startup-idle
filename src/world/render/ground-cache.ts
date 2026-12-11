@@ -33,6 +33,7 @@ import {
   Container, GpuBlendModesToPixi, Matrix, Mesh, RenderTexture, RendererType, type BLEND_MODES, type Geometry, type Renderer, type Shader,
 } from "pixi.js";
 import { cacheUniforms, groundShader, type GroundMesh } from "./ground-mesh";
+import { BAND_CHUNK } from "./bands";
 import type { Ranged } from "./mesh-range";
 
 /** The least time between two copies made for the year's and the weather's small steps alone, ms. @see GroundMesh.drift */
@@ -94,6 +95,8 @@ type Copy = {
   /** The meshes again, over the same quads, drawing the copy. */
   fill: Container;
   fillOf: Mesh<Geometry, Shader>[];
+  /** The chunks of bands whose marks already say they are not shown. @see signature */
+  hid: Uint8Array;
   /** What the last frame was drawn from, and this frame's. @see signature */
   seen: Float64Array; now: Float64Array;
   /** Which of the ground's meshes `now` was last read from: the chunks' (far out) or the bands'. */
@@ -250,7 +253,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     const c: Copy = {
       gm, a: kept(), b: kept(), strip: null, post: null, tasks: [], building: false, next: 0, fill, fillOf,
       seen: new Float64Array(n), now: new Float64Array(n),
-      far: null, still: 0, unchanged: 0, revSeen: -1, solid: false,
+      far: null, still: 0, unchanged: 0, revSeen: -1, solid: false, hid: new Uint8Array(Math.ceil(gm.meshes.length / BAND_CHUNK) + 1),
     };
     gm.gone.push(() => { if (copy === c) drop(); });
     return c;
@@ -267,9 +270,22 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
     let hung: unknown = undefined, hungShown = true, hungAlpha = 1;
     // (Only the meshes that may draw now — the bands', or far out the chunks' — are asked: the others are hidden,
     // and said so once, when one kind took over from the other.)
-    if (c.far !== gm.far) { now.fill(-1, 12); c.far = gm.far; }
+    if (c.far !== gm.far) { now.fill(-1, 12); c.far = gm.far; c.hid.fill(0); }
     if (gm.far) k += gm.meshes.length;
-    for (const m of gm.far ? gm.wide : gm.meshes) {
+    const list = gm.far ? gm.wide : gm.meshes;
+    for (let q = 0; q < list.length; q++) {
+      const m = list[q];
+      // (A CHUNK OF BANDS NOT SHOWN, all its bands at once and nothing asked of each: on a big map nearly all are.)
+      if (!gm.far && q % BAND_CHUNK === 0) {
+        const chunk = m.parent?.parent?.parent, g = q / BAND_CHUNK;
+        if (chunk && chunk.isRenderGroup && !chunk.visible) {
+          const end = Math.min(list.length, q + BAND_CHUNK);
+          if (!c.hid[g]) { c.hid[g] = 1; now.fill(-1, k, k + end - q); }
+          k += end - q; q = end - 1;
+          continue;
+        }
+        c.hid[g] = 0;
+      }
       // Shown only if everything it hangs from is; and as strong as all of it together.
       if (m.parent !== hung) {
         hung = m.parent; hungShown = true; hungAlpha = 1;

@@ -502,8 +502,11 @@ function structureHitAt(sl: StructureLayer | null, gx: number, gy: number, only?
  * warns that they are deprecated. @see the note where the scene is built
  */
 function stopGarbageCollection(renderer: unknown) {
-  const r = renderer as { gc?: { enabled: boolean } };
+  const r = renderer as { gc?: { enabled: boolean; _updateInstructionGCTick?: () => void } };
   if (r.gc) r.gc.enabled = false;
+  // NOR EVERY RENDER GROUP TOLD THE FRAME'S NUMBER, which again only the collector reads: four thousand of them on a
+  // big map, walked before every drawing of anything — the window, the mirror's strip, each pass of the lamps' light.
+  if (r.gc?._updateInstructionGCTick) r.gc._updateInstructionGCTick = () => {};
   // AND NOTHING STAMPED FOR IT: every bind group set stamps each of its textures and buffers with the time, which
   // only the collector reads — a walk of every resource of every draw, a third of a millisecond of a big town's frame.
   (BindGroup.prototype as unknown as { _touch: () => void })._touch = () => {};

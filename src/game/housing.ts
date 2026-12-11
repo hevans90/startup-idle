@@ -79,6 +79,7 @@ export function setHousingReader(
  * map from before still house them; none are sold. @see hasLots
  */
 export const CAMPUS_BEDS = Infinity;
+const CAMPUS_HOME = { id: "10x_dev", slots: CAMPUS_BEDS } as const;
 /** The Campus, and the Agency it grows into: the 10x devs' home. @see LANDMARKS */
 const CAMPUS_LINE = new Set(["campus", "agency"]);
 
@@ -97,8 +98,8 @@ export const isLot = (defId: string) => defId.startsWith("kit:") && housedBy(def
  * nobody rather than throwing; a map may name a building from a later build.
  * And the Campus, which houses the 10x devs. @see CAMPUS_BEDS
  */
-export function housedBy(defId: string): { id: GeneratorId; slots: number } | null {
-  if (CAMPUS_LINE.has(defId)) return { id: "10x_dev", slots: CAMPUS_BEDS };
+export function housedBy(defId: string): { readonly id: GeneratorId; readonly slots: number } | null {
+  if (CAMPUS_LINE.has(defId)) return CAMPUS_HOME;
   // (A kit's name is read once: every house of a town is asked this many times a frame.)
   let k = kitsRead.get(defId);
   if (k === undefined) {
@@ -107,10 +108,13 @@ export function housedBy(defId: string): { id: GeneratorId; slots: number } | nu
   }
   if (!k) return null;
   // Company Housing: two to a bed, or three. @see CARDS
-  return { id: k.id, slots: Math.round(k.beds * cultureNow(k.id).beds) };
+  // (Worked out once a deck: asked of every house several times a second, it was a millisecond of that frame.)
+  const ver = cultureVersion();
+  if (k.ver !== ver) { k.ver = ver; k.out = { id: k.id, slots: Math.round(k.beds * cultureNow(k.id).beds) }; }
+  return k.out!;
 }
 /** What each def's name says of whom it houses and its beds before the culture's say; null, nobody. @see housedBy */
-const kitsRead = new Map<string, { id: GeneratorId; beds: number } | null>();
+const kitsRead = new Map<string, { id: GeneratorId; beds: number; ver?: number; out?: { readonly id: GeneratorId; readonly slots: number } } | null>();
 
 /** Beds on this map, per generator. */
 export function housingCapacity(grid: Grid): Record<GeneratorId, number> {

@@ -280,15 +280,24 @@ const moversUsed = new WeakMap<BandLayer, Uint8Array>(), tuckedUsed = new WeakMa
 export function hideUnusedMovers(layer: BandLayer): void {
   let used = moversUsed.get(layer);
   if (!used) moversUsed.set(layer, (used = new Uint8Array(layer.dynamicOf.length)));
-  for (let b = 0; b < used.length; b++) {
-    const dyn = layer.dynamicOf[b];
-    if (dyn.children.length > 0) { if (!used[b]) { used[b] = 1; dyn.visible = true; } }
-    else if (!used[b] && dyn.visible) dyn.visible = false;
-  }
   let tu = tuckedUsed.get(layer);
   if (!tu) tuckedUsed.set(layer, (tu = new Uint8Array(layer.tuckedOf.length)));
-  for (let b = 0; b < tu.length; b++) if (!tu[b] && layer.tuckedOf[b].children.length > 0) { tu[b] = 1; layer.tuckedOf[b].visible = true; }
+  const look = (b: number) => {
+    const dyn = layer.dynamicOf[b];
+    if (dyn.children.length > 0) { if (!used![b]) { used![b] = 1; dyn.visible = true; } }
+    else if (!used![b] && dyn.visible) dyn.visible = false;
+    if (!tu![b] && layer.tuckedOf[b].children.length > 0) { tu![b] = 1; layer.tuckedOf[b].visible = true; }
+  };
+  // THE BANDS THAT MAY BE DRAWN, every frame; and the rest a stretch at a time, all of them four times a second:
+  // those are seen only by the strip the water mirrors from, and a big map is two thousand bands gone over a frame.
+  const n = used.length, lo = Math.max(0, layer.visibleLo - BAND_CHUNK), hi = Math.min(n - 1, layer.visibleHi + BAND_CHUNK);
+  for (let b = lo; b <= hi; b++) look(b);
+  const at = sweepAt.get(layer) ?? 0, step = Math.min(n, Math.max(64, n >> 4));
+  for (let k = 0; k < step; k++) look((at + k) % n);
+  sweepAt.set(layer, (at + step) % n);
 }
+/** Where {@link hideUnusedMovers} looks next among the bands out of sight. */
+const sweepAt = new WeakMap<BandLayer, number>();
 
 /** A mesh of our own, which Pixi cannot measure, saying the highest it draws: its top, in the map's space. */
 export type ReachUp = { topY?: number };

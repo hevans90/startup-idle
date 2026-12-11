@@ -10,22 +10,36 @@
  */
 type Node = { visible: boolean; parent: Node | null };
 type Group = { root: Node; renderGroupParent: Group | null };
-type Groups = { _updateRenderGroups?: (g: Group) => void };
+type Groups = { _updateRenderGroups?: (g: Group) => void; _updateCachedRenderGroups?: (g: Group, cached: unknown) => void };
 
 /** Start skipping them on a renderer; the function returned puts it back as it was. */
 export function skipHiddenGroups(renderer: unknown): () => void {
   const groups = (renderer as { renderGroup?: Groups }).renderGroup;
-  const real = groups?._updateRenderGroups;
+  const real = groups?._updateRenderGroups, realCached = groups?._updateCachedRenderGroups;
   if (!groups || !real) return () => {};
+  const hidden = (g: Group) => {
+    const stop = g.renderGroupParent?.root ?? null;
+    for (let p: Node | null = g.root; p && p !== stop; p = p.parent) if (!p.visible) return true;
+    return false;
+  };
   let depth = 0;
   const mine = function (this: Groups, g: Group) {
-    if (depth > 0) {
-      const stop = g.renderGroupParent?.root ?? null;
-      for (let p: Node | null = g.root; p && p !== stop; p = p.parent) if (!p.visible) return;
-    }
+    if (depth > 0 && hidden(g)) return;
     depth++;
     try { real.call(this, g); } finally { depth--; }
   };
+  // (And the walk before it, which tells every group its numbers are out of date: the same groups, left the same
+  // way — one shown again is told on that frame, before it is gone over.)
+  let deep = 0;
+  const cached = realCached && function (this: Groups, g: Group, c: unknown) {
+    if (deep > 0 && hidden(g)) return;
+    deep++;
+    try { realCached.call(this, g, c); } finally { deep--; }
+  };
   groups._updateRenderGroups = mine;
-  return () => { if (groups._updateRenderGroups === mine) groups._updateRenderGroups = real; };
+  if (cached) groups._updateCachedRenderGroups = cached;
+  return () => {
+    if (groups._updateRenderGroups === mine) groups._updateRenderGroups = real;
+    if (cached && groups._updateCachedRenderGroups === cached) groups._updateCachedRenderGroups = realCached;
+  };
 }
