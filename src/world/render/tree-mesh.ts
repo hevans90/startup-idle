@@ -105,11 +105,29 @@ function shadeBand(S: TreesSheet, kind: string, turn: number, size: number, u: n
   // Texels to tiles: at scale 1 a texel is 1/res px, a tile's diamond HW px across and HH px down.
   const a = (bot * size) / S.res / HH;
   let last = band;
-  for (const lx of [-left, right]) {
-    const b = (lx * size) / S.res / HW;
-    last = Math.max(last, Math.round(u + (a + b) / 2) + Math.round(v + (a - b) / 2));
+  // (Round a rounded shape, not to the corners of its box, where nothing of it is: a band further on than it need
+  // be is its shadow drawn over whatever stands in that band's way — a dark slab across the bush in front.)
+  for (const [kx, ky] of [[0, 1], [-0.7, 0.7], [0.7, 0.7], [-1, 0.3], [1, 0.3]]) {
+    const b = ((kx < 0 ? left : right) * kx * size) / S.res / HW, d = a * ky;
+    last = Math.max(last, Math.round(u + (d + b) / 2) + Math.round(v + (d - b) / 2));
   }
   return Math.min(band + 3, last);
+}
+
+/**
+ * THE BAND A PLANT STANDS IN: the tile its foot is on — or the tile in front that the ends of its base reach, one
+ * band on at most. A bush is a tile wide where it meets the ground, and the corner of the next tile's ground was
+ * drawn over the end of it: a notch out of every other bush of a wood.
+ */
+function standBand(S: TreesSheet, kind: string, turn: number, size: number, u: number, v: number, w: number, h: number): number {
+  const on = (a: number, b: number) => Math.max(0, Math.min(w - 1, Math.round(a))) + Math.max(0, Math.min(h - 1, Math.round(b)));
+  const f = (S.looks[kind]?.full ?? Object.values(S.looks[kind] ?? {})[0])?.[turn % S.turns];
+  const own = on(u, v);
+  if (!f) return own;
+  // (Most of its width, not all: a crown is wider than what stands on the ground.)
+  let last = own;
+  for (const lx of [-f[5] * 0.6, (f[3] - f[5]) * 0.6]) { const b = (lx * size) / S.res / HW; last = Math.max(last, on(u + b / 2, v - b / 2)); }
+  return Math.min(own + 1, last);
 }
 
 /** The numbers a cell's trees are made from: the canopy on it and the eight round it, a hedge's joins, what is built and what it is made of, what grows, its four corners. */
@@ -424,9 +442,12 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
           (page ?? (keys[i >> KEY_BITS] = new Float32Array((KEY_MASK + 1) * KEY))).set(kk, o);
           changed = true;
           if (was) touch(was.trees);
-          const b = bandOf(x, y);
           const sick = sickness(g.veg.health[i]);
           const trees = forestTrees(g, palette, x, y, at).map((w): Tree => {
+            // FILED WHERE IT STANDS, not with the cell it grew from: a plant may stand most of a tile from its cell's
+            // middle, and one stood on the tile in front was drawn before that tile's ground, which then covered all
+            // of it but what hangs below its foot — a wood full of dark half discs. @see standBand
+            const b = standBand(S.sheet, w.kind, w.turn, w.size, w.u, w.v, W, g.h);
             const h = (salt: number) => hash(Math.round(w.seed * 65536), salt, 0, 0x5eed);
             const greener = h(1) < 0.5, how = (w.stand ? 0.06 : 0.25) * h(2);
             // (Sick: yellowing to brown, each tree a little its own. @see vegetation/stress)
