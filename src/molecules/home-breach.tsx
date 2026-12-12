@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 
 import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
 import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
-import { Ending, Omen } from "./home-breach-ends";
+import { CLOSES_AT, Ending, MERGED_AT, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
 
@@ -179,6 +179,10 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const beat = phase !== "tear" || kind === "open" ? -1 : kind === "bleed" ? Math.floor(t * 3) : steps ? Math.floor(p * steps) : kind === "context" ? Math.floor(t * 2) : Math.floor(t * 5);
   // (No stutter to a tearing too slight to have one.)
   useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * force, 1, stage); }, [beat, cue, force, tear, stage]);
+  // The pull request, merged; and the pool, closing over the top of the screen — each heard once, as it happens.
+  const merged = phase === "tear" && kind === "rewrite" && p >= MERGED_AT, closing = phase === "tear" && kind === "bleed" && p >= CLOSES_AT;
+  useEffect(() => { if (merged) breachSfx("merge", 1, 1, stage); }, [merged, stage]);
+  useEffect(() => { if (closing) breachSfx("close", 1, Math.max(0.4, (1 - CLOSES_AT) * tear - 0.2), stage); }, [closing, tear, stage]);
   // The lid all the way open, the last time.
   const wide = phase === "tear" && kind === "open" && p >= 0.9;
   useEffect(() => { if (wide) breachSfx("lid", 1, 1.4); }, [wide]);
@@ -296,7 +300,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
     const theirs = back > 0 ? i < m || i >= b : true, ch = (theirs ? its : ai)?.[i] ?? "";
     return { ch, red: theirs && !same[i] };
   }).filter((c) => c.ch !== "");
-  useEffect(() => { if (taking && n % 3 === 0) breachSfx("relay", 0.45, 1, stage); }, [taking, n, stage]);
+  useEffect(() => { if (taking && n % 3 === 0) breachSfx("take", 0.6, 1, stage); }, [taking, n, stage]);
   if (!told) return null;
   const admits = (stage === ADMITS_IT || stage === STAGES) && heard < 0.3;
   const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 8 < 4;

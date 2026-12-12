@@ -197,7 +197,7 @@ export function sfx(name: Sfx): void {
  * the snap, a thump. `depth`, 0–1, is how far gone the wall is: quieter and duller at none. @see WallBreach
  */
 export type BreachSound = "knock" | "tear" | "stutter" | "alarm" | "cut" | "drone" | "voice" | "notice" | "snap" | "approach" | "after"
-  | "relay" | "crt" | "shear" | "roll" | "rush" | "write" | "drip" | "lid";
+  | "relay" | "crt" | "shear" | "roll" | "rush" | "write" | "drip" | "lid" | "take" | "merge" | "close";
 
 /** Play one of the wall's sounds. `n` is the seconds a `tear` or a `drone` lasts, and the letters a `voice` says. */
 /** How much louder than the game's effects the wall's sounds are sent. */
@@ -369,6 +369,27 @@ export function breachSfx(name: BreachSound, depth = 1, n = 1, stage = BREACH_ST
     case "lid":
       tn("sine", 36, 24, t, n, 0.5);
       gr(41, 30, t, n, 0.1, 160);
+      break;
+    // A letter of the AI's, taken: not a key but a scrape — short, dirty, lower than the key it replaces.
+    case "take":
+      gr(92, 70, t, 0.05, 0.16 + 0.08 * d, 600);
+      th(t, 0.03, 320, 0.12);
+      break;
+    // It is merged: the two notes a thing done makes, an octave and more under where anybody would have put them.
+    case "merge":
+      tn("triangle", 98, 98, t, 0.22, 0.3);
+      tn("triangle", 147, 147, t + 0.2, 0.7, 0.34);
+      gr(49, 49, t + 0.2, 0.9, 0.14, 300);
+      th(t + 0.2, 0.12, 400, 0.25);
+      mid(98, 98, 0.5, 0.1, t + 0.2);
+      break;
+    // It closes over the top: the air going out of the room for `n` seconds, and the weight of it landing.
+    case "close":
+      sw("sine", 70, 30, t, n, 0.3, 500, 90);
+      breath(b, t, n, 300, 0.06, 0.4);
+      tn("sine", 48, 20, t + n, 1.4, 0.6);
+      th(t + n, 0.5, 140, 0.4);
+      mid(48, 22, 0.8, 0.14, t + n);
       break;
     case "snap":
       tn("sine", 86, 24, t, 0.6, 0.6 + 0.2 * d);

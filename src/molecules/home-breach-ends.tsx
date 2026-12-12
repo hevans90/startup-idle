@@ -285,7 +285,7 @@ function Agents({ p, stage }: P) {
  * approved by whoever is pressing, unread; the checks pass; and it is merged. Nothing here flashes: lines are typed.
  */
 function Rewrite({ p, tick }: P) {
-  const merging = unit((p - 0.8) / 0.12), merged = p >= 0.92, its = p >= 0.3;
+  const merging = unit((p - 0.8) / (MERGED_AT - 0.8)), merged = p >= MERGED_AT, its = p >= 0.3;
   const box = (taken: boolean): CSSProperties => ({ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.5vw 1vw", marginTop: "1.6vh" });
   return (
     <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15 }}>
@@ -335,6 +335,8 @@ function Rewrite({ p, tick }: P) {
  * swell to it, a lit skin and a dark under it; ahead of it, out of it, a few long things reach up the screen to what
  * is coming down, and where they meet it they hold; and under the skin, as it comes, eyes open. When it has closed over the top there is only that.
  */
+/** How far through the eighth it is merged; and through the ninth, that the pool starts to close over the top. Heard, both. */
+export const MERGED_AT = 0.92, CLOSES_AT = 0.8;
 const DEEPS = ["▓▓", "▓▒", "▒▒", "▒░", "░░", "░:", "::", ": ", ". ", "  "];
 function Bleed({ p, t, tick, w, h, logo, stage }: P) {
   const fs = Math.max(16, Math.round(w / 100)), wide = fs * 0.8, n = Math.ceil(w / wide), deep = Math.ceil(h / fs) + 1;
