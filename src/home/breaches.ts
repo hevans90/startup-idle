@@ -5,6 +5,8 @@
  * `?breach=N`, in development, is the Nth time and is not counted.
  * @see stageOf, AI_WARNINGS
  */
+import { useSyncExternalStore } from "react";
+
 import { STAGES, stageOf } from "./breach-art";
 
 const BREACHES_KEY = "home-breaches";
@@ -15,9 +17,22 @@ const MOST_KEY = "home-breaches-most", RESEALS_KEY = "home-reseals", RESEALED_AL
 const kept = (key: string): number => { try { return Math.max(0, Math.floor(Number(window.localStorage.getItem(key)) || 0)); } catch { return 0; } };
 const keep = (key: string, n: number) => { try { window.localStorage.setItem(key, String(n)); } catch { /* no storage: nothing kept */ } };
 
+/**
+ * ALL OF IT, OFF: the settings' own switch. With it off the menu is as it was before the wall was ever touched — no
+ * count shown, nothing leaking, nothing said that is not the AI's, and the logo's presses bring nothing down. What
+ * has been counted is kept, and is there again when it is turned back on. @see useHorrorOff
+ */
+const OFF_KEY = "home-horror-off", OFF_EVENT = "home-horror";
+export const horrorOff = (): boolean => { try { return window.localStorage.getItem(OFF_KEY) === "1"; } catch { return false; } };
+export function setHorrorOff(off: boolean): void {
+  try { if (off) window.localStorage.setItem(OFF_KEY, "1"); else window.localStorage.removeItem(OFF_KEY); window.dispatchEvent(new Event(OFF_EVENT)); } catch { /* no storage: it stays as it is */ }
+}
+const watchHorror = (heard: () => void) => { window.addEventListener(OFF_EVENT, heard); return () => window.removeEventListener(OFF_EVENT, heard); };
+export const useHorrorOff = (): boolean => useSyncExternalStore(watchHorror, horrorOff, () => false);
+
 const askedBreach = (): number | null => {
   try {
-    if (!import.meta.env?.DEV) return null;
+    if (!import.meta.env?.DEV || horrorOff()) return null;
     const asked = Number(new URLSearchParams(window.location.search).get("breach"));
     return asked >= 1 ? stageOf(asked - 1) : null;
   } catch { return null; /* no window: nothing asked */ }
@@ -25,6 +40,7 @@ const askedBreach = (): number | null => {
 
 /** The times it has come down so far. (No storage: none, every time.) */
 export function breachCount(): number {
+  if (horrorOff()) return 0;
   try { return Math.max(0, Math.floor(Number(window.localStorage.getItem(BREACHES_KEY)) || 0)); } catch { return 0; }
 }
 

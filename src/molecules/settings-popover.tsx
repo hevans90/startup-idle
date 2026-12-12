@@ -10,6 +10,7 @@ import { useSessionStore } from "../state/session.store";
 import { useCalendarStore } from "../state/calendar.store";
 import { useThemeStore } from "../state/theme.store";
 import { useTutorialStore } from "../state/tutorial.store";
+import { setHorrorOff, useHorrorOff } from "../home/breaches";
 import { Button, FOCUS, Field, Label, POPOVER_BARE, Segmented, Toggle } from "../ui/console";
 import { SoundControls } from "./sound-controls";
 import { WaterDiagnostic } from "./water-diagnostic";
@@ -45,6 +46,7 @@ export const SettingsPopover = ({
   const setEventsOff = useSessionStore((s) => s.setMapEventsOff);
   const showFps = useGlobalSettingsStore((s) => s.showFps);
   const tutorialOff = useTutorialStore((s) => s.off);
+  const horrorIsOff = useHorrorOff();
   const setTutorialOff = useTutorialStore((s) => s.setOff);
   const setShowFps = useGlobalSettingsStore((s) => s.setShowFps);
   // Open or shut, kept here: "Main menu" shuts it, as the game stays loaded behind home and it would be open on the way back.
@@ -106,6 +108,10 @@ export const SettingsPopover = ({
           {/* The tutorial's tips, off with Skip, back on here: what was shown stays shown. @see TutorialTip */}
           <Field label="Tutorial" hint="A short tutorial as you unlock each system">
             <Toggle label="Tutorials" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
+          </Field>
+          {/* The menu's own horror: said what it is, and off here. What has been counted is kept. @see horrorOff */}
+          <Field label="Menu horror" hint="18+. The home menu can be broken into something disturbing: threats of death, a thing that hates you, flicker. Off: none of it.">
+            <Toggle label="Disturbing events at the home menu" on={!horrorIsOff} onChange={(on) => setHorrorOff(!on)} />
           </Field>
           {/* Back to home: continue, a new game, the creative map. In place: the game is kept behind it, paused. @see goHome */}
           <Button className="w-full" onClick={() => { setOpen(false); goHome(); }}>Main menu</Button>

@@ -15,7 +15,7 @@ import {
   BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
-import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, wallGone, wallRecord } from "../home/breaches";
+import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
@@ -461,8 +461,9 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const { haunt, say } = useHaunting({ met: save != null && (save.exits > 0 || save.generation > 1), canContinue: save != null, leak: Math.min(STAGES, breachCount()) }, kick);
   // THE NAME, breached now and then as the small print is. @see NAME_BREACHES
   const nameBreach = useBreached(nameDelay, NAME_SECONDS, pickNameBreach, 7);
-  // THE WALL, down: the logo poked once too often. Calm, a line instead. @see WallBreach
-  const calm = useConsoleMotion().calm;
+  // THE WALL, down: the logo poked once too often. Calm, a line instead — and the same with all of it turned off in
+  // the settings, where the menu is besides as if the wall had never been touched. @see WallBreach, useHorrorOff
+  const still = useConsoleMotion().calm, off = useHorrorOff(), calm = still || off;
   // Which time this is: counted on this machine, and kept. @see STAGES
   const [wall, setWall] = useState<number | null>(null);
   const [again, setAgain] = useState<string | null>(null);
