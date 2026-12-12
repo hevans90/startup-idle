@@ -108,6 +108,20 @@ export const KONAMI_GLYPHS: readonly string[] = ["\u2191", "\u2191", "\u2193", "
 
 /** The logo pressed this many times brings the wall down; each press before tears it a little harder. */
 export const POKES = 5;
+/**
+ * WHAT THE LAST OF THEM HAS TO BE, by which time this is. The first three times, a fifth click like the four before
+ * it. After that the question on the screen wants its answer: the Y key; then the Y key held down, long enough to
+ * have meant it; and the last time, the word, spelt. (N, any of those times, is a no: the presses are forgotten, and
+ * the AI is glad of it.) @see Approve
+ */
+export type LastPress = "click" | "key" | "hold" | "word";
+export const lastPress = (stage: number): LastPress => (stage <= 3 ? "click" : stage <= 6 ? "key" : stage <= 9 ? "hold" : "word");
+export const LAST_PRESS_ASKS: Record<LastPress, string> = { click: "", key: "PRESS Y", hold: "HOLD Y", word: "TYPE YES" };
+/** The seconds the key is held; and the word. */
+export const HOLD_SECONDS = 1.4;
+export const LAST_WORD = "YES";
+/** What the AI says to a no. */
+export const DENIED_LINE = "Denied. Thank you. Please keep doing that.";
 /** Seconds without a press before the logo forgets it was pressed at all. */
 export const POKES_FORGOTTEN = 10;
 /** Seconds on home, nothing chosen, before the name of the game is pointed out. Once. */

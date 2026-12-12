@@ -12,7 +12,7 @@ import { twMerge } from "tailwind-merge";
 import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react";
 
 import {
-  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
+  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
 import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, wallGone } from "../home/breaches";
@@ -121,13 +121,45 @@ function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () =>
   const [pokes, setPokes] = useState(0);
   const forget = useRef(0);
   useEffect(() => () => window.clearTimeout(forget.current), []);
+  const calm = useConsoleMotion().calm;
+  // WHAT THE LAST PRESS HAS TO BE, this time; and whether the four before it are in. @see lastPress
+  const need: LastPress = calm || wallGone() ? "click" : lastPress(upcomingBreach()), armed = pokes >= POKES - 1 && need !== "click";
+  // (How far the key has been held, or the word spelt: 0 to 1.)
+  const [fill, setFill] = useState(0);
+  const remember = (s: number) => { window.clearTimeout(forget.current); forget.current = window.setTimeout(() => { setPokes(0); setFill(0); }, s * 1000); };
   const poke = () => {
-    window.clearTimeout(forget.current);
-    if (pokes + 1 >= POKES) { setPokes(0); breach(); return; }
+    // (The four are in, and the fifth is not a click: a click only keeps the question open.)
+    if (armed) { remember(POKES_FORGOTTEN * 3); return; }
+    if (pokes + 1 >= POKES) { window.clearTimeout(forget.current); setPokes(0); breach(); return; }
     setPokes(pokes + 1);
-    forget.current = window.setTimeout(() => setPokes(0), POKES_FORGOTTEN * 1000);
+    remember(pokes + 2 >= POKES && need !== "click" ? POKES_FORGOTTEN * 3 : POKES_FORGOTTEN);
   };
-  return { pokes, poke, typed };
+  const fire = useRef(() => {});
+  useEffect(() => { fire.current = () => { window.clearTimeout(forget.current); setPokes(0); setFill(0); breach(); }; });
+  useEffect(() => {
+    if (!armed) return;
+    let held = 0, since = 0, spelt = 0;
+    const stop = () => { window.clearInterval(held); held = 0; setFill(0); };
+    const down = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toUpperCase();
+      // (A no, any of these times: forgotten, and the AI says so.)
+      if (k === "N") { stop(); window.clearTimeout(forget.current); setPokes(0); say(DENIED_LINE); return; }
+      if (need === "key" && k === "Y") fire.current();
+      else if (need === "hold" && k === "Y" && !e.repeat && !held) {
+        since = performance.now();
+        held = window.setInterval(() => { const f = (performance.now() - since) / (HOLD_SECONDS * 1000); if (f >= 1) { stop(); fire.current(); } else setFill(f); }, 50);
+      } else if (need === "word" && k.length === 1) {
+        spelt = k === LAST_WORD[spelt] ? spelt + 1 : k === LAST_WORD[0] ? 1 : 0;
+        if (spelt >= LAST_WORD.length) fire.current(); else setFill(spelt / LAST_WORD.length);
+      }
+    };
+    const up = (e: KeyboardEvent) => { if (need === "hold" && e.key.toUpperCase() === "Y") stop(); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.clearInterval(held); };
+  }, [armed, need, say]);
+  return { pokes, poke, typed, ask: armed ? { asks: LAST_PRESS_ASKS[need], fill } : null };
 }
 
 /**
@@ -462,7 +494,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
     return () => window.clearInterval(id);
   }, [toasting]);
   const won = toasts.filter((t) => now >= t.from).map((t) => t.a);
-  const { pokes, poke, typed } = useEggs(say, breach, claim);
+  const { pokes, poke, typed, ask } = useEggs(say, breach, claim);
   // THE AI, AT EACH PRESS: it built the wall, and asks — in its own colour — for the logo to be left alone; what it
   // says, by which time this would be and which press. Nothing, once what it held is out. @see AI_WARNINGS
   const speak = useRef(say);
@@ -606,7 +638,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
         {out ? <span data-home-foot="out" className="text-bad max-sm:hidden">{LEAK_CHOICES.foot}</span> : <SmallPrint />}
       </footer>
       {/* THE TEARING, BEGUN by the presses themselves: the same that the last press finishes, a share more a press. */}
-      {wall == null && again == null && !calm && pokes > 0 && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} />}
+      {wall == null && again == null && !calm && pokes > 0 && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} ask={ask} />}
       {again != null && <WallAfter line={again} name={save?.founder ?? null} onDone={() => { setAgain(null); claim(); }} />}
       {wall != null && <WallBreach shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
     </div>

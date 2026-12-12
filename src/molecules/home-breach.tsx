@@ -294,12 +294,13 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
  * a little more of the Y being pressed — by whoever is pressing, who was never asked anything else. The last press
  * answers it, and it says so, for a moment, before what was approved begins. @see SAYS
  */
-function Approve({ stage, level, of, answered = false }: { stage: number; level: number; of: number; /** The last press has landed. */ answered?: boolean }) {
+function Approve({ stage, level, of, answered = false, ask = null }: { stage: number; level: number; of: number; /** The last press has landed. */ answered?: boolean; /** What the last press has to be, when it is not a click; and how far along it is. */ ask?: { asks: string; fill: number } | null }) {
   return (
     <div data-breach-approve={answered ? "y" : level} style={{ position: "absolute", left: "50%", bottom: "16vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2, color: AI, background: "rgba(7,5,13,0.92)", border: `1px solid ${answered ? RED : AI}`, padding: "0.4vw 1.2vw", fontSize: "max(20px, 1.7vw)", lineHeight: 1.2 }}>
       {`APPROVE BREACH ${String(stage).padStart(2, "0")}? [Y/N] `}
       <span style={{ color: RED, textShadow: `0 0 10px ${RED}` }}>{answered ? "Y" : "\u25a0".repeat(Math.min(level, of - 1)) + "\u25a1".repeat(Math.max(0, of - 1 - level))}</span>
       {answered && <span style={{ color: RED }}>{"   APPROVED."}</span>}
+      {!answered && ask && <span data-breach-ask style={{ color: "#fff" }}>{`   ${ask.asks}  ${"\u25b0".repeat(Math.round(ask.fill * 6))}${"\u25b1".repeat(6 - Math.round(ask.fill * 6))}   N TO DENY`}</span>}
     </div>
   );
 }
@@ -483,7 +484,9 @@ export function WallAfter({ line, name = null, onDone }: { /** What it says. */ 
  * counted where it can be watched. Every click goes through it. Let alone, it is taken down. The last press is the
  * tearing proper. @see Omen, WallBreach
  */
-export function BreachBuild({ level, of, stage, keep, gone = false }: {
+export function BreachBuild({ level, of, stage, keep, gone = false, ask = null }: {
+  /** What the last press has to be, when the rest are in and it is not a click. @see lastPress */
+  ask?: { asks: string; fill: number } | null;
   /** Presses so far, and the press that brings it down. */
   level: number; of: number;
   /** Which time this will be. @see tearLook */
@@ -509,7 +512,7 @@ export function BreachBuild({ level, of, stage, keep, gone = false }: {
   return (
     <div ref={root} data-breach-build={level} aria-hidden style={{ position: "absolute", inset: 0, zIndex: 400, overflow: "hidden", pointerEvents: "none", userSelect: "none" }}>
       <Omen kind={tearKind(stage)} level={level} of={of} tick={tick} stage={stage} ink={INK} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} fresh={now - (landed.current[level] ?? 0) < 320} />
-      {!gone && level >= 1 && <Approve stage={stage} level={level} of={of} />}
+      {!gone && level >= 1 && <Approve stage={stage} level={level} of={of} ask={ask} />}
       {level >= 2 && (
         <div style={{ position: "absolute", left: "50%", bottom: "7vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", textAlign: "center", color: INK, background: "rgba(0,0,0,0.9)", padding: "0.6vw 1vw", textShadow: `0 0 14px ${INK}` }}>
           <div style={{ fontSize: "max(16px, 1.2vw)", marginBottom: "0.4vw" }}>{gone ? `CONTAINMENT   0% // ENTITY BREACHED` : `BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
