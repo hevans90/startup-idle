@@ -26,19 +26,34 @@ describe("each time the wall comes down, in one place", () => {
   });
 });
 
+describe("left to be read", () => {
+  test("a page is all there with the last three tenths of its seconds to go; the pool and the last run to the end", async () => {
+    const { READ_AT, READ_FROM, tearShown } = await import("./breach-art");
+    for (const b of BREACH_MANIFEST) {
+      const page = b.kind !== "bleed" && b.kind !== "open";
+      expect(tearShown(b.kind, READ_FROM)).toBe(page ? READ_AT : READ_FROM);
+      expect(tearShown(b.kind, 0.9)).toBe(page ? READ_AT : 0.9);
+      expect(tearShown(b.kind, 1)).toBe(1);
+      // (And what it stands for is long enough to read: three and a half seconds, at the least.)
+      if (page && b.stage > 1) expect(b.seconds.tear * (1 - READ_FROM)).toBeGreaterThanOrEqual(3.5);
+    }
+  });
+});
+
 describe("how long it all is", () => {
   const all = BREACH_MANIFEST.map((b) => b.seconds.all);
 
   test("the first three are short, the last is long, and nothing between outstays itself", () => {
     for (const b of BREACH_MANIFEST) {
-      const most = b.stage <= 3 ? 22 : b.stage < STAGES ? 35 : 70;
+      const most = b.stage <= 3 ? 22 : b.stage < STAGES ? 40 : 70;
       expect(b.seconds.all).toBeLessThanOrEqual(most);
       expect(b.seconds.all).toBeGreaterThanOrEqual(15);
     }
   });
 
-  test("each time is longer than the one before, and no part of one is nothing", () => {
-    for (let i = 1; i < STAGES; i++) expect(all[i]).toBeGreaterThan(all[i - 1]);
+  test("the last is the longest, the first the shortest, and no part of one is nothing", () => {
+    for (let i = 0; i < STAGES - 1; i++) expect(all[STAGES - 1]).toBeGreaterThan(all[i]);
+    for (let i = 1; i < STAGES; i++) expect(all[i]).toBeGreaterThan(all[0]);
     for (const b of BREACH_MANIFEST) { expect(b.seconds.tear).toBeGreaterThan(5); expect(b.seconds.face).toBeGreaterThan(5); }
   });
 

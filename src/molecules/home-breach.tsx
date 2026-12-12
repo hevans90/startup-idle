@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 
 import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
-import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, saysOf, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
+import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, saysOf, seeded, spokenAt, stageDepth, tearFor, tearForce, tearShown, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
 import { CLOSES_AT, Ending, MERGED_AT, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { TEAR_BEATS } from "../home/breach-manifest";
@@ -177,7 +177,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   }, []);
   // What it is beaten out in, and with what: a line typed, a check gone green, a commit written over — by which way
   // it goes; or, where there is nothing to count, the stutter, twice a second.
-  const p = t / tear, by = TEAR_BEATS[kind], cue: BreachSound = by?.cue ?? "write";
+  const p = tearShown(kind, t / tear), by = TEAR_BEATS[kind], cue: BreachSound = by?.cue ?? "write";
   const beat = phase !== "tear" || !by ? -1 : "steps" in by ? Math.floor(p * by.steps) : Math.floor(t * by.rate);
   // (No stutter to a tearing too slight to have one.)
   useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * force, 1, stage); }, [beat, cue, force, tear, stage]);
@@ -230,7 +230,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const layer = useMemo(() => {
     const dice = seeded(tick * 2654435761 + 11);
     if (phase === "tear") {
-      const p = t / tear, ink = tearLook(stage).ink;
+      const p = tearShown(kind, t / tear), ink = tearLook(stage).ink;
       return (
         <>
           <Ending kind={kind} p={p} t={t} tick={tick} stage={stage} ink={ink} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} />

@@ -188,7 +188,16 @@ export const TEAR_NAMES: Record<TearKind, string> = {
   prompt: "The permission prompt", terminal: "The terminal", pipeline: "The pipeline", context: "The context window", bill: "The invoice",
   forcepush: "The force-push", agents: "The agents", pullrequest: "The pull request", bleed: "The ninth seal", open: "Merged",
 };
-export const TEAR_LEAST: Record<TearKind, number> = { prompt: 7, terminal: 10, pipeline: 10, context: 9, bill: 11, forcepush: 11, agents: 9, pullrequest: 15, bleed: 9, open: 0 };
+export const TEAR_LEAST: Record<TearKind, number> = { prompt: 9, terminal: 13, pipeline: 13, context: 12, bill: 15, forcepush: 15, agents: 15, pullrequest: 20, bleed: 9, open: 0 };
+/**
+ * LEFT TO BE READ: a way of going that ends on a page — a terminal, a bill, a pull request — is all there by this far
+ * through its seconds, and the rest of them it only stands, finished, for whoever is reading it. The two that are not
+ * a page (the pool, and the last) run to the end. `p` is how far through the seconds; out, how far through the page.
+ */
+export const READ_FROM = 0.7;
+/** Where a page stands while it is read: all of it, and short of the dark every way of going ends in. That comes at the very end. */
+export const READ_AT = 0.96, DARK_FROM = 0.975;
+export const tearShown = (kind: TearKind, p: number) => (kind === "bleed" || kind === "open" ? p : p > DARK_FROM ? 1 : Math.min(READ_AT, p / READ_FROM));
 /** The seconds a time's tearing lasts, all told: its own, what its way of going needs, and what the AI needs to be heard in. */
 export const tearFor = (stage: number, warns: readonly string[] | null = null) => Math.max(tearSeconds(stage), TEAR_LEAST[tearKind(stage)], aiSeconds(warns) + TEAR_LEAD);
 /**
