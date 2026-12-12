@@ -56,9 +56,25 @@ export function rebuildWall(): boolean {
     keep(RESEALS_KEY, kept(RESEALS_KEY) + 1);
     if (down >= STAGES) keep(RESEALED_ALL_KEY, 1);
   }
-  try { window.localStorage.removeItem(BREACHES_KEY); } catch { /* nothing kept, nothing to forget */ }
+  try { window.localStorage.removeItem(BREACHES_KEY); window.localStorage.removeItem(FOLLOWED_KEY); } catch { /* nothing kept, nothing to forget */ }
   return had;
 }
+
+/**
+ * IT CAME WITH YOU: the first time the game is gone into after the last of the wall, it is in there too — once, and
+ * said in the game's own messages. Whether this is that time; and if it is, that it has been. Putting the wall back
+ * forgets it. @see FOLLOWED_MEMO
+ */
+const FOLLOWED_KEY = "home-followed";
+export function followsIntoGame(): boolean {
+  if (!wallGone() || kept(FOLLOWED_KEY) > 0) return false;
+  keep(FOLLOWED_KEY, 1);
+  return true;
+}
+/** What is in the game's messages, that time: headed as the AI's memos are, and not one of them. */
+export const FOLLOWED_MEMO = { title: "Memo from the AI", text: "I came with you.", lines: ["This memo was not written by the AI.", "Carry on. I am counting the hours you spend in here."] } as const;
+/** The seconds into the game before it is said. */
+export const FOLLOWED_AFTER = 6;
 
 /** The logo pressed through with no wall left to bring down: counted. @see WallAfter */
 export const noteAgain = (): void => keep(AGAINS_KEY, kept(AGAINS_KEY) + 1);

@@ -130,7 +130,8 @@ describe("the AI, and the wall it holds", () => {
   });
 
   test("with nowhere to keep count, the wall has never come down", async () => {
-    const { breachCount, upcomingBreach, wallGone } = await import("./breaches");
+    const { breachCount, upcomingBreach, wallGone, followsIntoGame } = await import("./breaches");
+    expect(followsIntoGame()).toBe(false);
     expect(breachCount()).toBe(0);
     expect(upcomingBreach()).toBe(1);
     expect(wallGone()).toBe(false);

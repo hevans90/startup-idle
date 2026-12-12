@@ -13,6 +13,7 @@ import { HomeScreen } from "../molecules/home-screen";
 import { useFounderStore } from "../state/founder.store";
 import { usePauseStore } from "../state/pause.store";
 import { loadCompanyMap } from "../world/play/company-map-loader";
+import { FOLLOWED_AFTER, FOLLOWED_MEMO, followsIntoGame } from "./breaches";
 import { onHomeAsked, passHome, savedGame } from "./home-route";
 import { loadGame } from "./load-game";
 
@@ -48,7 +49,11 @@ export function Home({ entered = false }: {
     return () => usePauseStore.getState().release("home");
   }, [at, mounted]);
 
-  const enter = () => { passHome(); setMounted(true); setAt("game"); };
+  const enter = () => {
+    passHome(); setMounted(true); setAt("game");
+    // (What was behind the wall, once it is out, is in the game too: said once, in the game's own messages.)
+    if (followsIntoGame()) window.setTimeout(() => void import("../state/comms.store").then(({ useCommsStore }) => useCommsStore.getState().push({ kind: "report", from: "ai", title: FOLLOWED_MEMO.title, text: FOLLOWED_MEMO.text, lines: [...FOLLOWED_MEMO.lines], sticky: true })), FOLLOWED_AFTER * 1000);
+  };
   return (
     <>
       {mounted && (
