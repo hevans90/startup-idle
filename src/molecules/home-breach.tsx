@@ -36,6 +36,9 @@ const tornBy = (done: number) => BUILT + (1 - BUILT) * Math.min(1, Math.max(0, d
 // The company's AI, in its own colour: the one thing here that is on the player's side.
 const AI = "var(--ui-ai, #b48cff)";
 const TICK_MS = 66;
+// NOTHING HERE BLINKS FAST. A cursor, a part just laid, a count that is low: each is on for four frames and off for
+// four — under twice a second — or slower. Between three and thirty times a second is what is warned against, at any
+// size, and none of this is.
 /** The seconds the question stands answered, as the wall begins to go. */
 const APPROVED_SECONDS = 1.6;
 /** The time the panel of the AI first says that what it runs on is it. @see aiRunsOn */
@@ -293,7 +296,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
   useEffect(() => { if (taking && n % 3 === 0) breachSfx("relay", 0.45, 1, stage); }, [taking, n, stage]);
   if (!told) return null;
   const admits = (stage === ADMITS_IT || stage === STAGES) && heard < 0.3;
-  const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 6 < 3;
+  const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 8 < 4;
   const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
     <div data-breach-ai style={{
@@ -363,7 +366,7 @@ function Meter({ stage, done, ink, dice, tick }: { stage: number; done: number; 
   return (
     <div style={{
       position: "absolute", left: "50%", bottom: "7vh", transform: "translateX(-50%)", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2,
-      color: left < 35 && tick % 4 < 2 ? "#fff" : ink, background: "rgba(0,0,0,0.8)", padding: "0.6vw 1vw", textAlign: "center", textShadow: `0 0 14px ${ink}`,
+      color: left < 35 && tick % 16 < 8 ? "#fff" : ink, background: "rgba(0,0,0,0.8)", padding: "0.6vw 1vw", textAlign: "center", textShadow: `0 0 14px ${ink}`,
     }}>
       <div style={{ fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, marginBottom: "0.4vw" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}%`}</div>
       <div style={{ fontSize: "max(16px, 1.25vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1 }}>{"\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
@@ -429,7 +432,7 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
         ))}
         {into >= RETURN_SPEAKS && (
           <div data-breach-says style={{ position: "absolute", top: "50%", left: 0, right: 0, translate: "0 -50%", textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, fontSize: "5.2vw", color: "#fff", textShadow: `0 0 26px ${RED}, 0 0 4px #000, 0 0 8px #000` }}>
-            <span style={{ background: "rgba(0,0,0,0.8)", padding: "0.3vw 1.4vw" }}><Typed full={RETURN_SAYS} said={says} lit={tick % 6 < 3} /></span>
+            <span style={{ background: "rgba(0,0,0,0.8)", padding: "0.3vw 1.4vw" }}><Typed full={RETURN_SAYS} said={says} lit={tick % 8 < 4} /></span>
           </div>
         )}
       </div>
@@ -467,14 +470,14 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
           color: eaten ? RED : AI, opacity: 0.85, textShadow: `0 0 14px ${eaten ? RED : AI}, 0 0 4px #000`,
         }}>
           <div style={{ fontSize: "max(15px, 1.1vw)", opacity: 0.7, marginBottom: "0.5vw", textTransform: "uppercase" }}>The company's AI</div>
-          <Typed full={keeper.text} said={eaten ? [...kept].map((c, i) => (c !== " " && (i * 7 + Math.floor(t * 3)) % 5 < 2 ? "\u2591\u2592\u2593\u2588"[(i + Math.floor(t * 3)) % 4] : c)).join("") : kept} lit={tick % 6 < 3} />
+          <Typed full={keeper.text} said={eaten ? [...kept].map((c, i) => (c !== " " && (i * 7 + Math.floor(t * 3)) % 5 < 2 ? "\u2591\u2592\u2593\u2588"[(i + Math.floor(t * 3)) % 4] : c)).join("") : kept} lit={tick % 8 < 4} />
         </div>
       )}
       {line && (
         <div data-breach-says style={{
           position: "absolute", bottom: "7vh", left: 0, right: 0, textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase",
           fontSize: "max(26px, 2.7vw)", color: "#fff", textShadow: `0 0 16px ${RED}, 0 0 3px #000, 0 0 6px #000`,
-        }}><span style={{ background: "rgba(0,0,0,0.78)", padding: "0.2vw 1vw" }}><Typed full={line.text} said={said} lit={tick % 6 < 3} /></span></div>
+        }}><span style={{ background: "rgba(0,0,0,0.78)", padding: "0.2vw 1vw" }}><Typed full={line.text} said={said} lit={tick % 8 < 4} /></span></div>
       )}
     </div>
   );
@@ -517,7 +520,7 @@ export function WallAfter({ line, name = null, onDone }: { /** What it says. */ 
       {!snap && <Face t={face + t} of={face} stage={STAGES} dice={seeded(tick * 2654435761 + 11)} look={look} name={name} tick={tick} heard={false} known={{}} />}
       {speaks && (
         <div data-breach-says style={{ position: "absolute", bottom: "8vh", left: 0, right: 0, textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", fontSize: "3.2vw", color: "#fff", textShadow: `0 0 22px ${RED}, 0 0 3px #000, 0 0 6px #000` }}>
-          <span style={{ background: "rgba(0,0,0,0.72)", padding: "0.2vw 1vw" }}><Typed full={line} said={said} lit={tick % 6 < 3} /></span>
+          <span style={{ background: "rgba(0,0,0,0.72)", padding: "0.2vw 1vw" }}><Typed full={line} said={said} lit={tick % 8 < 4} /></span>
         </div>
       )}
       {snap && <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: 0.22, animation: `ui-fade-in ${BREACH_SEQUENCE.snap}s ease-out reverse both` }} />}

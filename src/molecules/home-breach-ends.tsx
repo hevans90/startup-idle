@@ -68,7 +68,7 @@ function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false }: { 
   const cut = taken && its.startsWith("-");
   return (
     <div style={{ whiteSpace: "pre", overflow: "hidden", height: big ? "1.1em" : "1.15em", fontSize: big ? "1.7em" : undefined, lineHeight: big ? 1.1 : 1.15, paddingLeft: indent ? "1ch" : 0, color: taken ? RED : AI, background: cut ? "rgba(255,10,46,0.14)" : indent && !taken ? "rgba(180,140,255,0.1)" : "transparent", textShadow: `0 0 8px ${taken ? RED : AI}` }}>
-      {shown}{into < 1 && <span style={{ opacity: tick % 2 ? 1 : 0.4 }}>{"█"}</span>}<span style={{ color: AI, opacity: 0.45, textShadow: "none" }}>{left.slice(1)}</span>
+      {shown}{into < 1 && <span style={{ opacity: tick % 8 < 4 ? 1 : 0.4 }}>{"█"}</span>}<span style={{ color: AI, opacity: 0.45, textShadow: "none" }}>{left.slice(1)}</span>
     </div>
   );
 }
@@ -363,7 +363,7 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
         return (
           <div key={c} style={{ position: "absolute", left: c * wide + (s.thin ? wide * 0.3 : 0), top: 0, width: s.thin ? wide * 0.4 : wide + 1, height: len, background: s.thin ? RED : "#000", color: RED, fontSize: fs, lineHeight: 1, whiteSpace: "pre", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
             {!s.thin && <div style={{ opacity: 0.6 + 0.4 * Math.sin(c * 1.7) ** 2 }}>{s.lines.slice(Math.max(0, deep - rows + 1)).join("\n")}</div>}
-            {!s.thin && <div style={{ color: "#fff", textShadow: `0 0 10px ${RED}` }}>{(tick + c) % 3 ? "██" : "▓▓"}</div>}
+            {!s.thin && <div style={{ color: "#fff", textShadow: `0 0 10px ${RED}` }}>{(Math.floor(tick / 5) + c) % 3 ? "██" : "▓▓"}</div>}
           </div>
         );
       })}
@@ -439,7 +439,7 @@ function Open({ p, t, tick }: P) {
  * it, a line a press — and it is the beginning of the way the wall will go this time, not of some other.
  */
 export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P, "p" | "t"> & { kind: TearKind; /** Presses so far, and the press that brings it down. */ level: number; of: number; /** The last press only just landed. */ fresh: boolean }) {
-  const own = seeded(stage * 4409 + 11), newest: CSSProperties = fresh ? { opacity: tick % 2 ? 1 : 0.2 } : {};
+  const own = seeded(stage * 4409 + 11), newest: CSSProperties = fresh ? { opacity: tick % 8 < 4 ? 1 : 0.45 } : {};
   /** A note at the edge: its head, a line a press — the AI's, and the newest one not — and the count. */
   const note = (head: string, lines: readonly string[], foot: string) => (
     <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
@@ -468,7 +468,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
           <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
           {DRAFT.slice(0, level).map((l, i) => {
             const taken = i < level - 1;
-            return <div key={i} style={{ color: taken ? RED : AI, background: taken ? "rgba(255,10,46,0.14)" : "rgba(180,140,255,0.1)", paddingLeft: "1ch" }}>{taken ? `-${l.slice(1)}` : l}{!taken && <span style={{ opacity: tick % 6 < 3 ? 1 : 0 }}>{"█"}</span>}</div>;
+            return <div key={i} style={{ color: taken ? RED : AI, background: taken ? "rgba(255,10,46,0.14)" : "rgba(180,140,255,0.1)", paddingLeft: "1ch" }}>{taken ? `-${l.slice(1)}` : l}{!taken && <span style={{ opacity: tick % 8 < 4 ? 1 : 0 }}>{"█"}</span>}</div>;
           })}
           <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
           <div style={{ color: level > 1 ? RED : AI, ...newest }}>{`FILES CHANGED ${1 + (level - 1) * 133} // LINES READ 0`}</div>
