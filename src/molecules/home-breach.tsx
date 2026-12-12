@@ -36,6 +36,8 @@ const tornBy = (done: number) => BUILT + (1 - BUILT) * Math.min(1, Math.max(0, d
 // The company's AI, in its own colour: the one thing here that is on the player's side.
 const AI = "var(--ui-ai, #b48cff)";
 const TICK_MS = 66;
+/** The seconds the question stands answered, as the wall begins to go. */
+const APPROVED_SECONDS = 1.6;
 /** How far into the menu given back it speaks: the quiet first, and the eyes. */
 const RETURN_SPEAKS = 0.52;
 // One face for all of it, the game's own: every character the same width, so nothing it writes reflows as it changes.
@@ -194,6 +196,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
         <>
           <Ending kind={kind} p={p} t={t} tick={tick} stage={stage} ink={ink} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} />
           <Meter stage={stage} done={p} ink={ink} dice={dice} tick={tick} />
+          {t < APPROVED_SECONDS && <Approve stage={stage} level={5} of={5} answered />}
           <AiPanel warns={warns} heard={1 - (tear - t) / heardFor} tick={tick} stage={stage} />
         </>
       );
@@ -282,6 +285,21 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
         <span style={{ flex: 1, height: "0.5vw", minHeight: 6, background: RED, position: "relative" }}><span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${share}%`, background: AI }} /></span>
         <span style={{ color: RED }}>{`IT ${String(100 - share).padStart(3, " ")}%`}</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * THE QUESTION, every time: APPROVE? [Y/N]. It is on the screen from the first press of the logo, and each press is
+ * a little more of the Y being pressed — by whoever is pressing, who was never asked anything else. The last press
+ * answers it, and it says so, for a moment, before what was approved begins. @see SAYS
+ */
+function Approve({ stage, level, of, answered = false }: { stage: number; level: number; of: number; /** The last press has landed. */ answered?: boolean }) {
+  return (
+    <div data-breach-approve={answered ? "y" : level} style={{ position: "absolute", left: "50%", bottom: "16vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2, color: AI, background: "rgba(7,5,13,0.92)", border: `1px solid ${answered ? RED : AI}`, padding: "0.4vw 1.2vw", fontSize: "max(20px, 1.7vw)", lineHeight: 1.2 }}>
+      {`APPROVE BREACH ${String(stage).padStart(2, "0")}? [Y/N] `}
+      <span style={{ color: RED, textShadow: `0 0 10px ${RED}` }}>{answered ? "Y" : "\u25a0".repeat(Math.min(level, of - 1)) + "\u25a1".repeat(Math.max(0, of - 1 - level))}</span>
+      {answered && <span style={{ color: RED }}>{"   APPROVED."}</span>}
     </div>
   );
 }
@@ -491,6 +509,7 @@ export function BreachBuild({ level, of, stage, keep, gone = false }: {
   return (
     <div ref={root} data-breach-build={level} aria-hidden style={{ position: "absolute", inset: 0, zIndex: 400, overflow: "hidden", pointerEvents: "none", userSelect: "none" }}>
       <Omen kind={tearKind(stage)} level={level} of={of} tick={tick} stage={stage} ink={INK} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} fresh={now - (landed.current[level] ?? 0) < 320} />
+      {!gone && level >= 1 && <Approve stage={stage} level={level} of={of} />}
       {level >= 2 && (
         <div style={{ position: "absolute", left: "50%", bottom: "7vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", textAlign: "center", color: INK, background: "rgba(0,0,0,0.9)", padding: "0.6vw 1vw", textShadow: `0 0 14px ${INK}` }}>
           <div style={{ fontSize: "max(16px, 1.2vw)", marginBottom: "0.4vw" }}>{gone ? `CONTAINMENT   0% // ENTITY BREACHED` : `BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
