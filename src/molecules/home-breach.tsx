@@ -480,10 +480,11 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
       )}
       {/* A LINE IN THE DARK beside it: dim, slow to come and slow to go. */}
       {margin && stage >= 7 && (
-        <div data-breach-margin aria-hidden style={{
+        // (On a plate of the dark, so it is read by itself and not through what the scene has written there.)
+        <div data-breach-margin style={{
           position: "absolute", left: `${margin.x}%`, top: `${margin.y}%`, translate: margin.x > 50 ? "-100% 0" : "0 0", whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(20px, 1.9vw)", lineHeight: 1,
-          color: RED, opacity: 0.5 * margin.shows, filter: `blur(${((1 - margin.shows) * 3).toFixed(1)}px)`, textShadow: `0 0 12px ${RED}, 0 0 4px #000`,
-        }}>{margin.text}</div>
+          background: "#000", padding: "0.3em 0.8ch", boxShadow: "0 0 18px 10px #000", opacity: Math.min(1, margin.shows * 1.8),
+        }}><span style={{ color: RED, opacity: 0.6 * margin.shows, textShadow: `0 0 12px ${RED}` }}>{margin.text}</span></div>
       )}
       {keeper && (
         <div data-breach-keeper style={{
