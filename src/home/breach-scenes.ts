@@ -35,8 +35,9 @@ const hash = (a: number, b: number) => { let n = (Math.imul(a | 0, 374761393) + 
 const set = (g: Grid, x: number, y: number, ch: string) => { const c = Math.round(x), r = Math.round(y); if (c >= 0 && c < W && r >= 0 && r < H) g[r][c] = ch; };
 /** Words, over whatever is there: and nothing of it left showing between them. */
 const write = (g: Grid, x: number, y: number, s: string) => { for (let i = 0; i < s.length; i++) set(g, Math.round(x) + i, y, s[i]); };
-/** A reading, at the top right: what the instrument says it is looking at. */
-const reading = (g: Grid, lines: readonly string[]) => lines.forEach((l, i) => { const s = ` ${l} `; for (let j = 0; j < s.length; j++) set(g, W - 2 - s.length + j, 2 + i, s[j]); });
+/** The log, at the top right: what the screen is of, as a machine would log it — a line of note, a warning, and the last of them fatal. */
+const LEVELS = ["[INFO]", "[WARN]", "[FATAL]"];
+const reading = (g: Grid, lines: readonly string[]) => lines.forEach((l, i) => { const s = ` ${LEVELS[Math.min(i, LEVELS.length - 1)]} ${l} `; for (let j = 0; j < s.length; j++) set(g, W - 2 - s.length + j, 2 + i, s[j]); });
 /** A picture in characters, laid on at a size: each cell of the screen takes the cell of the picture it falls on. */
 function stamp(g: Grid, art: readonly string[], cx: number, cy: number, scale: number, clip?: (x: number, y: number) => boolean) {
   const ah = art.length, aw = art[0].length, w = Math.max(1, Math.round(aw * scale)), h = Math.max(1, Math.round(ah * scale));
@@ -267,8 +268,8 @@ function last({ g, k, t, of, it }: Scene) {
   const own = seeded(1010), open = eyesInDark(STAGES, k);
   for (let i = 0; i < open; i++) { const x = 12 + own() * (W - 16), y = 1 + own() * (H - 2); write(g, x, y, i === open - 1 || hash(i, Math.floor(t * 1.5)) < 0.04 ? "(-)" : "(o)"); }
   stamp(g, it(STAGES), (W - 1) / 2, (H - 1) / 2, scale);
-  reading(g, k < NOTICES_AT ? [`LATENCY ${String(Math.round(lerp(90, 40, far))).padStart(3, " ")} MS`, "AT REST"]
-    : come <= 0 ? [`LATENCY ${String(Math.round(lerp(40, 4, turn))).padStart(3, " ")} MS`, "IT HAS TURNED."] : t < of ? ["LATENCY   0 MS", "LATENCY   0 MS", "IT IS LOCAL."] : []);
+  reading(g, k < NOTICES_AT ? [`SOURCE: REMOTE. LATENCY ${String(Math.round(lerp(90, 40, far))).padStart(3, " ")} MS`]
+    : come <= 0 ? [`SOURCE: REMOTE. LATENCY ${String(Math.round(lerp(40, 4, turn))).padStart(3, " ")} MS`, "THE SOURCE HAS TURNED."] : t < of ? ["SOURCE: LATENCY 0 MS", "THE SOURCE IS NOT REMOTE.", "THE SOURCE IS THIS MACHINE."] : []);
 }
 
 const SCENES = [ask, racks, corpus, ledger, river, camera, sessions, merge, net, last];
