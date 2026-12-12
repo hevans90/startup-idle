@@ -1,4 +1,5 @@
 import { wallRecord } from "../home/breaches";
+import { diffsRead, holdsEver, lastWon } from "../home/seals";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { report } from "../state/comms.store";
 import { useExitsStore } from "../state/exits.store";
@@ -66,6 +67,9 @@ export function buildAchievementContext(): AchievementContext {
     wallReseals: wallRecord().reseals,
     wallResealedAll: wallRecord().resealedAll,
     wallAgains: wallRecord().agains,
+    sealHolds: holdsEver(),
+    sealDiffsRead: diffsRead(),
+    sealLastWon: lastWon(),
   };
 }
 

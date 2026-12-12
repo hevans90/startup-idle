@@ -7,14 +7,15 @@
 import { ACHIEVEMENT_CATALOG, type AchievementContext, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { wallRecord } from "./breaches";
+import { diffsRead, holdsEver, lastWon } from "./seals";
 
 /** The ones the menu can earn: all the wall's, and only those. */
 export const WALL_ACHIEVEMENTS: readonly AchievementDef[] = ACHIEVEMENT_CATALOG.filter((a) => a.id.startsWith("wall_"));
 
 /** What the menu knows, as the achievements are asked it: the wall's part of it. */
-export function wallContext(): Pick<AchievementContext, "wallBreaches" | "wallReseals" | "wallResealedAll" | "wallAgains"> {
+export function wallContext(): Pick<AchievementContext, "wallBreaches" | "wallReseals" | "wallResealedAll" | "wallAgains" | "sealHolds" | "sealDiffsRead" | "sealLastWon"> {
   const r = wallRecord();
-  return { wallBreaches: r.most, wallReseals: r.reseals, wallResealedAll: r.resealedAll, wallAgains: r.agains };
+  return { wallBreaches: r.most, wallReseals: r.reseals, wallResealedAll: r.resealedAll, wallAgains: r.agains, sealHolds: holdsEver(), sealDiffsRead: diffsRead(), sealLastWon: lastWon() };
 }
 
 /** Grants whichever of the wall's are earned and not yet had; those, for whoever says so. */

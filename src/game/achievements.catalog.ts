@@ -31,6 +31,10 @@ export type AchievementContext = {
   wallResealedAll: boolean;
   /** Times the logo has been pressed through with no wall left. */
   wallAgains: number;
+  /** Seals fought for and kept, ever; diffs read to their last line; and times the last seal has been fought for and kept. @see home/seals */
+  sealHolds: number;
+  sealDiffsRead: number;
+  sealLastWon: number;
 };
 
 export type AchievementDef = {
@@ -424,6 +428,44 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
     juiceReward: 60,
     isHidden: true,
     check: (c) => c.wallResealedAll,
+  },
+  {
+    id: "wall_held",
+    name: "Request changes",
+    description: "Hold a seal: fight for it at the end of a run, and keep it.",
+    juiceReward: 40,
+    check: (c) => c.sealHolds >= 1,
+  },
+  {
+    id: "wall_held_five",
+    name: "Blocking review",
+    description: "Hold seals five times. It keeps improving the offer.",
+    juiceReward: 80,
+    check: (c) => c.sealHolds >= 5,
+  },
+  {
+    id: "wall_read",
+    name: "Actually read it",
+    description: "Read a diff to its last line before answering.",
+    juiceReward: 20,
+    isHidden: true,
+    check: (c) => c.sealDiffsRead >= 1,
+  },
+  {
+    id: "wall_read_all",
+    name: "Line by line",
+    description: "Read eight diffs to their last lines.",
+    juiceReward: 60,
+    isHidden: true,
+    check: (c) => c.sealDiffsRead >= 8,
+  },
+  {
+    id: "wall_last_held",
+    name: "Not today",
+    description: "Fight for the last seal, and keep it.",
+    juiceReward: 150,
+    isHidden: true,
+    check: (c) => c.sealLastWon >= 1,
   },
   {
     id: "singularity_complete",

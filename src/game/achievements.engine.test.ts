@@ -26,6 +26,9 @@ const zeroCtx = {
   wallReseals: 0,
   wallResealedAll: false,
   wallAgains: 0,
+  sealHolds: 0,
+  sealDiffsRead: 0,
+  sealLastWon: 0,
 };
 
 describe("achievementsNewlyMet", () => {
@@ -124,6 +127,10 @@ describe("the wall's achievements", () => {
   });
   test("pressing again, and putting it back, are their own", () => {
     expect(met({ wallAgains: 1 })).toEqual(["wall_again"]);
+    expect(met({ sealHolds: 1 })).toEqual(["wall_held"]);
+    expect(met({ sealHolds: 5 })).toEqual(["wall_held", "wall_held_five"]);
+    expect(met({ sealDiffsRead: 8 })).toEqual(["wall_read", "wall_read_all"]);
+    expect(met({ sealLastWon: 1 })).toEqual(["wall_last_held"]);
     expect(met({ wallReseals: 1 })).toEqual(["wall_resealed"]);
     expect(met({ wallReseals: 1, wallResealedAll: true })).toEqual(["wall_resealed", "wall_resealed_all"]);
   });
