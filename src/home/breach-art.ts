@@ -330,18 +330,25 @@ function poseOf(stage: number, t: number, whole: number, k: number, look: { x: n
   switch (stage) {
     // FAR OFF, asleep: small, and carried slowly across the dark.
     case 1: return { ...rest, tp: t * 0.4, cx: lerp(0.8, -0.8, k), cy: -0.38 + 0.05 * S(t), grow: 0.38, shut: true, lid: 0.1 };
-    // NEARER, asleep still: breathing.
-    case 2: return { ...rest, tp: t * 0.5, cx: 0.36 + 0.05 * S(t * 0.6), cy: 0.1 * S(t * 0.8), grow: 0.55 + 0.035 * S(t * 1.5), shut: true, lid: 0.1 };
+    // NEARER, asleep still: breathing. And near the end of it the lid is not quite still, and it is a little bigger.
+    case 2: { const stir = smooth((k - 0.68) / 0.22), shut = !(stir > 0 && S(t * 2.6) > 0.5);
+      return { ...rest, tp: t * 0.5, cx: 0.36 + 0.05 * S(t * 0.6), cy: 0.1 * S(t * 0.8), grow: 0.55 + 0.035 * S(t * 1.5) + 0.14 * stir, shut, lid: shut ? 0.1 : 0.28, gx: 0.3 * S(t * 0.9) }; }
     // STIRRING: turning over in a slow ring, the lid fluttering, the eye not yet on anything.
     case 3: { const shut = S(t * 2.3) < 0.25;
       return { ...rest, tp: t * 0.7, cx: 0.3 * C(t * 0.7), cy: 0.15 * S(t * 0.7), grow: 0.66, shut, lid: shut ? 0.1 : 0.3, gx: 0.6 * S(t * 0.9), gy: 0.4 * C(t * 1.3) }; }
-    // PACING its side of the wall: from one end to the other, looking where it is going.
-    case 4: return { ...rest, tp: t * 1.2, cx: 0.52 * S(t * 1.1), cy: 0.05 * S(t * 3.3), grow: 0.76, lid: 0.42, gx: C(t * 1.1) > 0 ? 0.78 : -0.78 };
-    // LISTENING: quite still, the eye shut to hear, then open and turned up at the sound.
-    case 5: { const shut = k < 0.3;
-      return { ...rest, tp: t * 0.35, cx: lerp(-0.3, -0.12, smooth(k * 2)), cy: 0.02 * S(t * 0.9), grow: 0.86, shut, lid: shut ? 0.1 : 0.62, gx: 0.1 * S(t * 5) * smooth((k - 0.7) / 0.1), gy: -0.85 }; }
-    // A GLANCE: looking at something else — then, for a moment, this way — then back to it.
-    case 6: { const g = smooth((k - 0.45) / 0.05) * (1 - smooth((k - 0.62) / 0.05));
+    // PACING its side of the wall: from one end to the other, looking where it is going. Until it stops, and looks up
+    // at something over its head, and the lid comes up with it.
+    case 4: { const stop = smooth((k - 0.76) / 0.1);
+      return { ...rest, tp: t * lerp(1.2, 0.4, stop), cx: lerp(0.52 * S(t * 1.1), 0.08, stop), cy: 0.05 * S(t * 3.3) * (1 - stop), grow: 0.76 + 0.1 * stop, lid: lerp(0.42, 0.85, stop),
+        gx: lerp(C(t * 1.1) > 0 ? 0.78 : -0.78, 0.55, stop), gy: -0.75 * stop }; }
+    // LISTENING: quite still, the eye shut to hear, then open and turned up at the sound. When the sound stops, it
+    // looks down from it — at whoever is there.
+    case 5: { const shut = k < 0.3, down = smooth((k - 0.8) / 0.1);
+      return { ...rest, tp: t * 0.35, cx: lerp(-0.3, -0.12, smooth(k * 2)), cy: 0.02 * S(t * 0.9), grow: 0.86 + 0.08 * down, shut, lid: shut ? 0.1 : lerp(0.62, 0.9, down),
+        gx: lerp(0.1 * S(t * 5) * smooth((k - 0.7) / 0.1), lx, down), gy: lerp(-0.85, ly, down), pinch: 1 - 0.35 * down }; }
+    // A GLANCE: looking at something else — then, for a moment, this way — then back to it. And at the end, this way
+    // again, and it stays.
+    case 6: { const g = Math.max(smooth((k - 0.45) / 0.05) * (1 - smooth((k - 0.62) / 0.05)), smooth((k - 0.86) / 0.06));
       return { ...rest, tp: t * 0.8, cx: 0.26, cy: 0.06 * S(t * 1.3), grow: 0.92, lid: lerp(0.5, 1.05, g), gx: lerp(0.76, lx, g), gy: lerp(0.2 * S(t * 1.2), ly, g), pinch: 1 - 0.45 * g }; }
     // SEARCHING: round and round, the eye thrown from side to side — for whoever closed the windows. And then it has
     // them: it stops dead in the middle, the lid goes all the way up, the pupil pinches, and it does not look away again.

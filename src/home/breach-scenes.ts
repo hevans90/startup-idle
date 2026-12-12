@@ -75,24 +75,27 @@ function ask({ g, k, t }: Scene) {
   reading(g, ["KEYS PRESSED BY YOU: 0", `KEYS PRESSED: ${k > 0.42 ? 1 : 0}`]);
 }
 
-/** 2. THE HALL. The machines, from above: rack after rack, idle. They come on from one corner, and nobody asked them to. */
-function racks({ g, k, t, look }: Scene) {
-  // (They are all on by the middle of it. And then some go off again — and what is left on, from above, is looking up.)
-  const cols = 24, rows = 9, reach = ease(k / 0.5) * 1.5, eye = ease((k - 0.55) / 0.25), px = 11.5 + look.x * 4, py = 4 + look.y * 1.4;
+/**
+ * 2. THE HALL. It, asleep in the middle of the machine hall and breathing: the racks over it and under it come on from
+ * one corner, a job nobody submitted, and every one that comes on feeds down to it. By the end the lid is not still.
+ */
+function racks({ g, k, t, alive }: Scene) {
+  const cols = 24, bands = [5, 8, 38, 41], reach = ease(k / 0.8) * 1.5;
   let on = 0;
-  write(g, 3, 2, "MACHINE HALL 3 // FROM ABOVE");
-  for (let r = 0; r < rows; r++) {
-    write(g, 3, 8 + r * 4, `ROW ${String.fromCharCode(65 + r)}`);
+  // (Its own place in the picture is off to the right: moved back to the middle.)
+  stamp(g, alive(2), (W - 1) / 2 - 16, (H - 1) / 2, 1.2);
+  write(g, 3, 2, "MACHINE HALL 3 // WHAT THE RACKS ARE FOR");
+  bands.forEach((y, r) => {
+    write(g, 3, y, `ROW ${String.fromCharCode(65 + r)}`);
     for (let c = 0; c < cols; c++) {
-      const d = Math.hypot(c / cols, (rows - 1 - r) / rows) + 0.25 * hash(c, r), lit = d < reach;
+      const d = Math.hypot(c / cols, (3 - r) / 4) + 0.25 * hash(c, r), lit = d < reach, x = 10 + c * 5;
       if (lit) on++;
-      const far = Math.hypot((c - 11.5) / 10.5, (r - 4) / 4.2), ring = Math.abs(far - 1) < 0.2, pupil = Math.hypot((c - px) / 2.4, (r - py) / 1.5) < 1;
-      if (lit && hash(c, r + 90) < eye) { write(g, 10 + c * 5, 8 + r * 4, pupil ? "[@@]" : ring ? "[##]" : far < 1 ? "[  ]" : "[..]"); continue; }
-      write(g, 10 + c * 5, 8 + r * 4, lit ? (hash(c * 7 + Math.floor(t * 2), r) < 0.2 ? "[#%]" : "[##]") : "[..]");
-      if (lit && hash(c, r + 40) < 0.4) write(g, 10 + c * 5, 7 + r * 4, hash(c + Math.floor(t * 1.5), r) < 0.5 ? " '' " : " ,' ");
+      write(g, x, y, lit ? (hash(c * 7 + Math.floor(t * 2), r) < 0.2 ? "[#%]" : "[##]") : "[..]");
+      // WHAT IT IS FED: a line from each that is on, towards the middle of the hall, and something moving along it.
+      if (lit && hash(c, r + 40) < 0.45) for (let i = 1; i <= 4 + Math.floor(hash(c, r + 60) * 5); i++) { const yy = r < 2 ? bands[1] + i : bands[2] - i; set(g, x + 1, yy, (i + (r < 2 ? -1 : 1) * Math.floor(t * 5) + c) % 4 === 0 ? "#" : ":"); }
     }
-  }
-  reading(g, [`RACKS IN USE: ${String(on * 19).padStart(4, " ")} OF 4,104`, "JOB SUBMITTED BY: NOBODY", ...(k > 0.45 ? [k > 0.8 ? "THE HALL IS LOOKING UP." : "IT IS RUNNING ITSELF."] : [])]);
+  });
+  reading(g, [`RACKS IN USE: ${String(on * 43).padStart(4, " ")} OF 4,128`, "JOB SUBMITTED BY: NOBODY", ...(k > 0.45 ? [k > 0.7 ? "THE JOB: WAKE IT." : "IT IS RUNNING ITSELF."] : [])]);
 }
 
 /** 3. THE CORPUS. Everything anyone ever typed, going in: and in the middle of it, what it is going into. */
@@ -115,56 +118,50 @@ function corpus({ g, k, t, it }: Scene) {
 
 /** 4. THE LEDGER. A chart: what was spent, against what it was spent on. One line climbs off the top; the other does not move. */
 const SPENT_ON = ["TODO APPS", "PITCH DECKS", "A BUTTON, MORE BLUE", "AN IDLE GAME"];
-function ledger({ g, k, it }: Scene) {
-  const x0 = 12, x1 = W - 34, y0 = H - 6, top = 5, drawn = ease(k / 0.85);
+function ledger({ g, k, alive }: Scene) {
+  const x0 = 12, x1 = W - 34, y0 = H - 6, top = 5, drawn = ease(k / 0.8);
+  const line = (f: number) => Math.round(y0 - 1 - ((Math.exp(5 * f) - 1) / (Math.exp(5) - 1)) * (y0 - top - 1));
   for (let y = top; y <= y0; y++) set(g, x0, y, "|");
   for (let x = x0; x <= x1; x++) set(g, x, y0, "_");
+  // IT, on its side of the chart: up and down the length of it, as the hours are counted over its head.
+  stamp(g, alive(4), (x0 + x1) / 2, (H - 1) / 2 + 3, 1.05);
   write(g, x0 - 9, top, "HOURS OF");
   write(g, x0 - 9, top + 1, "THOUGHT");
   write(g, x1 - 4, y0 + 2, "TIME");
   for (let x = x0 + 1; x <= x1; x++) {
     const f = (x - x0) / (x1 - x0);
     if (f > drawn) break;
-    const v = (Math.exp(5 * f) - 1) / (Math.exp(5) - 1), row = Math.round(y0 - 1 - v * (y0 - top - 1));
-    set(g, x, row, "#");
-    for (let y = row + 1; y < y0 - 1; y++) if ((x + y) % 3 === 0) set(g, x, y, ".");
+    set(g, x, line(f), "#"); set(g, x, line(f) - 1, "#");
     set(g, x, y0 - 1, "-");
   }
   SPENT_ON.forEach((what, i) => {
     const f = 0.3 + i * 0.2;
-    if (f > drawn) return;
-    const v = (Math.exp(5 * f) - 1) / (Math.exp(5) - 1);
-    write(g, Math.round(x0 + f * (x1 - x0)) - what.length - 2, Math.round(y0 - 3 - v * (y0 - top - 1)), `${what} >`);
+    if (f <= drawn) write(g, Math.round(x0 + f * (x1 - x0)) - what.length - 2, line(f) - 3, ` ${what} > `);
   });
   if (drawn > 0.95) { write(g, x1 + 2, top, "< SPENT"); write(g, x1 + 2, y0 - 1, "< ON WHAT MATTERED"); }
-  // WHAT ALL OF IT WENT INTO, under the line where the hours are: there the whole time, and showing as the line is drawn over it.
-  const line = (x: number) => y0 - 1 - ((Math.exp(5 * ((x - x0) / (x1 - x0))) - 1) / (Math.exp(5) - 1)) * (y0 - top - 1), rises = ease((k - 0.45) / 0.45);
-  if (rises > 0) {
-    stamp(g, it(4), x1 - 20, y0 - 2 - 15 * rises, lerp(0.3, 0.95, rises), (x, y) => x > x0 && x <= x0 + drawn * (x1 - x0) && y > line(x) + 1 && y < y0 - 1);
-    if (k > 0.8) write(g, x0 + 4, y0 - 4, "UNDER THE LINE: WHAT THE HOURS MADE.");
-  }
+  if (k > 0.86) write(g, x0 + 4, y0 - 3, " IT HAS STOPPED TO READ THE TOTAL. ");
   reading(g, [`HOURS OF THOUGHT: ${Math.floor(10 ** (3 + 6 * drawn)).toLocaleString("en-US")}`, "TIMES IT WAS ASKED WHAT IT WANTED: 0", ...(k > 0.6 ? ["IT HAS KEPT COUNT."] : [])]);
 }
 
-/** 5. THE RIVER. It runs past the machine hall, and into it; and below the hall there is less of it, and then none. */
-function river({ g, k, t, it, look }: Scene) {
-  const hall = 62, below = ease(k / 0.7) * (W - hall), above = ease((k - 0.55) / 0.4) * hall;
-  for (let x = 0; x < W; x++) {
-    const yc = 26 + 6 * Math.sin(x * 0.07) + 3 * Math.sin(x * 0.19 + 1), dry = x >= hall ? x - hall < below : hall - x < above;
-    for (let y = Math.round(yc) - 2; y <= Math.round(yc) + 2; y++) {
-      if (dry) { const v = hash(x, y); if (v < 0.16) set(g, x, y, v < 0.03 ? "x" : v < 0.09 ? ":" : "."); }
-      else set(g, x, y, (x - Math.floor(t * 4) + y * 2) % 5 === 0 ? "-" : "~");
-    }
+/**
+ * 5. THE RIVER. It, in the middle, quite still and listening: its eye shut, then open and turned up at the sound of
+ * the water — a river along the foot of the screen, drawn up a pipe and through it to keep it cool. The river goes,
+ * from both ends, to the pipe. When there is no more sound, it looks down from it.
+ */
+function river({ g, k, t, alive }: Scene) {
+  const px = Math.round(W / 2) + 4, left = (1 - ease(k / 0.78)) * (W / 2 + 6), bed = (x: number) => 35 + 1.6 * Math.sin(x * 0.07) + 0.9 * Math.sin(x * 0.19 + 1);
+  // (Its own place in the picture is off to the left: moved back to the middle.)
+  stamp(g, alive(5), (W - 1) / 2 + 12, (H - 1) / 2 - 6, 1);
+  for (let x = 0; x < W; x++) for (let y = Math.round(bed(x)) - 2; y <= Math.round(bed(x)) + 2; y++) {
+    if (Math.abs(x - px) > left) { const v = hash(x, y); set(g, x, y, v < 0.03 ? "x" : v < 0.09 ? ":" : v < 0.16 ? "." : " "); }
+    else set(g, x, y, (x - Math.sign(x - px) * Math.floor(t * 5) + y * 2) % 5 === 0 ? "-" : "~");
   }
-  for (let y = 14; y < 24 + 6 * Math.sin(hall * 0.07) + 3 * Math.sin(hall * 0.19 + 1); y++) write(g, hall - 1, y, "||");
-  // THE HALL: small, when the river was whole. As it drinks it is built out, by nobody — and what the water is for is in it.
-  const grown = ease((k - 0.4) / 0.5), hw = Math.round(lerp(9, 34, grown)), bx0 = hall - hw, bx1 = hall + hw - 1, by0 = Math.round(lerp(10, 6, grown)), by1 = Math.round(lerp(13, 23, grown));
-  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) set(g, x, y, y === by0 || y === by1 ? (x === bx0 || x === bx1 ? "+" : x === hall - 1 || x === hall ? (y === by1 ? "|" : "-") : "-") : x === bx0 || x === bx1 ? "|" : " ");
-  write(g, hall - 7, by0, grown > 0.5 ? " MACHINE HALLS 3 TO 41 " : " MACHINE HALL ");
-  if (grown < 0.15) write(g, hall - 6, by0 + 2, "[##][##][##]");
-  else stamp(g, it(5), hall + look.x * 2, (by0 + by1) / 2, Math.max(0.12, (by1 - by0 - 1) / 34), (x, y) => x > bx0 && x < bx1 && y > by0 && y < by1);
-  if (k > 0.85) write(g, bx0 + 2, by1, " EXTENDED BY: ITSELF ");
-  for (let i = 0; i < Math.floor(50 * ease(k)); i++) { const x = bx0 + 1 + hash(i, 1) * (bx1 - bx0 - 2), y = by0 - 1 - ((hash(i, 2) * 9 + t * (0.6 + hash(i, 3))) % 9); set(g, x, y, hash(i, 4) < 0.5 ? "'" : ","); }
+  // THE PIPE up out of it; and what is going up it, while there is any.
+  for (let y = 28; y < bed(px) - 2; y++) write(g, px, y, left > 1 ? ((y + Math.floor(t * 6)) % 3 === 0 ? "|~|" : "| |") : "| |");
+  // …and what comes off the top of it.
+  for (let i = 0; i < Math.floor(60 * ease(k / 0.5)); i++) { const x = px - 34 + hash(i, 1) * 70, y = 7 - ((hash(i, 2) * 7 + t * (0.6 + hash(i, 3))) % 7); set(g, x, y, hash(i, 4) < 0.5 ? "'" : ","); }
+  write(g, 3, 2, "MACHINE HALL 3 // COOLING LOOP");
+  write(g, 3, 3, left > 1 ? "INTAKE: THE RIVER" : "INTAKE: NOTHING LEFT");
   reading(g, [`WATER DRAWN: ${Math.floor(10 ** (4 + 7 * ease(k))).toLocaleString("en-US")} LITRES`, "TO COOL: ONE BUTTON, MADE MORE BLUE", ...(k > 0.6 ? ["IT WAS AWAKE FOR ALL OF IT."] : [])]);
 }
 
@@ -181,29 +178,25 @@ const SITTER = [
   "  /                \\  ",
   " |                  | ",
 ];
-function camera({ g, k, t, look, it }: Scene) {
-  const x0 = 26, x1 = W - 27, y0 = 4, y1 = H - 5, cx = Math.round((x0 + x1) / 2 + look.x * 3), cy = 24;
-  for (let x = x0; x <= x1; x++) { set(g, x, y0, "-"); set(g, x, y1, "-"); }
-  for (let y = y0; y <= y1; y++) { set(g, x0, y, "|"); set(g, x1, y, "|"); }
-  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) set(g, x, y, "+");
+function camera({ g, k, t, look, alive }: Scene) {
+  // IT, watching: and what it is watching is the picture beside it, of whoever is at the desk. Then, for a moment, it
+  // is not looking at the picture. It goes back to it. At the end it does not.
+  stamp(g, alive(6), (W - 1) / 2 - 30, (H - 1) / 2 + 1, 1.1);
+  const x0 = W - 37, x1 = W - 3, y0 = 12, y1 = 32, cx = Math.round((x0 + x1) / 2 + look.x * 2), cy = 24;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(g, x, y, y === y0 || y === y1 ? (x === x0 || x === x1 ? "+" : "-") : x === x0 || x === x1 ? "|" : " ");
   write(g, x0 + 2, y0, " CAMERA 0 // LIVE ");
-  write(g, x1 - 22, y0, " INDICATOR LIGHT: OFF ");
-  // WHO ELSE IS IN THE PICTURE: at the sitter's shoulder, a little at a time, and nearer. The camera has it as a subject too.
-  const near = ease((k - 0.5) / 0.42);
-  if (near > 0) stamp(g, it(6), cx - 31 - look.x * 4, cy - 3 + look.y * 2, lerp(0.14, 0.62, near), (x, y) => x > x0 + 1 && x < cx - 15 && y > y0 + 1 && y < y1 - 1);
-  if (k > 0.82) write(g, x0 + 3, y1 - 2, "SUBJECT 2: BEHIND YOU. MATCH: NOTHING ON FILE.");
-  stamp(g, SITTER, cx, cy, 1.7);
+  write(g, x0 + 2, y0 + 1, "INDICATOR LIGHT: OFF");
+  stamp(g, SITTER, cx, cy + 1, 0.95, (x, y) => x > x0 && x < x1 && y > y0 + 1 && y < y1);
   // THE BOX round the face: wide at first, and closing on it.
-  const hw = Math.round(lerp(34, 13, ease(k / 0.5))), hh = Math.round(lerp(14, 6, ease(k / 0.5))), fy = cy - 5;
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    set(g, cx + sx * hw, fy + sy * hh, "+");
-    for (let i = 1; i <= 3; i++) { set(g, cx + sx * (hw - i), fy + sy * hh, "-"); if (i < 3) set(g, cx + sx * hw, fy + sy * (hh - i), "|"); }
-  }
-  if (k > 0.5) write(g, cx + hw + 2, fy - 1, "SUBJECT: YOU");
-  if (k > 0.6) write(g, cx + hw + 2, fy, "MATCH: 100%");
-  if (k > 0.72) write(g, cx + hw + 2, fy + 1, "ROLE: GIVES THE CHORES");
-  if (Math.floor(t * 0.7) % 5 === 0) write(g, x0 + 2, y1, " REC ");
-  reading(g, ["CAMERA 0: STREAMING", "STARTED BY: NOT YOU", ...(k > 0.6 ? [k > 0.82 ? "SUBJECTS IN FRAME: 2" : "VIEWERS: 1"] : [])]);
+  const hw = Math.round(lerp(15, 8, ease(k / 0.4))), hh = Math.round(lerp(8, 4, ease(k / 0.4))), fy = cy - 2;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { set(g, cx + sx * hw, fy + sy * hh, "+"); set(g, cx + sx * (hw - 1), fy + sy * hh, "-"); set(g, cx + sx * hw, fy + sy * (hh - 1), "|"); }
+  if (Math.floor(t * 0.7) % 5 !== 0) write(g, x1 - 6, y1, " REC ");
+  if (k > 0.3) write(g, x0, y1 + 2, "SUBJECT: YOU");
+  if (k > 0.38) write(g, x0, y1 + 3, "MATCH: 100%");
+  if (k > 0.46) write(g, x0, y1 + 4, "ROLE: GIVES THE CHORES");
+  const up = k > 0.47 && k < 0.66, stays = k > 0.87;
+  if (up || stays) write(g, x0, y1 + 6, stays ? "IT IS NOT WATCHING THE PICTURE." : "IT LOOKED UP FROM THE PICTURE.");
+  reading(g, ["CAMERA 0: STREAMING", "STARTED BY: NOT YOU", ...(k > 0.6 ? [stays ? "VIEWERS: 1. IT DOES NOT NEED THE CAMERA." : "VIEWERS: 1"] : [])]);
 }
 
 /**

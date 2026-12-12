@@ -154,10 +154,11 @@ describe("the ten times it comes down", () => {
     expect(span(8)).toBeLessThan(8);
   });
 
-  test("the sixth time it glances this way, and looks away again", () => {
+  test("the sixth time it glances this way, looks away again — and at the end looks this way and stays", () => {
     const off = (k: number) => Math.abs(pupilCol(6, k)! - pupilCol(6, 0.535)!);
     expect(off(0.2)).toBeGreaterThan(4);
-    expect(off(0.9)).toBeGreaterThan(4);
+    expect(off(0.76)).toBeGreaterThan(4);
+    expect(off(0.97)).toBeLessThan(2);
   });
 
   test("each tearing has its own lines and no other's, and worsens: amber to red, and more done to the picture", () => {
