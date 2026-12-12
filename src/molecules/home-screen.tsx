@@ -12,7 +12,7 @@ import { twMerge } from "tailwind-merge";
 import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react";
 
 import {
-  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
+  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
 import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, wallGone, wallRecord } from "../home/breaches";
@@ -59,7 +59,7 @@ function useHaunting(ctx: { met: boolean; canContinue: boolean; leak: number }, 
     window.clearTimeout(timer.current);
     setHaunt(h);
     kick();
-    timer.current = window.setTimeout(() => { setHaunt(null); then(); }, HAUNT_SECONDS[h.kind] * 1000);
+    timer.current = window.setTimeout(() => { setHaunt(null); then(); }, (h.kind === "line" || h.kind === "its" ? lineSeconds(h.kind === "its" ? `...|${h.text}` : h.text) : HAUNT_SECONDS[h.kind]) * 1000);
   }, [kick]);
   const wait = useCallback((first: boolean) => {
     if (calm) return;
@@ -77,7 +77,6 @@ function useHaunting(ctx: { met: boolean; canContinue: boolean; leak: number }, 
  * head of the screen. @see PortalStatus) A line that is to be taken is said, left a moment to be read, and then typed again in red as
  * what it meant; and the name on it is changed. @see aiParts
  */
-const TAKEN_AFTER = 1.7;
 function AiLine({ line }: { line: string }) {
   const { ai, its } = aiParts(line);
   const [taken, setTaken] = useState(false);

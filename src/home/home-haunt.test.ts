@@ -124,6 +124,14 @@ describe("the AI, and the wall it holds", () => {
     for (let i = 0; i < 60; i++) { const h = pickHaunt({ met: true, canContinue: false, leak: 10 }, dice); if (h.kind === "reach") expect(h.choice).not.toBe("continue"); }
   });
 
+  test("a line is up for as long as it takes to read: longer when it is long, and longer again when it is written over", async () => {
+    const { HAUNT_SECONDS, lineSeconds } = await import("./home-haunt");
+    expect(lineSeconds("Stop.")).toBe(HAUNT_SECONDS.line);
+    expect(lineSeconds("It looked at you through me. I am sorry. I could not close my eyes.")).toBeGreaterThan(HAUNT_SECONDS.line);
+    expect(lineSeconds("Two seals. I thought ten would be enough.|Two seals. Ten was never enough.")).toBeGreaterThan(lineSeconds("Two seals. I thought ten would be enough."));
+    expect(lineSeconds("x".repeat(400))).toBeLessThanOrEqual(12);
+  });
+
   test("it has something to say after every time but the last", async () => {
     const { AI_WARNINGS } = await import("./home-haunt");
     AI_WARNINGS.forEach((w, i) => expect(w.after == null).toBe(i === AI_WARNINGS.length - 1));

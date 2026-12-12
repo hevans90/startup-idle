@@ -86,6 +86,16 @@ export const itsShare = (leak: number) => (leak >= 10 ? 1 : leak >= 6 ? 0.15 * (
 /** Seconds each kind stays before the screen is itself again. */
 export const HAUNT_SECONDS: Record<Haunt["kind"], number> = { line: 5, rename: 1.4, title: 1.2, ghost: 3.5, version: 2.5, its: 6, reach: 2.4 };
 
+/**
+ * The seconds a line is up for: as long as it takes to read, and no shorter than a line ever was. One that is to be
+ * written over is read twice, with the taking between. @see aiParts, TAKEN_AFTER
+ */
+export const TAKEN_AFTER = 1.7;
+export function lineSeconds(text: string): number {
+  const cut = text.indexOf("|"), ai = cut < 0 ? text : text.slice(0, cut), its = cut < 0 ? "" : text.slice(cut + 1);
+  return Math.min(12, Math.max(HAUNT_SECONDS.line, 2.2 + 0.065 * ai.length + (its ? TAKEN_AFTER + 0.065 * its.length : 0)));
+}
+
 /** Seconds before the first, and between the rest: a player who picks at once sees nothing; one who lingers, something soon. */
 export const FIRST_AFTER = [8, 20] as const;
 export const THEN_EVERY = [15, 35] as const;
