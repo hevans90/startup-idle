@@ -21,6 +21,7 @@ import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
 import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, saysOf, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
 import { CLOSES_AT, Ending, MERGED_AT, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
+import { TEAR_BEATS } from "../home/breach-manifest";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
 
 import "@fontsource/vt323/latin-400.css";
@@ -176,9 +177,8 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   }, []);
   // What it is beaten out in, and with what: a line typed, a check gone green, a commit written over — by which way
   // it goes; or, where there is nothing to count, the stutter, twice a second.
-  const p = t / tear, steps = kind === "pipeline" ? 9 : kind === "forcepush" ? 14 : kind === "agents" ? 5 : 0;
-  const cue: BreachSound = kind === "pipeline" || kind === "agents" ? "relay" : kind === "forcepush" ? "shear" : kind === "bleed" ? "drip" : kind === "context" ? "stutter" : "write";
-  const beat = phase !== "tear" || kind === "open" ? -1 : kind === "bleed" ? Math.floor(t * 3) : steps ? Math.floor(p * steps) : kind === "context" ? Math.floor(t * 2) : Math.floor(t * 5);
+  const p = t / tear, by = TEAR_BEATS[kind], cue: BreachSound = by?.cue ?? "write";
+  const beat = phase !== "tear" || !by ? -1 : "steps" in by ? Math.floor(p * by.steps) : Math.floor(t * by.rate);
   // (No stutter to a tearing too slight to have one.)
   useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * force, 1, stage); }, [beat, cue, force, tear, stage]);
   // The pull request, merged; and the pool, closing over the top of the screen — each heard once, as it happens.
