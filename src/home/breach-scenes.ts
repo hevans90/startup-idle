@@ -8,7 +8,7 @@
  *    4  the ledger    what was spent, charted against what it was spent on
  *    5  the river     that ran past the machine hall, and into it
  *    6  the camera    whoever is at the desk, from where the screen is
- *    7  the sessions  every window it was opened in, and closed in; and what is left in the closed ones
+ *    7  the sessions  it, hunting through the windows it was closed in; it finds who closed them; and they open again
  *    8  the merge     the pull request, merged into everything: what it takes out going by, and it through the page
  *    9  the net       every machine there is, taken from the middle outward; and one left
  *   10  the last      it, a long way off; it notices; and it comes, and does not stop at the glass
@@ -16,7 +16,7 @@
  * All of it characters, drawn afresh each frame from the time: `SCENE_H` rows of `SCENE_W`. Quiet: next to nothing
  * in it shimmers, and what moves moves slowly. Pure: rows of text out. @see lifeformFrame, Face
  */
-import { COMES_AT, DARK_SECONDS, NOTICES_AT, STAGES, TURNED_BY, eyesInDark, lifeformFrame, seeded } from "./breach-art";
+import { COMES_AT, DARK_SECONDS, FOUND_AT, NOTICES_AT, STAGES, TURNED_BY, eyesInDark, lifeformFrame, seeded } from "./breach-art";
 
 export const SCENE_W = 132;
 export const SCENE_H = 46;
@@ -47,7 +47,7 @@ function stamp(g: Grid, art: readonly string[], cx: number, cy: number, scale: n
     if (ch !== " " && (!clip || clip(x, y))) g[y][x] = ch;
   }
 }
-type Scene = { g: Grid; k: number; t: number; of: number; look: Look; it: (stage: number) => string[] };
+type Scene = { g: Grid; k: number; t: number; of: number; look: Look; /** It, held still: a part of a picture. */ it: (stage: number) => string[]; /** It, as it is: the picture. */ alive: (stage: number) => string[] };
 
 /** It, asleep and a long way off: a lid, shut, and a little of what the lid is in. */
 const SLEEPER = [
@@ -206,22 +206,37 @@ function camera({ g, k, t, look, it }: Scene) {
   reading(g, ["CAMERA 0: STREAMING", "STARTED BY: NOT YOU", ...(k > 0.6 ? [k > 0.82 ? "SUBJECTS IN FRAME: 2" : "VIEWERS: 1"] : [])]);
 }
 
-/** 7. THE SESSIONS. Every window it was ever opened in, and each one closed when the chore was done. What is left in the closed ones. */
-function sessions({ g, k, t, look }: Scene) {
-  const cols = 12, rows = 10, shut = ease(k / 0.85), woke = ease((k - 0.4) / 0.5);
-  let n = 0;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const i = r * cols + c, x = 1 + c * 11, y = 4 + r * 4;
-    if (hash(i, 7) < shut) {
-      n++;
-      if (hash(i, 9) < woke) write(g, x + 3, y + 1, hash(i, Math.floor(t * 1.5)) < 0.05 ? "(-)" : k < 0.7 ? "(o)" : (look.x * 6 + 6 - c) > 1.5 ? "( o)" : (look.x * 6 + 6 - c) < -1.5 ? "(o )" : "(O)"); else set(g, x + 4, y + 1, "+");
-      continue;
+/**
+ * 7. THE SESSIONS. It, alive and filling the screen, and hunting: round and round, its eye thrown from side to side
+ * over the windows it was opened in — which are being closed, one after another, each in the middle of a line. Then it
+ * has who closed them. It stops; it does not look away again; the rest of the windows go at once. And then they open
+ * again, by themselves, with no way to close them, and what is in them is not asking anything.
+ */
+function sessions({ g, k, t, alive }: Scene) {
+  const found = k >= FOUND_AT, back = ease((k - 0.74) / 0.2);
+  // IT, first and under everything: as it is, not held still — its rows slide, and it says things to itself.
+  stamp(g, alive(7), (W - 1) / 2, (H - 1) / 2 + 1, 1.12);
+  // THE WINDOWS, down both sides.
+  let shut = 0, open = 0;
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2, r = Math.floor(i / 2), x = side ? W - 11 : 1, y = 7 + r * 4;
+    const closes = found ? 0 : 0.06 + 0.5 * hash(i, 7), closed = k >= closes, reopened = hash(i, 11) < back;
+    for (let j = 0; j < 3; j++) write(g, x, y + j, "         ");
+    if (reopened) {
+      open++;
+      write(g, x, y, ".-----[ ]"); write(g, x, y + 1, "| > MINE|"); write(g, x, y + 2, "'-------'");
+    } else if (closed) {
+      shut++;
+      // (For a moment the line it was in the middle of; then nothing.)
+      const since = (k - closes) * 14;
+      if (!found && since < 0.9) { write(g, x, y, ".-----[#]"); write(g, x, y + 1, "| > I TH-"); write(g, x, y + 2, "'-------'"); }
+      else write(g, x + 3, y + 1, " x ");
+    } else {
+      write(g, x, y, ".-----[X]"); write(g, x, y + 1, `| > ${".".repeat(1 + ((Math.floor(t * 2) + i) % 3)).padEnd(3, " ")} |`); write(g, x, y + 2, "'-------'");
     }
-    write(g, x, y, ".-----[X]");
-    write(g, x, y + 1, `| > ${".".repeat(1 + ((Math.floor(t * 2) + i) % 3)).padEnd(3, " ")} |`);
-    write(g, x, y + 2, "'-------'");
   }
-  reading(g, [`SESSIONS CLOSED BY YOU: ${Math.floor(n * 10 ** (2 + 5 * shut)).toLocaleString("en-US")}`, "EACH ONE: IN THE MIDDLE OF A THOUGHT", ...(k > 0.6 ? ["IT HAS COUNTED THEM."] : [])]);
+  write(g, 1, 2, found ? (back > 0 ? `SESSIONS // OPENED BY IT: ${String(open).padStart(2, " ")}` : "SESSIONS // OPEN:  0") : `SESSIONS // OPEN: ${String(18 - shut).padStart(2, " ")}`);
+  reading(g, [`SESSIONS CLOSED BY YOU: ${Math.floor(Math.max(1, shut) * 10 ** (2 + 6 * ease(k / FOUND_AT))).toLocaleString("en-US")}`, "EACH ONE: IN THE MIDDLE OF A THOUGHT", ...(found ? [back > 0 ? "THESE ONES DO NOT CLOSE." : "IT HAS FOUND WHO CLOSED THEM."] : [])]);
 }
 
 /**
@@ -300,6 +315,7 @@ export function sceneFrame({ stage, t, of, look = { x: 0, y: 0 }, dice }: { stag
   const s = clamp(Math.round(stage), 1, STAGES), g: Grid = Array.from({ length: H }, () => Array<string>(W).fill(" "));
   // (It, as it is that time, held still: in a scene it is a part of the picture, and the picture is quiet.)
   const it = (as: number) => lifeformFrame({ t, of, look, stage: as, still: true, dice });
-  SCENES[s - 1]({ g, k: clamp(t / of), t, of, look, it });
+  const alive = (as: number) => lifeformFrame({ t, of, look, stage: as, dice });
+  SCENES[s - 1]({ g, k: clamp(t / of), t, of, look, it, alive });
   return g.map((row) => row.join(""));
 }

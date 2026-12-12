@@ -300,6 +300,9 @@ type Pose = {
 };
 
 /** THE POSE, by which time this is. The last is the one with the noticing in it. */
+/** How far through the seventh time it finds who it was looking for. @see poseOf */
+export const FOUND_AT = 0.56;
+
 function poseOf(stage: number, t: number, whole: number, k: number, look: { x: number; y: number }): Pose {
   const lx = clamp(look.x, -1, 1) * 0.12, ly = clamp(look.y, -1, 1) * 0.1;
   if (stage >= STAGES) {
@@ -340,8 +343,12 @@ function poseOf(stage: number, t: number, whole: number, k: number, look: { x: n
     // A GLANCE: looking at something else — then, for a moment, this way — then back to it.
     case 6: { const g = smooth((k - 0.45) / 0.05) * (1 - smooth((k - 0.62) / 0.05));
       return { ...rest, tp: t * 0.8, cx: 0.26, cy: 0.06 * S(t * 1.3), grow: 0.92, lid: lerp(0.5, 1.05, g), gx: lerp(0.76, lx, g), gy: lerp(0.2 * S(t * 1.2), ly, g), pinch: 1 - 0.45 * g }; }
-    // SEARCHING: round and round, the eye thrown from side to side.
-    case 7: return { ...rest, turn: 0.3, tp: t * 1.6, cx: 0.3 * C(t * 1.6), cy: 0.12 * S(t * 3.2), grow: 0.96, lid: 0.92, gx: 0.8 * S(t * 3.4), gy: 0.5 * S(t * 2.1), pinch: 0.8 };
+    // SEARCHING: round and round, the eye thrown from side to side — for whoever closed the windows. And then it has
+    // them: it stops dead in the middle, the lid goes all the way up, the pupil pinches, and it does not look away again.
+    case 7: { const found = smooth((k - FOUND_AT) / 0.07), stare = 0.75 * smooth((k - FOUND_AT - 0.08) / 0.25);
+      return { ...rest, turn: lerp(0.3, 1, found), stare, noticed: k >= FOUND_AT, jolt: k >= FOUND_AT && k < FOUND_AT + 0.04, tp: t * lerp(1.6, 0.5, found),
+        cx: lerp(0.3 * C(t * 1.6), 0, found), cy: lerp(0.12 * S(t * 3.2), 0, found), grow: 0.96 + 0.22 * stare, lid: lerp(0.92, 1.12, found),
+        gx: lerp(0.8 * S(t * 3.4), lx, found), gy: lerp(0.5 * S(t * 2.1), ly, found), pinch: lerp(0.8, 0.5, found * (1 - stare)) }; }
     // PRESSED AGAINST IT: in the middle, swelling against the wall and shaking with it, looking past whoever is there.
     case 8: return { ...rest, turn: 0.6, stare: 0.3, tp: t * 1.8, cx: 0.03 * S(t * 7), cy: 0.02 * S(t * 9), grow: 1.02 + 0.18 * Math.abs(S(t * 2.2)), lid: 0.95, gx: 0.5, gy: -0.2 + 0.1 * S(t * 1.7) };
     // ALL BUT THROUGH: it comes to the middle and its eye comes round — heavy-lidded, not yet sure of what it sees.
