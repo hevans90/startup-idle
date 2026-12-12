@@ -82,8 +82,9 @@ export const stageDepth = (stage: number) => (clamp(stage, 1, STAGES) - 1) / (ST
  */
 export const faceSeconds = (stage: number): number => {
   const s = clamp(Math.round(stage), 1, STAGES), last = s >= STAGES;
-  // (A scene is given time to be looked at: there is not much said in it, and it is not hurried.)
-  const least = last ? BREACH_SEQUENCE.face : lerp(11, 17, (s - 1) / (STAGES - 2));
+  // (A scene is given time to be looked at: there is not much said in it, and it is not hurried. But the first three
+  // have little in them yet, and are brief: how long it goes on for is itself a thing that gets worse.)
+  const least = last ? BREACH_SEQUENCE.face : s <= 3 ? 7 + 0.5 * (s - 1) : lerp(11, 17, (s - 1) / (STAGES - 2));
   // (And never so short that what it says in it cannot be read. @see readSeconds)
   const own = Math.max(least, Math.ceil((10 * linesSeconds(SAYS[s - 1])) / (SPEAKS_TO - (last ? NOTICES_AT + 0.04 : 0.1))) / 10);
   // (Nor shorter than the time before it.)
