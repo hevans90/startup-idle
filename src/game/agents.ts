@@ -15,6 +15,7 @@
  * agents there are and what the map says about its racks. With no map (a
  * simulation, a test) every agent is at full power and there is room for all.
  */
+import { sealsNow } from "../home/seals";
 import { ENGINE_RACK, natureLevel } from "./natures";
 import { projectReading } from "./projects";
 import { fusionNow } from "./fusion";
@@ -46,7 +47,7 @@ export const AGENT_BASE_COST = 2;
 export const AGENT_COST_GROWTH = 1.25;
 
 /** What the next agent costs, in innovation, with `owned` already running. */
-export const agentCost = (owned: number): number => AGENT_BASE_COST * Math.pow(AGENT_COST_GROWTH, owned) * fusionNow().agentCostMult * cultureNow().agentCost;
+export const agentCost = (owned: number): number => AGENT_BASE_COST * Math.pow(AGENT_COST_GROWTH, owned) * fusionNow().agentCostMult * cultureNow().agentCost * sealsNow().agentCost;
 
 /** Agents a rack runs: four, and more for a Hivemind fused in, the Rack Density module, an AI trained on itself, and Agent Swarm. @see game/fusion, game/modules, game/training, game/culture */
 export const agentsARack = (): number =>
@@ -84,7 +85,8 @@ export function agentBonus(agents: number): number {
   const gap = keystone("airgap") ? AIR_GAP_BOOST : 1;
   // THE CULTURE DECK: the agents' boost, and Agent Swarm's racks all at full power. @see game/culture
   const c = cultureNow();
-  return 1 + AGENT_BOOST * fusionNow().agentBoostMult * gap * c.agentBoost * (1 + SPIRE_BOOST * spires) * (powered + (c.fullPower ? 1 : UNPOWERED_SHARE) * unpowered);
+  // THE SEALS BROKEN: it helps. @see home/seals
+  return 1 + AGENT_BOOST * sealsNow().agentWork * fusionNow().agentBoostMult * gap * c.agentBoost * (1 + SPIRE_BOOST * spires) * (powered + (c.fullPower ? 1 : UNPOWERED_SHARE) * unpowered);
 }
 
 /** How many racks stand, from the agents they can run. */

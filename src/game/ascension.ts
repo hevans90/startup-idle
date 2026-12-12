@@ -8,6 +8,7 @@
  * meter halved; and it remembers.
  */
 
+import { offerNow, runOver, sealsNow } from "../home/seals";
 import { resetForAscension } from "../simulation/reset-game-stores";
 import { useQuestStore } from "../state/quest.store";
 import { useAgentsStore } from "../state/agents.store";
@@ -82,7 +83,8 @@ export type { AscendingEnding };
 
 /** What an Ascension now would bank, by the ending taken: twice for a Release, half again after a Contain. */
 export function ascensionWeights(ending: AscendingEnding | null = null): number {
-  return Math.round(weightsNow() * (ending === "release" ? RELEASE_WEIGHTS : 1) * (useGenerationStore.getState().contained ? CONTAIN_WEIGHTS : 1) * cultureNow().weights * questWeightsMult() * (projectReading()?.monolith ? 1 + MONOLITH_WEIGHTS : 1));
+  // THE SEALS: what the broken ones are worth, and what was offered for the one answered this run. @see home/seals
+  return Math.round(weightsNow() * sealsNow().weights * (1 + offerNow()) * (ending === "release" ? RELEASE_WEIGHTS : 1) * (useGenerationStore.getState().contained ? CONTAIN_WEIGHTS : 1) * cultureNow().weights * questWeightsMult() * (projectReading()?.monolith ? 1 + MONOLITH_WEIGHTS : 1));
 }
 
 /**
@@ -119,6 +121,8 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
   const gone: PastGeneration = { bound: marks, generation: g.generation, trait: t, mutated, founder, weights, equity, book: g.book, ending, sales: g.sales, form: useQuestStore.getState().latticeForm, ...(also ? { also } : {}) };
 
   resetForAscension();
+  // THE RUN OVER: what was offered for its seal is paid, and the next run may have its own. @see home/seals
+  runOver();
   // THE ARC closed: kept in the record with its ending, a fresh one for the next generation. @see useQuestStore.closeArc
   useQuestStore.getState().closeArc(ending);
 

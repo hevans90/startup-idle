@@ -9,6 +9,7 @@
  * rest of the game reads: what the AI does on the map, what it says, how the
  * town looks. @see stageOf
  */
+import { sealsNow } from "../home/seals";
 import { ROGUE_METER, natureLevel } from "../game/natures";
 import { create } from "zustand";
 import { questMeterMult } from "../game/quests/effects";
@@ -37,6 +38,8 @@ export const singularityParts = (): { name: string; mult: number }[] => [
   { name: "The Lattice", mult: modelLattice() },
   // A SHUTDOWN FAILED: it comes back the faster. @see game/natures
   { name: "Rogue", mult: natureLevel("rogue") ? ROGUE_METER : 1 },
+  // THE SEALS BROKEN: less holds it. @see home/seals
+  { name: "Broken seals", mult: sealsNow().meterRate },
 ].filter((p) => Math.abs(p.mult - 1) > 1e-9);
 
 /** Everything that makes the singularity come faster or slower, multiplied. */
@@ -170,7 +173,8 @@ export const inheritedStart = (): number => {
 export function afterSale(value: number, sales: number, floor = 1): number {
   // Waiting at 100%, it waits through the sale. @see useAscensionUiStore
   if (value >= 100) return 100;
-  return Math.min(100, Math.max(value * CARRY, Math.min(FLOOR_CAP, sales * FLOOR_PER_SALE * floor)));
+  // (With seals broken a sale takes less off it. @see home/seals)
+  return Math.min(100, Math.max(value * (1 - (1 - CARRY) * sealsNow().saleCarry), Math.min(FLOOR_CAP, sales * FLOOR_PER_SALE * floor)));
 }
 
 /** Points a second the meter moves by, with `running` of `owned` agents running: before there are any, it holds. */

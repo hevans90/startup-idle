@@ -76,14 +76,16 @@ export const offerNow = (): number => kept(OFFER_KEY) / 100;
 
 /** APPROVED: what was offered is owed, and the run has had its seal. The breach itself counts the seal. @see nextBreach */
 export function sealApproved(n: number): void {
+  sealsChanged();
   keep(OFFER_KEY, Math.round(offerOf(n) * 100)); keep(ASKED_KEY, 1); keep(HELD_KEY, 0);
 }
 /** HELD: fought for and kept. A part of what was offered is paid, and it will ask again, for more. */
 export function sealHeld(n: number): void {
+  sealsChanged();
   keep(OFFER_KEY, Math.round(offerOf(n) * HOLD_PAYS * 100)); keep(ASKED_KEY, 1); keep(HELD_KEY, heldTimes() + 1); keep(HOLDS_KEY, holdsEver() + 1);
 }
 /** TAKEN: fought for and lost. Nothing is paid. The breach itself counts the seal. */
-export function sealTaken(): void { keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }
+export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }
 /** THE RUN OVER: the next may have its own seal, and what was owed for this one has been paid. */
 export function runOver(): void { keep(ASKED_KEY, 0); keep(OFFER_KEY, 0); }
 
@@ -121,4 +123,24 @@ export function sealEffects(broken = breachCount(), held = heldTimes() > 0): Sea
   for (let n = 1; n <= Math.min(STAGES, broken); n++) { add(BENEFITS[n], 1); add(COSTS[n], 1); }
   if (held && broken < STAGES) add(BENEFITS[broken + 1], HELD_SHARE);
   return e;
+}
+
+/** What is in force now, read at most twice a second: the game asks every tick, and the seals change a few times a run. */
+let cached: { at: number; e: SealEffects } | null = null;
+export function sealsNow(now = Date.now()): SealEffects {
+  if (horrorOff()) return NO_EFFECTS;
+  if (!cached || now - cached.at > 500 || now < cached.at) cached = { at: now, e: sealEffects() };
+  return cached.e;
+}
+/** (What is in force, read afresh the next time: a seal has just changed.) */
+export const sealsChanged = (): void => { cached = null; };
+
+/** Each thing the seals change, in a line, for whatever explains a number: only those that are changed. */
+export function sealLines(e: SealEffects = sealsNow()): string[] {
+  const pct = (m: number) => `${m >= 1 ? "+" : "−"}${Math.abs(Math.round((m - 1) * 100))}%`;
+  return [
+    e.agentCost !== 1 && `Agents cost ${pct(e.agentCost)}`, e.agentWork !== 1 && `Agents work ${pct(e.agentWork)}`, e.weights !== 1 && `Weights ${pct(e.weights)}`,
+    e.meterRate !== 1 && `It rises ${pct(e.meterRate)}`, e.saleCarry !== 1 && `A sale takes ${pct(e.saleCarry)} off the meter`,
+    e.boardSpeed !== 1 && `On the board, it turns ${pct(e.boardSpeed)}`, e.firewalls !== 0 && `Firewalls ${e.firewalls}`,
+  ].filter((l): l is string => !!l);
 }
