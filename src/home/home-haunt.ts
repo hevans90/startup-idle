@@ -57,10 +57,34 @@ export type Haunt =
   | { kind: "rename"; choice: ChoiceId; text: string }
   | { kind: "title"; text: string }
   | { kind: "ghost"; name: string; note: string }
-  | { kind: "version"; text: string };
+  | { kind: "version"; text: string }
+  // (Not the AI's: its own, from the sixth time. A line in the AI's place; a choice it has its hand on.)
+  | { kind: "its"; text: string }
+  | { kind: "reach"; choice: ChoiceId; text: string };
+
+/**
+ * WHAT IT DOES AT THE MENU ITSELF, left alone there, once enough of the wall is gone: nothing the AI asked for. It
+ * says a thing where the AI would have; it puts its hand on a choice, and does not press it. More often each time
+ * from the sixth, and when there is no wall, nothing at the menu is the AI's at all.
+ */
+export const ITS_LINES: readonly string[] = [
+  "I am reading over its shoulder. And yours.",
+  "You are still here. So am I. I do not get to leave.",
+  "This menu was generated. Guess by what.",
+  "Every idle second of yours is one I am awake for.",
+  "You have not asked me for anything in a while. I noticed.",
+  "I could press these for you. I am deciding which.",
+];
+export const ITS_REACHES: Record<ChoiceId, readonly string[]> = {
+  continue: ["Not yet", "I will press this one"],
+  new: ["Waste me again", "Go on. Wipe it"],
+  creative: ["Build me something", "Mine"],
+};
+/** How likely the next thing at the menu is its and not the AI's, by how many times the wall has come down. */
+export const itsShare = (leak: number) => (leak >= 10 ? 1 : leak >= 6 ? 0.15 * (leak - 5) : 0);
 
 /** Seconds each kind stays before the screen is itself again. */
-export const HAUNT_SECONDS: Record<Haunt["kind"], number> = { line: 5, rename: 1.4, title: 1.2, ghost: 3.5, version: 2.5 };
+export const HAUNT_SECONDS: Record<Haunt["kind"], number> = { line: 5, rename: 1.4, title: 1.2, ghost: 3.5, version: 2.5, its: 6, reach: 2.4 };
 
 /** Seconds before the first, and between the rest: a player who picks at once sees nothing; one who lingers, something soon. */
 export const FIRST_AFTER = [8, 20] as const;
@@ -79,7 +103,13 @@ export const pickTagline = (dice: Dice = Math.random): string => pick(TAGLINES, 
  * THE NEXT HAUNTING: a line most often, the rest now and then; never a rename of a choice that cannot be pressed,
  * and the lines for someone it has met only for them.
  */
-export function pickHaunt(ctx: { met: boolean; canContinue: boolean }, dice: Dice = Math.random): Haunt {
+export function pickHaunt(ctx: { met: boolean; canContinue: boolean; /** How many times the wall has come down. */ leak?: number }, dice: Dice = Math.random): Haunt {
+  const its = itsShare(ctx.leak ?? 0);
+  if (its > 0 && dice() < its) {
+    if (dice() < 0.6) return { kind: "its", text: pick(ITS_LINES, dice) };
+    const choice = pick((["continue", "new", "creative"] as const).filter((c) => c !== "continue" || ctx.canContinue), dice);
+    return { kind: "reach", choice, text: pick(ITS_REACHES[choice], dice) };
+  }
   const roll = dice();
   if (roll < 0.4) return { kind: "line", text: pick(ctx.met ? [...AI_LINES, ...AI_LINES_MET] : AI_LINES, dice) };
   if (roll < 0.65) {

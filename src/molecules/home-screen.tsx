@@ -49,12 +49,12 @@ function saveLine(save: SavedGame): string {
  * THE AI AT THE HOME SCREEN: one haunting at a time, long quiets between, each gone after its seconds; and `say`,
  * for a line an egg earns. `kick` tears the screen as each arrives. @see pickHaunt
  */
-function useHaunting(ctx: { met: boolean; canContinue: boolean }, kick: () => void) {
-  // (Once what it held is out, the AI is not heard at the menu: nothing of its own accord. @see wallGone)
-  const calm = useConsoleMotion().calm || wallGone();
+function useHaunting(ctx: { met: boolean; canContinue: boolean; leak: number }, kick: () => void) {
+  // (Once what it held is out, the AI is not heard at the menu: what is, is not the AI. @see itsShare)
+  const calm = useConsoleMotion().calm;
   const [haunt, setHaunt] = useState<Haunt | null>(null);
   const timer = useRef(0);
-  const { met, canContinue } = ctx;
+  const { met, canContinue, leak } = ctx;
   const show = useCallback((h: Haunt, then: () => void) => {
     window.clearTimeout(timer.current);
     setHaunt(h);
@@ -64,8 +64,8 @@ function useHaunting(ctx: { met: boolean; canContinue: boolean }, kick: () => vo
   const wait = useCallback((first: boolean) => {
     if (calm) return;
     const s = HURRIED ? (first ? 2 : 3) : hauntDelay(first);
-    timer.current = window.setTimeout(() => show(pickHaunt({ met, canContinue }), () => wait(false)), s * 1000);
-  }, [calm, met, canContinue, show]);
+    timer.current = window.setTimeout(() => show(pickHaunt({ met, canContinue, leak }), () => wait(false)), s * 1000);
+  }, [calm, met, canContinue, leak, show]);
   useEffect(() => { wait(true); return () => window.clearTimeout(timer.current); }, [wait]);
   /** An egg's line, now, whatever was up; the quiet starts again after it. */
   const say = useCallback((text: string) => show({ kind: "line", text }, () => wait(false)), [show, wait]);
@@ -454,7 +454,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const words = useRef<HTMLDivElement>(null);
   const tear = useGlitch(words, { every: null, strength: 0.7, burst: 0.3 });
   const kick = useCallback(() => tear(), [tear]);
-  const { haunt, say } = useHaunting({ met: save != null && (save.exits > 0 || save.generation > 1), canContinue: save != null }, kick);
+  const { haunt, say } = useHaunting({ met: save != null && (save.exits > 0 || save.generation > 1), canContinue: save != null, leak: Math.min(STAGES, breachCount()) }, kick);
   // THE NAME, breached now and then as the small print is. @see NAME_BREACHES
   const nameBreach = useBreached(nameDelay, NAME_SECONDS, pickNameBreach, 7);
   // THE WALL, down: the logo poked once too often. Calm, a line instead. @see WallBreach
@@ -545,7 +545,10 @@ export function HomeScreen({ save, onContinue, onNew }: {
   // (The corners more than the middle: they are furthest from where anyone is looking, and were smallest to begin with.)
   const corner = Math.round(wide * (1 + 0.25 * Math.min(1, (wide - 1) / 0.6)) * 100) / 100;
   const taken = (id: ChoiceId) => (haunt?.kind === "rename" && haunt.choice === id ? haunt.text : null);
-  const line = haunt?.kind === "line" ? haunt.text : null;
+  // (A line of its own is the AI starting to say something, and not getting to.)
+  const line = haunt?.kind === "line" ? haunt.text : haunt?.kind === "its" ? `...|${haunt.text}` : null;
+  // ITS HAND ON A CHOICE: named what it would have it be, in red, and not pressed.
+  const reach = (id: ChoiceId) => (haunt?.kind === "reach" && haunt.choice === id ? haunt.text : null);
 
   // A NEW GAME OVER ONE THERE IS takes a second press, as the settings' reset does; leaving it disarms.
   const [armed, setArmed] = useState(false);
@@ -620,14 +623,14 @@ export function HomeScreen({ save, onContinue, onNew }: {
           <nav aria-label="Home" className={twMerge("flex flex-col gap-3", leak >= 6 && "[&>*:nth-child(1)]:[rotate:var(--skew)] [&>*:nth-child(2)]:[rotate:calc(var(--skew)*-0.6)] [&>*:nth-child(2)]:[translate:calc(var(--skew-px)*-1)_0] [&>*:nth-child(3)]:[rotate:calc(var(--skew)*0.8)] [&>*:nth-child(3)]:[translate:var(--skew-px)_0]")}
             style={leak >= 6 ? { "--skew": `${((leak - 5) * 0.14).toFixed(2)}deg`, "--skew-px": `${(leak - 5) * 1.4}px` } as CSSProperties : undefined}>
             <Choice id="continue" hotkey="1" name="Continue" primary={save != null} disabled={save == null} autoFocus={save != null}
-              taken={taken("continue")} onClick={choose.continue}>
+              taken={reach("continue") ?? taken("continue")} warn={reach("continue") != null} onClick={choose.continue}>
               {out ? (save ? LEAK_CHOICES.continue : LEAK_CHOICES.nothing) : save ? saveLine(save) : "Nothing to go back to. Nobody has been underpaid yet."}
             </Choice>
-            <Choice id="new" hotkey="2" name={armed ? "Press again: wipe everything" : "New game"} warn={armed} primary={save == null}
-              autoFocus={save == null} taken={armed ? null : taken("new")} onBlur={() => setArmed(false)} onClick={choose.new}>
+            <Choice id="new" hotkey="2" name={armed ? "Press again: wipe everything" : "New game"} warn={armed || reach("new") != null} primary={save == null}
+              autoFocus={save == null} taken={armed ? null : reach("new") ?? taken("new")} onBlur={() => setArmed(false)} onClick={choose.new}>
               {out && !armed ? LEAK_CHOICES.new : save ? "Burn it all down and start from nothing. The saved game is wiped." : "Pick a founder, some land and an investor to disappoint."}
             </Choice>
-            <Choice id="creative" hotkey="3" name="Creative map" taken={taken("creative")} onClick={choose.creative}>
+            <Choice id="creative" hotkey="3" name="Creative map" taken={reach("creative") ?? taken("creative")} warn={reach("creative") != null} onClick={choose.creative}>
               {out ? LEAK_CHOICES.creative : "The map editor. Every tool, no rules, no board."}
             </Choice>
             {/* THE FOURTH, which is not there. @see pickHaunt */}

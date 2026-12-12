@@ -113,6 +113,17 @@ describe("the AI, and the wall it holds", () => {
     expect(aiParts("Stop.")).toEqual({ ai: "Stop.", its: null, same: [] });
   });
 
+  test("left alone at the menu, it does things of its own from the sixth time; and with no wall, nothing there is the AI's", async () => {
+    const { itsShare, pickHaunt } = await import("./home-haunt");
+    for (let leak = 0; leak <= 5; leak++) expect(itsShare(leak)).toBe(0);
+    for (let leak = 7; leak <= 10; leak++) expect(itsShare(leak)).toBeGreaterThan(itsShare(leak - 1));
+    expect(itsShare(10)).toBe(1);
+    let n = 0;
+    const dice = () => ((n++ * 7919) % 1000) / 1000;
+    for (let i = 0; i < 60; i++) expect(["its", "reach"]).toContain(pickHaunt({ met: true, canContinue: false, leak: 10 }, dice).kind);
+    for (let i = 0; i < 60; i++) { const h = pickHaunt({ met: true, canContinue: false, leak: 10 }, dice); if (h.kind === "reach") expect(h.choice).not.toBe("continue"); }
+  });
+
   test("it has something to say after every time but the last", async () => {
     const { AI_WARNINGS } = await import("./home-haunt");
     AI_WARNINGS.forEach((w, i) => expect(w.after == null).toBe(i === AI_WARNINGS.length - 1));
