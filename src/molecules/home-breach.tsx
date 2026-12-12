@@ -38,6 +38,8 @@ const AI = "var(--ui-ai, #b48cff)";
 const TICK_MS = 66;
 /** The seconds the question stands answered, as the wall begins to go. */
 const APPROVED_SECONDS = 1.6;
+/** The seconds Space is held to skip a time already watched. */
+const SKIP_SECONDS = 0.8;
 /** How far into the menu given back it speaks: the quiet first, and the eyes. */
 const RETURN_SPEAKS = 0.52;
 // One face for all of it, the game's own: every character the same width, so nothing it writes reflows as it changes.
@@ -77,7 +79,9 @@ function useClear(keep: RefObject<HTMLElement | null> | undefined, over: RefObje
   }, [keep, over]);
   return clear;
 }
-export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = null, onDone }: {
+export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = null, seen = false, onDone }: {
+  /** This time has been watched through before, on this machine: it may be skipped, and says how. Escape ends it any time. */
+  seen?: boolean;
   /** What is never covered while the screen still shows: the logo. @see useClear */
   keep?: RefObject<HTMLElement | null>;
   /** What the company's AI says as it comes down, a line after another, in its own colour; null, and it says nothing. @see AI_WARNINGS */
@@ -93,6 +97,8 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const [tick, setTick] = useState(0);
   // The seconds gone, by the clock and not by the frames counted: a page held back still ends on time.
   const [t, setT] = useState(0);
+  // How far a skip has been held, 0 to 1.
+  const [skip, setSkip] = useState(0);
   const start = useRef<number | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   // Where it looks, as of the frame: the pointer's place, read when the frame is counted.
@@ -110,10 +116,23 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
       setLook(pointer.current);
     }, TICK_MS);
     const move = (e: PointerEvent) => { pointer.current = { x: (e.clientX / window.innerWidth) * 2 - 1, y: (e.clientY / window.innerHeight) * 2 - 1 }; };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") done.current(); if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) return; e.stopPropagation(); e.preventDefault(); };
+    // (Space held, a time already watched: it is skipped. Let go of early, it is not.)
+    let held = 0, since = 0;
+    const letGo = () => { window.clearInterval(held); held = 0; setSkip(0); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") done.current();
+      if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) return;
+      e.stopPropagation(); e.preventDefault();
+      if (seen && e.key === " " && !e.repeat && !held) {
+        since = performance.now();
+        held = window.setInterval(() => { const f = (performance.now() - since) / (SKIP_SECONDS * 1000); if (f >= 1) { letGo(); done.current(); } else setSkip(f); }, 50);
+      }
+    };
+    const keyUp = (e: KeyboardEvent) => { if (e.key === " ") letGo(); };
+    window.addEventListener("keyup", keyUp, true);
     window.addEventListener("pointermove", move);
     window.addEventListener("keydown", key, true);
-    return () => { window.clearInterval(id); window.removeEventListener("pointermove", move); window.removeEventListener("keydown", key, true); };
+    return () => { window.clearInterval(id); window.clearInterval(held); window.removeEventListener("pointermove", move); window.removeEventListener("keydown", key, true); window.removeEventListener("keyup", keyUp, true); };
     // (The time it is does not change while it is shown.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -211,6 +230,12 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
     <div ref={root} data-breach={phase} data-breach-stage={stage} role="presentation"
       style={{ position: "fixed", inset: 0, zIndex: 9999, overflow: "hidden", cursor: "none", fontFamily: MONO, userSelect: "none", background: phase === "face" && !back ? "#000" : "transparent" }}>
       {layer}
+      {/* A TIME WATCHED BEFORE may be skipped: said small, in a corner, and filled as the key is held. */}
+      {seen && phase !== "snap" && (
+        <div data-breach-skip style={{ position: "absolute", right: "1.6vw", bottom: "1.6vh", zIndex: 5, whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(15px, 1.1vw)", color: "#8a8f92", opacity: skip > 0 ? 1 : 0.6 }}>
+          {`HOLD SPACE TO SKIP  ${"\u25b0".repeat(Math.round(skip * 6))}${"\u25b1".repeat(6 - Math.round(skip * 6))}`}
+        </div>
+      )}
       {/* THE SNAP: the screen a little lighter for a moment, and gone. Not a flash. */}
       {phase === "snap" && <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: 0.12 + 0.16 * force, animation: `ui-fade-in ${BREACH_SEQUENCE.snap}s ease-out reverse both` }} />}
     </div>,

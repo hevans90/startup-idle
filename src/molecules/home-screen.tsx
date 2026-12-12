@@ -15,7 +15,7 @@ import {
   BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
-import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, wallGone } from "../home/breaches";
+import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
@@ -462,6 +462,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
   // Which time this is: counted on this machine, and kept. @see STAGES
   const [wall, setWall] = useState<number | null>(null);
   const [again, setAgain] = useState<string | null>(null);
+  // Whether this time has been watched before, on this machine: then it may be skipped.
+  const [seen, setSeen] = useState(false);
   const agains = useRef(0);
   const screen = useRef<HTMLDivElement>(null);
   const breach = useCallback(() => {
@@ -469,7 +471,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
     // (No wall left to bring down: it is there already, and says one thing. Not counted. @see WallAfter)
     if (wallGone()) { noteAgain(); setAgain(againSay(agains.current++)); return; }
     // (The menu tears with it: as hard as this time tears, and no harder.)
-    const heard = !wallGone(), stage = nextBreach(), f = tearForce(stage);
+    const heard = !wallGone(), before = wallRecord().most, stage = nextBreach(), f = tearForce(stage);
+    setSeen(before >= stage);
     setWarns(heard ? aiWarning(stage).tear : null);
     tear({ strength: 0.4 + 2 * f, burst: 0.6 + 2 * f });
     setWall(stage);
@@ -640,7 +643,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
       {/* THE TEARING, BEGUN by the presses themselves: the same that the last press finishes, a share more a press. */}
       {wall == null && again == null && !calm && pokes > 0 && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} ask={ask} />}
       {again != null && <WallAfter line={again} name={save?.founder ?? null} onDone={() => { setAgain(null); claim(); }} />}
-      {wall != null && <WallBreach shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
+      {wall != null && <WallBreach seen={seen} shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
     </div>
   );
 }
