@@ -32,6 +32,8 @@ import { formatCurrency } from "../utils/money-utils";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { FIRE_SALE, failShutdown } from "../game/acquisition";
 import { ShutdownPuzzle } from "./shutdown-puzzle";
+import { askOpen, lastOpen } from "../home/seals";
+import { SealAsk } from "./seal-ask";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -80,6 +82,9 @@ export function AscensionCard() {
   useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
   // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
   useEffect(() => { if (value < 100) going.current = false; }, [value]);
+  // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
+  const sealing = useRef(false);
+  const [, sealed] = useState(0);
   if (cutting) return <ShutdownPuzzle onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
@@ -87,6 +92,9 @@ export function AscensionCard() {
   const onMap = useWorldStore.getState().playing;
   if (onMap && !sequenceDone(Date.now()))
     return sequenceProgress(Date.now()) <= 0 ? null : <Cinematic done={false} founderSpeaks={founderSpeaks} onSkip={() => { skipSequence(Date.now()); hushSwells(); }} />;
+  if (askOpen() || lastOpen()) sealing.current = true;
+  if (sealing.current)
+    return <Cinematic done founderSpeaks={founderSpeaks}><SealAsk onLater={() => useAscensionUiStore.getState().later()} onDone={() => { sealing.current = false; sealed((k) => k + 1); }} /></Cinematic>;
   const likely = traitForecast(log, 1)[0];
   const shutBefore = log.shutdowns > 0;
   const book = bookNow();
@@ -169,7 +177,7 @@ const RISK = "#ff3d3d";
 const CUT_CORNERS = "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)";
 
 /** A tile of the choice: chamfered, edged in its colour, dark within. */
-function Chamfer({ children }: { children: ReactNode }) {
+export function Chamfer({ children }: { children: ReactNode }) {
   return (
     <div className="p-px" style={{ background: "var(--asc-hot)", clipPath: CUT_CORNERS }}>
       <div className="flex h-full flex-col items-center px-7 py-2" style={{ background: "#0a0208", clipPath: CUT_CORNERS }}>{children}</div>
@@ -182,7 +190,7 @@ function Chamfer({ children }: { children: ReactNode }) {
  * the primary filled. One that cannot be taken back asks for a second press,
  * as the kit's own buttons do. @see Button confirm
  */
-const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
+export const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
   kind?: "primary" | "secondary" | "quiet" | "risk";
   confirm?: boolean;
   onPick: () => void;

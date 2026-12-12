@@ -36,6 +36,9 @@ export const SEALS: readonly Seal[] = [
   { n: 10, name: "The last", benefit: "", cost: "There is nothing between it and you.", ask: "", really: "" },
 ] as const;
 
+/** What stands where something would be said and is not: a bar a letter, the words' own lengths. */
+export const redacted = (text: string): string => text.replace(/[^\s]/g, "█");
+
 export const sealOf = (n: number): Seal => SEALS[Math.min(STAGES, Math.max(1, Math.floor(n))) - 1];
 
 const kept = (key: string): number => { try { return Math.max(0, Math.floor(Number(window.localStorage.getItem(key)) || 0)); } catch { return 0; } };
@@ -88,6 +91,11 @@ export function sealHeld(n: number): void {
 export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }
 /** THE RUN OVER: the next may have its own seal, and what was owed for this one has been paid. */
 export function runOver(): void { keep(ASKED_KEY, 0); keep(OFFER_KEY, 0); }
+
+/** THE LAST, FOUGHT FOR AND KEPT: how often. */
+const LAST_WON_KEY = "home-seal-last-won";
+export const lastWon = (): number => kept(LAST_WON_KEY);
+export const noteLastWon = (): void => keep(LAST_WON_KEY, lastWon() + 1);
 
 /** A diff read to its end; and whether it has been. */
 export const diffRead = (n: number): boolean => (kept(READ_KEY) & (1 << n)) !== 0;
