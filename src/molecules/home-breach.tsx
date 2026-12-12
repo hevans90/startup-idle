@@ -267,18 +267,22 @@ function shaken(kind: TearKind, p: number): { transform: string; filter?: string
  * left as they were — and the panel is its for as long as that line stands. @see aiParts
  */
 function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | null; /** How far through its seconds it is, 0 to 1; under 0, not yet. @see AI_SECONDS */ heard: number; tick: number; stage: number }) {
-  const told = warns && warns.length > 0 && heard >= 0 ? lineAt(warns, heard) : null;
-  if (!told || !warns) return null;
-  const { ai, its, same } = aiParts(warns[told.i]);
+  const told = warns && warns.length > 0 && heard >= 0 ? lineAt(warns, heard) : null, into = told?.into ?? 0;
+  const { ai, its, same } = aiParts(told && warns ? warns[told.i] : "");
   // (Said in the first part of its time; if it is to be taken, read, and then taken, and that read too.)
-  const typed = Math.min(1, told.into / (its ? 0.18 : 0.3)), over = its ? Math.min(1, Math.max(0, (told.into - 0.42) / 0.16)) : 0;
+  const typed = Math.min(1, into / (its ? 0.18 : 0.3)), over = its ? Math.min(1, Math.max(0, (into - 0.42) / 0.16)) : 0;
   const said = ai.slice(0, Math.ceil(ai.length * typed)), n = its ? Math.ceil(Math.max(ai.length, its.length) * over) : 0;
+  // THE TAKING IS HEARD, AND FELT: a different key from the AI's own, every few letters; and the panel knocked a
+  // little one way and the other as each goes.
+  const taking = over > 0 && over < 1;
+  useEffect(() => { if (taking && n % 3 === 0) breachSfx("relay", 0.45, 1, stage); }, [taking, n, stage]);
+  if (!told) return null;
   const share = over > 0 ? 0 : aiShare(stage), edge = over > 0 ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 6 < 3;
   const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
     <div data-breach-ai style={{
       // (At the foot of the screen, over the count: what is happening to the page is above it, and is not covered.)
-      position: "absolute", left: "50%", bottom: "15.5vh", transform: "translateX(-50%)", maxWidth: "92vw", fontFamily: READOUT, textAlign: "center", zIndex: 3,
+      position: "absolute", left: "50%", bottom: "15.5vh", transform: `translateX(-50%) translateX(${taking ? (n % 2 ? 3 : -3) : 0}px)`, maxWidth: "92vw", fontFamily: READOUT, textAlign: "center", zIndex: 3,
       color: AI, background: "rgba(8,4,16,0.96)", border: `1px solid ${edge}`, boxShadow: `0 0 30px color-mix(in srgb, ${edge} 45%, transparent)`,
     }}>
       <div style={{ ...small, display: "flex", justifyContent: "space-between", gap: "4ch", padding: "0.5vw 1.2vw", borderBottom: `1px solid ${edge}`, whiteSpace: "pre" }}>
