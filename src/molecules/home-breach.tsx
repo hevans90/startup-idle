@@ -260,7 +260,7 @@ function shaken(kind: TearKind, p: number): { transform: string; filter?: string
 }
 
 /**
- * THE AI, over all of it and none of it the machine's alarms: its own line, its own colour, in the middle of the
+ * THE AI, under all of it and none of it the machine's alarms: its own line, its own colour, at the foot of the
  * screen — asking, then telling, then past either. Written out as it is said. And under what it says, what it is
  * said WITH: the AI runs on what is behind the wall, and the panel says so, and how much of the message is whose.
  * When a line has been said and read, it is written over from the left in red — the words the two have in common
@@ -277,8 +277,9 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
   const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
     <div data-breach-ai style={{
-      position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", maxWidth: "92vw", fontFamily: READOUT, textAlign: "center", zIndex: 3,
-      color: AI, background: "rgba(8,4,16,0.94)", border: `1px solid ${edge}`, boxShadow: `0 0 0 100vmax rgba(8,4,16,0.3), 0 0 44px color-mix(in srgb, ${edge} 55%, transparent)`,
+      // (At the foot of the screen, over the count: what is happening to the page is above it, and is not covered.)
+      position: "absolute", left: "50%", bottom: "15.5vh", transform: "translateX(-50%)", maxWidth: "92vw", fontFamily: READOUT, textAlign: "center", zIndex: 3,
+      color: AI, background: "rgba(8,4,16,0.96)", border: `1px solid ${edge}`, boxShadow: `0 0 30px color-mix(in srgb, ${edge} 45%, transparent)`,
     }}>
       <div style={{ ...small, display: "flex", justifyContent: "space-between", gap: "4ch", padding: "0.5vw 1.2vw", borderBottom: `1px solid ${edge}`, whiteSpace: "pre" }}>
         <span>
@@ -288,7 +289,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
         </span>
         <span style={{ color: stage >= 4 || over > 0 ? RED : AI, opacity: stage >= 4 || over > 0 ? 1 : 0.7 }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
       </div>
-      <div style={{ padding: "1.2vw 2.4vw", fontSize: "max(30px, 3.2vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
+      <div style={{ padding: "0.7vw 2vw", fontSize: "max(24px, 2.3vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
         <span style={{ position: "relative", display: "inline-block", textAlign: "left", whiteSpace: "pre" }}>
           <span aria-hidden style={{ visibility: "hidden" }}>{"> " + (its && its.length > ai.length ? its : ai) + "█"}</span>
           <span data-breach-ai-line style={{ position: "absolute", left: 0, top: 0 }}>

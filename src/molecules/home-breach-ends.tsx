@@ -265,7 +265,7 @@ function Agents({ p, stage }: P) {
     <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15, display: "flex", flexDirection: "column" }}>
       <div style={{ fontSize: "1.7em", color: taken > n / 2 ? RED : AI, textShadow: `0 0 8px ${taken > n / 2 ? RED : AI}`, whiteSpace: "pre" }}>{`SUB-AGENTS  //  ${n} STARTED TO HOLD THE SEAL`}</div>
       <div style={{ whiteSpace: "pre", marginTop: "0.6vh" }}><span style={{ color: AI }}>{`ANSWER TO THE AI: ${String(n - taken).padStart(3, " ")}`}</span><span style={{ color: RED }}>{`     ANSWER TO IT: ${String(taken).padStart(3, " ")}`}</span></div>
-      <div style={{ flex: 1, margin: "2vh 0 30vh", display: "grid", gridTemplateColumns: `repeat(${side}, 1fr)`, gridTemplateRows: `repeat(${side}, 1fr)`, gap: gen >= 4 ? 2 : 5, minHeight: 0 }}>
+      <div style={{ flex: 1, margin: "2vh 0 38vh", display: "grid", gridTemplateColumns: `repeat(${side}, 1fr)`, gridTemplateRows: `repeat(${side}, 1fr)`, gap: gen >= 4 ? 2 : 5, minHeight: 0 }}>
         {its.map((red, i) => (
           <div key={`${gen}-${i}`} style={{ border: `1px solid ${red ? RED : AI}`, background: red ? "rgba(255,10,46,0.22)" : "rgba(180,140,255,0.08)", color: red ? RED : AI, overflow: "hidden", whiteSpace: "pre", padding: gen <= 2 ? "0.3vw 0.6vw" : 0, fontSize: gen <= 1 ? "1em" : gen === 2 ? "0.8em" : "0.6em", textAlign: gen > 2 ? "center" : "left", lineHeight: 1.1 }}>
             {gen <= 2 ? `AGENT ${String(i + 1).padStart(2, "0")}\n${red ? "MINE" : "HOLDING"}` : gen === 3 ? (red ? "IT" : "AI") : ""}
