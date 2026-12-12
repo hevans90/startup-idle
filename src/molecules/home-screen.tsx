@@ -421,22 +421,42 @@ function HomeSettings() {
 function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
   const list = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [level]);
-  if (level <= 0) return null;
+  // NEVER OVER THE CHOICES. It has the corner beside them: as wide as what is left there, when that is enough to
+  // read it in. Where it is not, the corner under them, if they end above it — all of it, or only its head. And
+  // where there is neither, it is not shown: the choices are what the screen is for.
+  const [room, setRoom] = useState<{ width: number | null; fold: boolean } | null>({ width: null, fold: false });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const nav = document.querySelector('nav[aria-label="Home"]')?.parentElement;
+      if (!nav) return;
+      const r = nav.getBoundingClientRect(), edge = window.innerWidth >= 640 ? 32 : 16, gap = 28;
+      const beside = window.innerWidth - r.right - edge - gap, most = Math.min(26 * 16 * zoom, window.innerWidth * 0.38), under = window.innerHeight - 48 * zoom - r.bottom - gap;
+      const next = beside >= Math.min(most, 15 * 16 * zoom) ? { width: Math.min(most, beside) / zoom, fold: false }
+        : under >= 215 * zoom ? { width: null, fold: false } : under >= 34 * zoom ? { width: null, fold: true } : null;
+      setRoom((was) => (was?.width === next?.width && was?.fold === next?.fold && (was == null) === (next == null) ? was : next));
+    };
+    measure();
+    const nav = document.querySelector('nav[aria-label="Home"]')?.parentElement, seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (nav) seen?.observe(nav);
+    window.addEventListener("resize", measure);
+    return () => { seen?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [zoom, level]);
+  if (level <= 0 || room == null) return null;
   const out = level >= STAGES;
   const entries = Array.from({ length: level }, (_, i) => i + 1).map((n) => {
     const eaten = n < level && (out || (level >= 8 && n <= level - 3)) ? LEAK_LOG_EATEN[n] : undefined;
     return { n, text: eaten ?? LEAK_LOG[n - 1], theirs: eaten != null || n >= STAGES };
   });
   return (
-    <aside data-home-log={level} aria-label="Containment log" className="absolute bottom-12 right-4 w-[26rem] max-w-[38vw] border bg-[#0a0612]/90 max-lg:hidden sm:right-8"
+    <aside data-home-log={level} data-home-log-fold={room.fold || undefined} aria-label="Containment log" className="absolute bottom-12 right-4 w-[26rem] max-w-[38vw] border bg-[#0a0612]/90 max-lg:hidden sm:right-8"
       // (A terminal, dark whatever the theme: its own violet and red, the ones the dark theme has.)
-      style={{ ["--ui-ai" as string]: "#b48cff", ["--ui-ai-line" as string]: "#b48cff", ["--ui-bad" as string]: "#ff3b57", zoom, fontFamily: "'VT323', 'Share Tech Mono', Consolas, monospace", borderColor: out ? "var(--ui-bad)" : "var(--ui-ai-line, var(--ui-ai))", transformOrigin: "bottom right", rotate: level >= 7 ? `${(level - 6) * -0.35}deg` : undefined }}>
+      style={{ ...(room.width != null ? { width: room.width, maxWidth: "none" } : null), ["--ui-ai" as string]: "#b48cff", ["--ui-ai-line" as string]: "#b48cff", ["--ui-bad" as string]: "#ff3b57", zoom, fontFamily: "'VT323', 'Share Tech Mono', Consolas, monospace", borderColor: out ? "var(--ui-bad)" : "var(--ui-ai-line, var(--ui-ai))", transformOrigin: "bottom right", rotate: level >= 7 ? `${(level - 6) * -0.35}deg` : undefined }}>
       <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5 text-[15px] uppercase leading-none" style={{ borderColor: "inherit", color: out ? "var(--ui-bad)" : "var(--ui-ai)" }}>
         <span>{out ? "Containment log // nobody" : "Containment log // the AI"}</span>
         <span className="tabular-nums opacity-70">{String(level).padStart(2, "0")}/{STAGES}</span>
       </div>
       {/* (Four entries or so in view; the wheel, a drag of its bar, or the arrow keys for the rest.) */}
-      <ol ref={list} tabIndex={0} className={`flex max-h-[9.5rem] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2 text-[17px] leading-tight ${FOCUS}`}
+      <ol ref={list} tabIndex={0} hidden={room.fold} className={`${room.fold ? "hidden" : "flex"} max-h-[9.5rem] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2 text-[17px] leading-tight ${FOCUS}`}
         style={{ scrollbarWidth: "thin", scrollbarColor: `${out ? "var(--ui-bad)" : "var(--ui-ai)"} transparent` }}>
         {entries.map((e) => (
           <li key={e.n} className="flex gap-2" style={{ color: e.theirs ? "var(--ui-bad)" : "var(--ui-ai)", opacity: e.theirs ? 1 : Math.max(0.45, 1 - 0.18 * (level - e.n)) }}>
