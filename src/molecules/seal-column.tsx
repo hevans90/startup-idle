@@ -18,14 +18,14 @@ import { STAGES, containmentLeft } from "../home/breach-art";
 import { SEALS, heldTimes, sealState, type Seal, type SealState } from "../home/seals";
 import { Text } from "../ui/console";
 
-/** The face it is typed in: the one the rest of what has got out is. @see HomeLeak */
-const TYPED = "ui-monospace, Consolas, 'Courier New', monospace";
-const READOUT = "'VT323', 'Share Tech Mono', Consolas, monospace";
+/** The face it is typed in: the terminal's, as the containment log is. */
+const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
+const READOUT = TYPED;
 const REVEALED_KEY = "home-seals-revealed";
 const INK: Record<SealState, string> = { intact: "var(--ui-console)", next: "var(--ui-ai)", held: "var(--ui-console)", broken: "var(--ui-bad)" };
 const STATE_SAYS: Record<SealState, string> = { intact: "Holding", next: "Asked next", held: "Held", broken: "Broken" };
 /** A seal is four lines of type: three of box and one of the line they are on. So high, at the least and the most. */
-const LINES = 4, PITCH = { least: 34, most: 58 };
+const LINES = 4, PITCH = { least: 40, most: 68 };
 /** How wide its box must be to be shown at all, and to have its words beside it. In its own measure. */
 const LEAST = 236, WORDS = 318, GAP = 24, EDGE = 10;
 const JUNK = "#%&$/\\?!;";
@@ -127,7 +127,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
           onPointerLeave={() => setOpen(null)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(null); }}
           onKeyDown={(e) => { if (e.key === "Escape") setOpen(null); }}>
           {/* WHAT IT IS, over the first of them: a line of the same type. */}
-          <div className="truncate whitespace-pre pb-[0.5em] font-bold text-fg-faint" style={{ color: out ? INK.broken : undefined }}>
+          <div className="truncate whitespace-pre pb-[0.5em] text-fg-faint" style={{ color: out ? INK.broken : undefined }}>
             {known ? `:: SEALS ${String(STAGES - broken).padStart(2, "0")}/${STAGES} HOLD${words ? ` :: ${containmentLeft(broken)}%` : ""}` : <Blocks text=":: seals sealed" />}
           </div>
           <ol className="relative flex flex-col">
@@ -162,7 +162,7 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
       <button type="button" onPointerEnter={onOpen} onFocus={onOpen} onClick={onOpen}
         aria-label={named ? `Seal ${seal.n}, ${seal.name}: ${STATE_SAYS[state].toLowerCase()}` : `Seal ${seal.n}: redacted`} aria-describedby="seal-card"
         className="group pointer-events-auto flex w-full cursor-help items-start gap-[1.2em] text-left outline-none">
-        <span aria-hidden className="shrink-0 whitespace-pre font-bold transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+        <span aria-hidden className="shrink-0 whitespace-pre transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
           style={{ color: ink, opacity: !known ? 0.5 : state === "intact" ? 0.38 : broken ? 0.9 : 1 }}>
           {lines.join("\n")}{"\n"}
           {/* (The line they are on: whole between two that hold, and not, under one that does not.) */}
@@ -171,9 +171,9 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
         {/* BESIDE IT, where there is the room: its name, how it stands, and what it gives. */}
         {words && (
           <span className="flex min-w-0 flex-1 flex-col whitespace-pre transition-opacity duration-150" style={{ opacity: hushed ? 0.15 : 1 }}>
-            <span className="truncate font-bold uppercase" style={{ color: ink, opacity: !known ? 0.6 : state === "intact" ? 0.55 : 1 }}>
+            <span className="truncate uppercase" style={{ color: ink, opacity: !known ? 0.6 : state === "intact" ? 0.55 : 1 }}>
               {named ? word(seal.name) : <Blocks text={seal.name} />}
-              {known && state !== "intact" && <span className="font-normal opacity-70">{` -- ${STATE_SAYS[state]}`}</span>}
+              {known && state !== "intact" && <span className="opacity-70">{` -- ${STATE_SAYS[state]}`}</span>}
             </span>
             <span className={twMerge("line-clamp-2 whitespace-normal", !known ? "text-fg-faint" : state === "next" ? "text-ai" : "text-fg-faint")}>
               {named && seal.benefit ? word(seal.benefit) : <Blocks text={seal.benefit || "nothing is offered for this"} />}
