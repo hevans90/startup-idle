@@ -1,7 +1,7 @@
 # Breaches as the endgame
 
-Status: proposal. Nothing here is built. Numbers are starting points, and the hooks named must be checked
-against the systems they belong to before wiring (see "Not yet checked").
+Status: the core is built; see "What is built" at the end for what is, what differs from this plan, and
+what is not done.
 
 ## The shape
 
@@ -207,3 +207,41 @@ that the meter's last stage is a usable hook for the Ask; how the Ask sits with 
 `plans/ai-takeover.md` and `plans/ascension-overhaul.md`, which own that ground; that the shutdown
 puzzle's pure board can take an added rule without a rewrite; that the prestige store is where
 generation and weights persist; and that the modifier system can take a per-seal entry.
+
+## What is built
+
+Built, in this order, a commit each:
+
+- The ten seals, named, with their state kept on this machine (`src/home/seals.ts`): one a run, approved, held
+  or taken; the offer; diffs read.
+- Their effects in the game: agent cost, agent output, Weights an Ascension, the meter's rate, what a sale takes
+  off the meter, and on the board its speed and the firewalls.
+- The fight (`src/game/seal-fight.ts`, on `ShutdownPuzzle`): a rule a seal, and the last with all of them.
+- The Ask (`src/molecules/seal-ask.tsx`), before the Ascension's own choice; the breach played over the game.
+- The seal column down the left of the start screen (`src/molecules/seal-column.tsx`), redacted until the first.
+- The logo breaks the first seal only.
+- Achievements for holding, reading, and the last.
+
+Where it differs from the plan above:
+
+- **The Ask does not end the run.** It is answered first, at the meter's 100%, and then the Ascension's own
+  choices follow as they always did (talk it through, shut it down, not yet). "One a run" is kept by a flag the
+  Ascension clears.
+- **State is per machine, not per save**, with the count the menu already kept: the achievements and the menu
+  read it without the game loaded, and a reset was never meant to clear it.
+- **Benefits and costs are the ones the game has a chokepoint for** (the table in `seals.ts`), not the list
+  above: no autonomous acts, nothing spent on its own.
+- **The fight's rules are lighter than the table above**: the budget is a count of turns, not the run's money;
+  "more of them" is its turns coming faster, not three cores; the ninth is less time and wider surges, not four
+  uplinks. The run does not yet carry anything into the fight.
+- **A held seal's cost is shown** on its card, as the plan says; it is not in force.
+- **Under Calm** the fight has twice the time, not a move count.
+
+Not done:
+
+- Putting a seal back for Weights between runs. The menu's hold-to-revert and the old code still do that.
+- The tenth's true ending and the mode it unlocks: winning it keeps the seal and pays, and it can be fought
+  again; that is all.
+- Seal benefits in the modifier popovers (the meter's "what moves it" does list "Broken seals").
+- The column on a narrow window: it is not shown under 1024 wide.
+- Balance. None of the numbers has been played.
