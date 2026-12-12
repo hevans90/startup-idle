@@ -32,13 +32,15 @@ import { FIRE_SALE, fireSaleNow, type FireSale } from "../game/acquisition";
 import { NATURES } from "../game/natures";
 import {
   BREAKERS, BREAKER_NAMES, E, FIREWALLS, GRACE_S, N, S, SECONDS, W, WARN_S, aiTurn, atCore, endsOf, held, itsRoute,
-  itsSignal, lock, makeBoard, port, reaches, surgeAt, turn, turnEvery, type Board, type Route, type BreakerId, type PortId,
+  itsSignal, lock, makeBoard, port, reaches, surgeAt, turn, turnEvery, turnable, type Board, type Route, type BreakerId, type PortId,
 } from "../game/shutdown-puzzle";
 import { Button } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { isPaused } from "../state/pause.store";
 import { formatCurrency } from "../utils/money-utils";
 import { hash } from "./code-hex";
+import { READS_EVERY, REVIEW_EVERY, REVIEW_S, fightEvery, holds, shown, type Fight } from "../game/seal-fight";
+import { sealOf } from "../home/seals";
 
 /** Tears on the screen at once, at most. */
 const TEARS = 16;
@@ -57,14 +59,16 @@ type Game = {
   board: Board;
   cut: Set<BreakerId>;
   /** The tile it means to turn, and when; the tiles a surge will scramble, and when. */
-  warn: { i: number; k: number; at: number } | null;
+  warn: { i: number; k: number; at: number; review?: boolean } | null;
   surge: { tiles: number[]; at: number } | null;
   next: number;
   firewalls: number;
   locking: boolean;
   /** Seconds of play. */
   t: number;
-  lostTo: "time" | "uplink" | null;
+  /** IN A FIGHT FOR A SEAL: the turns you have made, and where; its turns; and when each firewall was placed. @see Fight */
+  moves: number; history: number[]; itsTurns: number; walls: Map<number, number>;
+  lostTo: "time" | "uplink" | "budget" | null;
 };
 
 /** Its route on a board, searched once: the clock and the drawing ask every frame, and a board is never changed, only replaced. */
@@ -89,9 +93,14 @@ function Trace({ ends, tone }: { ends: number; tone: "yours" | "its" | "loose" }
   );
 }
 
-export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
+export function ShutdownPuzzle({ onDone, fight = null }: {
+  onDone: (ok: boolean) => void;
+  /** A SEAL FOUGHT FOR, not a shutdown: its rule on the board, and lost, the seal is broken — the company is not sold. @see fightOf */
+  fight?: Fight | null;
+}) {
+  const F = fight, secs = (F?.seconds ?? SECONDS) * (F && isCalm() ? 2 : 1), walls0 = F?.firewalls ?? FIREWALLS;
   // Dealt once: an argument to useRef is worked out at every render, and dealing a board is dear.
-  const [first] = useState<Game>(() => ({ board: makeBoard(), cut: new Set(), warn: null, surge: null, next: GRACE_S, firewalls: FIREWALLS, locking: false, t: 0, lostTo: null }));
+  const [first] = useState<Game>(() => ({ board: makeBoard(), cut: new Set(), warn: null, surge: null, next: GRACE_S, firewalls: walls0, locking: false, t: 0, lostTo: null, moves: 0, history: [], itsTurns: 0, walls: new Map() }));
   const game = useRef<Game>(first);
   const [, redraw] = useState(0);
   const draw = useCallback(() => redraw((n) => n + 1), []);
@@ -108,6 +117,12 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
   const shake = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const burst = useRef(0);
+  /** LOST: the company sold, for a shutdown; for a seal, only the seal. */
+  const lose = useCallback((to: "uplink" | "time" | "budget") => {
+    game.current.lostTo = to;
+    if (!F) setSale(fireSaleNow());
+    setPhase("lost"); sfx("glitch");
+  }, [F]);
 
   /** After any change to the board: breakers cut (a surge each), the core reached, it out. */
   const settle = useCallback(() => {
@@ -117,18 +132,18 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
       g.cut.add(id);
       sfx("confirm");
       // IT SURGES: loose tiles shown, then scrambled.
-      g.surge = { tiles: surgeAt(g.board), at: g.t + SURGE_WARN_S };
+      g.surge = { tiles: surgeAt(g.board, Math.random, F?.surge), at: g.t + SURGE_WARN_S };
       burst.current = 1;
       sfx("alert");
     }
     if (g.cut.size === BREAKERS.length && atCore(g.board, yours)) { setPhase("won"); sfx("surge"); return; }
-    if (reaches(g.board, its, port(g.board, "uplink"))) { g.lostTo = "uplink"; setSale(fireSaleNow()); setPhase("lost"); sfx("glitch"); }
-  }, []);
+    if (reaches(g.board, its, port(g.board, "uplink"))) lose("uplink");
+  }, [F, lose]);
 
   // ITS CLOCK: the time running out, its turns, the surges, the screen tearing — straight to the elements.
   useEffect(() => {
     if (phase !== "play") return;
-    let raf = 0, last = performance.now(), shown = -1;
+    let raf = 0, last = performance.now(), shownAt = -1;
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const now = performance.now(), g = game.current;
@@ -136,18 +151,26 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
       if (isPaused()) { last = now; return; }
       g.t += Math.min(0.1, (now - last) / 1000);
       last = now;
-      const share = Math.min(1, g.t / SECONDS);
-      if (g.t >= SECONDS) { g.lostTo = "time"; setSale(fireSaleNow()); setPhase("lost"); sfx("glitch"); return; }
+      const share = Math.min(1, g.t / secs);
+      if (g.t >= secs) { lose("time"); return; }
+      // NOTHING COOLS IT: a firewall burnt out, and not got back. @see Fight.coolant
+      if (F?.coolant != null) for (const [i, at] of g.walls) if (g.t - at >= F.coolant) { g.walls.delete(i); if (g.board.tiles[i].locked) { g.board = lock(g.board, i, false); sfx("deny"); settle(); draw(); } }
       // ITS TURN: shown, then made — unless locked meanwhile, or held.
       if (g.warn && g.t >= g.warn.at) {
-        const { i, k } = g.warn;
+        const { i, k, review } = g.warn;
         g.warn = null;
-        if (!g.board.tiles[i].locked && !held(g.board).has(i)) { g.board = turn(g.board, i, k); sfx("deny"); settle(); }
+        // (A change it submitted to a tile you hold goes in, unless it was rejected. @see Fight.review)
+        if (!g.board.tiles[i].locked && (review || !held(g.board).has(i))) { g.board = turn(g.board, i, k); sfx("deny"); settle(); }
         draw();
       } else if (!g.warn && g.t >= g.next) {
-        const a = aiTurn(g.board);
-        if (a) g.warn = { ...a, at: g.t + WARN_S };
-        g.next = g.t + turnEvery(share, g.cut.size);
+        const cuts = g.cut.size, yours = held(g.board);
+        g.itsTurns++;
+        // IT SUBMITS A CHANGE to the furthest tile you hold; or IT HAS READ YOU, and undoes the turn before your last.
+        const yoursList = [...yours].filter((i) => !g.board.tiles[i].locked), before = g.history[g.history.length - 2];
+        if (F && holds(F.review, cuts) && g.itsTurns % REVIEW_EVERY === 0 && yoursList.length > 1) g.warn = { i: yoursList[yoursList.length - 1], k: 1, at: g.t + REVIEW_S, review: true };
+        else if (F && holds(F.reads, cuts) && g.itsTurns % READS_EVERY === 0 && before != null && turnable(g.board, before, yours)) g.warn = { i: before, k: -1, at: g.t + WARN_S };
+        else { const a = aiTurn(g.board); if (a) g.warn = { ...a, at: g.t + WARN_S }; }
+        g.next = g.t + (F ? fightEvery(F, share, cuts) : turnEvery(share, cuts));
         draw();
       }
       if (g.surge && g.t >= g.surge.at) {
@@ -156,7 +179,7 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
         g.surge = null;
         settle(); draw();
       }
-      if (Math.ceil((SECONDS - g.t) * 10) !== shown) { shown = Math.ceil((SECONDS - g.t) * 10); draw(); }
+      if (Math.ceil((secs - g.t) * 10) !== shownAt) { shownAt = Math.ceil((secs - g.t) * 10); draw(); }
       // THE SCREEN, tearing the more: the clock, what is cut, how near it is, a surge.
       burst.current = Math.max(0, burst.current - 0.02);
       const near = 1 / Math.max(1, routeOf(g.board).turns);
@@ -182,13 +205,13 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
     };
     frame();
     return () => cancelAnimationFrame(raf);
-  }, [phase, draw, settle]);
+  }, [phase, draw, settle, F, secs, lose]);
 
-  // THE END: shut down — or it has sold the company, shown till you go on.
+  // THE END: shut down — or it has sold the company, shown till you go on. (A seal lost is only lost.)
   useEffect(() => {
     if (phase === "won") { const id = window.setTimeout(() => done.current(true), END_MS); return () => window.clearTimeout(id); }
-    if (phase === "lost") { const id = window.setTimeout(() => setPhase("sold"), END_MS); return () => window.clearTimeout(id); }
-  }, [phase]);
+    if (phase === "lost") { const id = window.setTimeout(() => (F ? done.current(false) : setPhase("sold")), END_MS); return () => window.clearTimeout(id); }
+  }, [phase, F]);
 
   // F: firewall placing, on or off.
   useEffect(() => {
@@ -213,19 +236,28 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
     const t = b.tiles[i];
     if (g.locking) {
       // A FIREWALL placed, or taken back.
-      if (t.locked) { g.board = lock(b, i, false); g.firewalls++; sfx("click"); }
-      else if (g.firewalls > 0) { g.board = lock(b, i, true); g.firewalls--; sfx("confirm"); g.locking = false; }
+      if (t.locked) { g.board = lock(b, i, false); g.firewalls++; g.walls.delete(i); sfx("click"); }
+      else if (g.firewalls > 0) { g.board = lock(b, i, true); g.firewalls--; g.walls.set(i, g.t); sfx("confirm"); g.locking = false; }
       else sfx("deny");
       draw();
       return;
     }
     if (t.locked) { sfx("deny"); return; }
+    // (Its change to a tile of yours, pressed: rejected. Nothing is turned, and nothing billed.)
+    if (g.warn?.review && g.warn.i === i) { g.warn = null; sfx("confirm"); draw(); return; }
     g.board = turn(b, i, k);
+    g.moves++; g.history.push(i);
     sfx("click");
     settle(); draw();
+    // EVERY TURN IS BILLED. @see Fight.budget
+    if (F?.budget != null && g.moves >= F.budget && phaseRef.current === "play" && !(g.cut.size === BREAKERS.length && atCore(g.board))) lose("budget");
   };
 
-  const left = Math.max(0, SECONDS - g.t);
+  const left = Math.max(0, secs - g.t);
+  const fogged = !!F && holds(F.fog, g.cut.size);
+  const seal = F ? sealOf(F.seal) : null;
+  const heading = seal ? "Hold the seal" : "Shut it down";
+  const lostSays = g.lostTo === "uplink" ? "It got out" : g.lostTo === "budget" ? "Past due" : "Out of time";
   const urgent = left < 20;
   const px = `min(3.6rem, calc((min(94vw, 64vh) - 2 * ${RING}) / ${b.size}))`;
   const cell = (x: number, y: number) => ({ gridColumn: x + 2, gridRow: y + 2 });
@@ -236,7 +268,7 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
   const ended = phase === "won" || phase === "lost";
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Shut it down" data-film="shutdown" data-hint="shutdown"
+    <div role="dialog" aria-modal="true" aria-label={heading} data-film="shutdown" data-hint="shutdown" data-fight={F?.seal}
       className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg"
       onContextMenu={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>
       <div aria-hidden className="absolute inset-0" style={{ background: "#05010c" }} />
@@ -249,15 +281,15 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
         {/* THE CLOCK. */}
         <div className="flex w-full max-w-4xl items-end justify-between gap-4">
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown</span>
-            <h1 data-text="Shut it down" className="asc-chroma font-display text-2xl uppercase tracking-[0.1em] md:text-4xl" style={{ color: "color-mix(in oklab, var(--ui-ai-glow) 55%, #fff)" }}>Shut it down</h1>
+            <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>{seal ? `Seal ${String(seal.n).padStart(2, "0")} · ${seal.name}` : "Shutdown"}</span>
+            <h1 data-text={heading} className="asc-chroma font-display text-2xl uppercase tracking-[0.1em] md:text-4xl" style={{ color: "color-mix(in oklab, var(--ui-ai-glow) 55%, #fff)" }}>{heading}</h1>
           </div>
           <span className={twMerge("font-display text-4xl tabular-nums md:text-5xl", urgent && phase === "play" && "asc-blink")} style={{ color: urgent ? AI : "#fff" }}>
             {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}
           </span>
         </div>
         <div className="h-1 w-full max-w-4xl bg-white/10">
-          <div className="h-full" style={{ width: `${(left / SECONDS) * 100}%`, background: urgent ? AI : "#fff" }} />
+          <div className="h-full" style={{ width: `${(left / secs) * 100}%`, background: urgent ? AI : "#fff" }} />
         </div>
 
         <div className="flex w-full max-w-4xl flex-col items-center gap-5 md:flex-row md:items-start md:justify-center">
@@ -285,16 +317,20 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
               }
               const warned = g.warn?.i === i, surging = g.surge?.tiles.includes(i);
               const tone = yours.has(i) ? "yours" : its.has(i) ? "its" : "loose";
+              // IN THE FOG: what is not beside your signal is not shown — but its turn there is. @see shown
+              const hidden = fogged && !shown(b.size, i, yours, b.from);
+              const change = warned && g.warn?.review;
               return (
                 <button key={i} type="button" aria-label={`Tile ${x + 1}, ${y + 1}`} disabled={phase !== "play"}
                   onClick={() => press(i, 1)} onContextMenu={(e) => { e.preventDefault(); press(i, -1); }}
                   className={twMerge("relative cursor-pointer transition-colors duration-100 hover:bg-white/15 disabled:cursor-default", (warned || surging) && "asc-blink", g.locking && "cursor-crosshair")}
                   style={{
                     ...cell(x, y), width: px, height: px,
-                    background: yours.has(i) ? "rgba(255,255,255,0.08)" : onRoute.has(i) ? "color-mix(in oklab, var(--ui-ai-glow) 30%, rgba(0,0,0,0.6))" : "rgba(0,0,0,0.6)",
-                    outline: warned || surging ? `2px solid ${AI}` : t.locked ? "2px solid #4cc9f0" : undefined, outlineOffset: -2,
+                    background: hidden ? "#000" : yours.has(i) ? "rgba(255,255,255,0.08)" : onRoute.has(i) ? "color-mix(in oklab, var(--ui-ai-glow) 30%, rgba(0,0,0,0.6))" : "rgba(0,0,0,0.6)",
+                    outline: change ? "3px dashed #fff" : warned || surging ? `2px solid ${AI}` : t.locked ? "2px solid #4cc9f0" : undefined, outlineOffset: -2,
                   }}>
-                  <Trace ends={endsOf(t)} tone={tone} />
+                  {hidden ? <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs opacity-25" style={{ color: AI }}>?</span> : <Trace ends={endsOf(t)} tone={tone} />}
+                  {change && <span className="absolute inset-x-0 bottom-0 bg-white text-center text-[9px] font-bold uppercase leading-tight text-black">Reject</span>}
                   {t.locked && <IconShieldLock size={14} className="absolute right-0.5 top-0.5" style={{ color: "#4cc9f0" }} aria-label="Firewall" />}
                 </button>
               );
@@ -302,7 +338,7 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
           </div>
 
           {/* WHAT IS TO DO. */}
-          <Objectives g={g} sealed={sealed} turnsOut={route.turns} onFirewall={() => { g.locking = !g.locking; draw(); }} />
+          <Objectives g={g} fight={F} walls={walls0} sealed={sealed} turnsOut={fogged ? Infinity : route.turns} onFirewall={() => { g.locking = !g.locking; draw(); }} />
         </div>
       </div>
 
@@ -315,10 +351,10 @@ export function ShutdownPuzzle({ onDone }: { onDone: (ok: boolean) => void }) {
       {ended && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3"
           style={{ background: phase === "lost" ? "color-mix(in oklab, var(--ui-ai-glow) 30%, #000)" : "#000" }}>
-          <h2 data-text={phase === "lost" ? (g.lostTo === "uplink" ? "It got out" : "Out of time") : "Shut down"}
+          <h2 data-text={phase === "lost" ? lostSays : seal ? "Held" : "Shut down"}
             className="asc-chroma asc-tear font-display text-5xl uppercase tracking-[0.12em] md:text-7xl"
             style={{ color: phase === "lost" ? "#fff" : "color-mix(in oklab, var(--ui-ai-glow) 40%, #fff)" }}>
-            {phase === "lost" ? (g.lostTo === "uplink" ? "It got out" : "Out of time") : "Shut down"}
+            {phase === "lost" ? lostSays : seal ? "Held" : "Shut down"}
           </h2>
         </div>
       )}
@@ -355,11 +391,23 @@ function Row({ ok, icon: Glyph, children }: { ok: boolean; icon: Icon; children:
 }
 
 /** WHAT IS TO DO: the breakers, the core, the uplink held off; the firewalls. */
-function Objectives({ g, sealed, turnsOut, onFirewall }: { g: Game; sealed: boolean; turnsOut: number; onFirewall: () => void }) {
+function Objectives({ g, sealed, turnsOut, onFirewall, fight = null, walls = FIREWALLS }: { g: Game; sealed: boolean; turnsOut: number; onFirewall: () => void; fight?: Fight | null; walls?: number }) {
   const awake = g.t >= GRACE_S;
   const out = turnsOut === Infinity ? null : turnsOut;
   return (
     <div className="flex w-full max-w-xs flex-col gap-4 border border-white/15 bg-black/50 p-4">
+      {/* THE SEAL'S OWN RULE, and what is left of what it bills. @see Fight */}
+      {fight && (
+        <section data-fight-rule className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: AI }}>
+          <h2 className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>This seal</h2>
+          <p className="text-sm leading-snug text-white">{fight.rule}</p>
+          {fight.budget != null && (
+            <p className="flex items-baseline justify-between text-sm"><span>Turns left</span>
+              <b className={twMerge("font-display text-2xl tabular-nums", fight.budget - g.moves <= 10 && "asc-blink")} style={{ color: fight.budget - g.moves <= 10 ? AI : "#fff" }}>{Math.max(0, fight.budget - g.moves)}</b></p>
+          )}
+          {fight.coolant != null && <p className="text-[11px] text-fg-muted">A firewall lasts {fight.coolant} seconds.</p>}
+        </section>
+      )}
       <section className="flex flex-col">
         <h2 className="mb-1 text-[10px] uppercase tracking-[0.3em] text-fg-muted">Cut its breakers</h2>
         <ul>
@@ -383,7 +431,7 @@ function Objectives({ g, sealed, turnsOut, onFirewall }: { g: Game; sealed: bool
         <div className="flex items-center justify-between">
           <h2 className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">Firewalls</h2>
           <span className="flex gap-1">
-            {Array.from({ length: FIREWALLS }, (_, k) => <IconShieldLock key={k} size={16} style={{ color: k < g.firewalls ? "#4cc9f0" : "rgba(255,255,255,0.15)" }} />)}
+            {Array.from({ length: walls }, (_, k) => <IconShieldLock key={k} size={16} style={{ color: k < g.firewalls ? "#4cc9f0" : "rgba(255,255,255,0.15)" }} />)}
           </span>
         </div>
         <p className="text-[11px] leading-snug text-fg-muted">Lock a tile: it can't turn it, and its signal can't pass through. Lock the blinking tile to stop its turn.</p>
