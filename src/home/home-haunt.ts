@@ -178,7 +178,7 @@ export const POKES = 5;
  */
 export type LastPress = "click" | "key" | "hold" | "word";
 export const lastPress = (stage: number): LastPress => (stage <= 3 ? "click" : stage <= 6 ? "key" : stage <= 9 ? "hold" : "word");
-export const LAST_PRESS_ASKS: Record<LastPress, string> = { click: "", key: "PRESS Y", hold: "HOLD Y", word: "TYPE YES" };
+export const LAST_PRESS_ASKS: Record<LastPress, string> = { click: "", key: "PRESS Y OR CLICK", hold: "HOLD Y OR CLICK", word: "TYPE YES OR CLICK" };
 /** The seconds the key is held; and the word. */
 export const HOLD_SECONDS = 1.4;
 export const LAST_WORD = "YES";

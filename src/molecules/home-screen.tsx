@@ -126,8 +126,7 @@ function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () =>
   const [fill, setFill] = useState(0);
   const remember = (s: number) => { window.clearTimeout(forget.current); forget.current = window.setTimeout(() => { setPokes(0); setFill(0); }, s * 1000); };
   const poke = () => {
-    // (The four are in, and the fifth is not a click: a click only keeps the question open.)
-    if (armed) { remember(POKES_FORGOTTEN * 3); return; }
+    // (A fifth click always brings it down: the key, the hold and the word are other ways to say yes, not the only one.)
     if (pokes + 1 >= POKES) { window.clearTimeout(forget.current); setPokes(0); breach(); return; }
     setPokes(pokes + 1);
     remember(pokes + 2 >= POKES && need !== "click" ? POKES_FORGOTTEN * 3 : POKES_FORGOTTEN);
