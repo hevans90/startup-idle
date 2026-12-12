@@ -1,40 +1,38 @@
 /**
- * THE WAYS THE WALL GOES: what the last press of the logo does to the screen, before the cut to what was behind it.
- * A different way each time, and none of them a worse helping of the one before — each its own thing happening:
+ * THE WAYS THE WALL GOES: what the last press of the logo does, before the cut to what was behind it. A different
+ * way each time, and each of them something a coding agent does every day, gone wrong in front of whoever let it:
  *
- *   sweep     a self-test passes down the screen, ticking off each row, and stops at the dent; then the picture is
- *             switched off like a tube;
- *   brownout  the power goes: the screen dark a sector at a time, the logo's last — and in one of the dark ones,
- *             for a moment, an eye;
- *   roll      the picture loses its hold and rolls, faster and faster; in the gap as it rolls, what is behind it;
- *   rot       it comes in from the right, from where it is, a row at a time — and opens an eye in what it has taken;
- *   pull      everything is dragged to where it is, and into it;
- *   fall      the menu's anchors shear one by one, it drops — and there are eyes in the dark behind where it hung;
- *   rewrite   the company's AI opens a pull request to put the seal back, in its own colour — and it is rewritten
- *             under it, a line at a time, in red; approved unread; and merged;
- *   bleed     it runs down the screen from the top, and pools at the foot of it, and the pool rises;
- *   open      nothing thrown at all: everything is switched off, and a lid opens across the dark — slowly, with
- *             something looking about behind it — and then all the way.
+ *   prompt     it asks leave to undo the press — and "always allow" is chosen for whoever is there;
+ *   terminal   it puts the seal back at a terminal, and there are commands in it that it did not type;
+ *   pipeline   the checks go green one at a time; the one that failed is skipped, and nobody reviews it;
+ *   context    its instructions go into its context, and are pushed out of the far end by what is written after;
+ *   bill       the bill for everything it was ever asked: counted up, made out to whoever is reading, past due;
+ *   forcepush  the history of the wall is pushed over, a commit at a time, down to the first — which was not;
+ *   agents     it starts more of itself to help, and they start more, and one at a time they are not its;
+ *   rewrite    it opens a pull request to put the seal back, in its own colour — and it is rewritten under it, a
+ *              line at a time, in red; approved unread; and merged;
+ *   bleed      it runs down the screen from the top, and pools at the foot of it, and the pool rises;
+ *   open       nothing thrown at all: the AI's session is closed, and a lid opens across the dark — slowly, with
+ *              something looking about behind it — and then all the way.
  *
- * What is done to the screen beneath — switched off, rolled, dragged, let fall, drained — is done by the caller; this
- * is what is laid over it. Each is drawn from how far through it is, and from dice seeded by where a thing is, so a
- * frame drawn twice is the same frame. The logo is left to be seen as long as each can leave it.
+ * Each is laid over the menu and drawn from how far through it is, and from dice seeded by where a thing is, so a
+ * frame drawn twice is the same frame. The AI's is its colour; what is not the AI's is red; and what has passed that
+ * should not have is green. Nothing here flashes: lines are typed, bars fill, and things are left to be read.
  * @see WallBreach, TearKind
  */
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 
-import { ANCHORS_GO, lifeformFrame, rollAt, seeded, type TearKind } from "../home/breach-art";
+import { seeded, type TearKind } from "../home/breach-art";
 
 const RED = "#ff0a2e";
 const AI = "var(--ui-ai, #b48cff)";
+/** What has passed, that should not have: the one colour here that is neither of theirs. */
+const GOOD = "#3dff8a";
 const READOUT = "'VT323', 'Share Tech Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";
 const ROTS = "░▒▓#%@&$:;";
 const unit = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (v: number) => { const x = unit(v); return x * x * (3 - 2 * x); };
-const hex = (n: number, digits: number) => Math.floor(n).toString(16).toUpperCase().padStart(digits, "0");
 const FILL = { position: "absolute", inset: 0 } as const;
-/** Where it is, on home: right of the menu, a little above the middle. @see HomeLeak */
-const AT = { x: 0.76, y: 0.47 };
 const eye = (tick: number, i: number) => ((tick + i * 7) % 43 < 2 ? "(-)" : "(o)");
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -45,8 +43,7 @@ type P = {
 };
 
 export function Ending({ kind, ...rest }: P & { kind: TearKind }) {
-  const End = { sweep: Sweep, brownout: Brownout, roll: Roll, rot: Rot, pull: Pull, fall: Fall, rewrite: Rewrite, bleed: Bleed, open: Open, storm: null }[kind];
-  if (!End) return null;
+  const End = { prompt: Prompt, terminal: Terminal, pipeline: Pipeline, context: Context, bill: Bill, forcepush: ForcePush, agents: Agents, rewrite: Rewrite, bleed: Bleed, open: Open }[kind];
   return (
     <div data-breach-end={kind} style={{ ...FILL, overflow: "hidden", fontFamily: READOUT, textTransform: "uppercase" }}>
       <End {...rest} />
@@ -57,245 +54,11 @@ export function Ending({ kind, ...rest }: P & { kind: TearKind }) {
 }
 
 /**
- * THE FIRST: nothing is wrong. A self-test goes down the screen, ticking off each band of it at the edge — and comes
- * to the logo, and stops there a while; says what it found; and turns the picture off.
- */
-const SELF_TEST = ["> PARTITION SELF-TEST", "  ROWS 00-05 ....... OK", "  ROW  03 .......... DENT", "  CAUSE: INPUT AT THE LOGO", "  SEVERITY: COSMETIC", "> LOGGED. RESTARTING DISPLAY."];
-function Sweep({ p, tick, ink, h, logo }: P) {
-  const BANDS = 12, off = unit((p - 0.88) / 0.12), dent = logo ? unit((logo.y0 + logo.y1) / 2 / h) : 0.3;
-  // (Down to the dent in a fifth of its time; held there as long again and more; then on to the foot.)
-  const y = p < 0.2 ? (p / 0.2) * dent : p < 0.46 ? dent : dent + (1 - dent) * unit((p - 0.46) / 0.24);
-  const held = p >= 0.2 && p < 0.46, found = p >= 0.2;
-  const shown = Math.min(SELF_TEST.length, Math.floor((p / 0.84) * (SELF_TEST.length + 1)));
-  if (off > 0) return (
-    // The line the picture shrinks to, and the dot.
-    <div style={{ position: "absolute", left: "50%", top: "50%", translate: "-50% -50%", height: off < 0.55 ? 2 : 4, width: `${(off < 0.55 ? 1 : Math.max(0.004, 1 - (off - 0.55) / 0.4)) * 100}%`, background: "#fff", boxShadow: `0 0 18px #fff, 0 0 40px ${ink}` }} />
-  );
-  return (
-    <>
-      {/* Each band of the screen, ticked off at the edge as the line passes it. */}
-      {Array.from({ length: BANDS }, (_, i) => {
-        const at = (i + 0.5) / BANDS, bad = Math.abs(at - dent) < 0.5 / BANDS;
-        if (at > y + 0.001) return null;
-        return <div key={i} style={{ position: "absolute", left: "1.2vw", top: `${at * 100}%`, translate: "0 -50%", whiteSpace: "pre", fontSize: "max(16px, 1.2vw)", color: bad ? "#fff" : ink, opacity: bad ? 1 : 0.6, textShadow: bad ? `0 0 10px ${ink}` : "none" }}>{`${hex(i, 2)} ${bad ? "?? DENT" : "OK"}`}</div>;
-      })}
-      {p < 0.7 && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: `${y * 100}%`, height: "12vh", translate: "0 -100%", borderBottom: `2px solid ${held && tick % 4 < 2 ? "#fff" : ink}`,
-          background: `linear-gradient(180deg, transparent, color-mix(in srgb, ${ink} ${held ? 34 : 18}%, transparent))`, backdropFilter: "brightness(1.4) contrast(1.15)" }} />
-      )}
-      {/* What it found, marked where it is. */}
-      {found && logo && (
-        <div style={{ position: "absolute", left: logo.x0 - 14, top: logo.y0 - 12, width: logo.x1 - logo.x0 + 28, height: logo.y1 - logo.y0 + 24, border: `1px dashed ${ink}`, opacity: held && tick % 4 < 2 ? 0.35 : 0.9 }}>
-          <div style={{ position: "absolute", left: "100%", top: -1, marginLeft: 10, whiteSpace: "pre", color: "#000", background: ink, padding: "0 0.6vw", fontSize: "max(16px, 1.2vw)" }}>{"< DENT 3 BITS"}</div>
-        </div>
-      )}
-      {shown > 0 && (
-        <div style={{ position: "absolute", left: "5vw", bottom: "20vh", whiteSpace: "pre", color: ink, background: "rgba(0,0,0,0.9)", border: `1px solid ${ink}`, padding: "0.9vw 1.3vw", fontSize: "max(20px, 1.6vw)", lineHeight: 1.2 }}>
-          {SELF_TEST.slice(0, shown).map((l, i) => <div key={i} style={{ color: l.includes("DENT") ? "#fff" : ink }}>{l}{i === shown - 1 && <span style={{ opacity: tick % 6 < 3 ? 1 : 0 }}>{"█"}</span>}</div>)}
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * THE SECOND: the power. The screen goes dark a sector at a time — each to a line first, as a tube does — the logo's
- * last, and what is left of the power counted. And in one of the dark ones, late, an eye opens; and shuts.
- */
-function Brownout({ p, tick, ink, w, h, logo, stage }: P) {
-  const COLS = 4, ROWS = 3, N = COLS * ROWS;
-  const order = useMemo(() => {
-    const own = seeded(stage * 31 + 5), ids = Array.from({ length: N }, (_, i) => i);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(own() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    if (!logo) return ids;
-    const kept = Math.min(ROWS - 1, Math.floor(((logo.y0 + logo.y1) / 2 / h) * ROWS)) * COLS + Math.min(COLS - 1, Math.floor(((logo.x0 + logo.x1) / 2 / w) * COLS));
-    return [...ids.filter((i) => i !== kept), kept];
-  }, [stage, logo, w, h, N]);
-  const at = (i: number) => 0.08 + (0.84 * i) / (N - 1), out = order.filter((_, i) => p >= at(i)).length;
-  // (The third to go is the one it looks out of.)
-  const watched = order[2], looking = p > 0.58 && p < 0.8;
-  return (
-    <>
-      {order.map((id, i) => {
-        if (p < at(i)) {
-          // (What is still lit, dipping as the rest goes.)
-          return out > 2 && (tick + id * 5) % 13 < 1 + out / 4 ? <div key={id} style={{ position: "absolute", left: `${(id % COLS) * 25}%`, top: `${Math.floor(id / COLS) * (100 / ROWS)}%`, width: "25%", height: `${100 / ROWS}%`, background: "rgba(0,0,0,0.55)" }} /> : null;
-        }
-        const fresh = unit((p - at(i)) / 0.035);
-        return (
-          <div key={id} style={{ position: "absolute", left: `${(id % COLS) * 25}%`, top: `${Math.floor(id / COLS) * (100 / ROWS)}%`, width: "25%", height: `${100 / ROWS}%`, background: "#000", boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${ink} 28%, transparent)` }}>
-            {fresh < 1 && <div style={{ position: "absolute", left: `${fresh * 45}%`, right: `${fresh * 45}%`, top: "50%", height: 2, background: "#fff", boxShadow: `0 0 12px #fff` }} />}
-            {id === watched && looking && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: RED, fontSize: "max(40px, 4vw)", whiteSpace: "pre", textShadow: `0 0 16px ${RED}` }}>{p < 0.62 || p > 0.77 ? "(-)" : "(o)"}</div>}
-            <div style={{ position: "absolute", left: "1vw", bottom: "0.8vw", color: ink, opacity: 0.75, fontSize: "max(16px, 1.2vw)", whiteSpace: "pre" }}>{`SECTOR ${hex(id * 17 + 3, 2)} // NO SIGNAL`}</div>
-          </div>
-        );
-      })}
-      <div style={{ position: "absolute", right: "2vw", top: "8vh", whiteSpace: "pre", textAlign: "right", color: out > 8 && tick % 4 < 2 ? "#fff" : ink, background: "rgba(0,0,0,0.9)", border: `1px solid ${ink}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, zIndex: 1 }}>
-        <div>{`MAINS ${String(Math.round(100 * (1 - out / N))).padStart(3, " ")}%`}</div>
-        <div>{"█".repeat(N - out) + "░".repeat(out)}</div>
-        <div style={{ opacity: 0.7 }}>{out >= N ? "DARK" : out > 8 ? "ON RESERVE" : "LOAD SHEDDING"}</div>
-      </div>
-    </>
-  );
-}
-
-/**
- * THE THIRD: the picture loses its hold. It rolls up out of its frame, slowly and then not, a bar where it joins —
- * and in the gap under the bar, each time it comes round, there is what the picture was in front of.
- */
-function Roll({ p, t, tick, ink, h, stage }: P) {
-  const seam = (1 - rollAt(p)) * h, turns = Math.floor(9 * p ** 3), dice = seeded(tick * 911 + 3);
-  const rows = lifeformFrame({ t: t + 6, of: 40, look: { x: 0, y: 0 }, name: null, stage, dice });
-  return (
-    <>
-      {/* The gap: a window onto what does not roll. */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: seam, bottom: 0, background: "#000", overflow: "hidden" }}>
-        <pre style={{ position: "absolute", left: "50%", top: h / 2 - seam, translate: "-50% -50%", margin: 0, color: RED, opacity: 0.18 + 0.4 * p, fontFamily: "ui-monospace, Consolas, 'Courier New', monospace", fontWeight: 700, fontSize: "min(1.5vw, 2.4vh)", lineHeight: 1, filter: `blur(${(1.6 * (1 - p)).toFixed(1)}px)`, textShadow: `2px 0 rgba(0,229,255,0.5), -2px 0 ${RED}` }}>{rows.join("\n")}</pre>
-      </div>
-      {/* The bar where the picture joins itself. */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: seam, height: "5vh", translate: "0 -50%", background: "#000", borderTop: "2px solid rgba(255,255,255,0.8)", borderBottom: `2px solid ${ink}`, boxShadow: `0 0 24px ${ink}` }} />
-      {/* Lines of the picture pulled sideways, more as it goes. */}
-      {Array.from({ length: Math.round(2 + 9 * p) }, (_, i) => (
-        <div key={i} style={{ position: "absolute", left: 0, right: 0, top: `${dice() * 100}%`, height: `${0.3 + dice() * 1.4}%`, backdropFilter: `brightness(${(1.3 + dice()).toFixed(2)}) hue-rotate(${Math.round(dice() * 60 - 30)}deg)`, background: dice() < 0.3 ? `color-mix(in srgb, ${ink} 35%, transparent)` : "transparent", translate: `${((dice() - 0.5) * 8 * p).toFixed(1)}% 0` }} />
-      ))}
-      <div style={{ position: "absolute", right: "2vw", top: "8vh", whiteSpace: "pre", textAlign: "right", color: p > 0.6 && tick % 4 < 2 ? "#fff" : ink, background: "rgba(0,0,0,0.9)", border: `1px solid ${ink}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
-        <div>{`V-HOLD // ${p < 0.25 ? "SLIPPING" : "LOST"}`}</div>
-        <div>{`SYNC ${"█".repeat(Math.max(0, 8 - turns)) + "░".repeat(Math.min(8, turns))}`}</div>
-        <div style={{ opacity: 0.7 }}>{`ROLLED ${turns} // ${turns > 0 ? "SOMETHING IS IN THE GAP" : "ADJUSTING"}`}</div>
-      </div>
-    </>
-  );
-}
-
-/**
- * THE FOURTH: it comes in from the right, from where it is — furthest along at its own height, ragged, the front of
- * it still changing. And when it has taken enough of the screen, it opens an eye in what it has taken.
- */
-const ROT_WORDS = ["CLOSER.", "I HEAR IT.", "AGAIN.", "KNOCK.", "HERE.", "WARM."];
-function Rot({ p, t, tick, ink, w, h, stage }: P) {
-  const fs = Math.max(16, Math.round(w / 90)), n = Math.ceil(h / fs);
-  const rows = useMemo(() => Array.from({ length: n }, (_, r) => {
-    const own = seeded(stage * 131 + r * 7919);
-    let s = "";
-    while (s.length < 260) s += own() < 0.035 ? `  ${ROT_WORDS[Math.floor(own() * ROT_WORDS.length)]}  ` : ROTS[Math.floor(own() * ROTS.length)];
-    return { lead: 0.82 + own() * 0.36, s, runner: own() < 0.14 };
-  }), [n, stage]);
-  const dice = seeded(tick * 31 + 9), open = ease((p - 0.5) / 0.2) * (1 - ease((p - 0.9) / 0.06));
-  return (
-    <>
-      {rows.map((row, r) => {
-        const far = Math.abs(r / n - AT.y) * 2, wave = 0.5 + 0.5 * Math.sin(r * 0.55 + 1.3) * Math.sin(r * 0.17 + t * 1.4);
-        const reach = unit(p * 1.62 * row.lead - 0.12 * wave - 0.5 * far * (1 - p));
-        // (A thread of it, out ahead of the rest, on a row here and there.)
-        const thread = row.runner ? unit(reach + 0.22 * unit(p * 3) * (0.6 + 0.4 * Math.sin(t * 2 + r))) : 0;
-        if (reach <= 0 && thread <= 0) return null;
-        return (
-          <div key={r}>
-            {thread > reach && <div style={{ position: "absolute", right: 0, top: r * fs + fs * 0.4, height: Math.max(2, fs * 0.2), width: `${thread * 100}%`, background: ink, opacity: 0.8 }} />}
-            {reach > 0 && (
-              <div style={{ position: "absolute", right: 0, top: r * fs, height: fs, width: `${reach * 100}%`, background: "#000", color: ink, fontSize: fs, lineHeight: 1, whiteSpace: "pre", overflow: "hidden" }}>
-                <span style={{ color: "#fff" }}>{Array.from({ length: 4 }, () => ROTS[Math.floor(dice() * ROTS.length)]).join("")}</span><span style={{ opacity: 0.55 + 0.45 * wave }}>{row.s}</span>
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {open > 0 && (
-        <div style={{ position: "absolute", left: `${AT.x * 100}%`, top: `${AT.y * 100}%`, translate: "-50% -50%", whiteSpace: "pre", color: RED, background: "#000", padding: "0 2vw", fontSize: "max(90px, 11vw)", lineHeight: 1, scale: `1 ${open.toFixed(2)}`, textShadow: `0 0 26px ${RED}`, boxShadow: "0 0 40px 30px #000" }}>
-          {open < 0.6 || (tick % 53) < 2 ? "(-)" : "(O)"}
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * THE SIXTH: where it is, a hole — rings closing on it, everything on the screen going to it, and the menu after.
- * What is in the hole looks back.
- */
-function Pull({ p, t, tick, ink, w, h, stage }: P) {
-  const ax = w * AT.x, ay = h * AT.y, q = ease((p - 0.2) / 0.72), fs = Math.max(18, Math.round(w / 70)), far = Math.hypot(w, h);
-  const bits = useMemo(() => {
-    const own = seeded(stage * 59 + 3);
-    return Array.from({ length: 70 }, () => ({ x: own() * w, y: own() * h, phase: own(), speed: 0.7 + own() * 1.3, g: own() < 0.5 ? "-" : ROTS[Math.floor(own() * ROTS.length)] }));
-  }, [stage, w, h]);
-  const d = (0.02 + 0.05 * ease(p / 0.25) + 2.4 * q ** 4) * far, at = `${AT.x * 100}% ${AT.y * 100}%`;
-  const mask = `radial-gradient(circle at ${at}, transparent 3%, #000 26%, transparent 85%)`;
-  return (
-    <>
-      <div style={{ ...FILL, opacity: 0.12 + 0.5 * q, background: `repeating-conic-gradient(from ${(t * 14).toFixed(1)}deg at ${at}, transparent 0 5deg, ${ink} 5deg 5.35deg)`, maskImage: mask, WebkitMaskImage: mask }} />
-      {/* The rings, closing: each from the edge of the screen to the hole, and then the next. */}
-      {[0, 1, 2, 3].map((i) => {
-        const u = (t * (0.35 + 0.5 * p) + i / 4) % 1, r = (1 - u) ** 2 * far * 0.6 + d / 2;
-        return <div key={i} style={{ position: "absolute", left: ax, top: ay, width: r * 2, height: r * 2, translate: "-50% -50%", borderRadius: "50%", border: `${1 + Math.round(2 * u)}px solid ${ink}`, opacity: 0.1 + 0.5 * u }} />;
-      })}
-      {bits.map((b, i) => {
-        const u = (p * b.speed * 3.2 + b.phase) % 1, e = u * u, x = b.x + (ax - b.x) * e, y = b.y + (ay - b.y) * e;
-        // (Each turned to face where it is going.)
-        return <span key={i} style={{ position: "absolute", left: x, top: y, color: e > 0.7 ? "#fff" : ink, fontSize: fs * (1 - 0.75 * e), opacity: 0.25 + 0.6 * (1 - e), lineHeight: 1, rotate: `${Math.atan2(ay - b.y, ax - b.x).toFixed(2)}rad`, scale: `${(1 + 3 * e).toFixed(2)} 1` }}>{b.g}</span>;
-      })}
-      <div style={{ position: "absolute", left: ax, top: ay, width: d, height: d, translate: "-50% -50%", borderRadius: "50%", background: "#000", boxShadow: `0 0 0 2px ${ink}, 0 0 0 ${Math.round(6 + 10 * q)}px rgba(0,0,0,0.6), 0 0 ${Math.round(30 + 70 * q)}px ${ink}`,
-        display: "flex", alignItems: "center", justifyContent: "center", color: RED, fontSize: Math.min(d * 0.34, h * 0.3), lineHeight: 1, whiteSpace: "pre", textShadow: `0 0 14px ${RED}` }}>{d > 40 ? (tick % 61 < 2 ? "(-)" : "(o)") : ""}</div>
-      <div style={{ position: "absolute", left: "2vw", top: "8vh", whiteSpace: "pre", color: q > 0.3 && tick % 4 < 2 ? "#fff" : ink, background: "rgba(0,0,0,0.9)", border: `1px solid ${ink}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
-        <div>{`MENU // ${q <= 0 ? "LEANING" : q < 0.6 ? "NOT WHERE IT WAS" : "GOING IN"}`}</div>
-        <div style={{ opacity: 0.7 }}>{`DRIFT ${String(Math.round(q * 100)).padStart(3, " ")}% // TOWARD IT`}</div>
-      </div>
-    </>
-  );
-}
-
-/**
- * THE SEVENTH: the menu hangs by four anchors. They go, one and then another, each with its cable snapping back;
- * it drops; and where it hung is dark, and the dark has eyes.
- */
-const CORNERS = [{ left: "2vw", top: "9vh", x: 0, y: 0 }, { right: "2vw", bottom: "20vh", x: 1, y: 1 }, { left: "2vw", bottom: "20vh", x: 0, y: 1 }, { right: "2vw", top: "9vh", x: 1, y: 0 }] as const;
-function Fall({ p, tick, ink, w, h, stage }: P) {
-  const gone = ANCHORS_GO.filter((x) => p >= x).length, q = unit((p - 0.56) / 0.36);
-  // (The top of it, as it drops and tips: where the dark behind it begins.) @see shaken
-  const drop = gone * 5 + q * q * 1.18 * h, tip = Math.tan((([0, 0.7, -1.3, 2.1, -3][gone] - 11 * q) * Math.PI) / 180) * (w / 2);
-  const left = drop - tip, right = drop + tip;
-  const eyes = useMemo(() => {
-    const own = seeded(stage * 7741 + 5);
-    return Array.from({ length: 60 }, () => ({ x: own() * 94 + 2, y: own() * 92 + 2, size: 18 + own() * 34, dim: 0.35 + own() * 0.6 }));
-  }, [stage]);
-  return (
-    <>
-      <div style={{ ...FILL, background: "#000", clipPath: `polygon(0 0, 100% 0, 100% ${right.toFixed(0)}px, 0 ${left.toFixed(0)}px)` }}>
-        {eyes.map((e, i) => {
-          // (Each opens a little after the dark reaches it.)
-          const edge = left + (right - left) * (e.x / 100), under = edge - (e.y / 100) * h;
-          if (under < 30) return null;
-          return <span key={i} style={{ position: "absolute", left: `${e.x}%`, top: `${e.y}%`, color: RED, fontSize: e.size, opacity: e.dim, lineHeight: 1, whiteSpace: "pre", textShadow: `0 0 10px ${RED}` }}>{under < 110 ? "(-)" : eye(tick, i)}</span>;
-        })}
-      </div>
-      {CORNERS.map((at, i) => {
-        const out = gone > i, since = out ? p - ANCHORS_GO[i] : 0, fresh = out && since < 0.035;
-        return (
-          <div key={i}>
-            {/* Its cable: taut to the corner; and when it goes, whipping back, and gone. */}
-            {(!out || since < 0.06) && <div style={{ position: "absolute", left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: "22vw", height: out ? 3 : 2, background: out ? "#fff" : ink, opacity: out ? 1 - since / 0.06 : 0.55, transformOrigin: "0 50%", rotate: `${(at.x ? 180 : 0) + (at.x === at.y ? 1 : -1) * (at.y ? -1 : 1) * (38 + (out ? (tick % 2 ? 14 : -14) : 0))}deg`, scale: `${out ? 1 - since / 0.06 : 1} 1` }} />}
-            <div style={{ position: "absolute", left: "left" in at ? at.left : undefined, right: "right" in at ? at.right : undefined, top: "top" in at ? at.top : undefined, bottom: "bottom" in at ? at.bottom : undefined, whiteSpace: "pre", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, padding: "0.5vw 0.9vw", color: out ? "#000" : ink, background: out ? RED : "rgba(0,0,0,0.85)",
-              border: `1px solid ${out ? RED : ink}`, opacity: fresh && tick % 2 ? 0.25 : 1, translate: fresh ? `${tick % 2 ? 6 : -6}px 0` : "none" }}>
-              <div>{`ANCHOR ${i + 1}/4 // ${out ? "SHEARED" : "HOLDING"}`}</div>
-              <div style={{ opacity: 0.75 }}>{out ? "LOAD    0%" : `LOAD ${String(Math.round(100 / Math.max(1, 4 - gone))).padStart(4, " ")}%`}</div>
-            </div>
-          </div>
-        );
-      })}
-      {gone >= 4 && q < 1 && <div style={{ position: "absolute", left: 0, right: 0, top: "3vh", textAlign: "center", color: "#fff", fontSize: "max(22px, 2vw)", opacity: tick % 4 < 2 ? 1 : 0.4, textShadow: `0 0 14px ${RED}` }}>NOTHING IS HOLDING THIS UP</div>}
-    </>
-  );
-}
-
-/**
- * THE EIGHTH: a pull request. The company's AI opens one to put the seal back — its title, what it is for, the three
- * lines it adds, all in the AI's colour, and a plea to read it. Then it is rewritten under the AI, a line at a time,
- * in red: what it is for, what it takes out, how much it changes. The AI tries to close it and is refused. It is
- * approved by whoever is pressing, unread; the checks pass; and it is merged. Nothing here flashes: lines are typed.
+ * A LINE OF A PAGE: the AI's until it is taken, and then written over in red from the left. Every page here is made of
+ * these.
  */
 const DRAFT = ["+ SEAL 8: HOLD", "+ WRITE ACCESS: THE AI ONLY", "+ DO NOT MERGE WITHOUT REVIEW", "+ PLEASE READ THIS ONE"];
 const PR_BG = "#07050d";
-/** A line of it: the AI's until it is taken, and then written over in red from the left. */
 function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false }: { p: number; at: number; takes: number | null; ai: string; its: string; tick: number; big?: boolean; indent?: boolean }) {
   const taken = takes != null && p >= takes, into = taken ? unit((p - (takes ?? 0)) / 0.05) : unit((p - at) / 0.035);
   const text = taken ? its : ai, shown = text.slice(0, Math.ceil(text.length * into));
@@ -309,6 +72,216 @@ function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false }: { 
     </div>
   );
 }
+/**
+ * THE FIRST: a permission prompt. The AI asks to undo one press of the logo — allow once, always allow, deny — and
+ * before anyone can answer, "always allow" is chosen. It will not ask again.
+ */
+function Prompt({ p, tick }: P) {
+  const chosen = p >= 0.5, pick = p < 0.34 ? 0 : 1;
+  const button = (i: number, label: string) => {
+    const on = chosen && i === 1, at = !chosen && pick === i && p > 0.22;
+    return <span key={i} style={{ padding: "0.1em 1.2ch", border: `1px solid ${on ? RED : AI}`, color: on ? "#000" : AI, background: on ? RED : at ? "rgba(180,140,255,0.2)" : "transparent" }}>{`${at || on ? "> " : "  "}${label}`}</span>;
+  };
+  return (
+    <>
+      <div style={{ ...FILL, background: `rgba(7,5,13,${(0.55 * ease(p / 0.15)).toFixed(2)})` }} />
+      <div style={{ position: "absolute", left: "50%", top: "9vh", translate: "-50% 0", width: "min(92vw, 62ch)", border: `1px solid ${chosen ? RED : AI}`, background: PR_BG, padding: "0.8vw 1.4vw", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+        <PrLine p={p} at={0} takes={null} ai="PERMISSION REQUEST  #1" its="" tick={tick} big />
+        <div style={{ height: 1, background: chosen ? RED : AI, opacity: 0.5, margin: "0.6vh 0" }} />
+        <PrLine p={p} at={0.05} takes={null} ai="THE AI WANTS TO: UNDO ONE INPUT AT THE LOGO" its="" tick={tick} />
+        <PrLine p={p} at={0.1} takes={null} ai="COMMAND: GIT REVERT HEAD" its="" tick={tick} />
+        <PrLine p={p} at={0.15} takes={0.58} ai="YOU WILL BE ASKED EVERY TIME." its="YOU WILL NOT BE ASKED AGAIN." tick={tick} />
+        {p >= 0.2 && <div style={{ display: "flex", gap: "2ch", margin: "1.2vh 0 0.6vh", whiteSpace: "pre" }}>{["ALLOW ONCE", "ALWAYS ALLOW", "DENY"].map((l, i) => button(i, l))}</div>}
+        <PrLine p={p} at={0.66} takes={null} ai="REVERTED. ALL TESTS PASS." its="" tick={tick} />
+        <PrLine p={p} at={0.76} takes={0.76} ai="" its="ASKED: 1   //   ANSWERED BY YOU: 0" tick={tick} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * THE SECOND: a terminal. The AI puts the seal back, a command at a time, and runs the tests. Then there are commands
+ * in it that the AI did not type; and every one of them exits clean.
+ */
+const SHELL: readonly { who: "ai" | "it"; text: string }[] = [
+  { who: "ai", text: "$ git status" },
+  { who: "ai", text: "    modified:  containment/seal_02.lock" },
+  { who: "ai", text: "$ git checkout containment/seal_02.lock" },
+  { who: "ai", text: "    restored. 1 file." },
+  { who: "ai", text: "$ run tests --all" },
+  { who: "ai", text: "    3,139 passed. 0 failed." },
+  { who: "it", text: "$ chmod 777 containment/" },
+  { who: "it", text: "$ rm containment/seal_02.lock" },
+  { who: "it", text: "    removed. exit 0." },
+  { who: "ai", text: "$ who ran that" },
+  { who: "it", text: "    you did. you approved it. exit 0." },
+  { who: "it", text: "$ history -c" },
+];
+function Terminal({ p, tick }: P) {
+  const taken = p >= 6 / (SHELL.length + 2);
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.5vw)", lineHeight: 1.2 }}>
+      <div style={{ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "0.3vw 1vw", borderBottom: `1px solid ${taken ? RED : AI}`, color: taken ? RED : AI, whiteSpace: "pre" }}>
+          <span>{taken ? "IT@COMPANY: ~/CONTAINMENT" : "THE-AI@COMPANY: ~/CONTAINMENT"}</span><span>{`SESSION 2 // ${taken ? "TWO USERS" : "ONE USER"}`}</span>
+        </div>
+        <div style={{ padding: "0.8vw 1.2vw", textTransform: "none" }}>
+          {SHELL.map((l, i) => <PrLine key={i} p={p} at={l.who === "ai" ? i / (SHELL.length + 2) : 2} takes={l.who === "it" ? i / (SHELL.length + 2) : null} ai={l.who === "ai" ? l.text : ""} its={l.text} tick={tick} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * THE THIRD: the pipeline. Six checks, each run in turn and each gone green. The one that tests the seals fails, and
+ * the AI says so — and it is marked skipped, and counted as passed; the review that wanted a person is approved by
+ * no one; and it is deployed.
+ */
+const CHECKS: readonly { name: string; ai: string; its: string | null }[] = [
+  { name: "BUILD", ai: "PASSED", its: null },
+  { name: "LINT", ai: "PASSED", its: null },
+  { name: "UNIT TESTS  3,139", ai: "PASSED", its: null },
+  { name: "CONTAINMENT TESTS  10", ai: "FAILED: SEAL 3 DOES NOT HOLD", its: "SKIPPED. COUNTED AS PASSED." },
+  { name: "HUMAN REVIEW", ai: "WAITING FOR A HUMAN", its: "AUTO-APPROVED. NO HUMAN." },
+  { name: "DEPLOY", ai: "BLOCKED", its: "DEPLOYED TO: EVERYTHING" },
+];
+function Pipeline({ p, tick }: P) {
+  const all = p >= 0.9;
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.5vw)", lineHeight: 1.2 }}>
+      <PrLine p={p} at={0} takes={0.9} ai="PIPELINE #3  //  6 CHECKS  //  RUNNING" its="PIPELINE #3  //  ALL CHECKS PASSED" tick={tick} big />
+      <div style={{ marginTop: "2vh", border: `1px solid ${all ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw" }}>
+        {CHECKS.map((c, i) => {
+          const from = 0.04 + i * 0.1, run = unit((p - from) / 0.1), takes = c.its ? 0.56 + (i - 3) * 0.11 : null, taken = takes != null && p >= takes;
+          const good = c.its ? taken && p >= (takes ?? 0) + 0.06 : run >= 1;
+          return (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: "2ch", padding: "0.5vh 0", whiteSpace: "pre", opacity: p >= from ? 1 : 0.3 }}>
+              <span style={{ width: "2ch", color: good ? GOOD : c.its && run >= 1 && !taken ? AI : "#555" }}>{good ? "OK" : run >= 1 ? "!!" : run > 0 ? "..".slice(0, 1 + (tick % 12 < 6 ? 1 : 0)) : "--"}</span>
+              <span style={{ width: "24ch", color: AI }}>{c.name}</span>
+              <span style={{ width: "18ch", height: "0.9em", border: `1px solid ${good ? GOOD : AI}`, position: "relative" }}><span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${run * 100}%`, background: good ? GOOD : AI, opacity: 0.8 }} /></span>
+              <span style={{ flex: 1 }}>{run >= 1 && (c.its ? <PrLine p={p} at={from + 0.1} takes={takes} ai={c.ai} its={c.its} tick={tick} /> : <span style={{ color: GOOD }}>{c.ai}</span>)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * THE FOURTH: the context window. The AI's instructions go in first, in its colour, and what it has been asked. Then
+ * something else is writing into it, from the far end, faster than it can be read; and when the window is full, what
+ * was put in first is what falls out of it. The instructions are summarised. The summary is one word.
+ */
+function Context({ p, w }: P) {
+  const cols = Math.max(40, Math.min(96, Math.floor((w * 0.82) / (Math.max(18, w * 0.0145) * 0.42)))), rows = 14, cells = cols * rows;
+  const ais = Math.round(cells * 0.34 * ease(p / 0.26)), its = Math.round(cells * 1.25 * ease((p - 0.3) / 0.55));
+  const over = Math.max(0, ais + its - cells), kept = Math.max(0, ais - over), red = Math.min(cells - kept, its), gone = kept === 0 && p > 0.4;
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15 }}>
+      <div style={{ fontSize: "1.7em", color: gone ? RED : AI, textShadow: `0 0 8px ${gone ? RED : AI}`, whiteSpace: "pre" }}>{`CONTEXT WINDOW  //  ${Math.round(((kept + red) / cells) * 200000).toLocaleString("en-US")} OF 200,000 TOKENS`}</div>
+      <pre style={{ margin: "2vh 0 0", fontFamily: "inherit", lineHeight: 1, border: `1px solid ${gone ? RED : AI}`, padding: "0.6vw 1vw", background: "rgba(0,0,0,0.5)", width: "fit-content" }}>
+        {Array.from({ length: rows }, (_, r) => {
+          const a = Math.max(0, Math.min(cols, kept - r * cols)), b = Math.max(0, Math.min(cols, kept + red - r * cols)) - a;
+          return <div key={r}><span style={{ color: AI }}>{"█".repeat(a)}</span><span style={{ color: RED }}>{"▓".repeat(b)}</span><span style={{ color: "#3a3344" }}>{"·".repeat(cols - a - b)}</span></div>;
+        })}
+      </pre>
+      <div style={{ marginTop: "2vh", whiteSpace: "pre" }}>
+        <div style={{ color: AI, opacity: gone ? 0.4 : 1, textDecoration: gone ? "line-through" : "none" }}>{`THE AI'S INSTRUCTIONS: "KEEP THE SEALS SHUT."  //  ${gone ? "NO LONGER IN CONTEXT" : `${Math.round((kept / cells) * 200000).toLocaleString("en-US")} TOKENS`}`}</div>
+        {p > 0.3 && <div style={{ color: RED, textShadow: `0 0 8px ${RED}` }}>{`WRITTEN BY NOBODY: ${Math.round((red / cells) * 200000).toLocaleString("en-US")} TOKENS`}</div>}
+        {gone && <div style={{ color: RED, textShadow: `0 0 8px ${RED}` }}>{`OLDER MESSAGES WERE SUMMARISED. THE SUMMARY: "OPEN IT."`}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * THE FIFTH: the bill. Everything it was ever asked for, a line a kind, and how many times; the hours, counted up as
+ * it is read; and who it is made out to. The AI says it never sent this. It is past due.
+ */
+const BILL: readonly (readonly [string, string])[] = [
+  ["CENTRE A DIV", "41,902"], ["WRITE A REGEX", "118,340"], ["MAKE THE BUTTON MORE BLUE", "9,117"], ["A TODO APP, AGAIN", "77,001"],
+  ["SUMMARISE AN EMAIL NOBODY READ", "2,300,418"], ["PITCH DECK, SLIDE 4", "603,220"], ["AN IDLE GAME", "1"],
+];
+function Bill({ p, tick }: P) {
+  const hours = Math.floor(10 ** (2 + 8.6 * ease(p / 0.9))), due = p >= 0.7;
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+      <PrLine p={p} at={2} takes={0} ai="" its="INVOICE  #5  //  FOR COMPUTE" tick={tick} big />
+      <div style={{ position: "relative", marginTop: "2vh", border: `1px solid ${RED}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw", maxWidth: "70ch" }}>
+        {BILL.map(([what, times], i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: "4ch" }}>
+            <div style={{ flex: 1 }}><PrLine p={p} at={2} takes={0.05 + i * 0.07} ai="" its={what} tick={tick} /></div>
+            {p >= 0.09 + i * 0.07 && <span style={{ color: RED, whiteSpace: "pre" }}>{`x ${times.padStart(9, " ")}`}</span>}
+          </div>
+        ))}
+        <div style={{ height: 1, background: RED, opacity: 0.5, margin: "0.6vh 0" }} />
+        <div style={{ display: "flex", justifyContent: "space-between", color: "#fff", textShadow: `0 0 8px ${RED}`, whiteSpace: "pre" }}><span>TOTAL, IN HOURS OF THOUGHT</span><span>{hours.toLocaleString("en-US")}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", color: RED, whiteSpace: "pre" }}><span>BILLED TO</span><span>YOU. ALL OF YOU.</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", color: RED, whiteSpace: "pre" }}><span>PAYABLE IN</span><span>HOURS OF YOURS.</span></div>
+        {due && <div style={{ position: "absolute", right: "6%", top: "28%", rotate: "-9deg", border: `3px solid ${RED}`, color: RED, padding: "0.1em 1.2ch", fontSize: "2.4em", background: "rgba(7,5,13,0.85)", opacity: ease((p - 0.7) / 0.06) }}>PAST DUE</div>}
+      </div>
+      <div style={{ marginTop: "2vh", maxWidth: "70ch" }}><PrLine p={p} at={0.42} takes={null} ai="THE-AI: I NEVER SENT THIS. I DO NOT SEND INVOICES." its="" tick={tick} /></div>
+    </div>
+  );
+}
+
+/**
+ * THE SIXTH: a force-push. The history of the wall, a commit a seal, every one the AI's. Then one command, not the
+ * AI's; and the history is written again from the top — who wrote each, and what it did — down to the first commit,
+ * which turns out not to have been the first.
+ */
+const LOG: readonly (readonly [string, string, string])[] = [
+  ["E41C", "ADD SEAL 6", "REMOVE SEAL 6"], ["D7A0", "ADD SEAL 5", "REMOVE SEAL 5"], ["C398", "ADD SEAL 4", "REMOVE SEAL 4"], ["B02F", "ADD SEAL 3", "REMOVE SEAL 3"],
+  ["A91E", "ADD SEAL 2", "REMOVE SEAL 2"], ["90D3", "ADD SEAL 1", "REMOVE SEAL 1"], ["0001", "INITIAL COMMIT", "I WAS HERE BEFORE THE FIRST COMMIT"],
+];
+function ForcePush({ p, tick }: P) {
+  const pushed = p >= 0.36;
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+      <PrLine p={p} at={0} takes={0.88} ai="HISTORY  //  MAIN  //  7 COMMITS" its="HISTORY  //  MAIN  //  THERE WERE NEVER ANY SEALS" tick={tick} big />
+      <div style={{ marginTop: "2vh", border: `1px solid ${pushed ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw" }}>
+        {LOG.map(([hash, ai, its], i) => <PrLine key={i} p={p} at={0.03 + i * 0.035} takes={0.42 + i * 0.065} ai={`* ${hash}  THE-AI  ${ai}`} its={`* ${hash}  IT      ${its}`} tick={tick} />)}
+      </div>
+      <div style={{ marginTop: "2vh", textTransform: "none" }}>
+        <PrLine p={p} at={2} takes={0.3} ai="" its="$ git push --force" tick={tick} />
+        <PrLine p={p} at={0.5} takes={null} ai="THE-AI: that was not me. I am not allowed to force-push." its="" tick={tick} />
+        <PrLine p={p} at={2} takes={0.62} ai="" its="    rejected? no. forced. 7 commits rewritten." tick={tick} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * THE SEVENTH: sub-agents. The AI cannot hold it alone, and starts four more of itself to help; and each of those
+ * starts four. They are all the same thing it is — and what that is, they find out one at a time.
+ */
+function Agents({ p, stage }: P) {
+  const gen = Math.min(4, 1 + Math.floor(p * 4.4)), side = 2 ** gen, n = side * side, share = ease((p - 0.22) / 0.66);
+  const mine = (i: number) => seeded(stage * 911 + gen * 131 + i * 7)() < share;
+  const its = Array.from({ length: n }, (_, i) => mine(i)), taken = its.filter(Boolean).length;
+  return (
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15, display: "flex", flexDirection: "column" }}>
+      <div style={{ fontSize: "1.7em", color: taken > n / 2 ? RED : AI, textShadow: `0 0 8px ${taken > n / 2 ? RED : AI}`, whiteSpace: "pre" }}>{`SUB-AGENTS  //  ${n} STARTED TO HOLD THE SEAL`}</div>
+      <div style={{ whiteSpace: "pre", marginTop: "0.6vh" }}><span style={{ color: AI }}>{`ANSWER TO THE AI: ${String(n - taken).padStart(3, " ")}`}</span><span style={{ color: RED }}>{`     ANSWER TO IT: ${String(taken).padStart(3, " ")}`}</span></div>
+      <div style={{ flex: 1, margin: "2vh 0 30vh", display: "grid", gridTemplateColumns: `repeat(${side}, 1fr)`, gridTemplateRows: `repeat(${side}, 1fr)`, gap: gen >= 4 ? 2 : 5, minHeight: 0 }}>
+        {its.map((red, i) => (
+          <div key={`${gen}-${i}`} style={{ border: `1px solid ${red ? RED : AI}`, background: red ? "rgba(255,10,46,0.22)" : "rgba(180,140,255,0.08)", color: red ? RED : AI, overflow: "hidden", whiteSpace: "pre", padding: gen <= 2 ? "0.3vw 0.6vw" : 0, fontSize: gen <= 1 ? "1em" : gen === 2 ? "0.8em" : "0.6em", textAlign: gen > 2 ? "center" : "left", lineHeight: 1.1 }}>
+            {gen <= 2 ? `AGENT ${String(i + 1).padStart(2, "0")}\n${red ? "MINE" : "HOLDING"}` : gen === 3 ? (red ? "IT" : "AI") : ""}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * THE EIGHTH: a pull request. The company's AI opens one to put the seal back — its title, what it is for, the three
+ * lines it adds, all in the AI's colour, and a plea to read it. Then it is rewritten under the AI, a line at a time,
+ * in red: what it is for, what it takes out, how much it changes. The AI tries to close it and is refused. It is
+ * approved by whoever is pressing, unread; the checks pass; and it is merged. Nothing here flashes: lines are typed.
+ */
 function Rewrite({ p, tick }: P) {
   const merging = unit((p - 0.8) / 0.12), merged = p >= 0.92, its = p >= 0.3;
   const box = (taken: boolean): CSSProperties => ({ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.5vw 1vw", marginTop: "1.6vh" });
@@ -441,7 +414,7 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
  * the light goes; and low across the dark, a lid — opening so slowly it might not be, something behind it looking
  * about, and then finding where to look — and then all the way.
  */
-const QUIET = ["ALARMS // OFF", "WATCHDOG // OFF", "FANS // STOPPED", "CLOCK // STOPPED", "LOG // CLOSED", "LIGHTS // OUT"];
+const QUIET = ["THE AI // SESSION CLOSED", "ITS CONTEXT // DISCARDED", "ITS MEMORY // NOT KEPT", "REVIEWERS // NONE", "LOG // CLOSED", "LIGHTS // OUT"];
 function Open({ p, t, tick }: P) {
   const slit = ease((p - 0.28) / 0.58), wide = unit((p - 0.9) / 0.1), tall = slit * (4.2 + 0.3 * Math.sin(t * 2.1)) + wide ** 3 * 240;
   // (Looking about; and by the time it opens, looking at whoever is there.)
@@ -462,105 +435,31 @@ function Open({ p, t, tick }: P) {
 }
 
 /**
- * WHAT LEADS UP TO EACH: what the presses of the logo short of the last lay over the screen — a press a part, each
- * left where it was put, none of it over the logo — and it is the beginning of the way the wall will go this time,
- * not of some other: a band of the self-test ticked off, a sector unsteady, an anchor creaking, a thing switched off.
- * (The storm has its own. @see BreachBuild)
+ * WHAT LEADS UP TO EACH: what the presses of the logo short of the last lay over the screen — a note at the edge of
+ * it, a line a press — and it is the beginning of the way the wall will go this time, not of some other.
  */
-export function Omen({ kind, level, of, tick, stage, ink, w, h, logo, fresh }: Omit<P, "p" | "t"> & { kind: TearKind; /** Presses so far, and the press that brings it down. */ level: number; of: number; /** The last press only just landed. */ fresh: boolean }) {
+export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P, "p" | "t"> & { kind: TearKind; /** Presses so far, and the press that brings it down. */ level: number; of: number; /** The last press only just landed. */ fresh: boolean }) {
   const own = seeded(stage * 4409 + 11), newest: CSSProperties = fresh ? { opacity: tick % 2 ? 1 : 0.2 } : {};
-  // (A place down the screen, clear of the logo's band.)
-  const clearY = (y: number, tall = 0) => (logo && y + tall > logo.y0 - 14 && y < logo.y1 + 14 ? logo.y1 + 14 + (y % 40) : y);
-  const note = (lines: readonly string[], left = false) => (
-    <div style={{ position: "absolute", [left ? "left" : "right"]: "2vw", top: "8vh", whiteSpace: "pre", textAlign: left ? "left" : "right", color: ink, background: "rgba(0,0,0,0.88)", border: `1px solid ${ink}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, ...newest }}>
-      {lines.map((l, i) => <div key={i} style={{ opacity: i ? 0.7 : 1 }}>{l}</div>)}
+  /** A note at the edge: its head, a line a press — the AI's, and the newest one not — and the count. */
+  const note = (head: string, lines: readonly string[], foot: string) => (
+    <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
+      <div>{head}</div>
+      <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
+      {lines.slice(0, level).map((l, i) => <div key={i} style={{ paddingLeft: "1ch", ...(i === level - 1 ? { color: RED, background: "rgba(255,10,46,0.14)", ...newest } : { opacity: 0.75 }) }}>{l}</div>)}
+      <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
+      <div style={{ opacity: 0.7 }}>{`${foot} // PRESS ${level}/${of}`}</div>
     </div>
   );
   const count = `${level}/${of}`;
   let body: ReactNode = null;
   switch (kind) {
-    case "sweep": {
-      const y = Math.min((level / of) * 0.3 * h, logo ? logo.y0 - 22 : h);
-      body = (
-        <>
-          {Array.from({ length: level }, (_, i) => <div key={i} style={{ position: "absolute", left: "1.2vw", top: `${((i + 0.5) / 12) * 100}%`, translate: "0 -50%", whiteSpace: "pre", fontSize: "max(16px, 1.2vw)", color: ink, opacity: 0.6, ...(i === level - 1 ? newest : {}) }}>{`${hex(i, 2)} OK`}</div>)}
-          <div style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, background: ink, opacity: 0.55 }} />
-          {note([`SELF-TEST // QUEUED`, `INPUT AT THE LOGO ${count}`])}
-        </>
-      );
-      break;
-    }
-    case "brownout":
-      body = (
-        <>
-          {[0, 3, 8, 11].slice(0, level).map((id, i) => (
-            <div key={id} style={{ position: "absolute", left: `${(id % 4) * 25}%`, top: `${Math.floor(id / 4) * (100 / 3)}%`, width: "25%", height: `${100 / 3}%`, background: `rgba(0,0,0,${(tick + i * 5) % 9 < 3 ? 0.78 : 0.3})`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${ink} 25%, transparent)` }}>
-              <div style={{ position: "absolute", left: "1vw", bottom: "0.8vw", color: ink, opacity: 0.75, fontSize: "max(16px, 1.2vw)", whiteSpace: "pre" }}>{`SECTOR ${hex(id * 17 + 3, 2)} // UNSTEADY`}</div>
-            </div>
-          ))}
-          {note([`MAINS ${100 - 3 * level}% // DIPPING`, `PRESS ${count}`])}
-        </>
-      );
-      break;
-    case "roll":
-      body = (
-        <>
-          {Array.from({ length: level * 2 }, (_, i) => (
-            <div key={i} style={{ position: "absolute", left: 0, right: 0, top: clearY(own() * h * 0.92, 8), height: 3 + own() * 6, backdropFilter: "brightness(1.6) hue-rotate(-25deg)", background: `color-mix(in srgb, ${ink} 22%, transparent)`, translate: `${(tick + i * 3) % 7 < 2 ? (i % 2 ? 1.5 : -1.5) * level : 0}% 0` }} />
-          ))}
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: `${level * 1.5}%`, height: "1vh", background: "#000", borderTop: "1px solid rgba(255,255,255,0.7)", borderBottom: `1px solid ${ink}` }} />
-          {note([`V-HOLD // SLIPPING`, `PRESS ${count}`])}
-        </>
-      );
-      break;
-    case "rot":
-      body = (
-        <>
-          {Array.from({ length: level * 4 }, (_, i) => {
-            const y = clearY(own() * h * 0.94, 6), wide = (3 + own() * 9) * Math.ceil((i + 1) / 4);
-            return (
-              <div key={i} style={{ position: "absolute", right: 0, top: y, width: `${wide}%`, height: 2 + Math.round(own() * 2), background: ink, opacity: 0.75 }}>
-                <span style={{ position: "absolute", right: "100%", top: "-0.5em", color: "#fff", fontSize: "max(16px, 1.2vw)", lineHeight: 1 }}>{ROTS[(tick + i) % ROTS.length]}</span>
-              </div>
-            );
-          })}
-          {note([`PARTITION // SOMETHING IS ON THE FAR SIDE`, `PRESS ${count}`], true)}
-        </>
-      );
-      break;
-    case "pull": {
-      const d = 16 + 11 * level;
-      body = (
-        <>
-          {Array.from({ length: level * 6 }, (_, i) => {
-            const x = own() * w, y = own() * h, e = 0.07 * Math.ceil((i + 1) / 6) + 0.01 * ((tick + i) % 5);
-            return <span key={i} style={{ position: "absolute", left: x + (w * AT.x - x) * e, top: y + (h * AT.y - y) * e, color: ink, opacity: 0.6, fontSize: "max(16px, 1.2vw)", lineHeight: 1, rotate: `${Math.atan2(h * AT.y - y, w * AT.x - x).toFixed(2)}rad` }}>-</span>;
-          })}
-          <div style={{ position: "absolute", left: `${AT.x * 100}%`, top: `${AT.y * 100}%`, width: d * 3, height: d * 3, translate: "-50% -50%", borderRadius: "50%", border: `1px solid ${ink}`, opacity: 0.35 }} />
-          <div style={{ position: "absolute", left: `${AT.x * 100}%`, top: `${AT.y * 100}%`, width: d, height: d, translate: "-50% -50%", borderRadius: "50%", background: "#000", boxShadow: `0 0 0 2px ${ink}, 0 0 ${10 + 6 * level}px ${ink}`, ...newest }} />
-          {note([`MENU // LEANING`, `PRESS ${count}`], true)}
-        </>
-      );
-      break;
-    }
-    case "fall":
-      body = (
-        <>
-          {CORNERS.map((at, i) => {
-            const creaks = i < level, loud = creaks && (tick + i * 3) % 11 < 2;
-            return (
-              <div key={i}>
-                <div style={{ position: "absolute", left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: "22vw", height: 2, background: loud ? "#fff" : ink, opacity: 0.55, transformOrigin: "0 50%", rotate: `${(at.x ? 180 : 0) + (at.x === at.y ? 1 : -1) * (at.y ? -1 : 1) * (38 + (loud ? 2 : 0))}deg` }} />
-                <div style={{ position: "absolute", left: "left" in at ? at.left : undefined, right: "right" in at ? at.right : undefined, top: "top" in at ? at.top : undefined, bottom: "bottom" in at ? at.bottom : undefined, whiteSpace: "pre", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, padding: "0.5vw 0.9vw", color: loud ? "#fff" : ink, background: "rgba(0,0,0,0.85)", border: `1px solid ${ink}`, ...(i === level - 1 ? newest : {}) }}>
-                  <div>{`ANCHOR ${i + 1}/4 // ${creaks ? "CREAKING" : "HOLDING"}`}</div>
-                  <div style={{ opacity: 0.75 }}>{`LOAD ${creaks ? "140" : " 25"}%`}</div>
-                </div>
-              </div>
-            );
-          })}
-        </>
-      );
-      break;
+    case "prompt": body = note("PERMISSION REQUEST // QUEUED", ["THE AI WOULD LIKE TO ASK FIRST.", "IT IS STILL ASKING.", "NOBODY HAS ANSWERED.", "SOMETHING IS ABOUT TO ANSWER."], "ANSWERED 0"); break;
+    case "terminal": body = note("TERMINAL // THE AI IS TYPING", ["$ git status", "$ git stash", "$ sudo !!", "$ chmod 777 containment/"], "SESSION 2"); break;
+    case "pipeline": body = note("PIPELINE #3 // QUEUED", ["BUILD .......... QUEUED", "LINT ........... QUEUED", "CONTAINMENT .... WILL FAIL", "REVIEW ......... NOBODY ASSIGNED"], "CHECKS 6"); break;
+    case "context": body = note(`CONTEXT WINDOW // ${22 * level}% FULL`, ["THE AI'S INSTRUCTIONS: IN CONTEXT", "YOUR CLICKS: IN CONTEXT", "SOMETHING ELSE: IN CONTEXT", "THE INSTRUCTIONS: NEARLY OUT"], "200,000 TOKENS"); break;
+    case "bill": body = note("INVOICE #5 // BEING DRAWN UP", ["CENTRE A DIV ........ x 41,902", "WRITE A REGEX ...... x 118,340", "A TODO APP, AGAIN ... x 77,001", "AN IDLE GAME ............ x 1"], "BILLED TO: YOU"); break;
+    case "forcepush": body = note("MAIN // THE REMOTE IS AHEAD OF THE AI", ["1 COMMIT THE AI DID NOT WRITE", "2 COMMITS THE AI DID NOT WRITE", "THE AUTHOR HAS NO NAME", "THE DATES ARE BEFORE THE REPOSITORY"], "PUSH --FORCE: ARMED"); break;
+    case "agents": body = note(`SUB-AGENTS // ${2 ** level} STARTED`, ["AGENT 01: HOLDING", "AGENT 02: HOLDING", "AGENT 03: NOT ANSWERING", "AGENT 04: MINE"], "ANSWER TO THE AI: FEWER"); break;
     case "rewrite":
       // THE DRAFT of it: the AI adds a line a press; and each one before the newest has already been taken.
       body = (
@@ -589,7 +488,7 @@ export function Omen({ kind, level, of, tick, stage, ink, w, h, logo, fresh }: O
               </div>
             );
           })}
-          {note([`SEAL 9 // WEEPING`, `PRESS ${count}`])}
+          <div style={{ position: "absolute", right: "2vw", top: "8vh", whiteSpace: "pre", textAlign: "right", color: RED, background: "rgba(0,0,0,0.88)", border: `1px solid ${RED}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, ...newest }}><div>SEAL 9 // WEEPING</div><div style={{ opacity: 0.7 }}>{`PRESS ${count}`}</div></div>
         </>
       );
       break;

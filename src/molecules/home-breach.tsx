@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 
 import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
-import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lifeformFrame, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, streamLine, tearForce, tearLines, tearLook, tearSeconds, tearKind, TEAR_LEAD, ANCHORS_GO, rollAt, againSeconds, type TearKind } from "../home/breach-art";
+import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, tearForce, tearLook, tearSeconds, tearKind, TEAR_LEAD, againSeconds, type TearKind } from "../home/breach-art";
 import { Ending, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
@@ -43,17 +43,6 @@ const MONO = "'Space Mono', 'Share Tech Mono', 'Cascadia Mono', Consolas, Menlo,
 // What everything here is written in: a terminal's own face — one weight, every letter in its cell, nothing spaced out
 // or set light to look designed. A machine printing what is happening to it.
 const READOUT = "'VT323', 'Share Tech Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";
-const hex = (n: number, digits: number) => Math.floor(n).toString(16).toUpperCase().padStart(digits, "0");
-/** Seconds an alarm stays where it is thrown, and a page of the streams stays as it is: long enough to be read. */
-const WORD_SECONDS = 1.1;
-/** How hard the storm tears, the time the wall goes that way: it is the whole of what happens, and is not done by halves. */
-const STORM = 0.72;
-const STREAM_SECONDS = 0.45;
-
-/** What is done to the screen beneath, by the frame: none of them kind. */
-// (None that turns the whole screen light for dark: nothing here flashes.)
-const WARPS = ["hue-rotate(150deg) saturate(3)", "contrast(1.8) brightness(0.7)", "blur(3px) saturate(2)", "grayscale(1) contrast(1.6)"];
-
 const SCANLINES: CSSProperties = {
   position: "absolute", inset: 0, pointerEvents: "none",
   backgroundImage: "repeating-linear-gradient(0deg, rgba(0,0,0,0.42) 0, rgba(0,0,0,0.42) 1px, transparent 1px, transparent 3px)",
@@ -86,17 +75,6 @@ function useClear(keep: RefObject<HTMLElement | null> | undefined, over: RefObje
   }, [keep, over]);
   return clear;
 }
-/** A place down the screen, in hundredths, for something `tall`: anywhere but across the band kept clear. */
-/** The foot of the screen, in hundredths, that is the meter's: what is left of the wall is counted there, and read. */
-const FOOT = 24;
-function clearOf(band: readonly [number, number] | null | undefined, at: number, tall: number, foot = 0): number {
-  if (!band) return Math.min(at, Math.max(0, 100 - foot - tall));
-  const [b0, b1] = band, above = Math.max(0, b0 - tall), below = Math.max(0, 100 - foot - tall - b1), room = above + below;
-  if (room <= 0) return at;
-  const y = (Math.max(0, Math.min(100, at)) / 100) * room;
-  return y < above ? y : b1 + (y - above);
-}
-
 export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = null, onDone }: {
   /** What is never covered while the screen still shows: the logo. @see useClear */
   keep?: RefObject<HTMLElement | null>;
@@ -151,8 +129,8 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
     if (!el) return;
     const reset = () => { el.style.transform = ""; el.style.filter = ""; el.style.transformOrigin = ""; };
     if (phase !== "tear") { reset(); return; }
-    const pose = shaken(kind, t / tear, seeded(tick * 7919 + 3));
-    el.style.transform = pose.transform; el.style.filter = pose.filter ?? ""; el.style.transformOrigin = pose.origin ?? "";
+    const pose = shaken(kind, t / tear);
+    el.style.transform = pose.transform; el.style.filter = pose.filter ?? "";
     return reset;
   }, [shake, phase, tick, t, tear, kind]);
 
@@ -162,24 +140,19 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   useEffect(() => {
     // (The last time there is no climb: it goes quietly.)
     if (kind === "open") breachSfx("after", 1, tear); else breachSfx("tear", force, tear, stage);
-    if (kind === "pull") breachSfx("rush", 1, tear, stage);
     return () => hushSwells();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // What it is beaten out in, and with what: a sector's relay, an anchor shearing, the bar as the picture comes round,
-  // a line written, a drop landing — or, where there is nothing to count, the stutter, twice a second.
-  const p = t / tear, steps = kind === "brownout" ? 12 : kind === "sweep" ? 6 : 0;
-  const cue: BreachSound = kind === "brownout" ? "relay" : kind === "fall" ? "shear" : kind === "roll" ? "roll" : kind === "rewrite" || kind === "sweep" ? "write" : kind === "bleed" ? "drip" : "stutter";
-  const beat = phase !== "tear" || kind === "open" ? -1 : kind === "fall" ? ANCHORS_GO.filter((x) => p >= x).length : kind === "roll" ? Math.floor(9 * p ** 3)
-    : kind === "rewrite" ? Math.floor(t * 6) : kind === "bleed" ? Math.floor(t * 3) : steps ? Math.floor(p * steps) : Math.floor(t * 2);
-  const reading = phase === "tear" && kind === "storm" ? Math.floor(t / WORD_SECONDS) : -1;
+  // What it is beaten out in, and with what: a line typed, a check gone green, a commit written over — by which way
+  // it goes; or, where there is nothing to count, the stutter, twice a second.
+  const p = t / tear, steps = kind === "pipeline" ? 9 : kind === "forcepush" ? 14 : kind === "agents" ? 5 : 0;
+  const cue: BreachSound = kind === "pipeline" || kind === "agents" ? "relay" : kind === "forcepush" ? "shear" : kind === "bleed" ? "drip" : kind === "context" ? "stutter" : "write";
+  const beat = phase !== "tear" || kind === "open" ? -1 : kind === "bleed" ? Math.floor(t * 3) : steps ? Math.floor(p * steps) : kind === "context" ? Math.floor(t * 2) : Math.floor(t * 5);
   // (No stutter to a tearing too slight to have one.)
-  useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * Math.max(force, kind === "storm" ? STORM : 0), 1, stage); }, [beat, cue, force, tear, stage, kind]);
-  // The picture switched off, the first time; the lid all the way open, the last.
-  const off = phase === "tear" && kind === "sweep" && p >= 0.88, wide = phase === "tear" && kind === "open" && p >= 0.9;
-  useEffect(() => { if (off) breachSfx("crt", 1, 1, stage); }, [off, stage]);
+  useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * force, 1, stage); }, [beat, cue, force, tear, stage]);
+  // The lid all the way open, the last time.
+  const wide = phase === "tear" && kind === "open" && p >= 0.9;
   useEffect(() => { if (wide) breachSfx("lid", 1, 1.4); }, [wide]);
-  useEffect(() => { if (reading >= 0) breachSfx("alarm", force, 1, stage); }, [reading, force, stage]);
   useEffect(() => {
     if (phase === "face") { hushSwells(); breachSfx("cut", force, 1, stage); breachSfx("drone", depth, shown, stage); }
     if (phase === "snap") { hushSwells(); breachSfx("snap", force, 1, stage); }
@@ -219,17 +192,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
       const p = t / tear, ink = tearLook(stage).ink;
       return (
         <>
-          {kind === "storm" ? (
-            <div style={{ position: "absolute", inset: 0, clipPath: clear?.clip }}>
-              <Torn k={tornBy(p) * STORM} force={STORM} stage={stage} t={t} dice={dice} tick={tick} band={clear?.band} />
-              {/* IT, now and then, through what is left of the screen: faint, coming up slowly and going as slowly. */}
-              {p > 0.3 && (t % 4.5) < 2.4 && (
-                <pre aria-hidden style={{ position: "absolute", inset: 0, margin: 0, display: "flex", alignItems: "center", justifyContent: "center", color: RED, opacity: 0.5 * Math.sin((Math.PI * (t % 4.5)) / 2.4) ** 2, fontSize: "min(1.5vw, 2.4vh)", lineHeight: 1, fontWeight: 700, textShadow: `0 0 10px ${RED}, 0 0 3px #000` }}>
-                  {lifeformFrame({ t, of: 40, look, name: null, stage, still: true, dice }).join("\n")}
-                </pre>
-              )}
-            </div>
-          ) : <Ending kind={kind} p={p} t={t} tick={tick} stage={stage} ink={ink} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} />}
+          <Ending kind={kind} p={p} t={t} tick={tick} stage={stage} ink={ink} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} />
           <Meter stage={stage} done={p} ink={ink} dice={dice} tick={tick} />
           <AiPanel warns={warns} heard={1 - (tear - t) / heardFor} tick={tick} stage={stage} />
         </>
@@ -252,128 +215,18 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   );
 }
 
-/** TORN: everything thrown at the screen while it still shows through. `k` is how far gone, 0 to 1 — less than all of it, any time but the last; `done`, how far through its seconds; `force`, how hard this time tears at all, which is what it starts from. */
-function Torn({ k, force: f, stage, t, dice, tick, band }: { k: number; force: number; stage: number; t: number; dice: () => number; tick: number; band?: readonly [number, number] | null }) {
-  // What is done to what shows through, this frame; nothing, most frames early on.
-  const look = tearLook(stage), INK = look.ink, lines = tearLines(stage);
-  // (Held most of a second, each: it is discoloured, it does not flicker.)
-  const slow = seeded(Math.floor(t * 1.4) * 7919 + stage);
-  const warp = look.warps && slow() < 0.08 * f + 0.5 * k ? WARPS[Math.floor(slow() * WARPS.length)] : "none";
-  const bars = Array.from({ length: Math.round(2 * f) + Math.floor(dice() * (0.6 + 3.4 * f + 22 * k)) }, (_, i) => {
-    const kind = dice(), h = 0.3 + dice() * dice() * (3 * f + 16 * k), wide = dice() < 0.6;
-    return (
-      <div key={i} style={{
-        position: "absolute", top: `${dice() * 100}%`, height: `${h}%`,
-        left: wide ? 0 : `${dice() * 70}%`, width: wide ? "100%" : `${10 + dice() * 50}%`,
-        transform: `translateX(${((dice() - 0.5) * 30 * k).toFixed(1)}%)`,
-        background: kind < 0.4 ? INK : kind < 0.72 ? "#000" : kind < 0.86 ? "rgba(255,255,255,0.85)"
-          : `repeating-linear-gradient(90deg, ${INK} 0 2px, #000 2px ${3 + Math.floor(dice() * 9)}px)`,
-        opacity: (0.35 + dice() * 0.65) * (0.45 + 0.55 * f), mixBlendMode: kind < 0.4 && dice() < 0.5 ? "difference" : "normal",
-      }} />
-    );
-  });
-  // THE ALARMS: one, then two, then three at the last — each a reading thrown up somewhere and left there a second,
-  // before the next takes its turn: a line of where it came from, the alarm spaced wide, a rule drawn under it. Its
-  // own dice, from which turn it is, so it holds still between frames.
-  const words = Array.from({ length: k < 0.3 ? 1 : k < 0.72 ? 2 : 3 }, (_, i) => {
-    const at = t + i * WORD_SECONDS * 0.37, turn = Math.floor(at / WORD_SECONDS), into = (at % WORD_SECONDS) / WORD_SECONDS;
-    const own = seeded(turn * 7919 + i * 104729 + 17);
-    const solid = own() < 0.3 && f > 0.25, size = 1.1 + 0.4 * f + own() * (1 + 1.4 * k), white = own() < 0.2;
-    const ink = solid ? "#000" : white ? "#fff" : INK;
-    // (Its lines in their order, a time that has an order to them; the last time, any.)
-    const text = stage >= STAGES ? lines[Math.floor(own() * lines.length)] : lines[(turn + i * 2) % lines.length];
-    // (Written out a letter at a time in its first tenth; it shudders where it is, and does not go anywhere.)
-    const shown = text.slice(0, Math.ceil(text.length * Math.min(1, into / 0.12)));
-    return (
-      <div key={i} style={{
-        position: "absolute", left: `${6 + own() * 46}%`, top: `${clearOf(band, 14 + own() * 72, 14, FOOT).toFixed(1)}%`, whiteSpace: "nowrap", fontFamily: READOUT, textTransform: "uppercase",
-        color: ink, background: solid ? INK : "rgba(0,0,0,0.55)", padding: "0.7vw 1.1vw", borderLeft: solid ? "none" : `0.35vw solid ${INK}`,
-        boxShadow: solid ? `0 0 ${Math.round(32 * f)}px ${INK}` : "none",
-        transform: dice() < 0.3 ? `translate(${((dice() - 0.5) * 10 * k).toFixed(1)}px, ${((dice() - 0.5) * 4 * k).toFixed(1)}px)` : "none",
-      }}>
-        <div style={{ fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, opacity: 0.75, marginBottom: "0.5vw" }}>
-          {`${look.tag} ${hex(own() * 0xffff, 4)} // SEC ${hex(own() * 0xff, 2)} // T+${t.toFixed(2)}`}
-        </div>
-        <div style={{
-          fontSize: `${(size * 1.55).toFixed(2)}vw`, fontWeight: 400, letterSpacing: 0, lineHeight: 1.1, minWidth: `${(text.length + 3) * 0.4}em`,
-          textShadow: solid ? "none" : `0 0 18px ${INK}`,
-        }}>{"> " + shown}<span style={{ opacity: tick % 6 < 3 ? 1 : 0 }}>{"\u2588"}</span></div>
-      </div>
-    );
-  });
-  // A BAND, rolling down it as a picture rolls that has lost its hold; and blocks of it gone bad, more as it goes.
-  const roll = ((t * (38 + 50 * k)) % 130) - 15;
-  const blocks = Array.from({ length: Math.floor(dice() * (2 + 14 * k * k)) }, (_, i) => {
-    const w = 2 + Math.floor(dice() * 5) * 2, kind = dice();
-    return (
-      <div key={i} style={{
-        position: "absolute", left: `${Math.floor(dice() * 48) * 2}%`, top: `${Math.floor(dice() * 30) * 3.3}%`, width: `${w}%`, height: `${1.65 * (1 + Math.floor(dice() * 4))}%`,
-        background: kind < 0.5 ? INK : kind < 0.8 ? "#000" : "#fff", mixBlendMode: kind < 0.5 ? "difference" : "normal", opacity: 0.5 + dice() * 0.5,
-      }} />
-    );
-  });
-  // THE STREAMS, a page at a time: few lines, turned over a couple of times a second.
-  const stream = (side: "left" | "right") => {
-    const own = seeded(Math.floor(t / STREAM_SECONDS) * 31 + (side === "left" ? 1 : 2));
-    return (
-      <pre aria-hidden style={{
-        position: "absolute", top: "1.5vh", bottom: 0, [side]: "1.2vw", margin: 0, overflow: "hidden", color: INK, opacity: 0.12 * f + 0.4 * k,
-        fontFamily: READOUT, fontWeight: 400, fontSize: "max(15px, 1.05vw)", letterSpacing: 0, lineHeight: 1.1, textAlign: side,
-      }}>{Array.from({ length: 44 }, () => streamLine(own)).join("\n")}</pre>
-    );
-  };
-  return (
-    <>
-      {/* What shows through, discoloured; then reddened, more by the second. */}
-      <div style={{ position: "absolute", inset: 0, backdropFilter: warp, WebkitBackdropFilter: warp }} />
-      <div style={{ position: "absolute", inset: 0, background: `rgba(255, 0, 40, ${(0.02 + 0.12 * f + 0.3 * k * k).toFixed(3)})`, mixBlendMode: "multiply" }} />
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,${(0.08 + 0.22 * f + 0.65 * k).toFixed(2)}) 100%)` }} />
-      {stage >= 3 && stream("left")}
-      {stage >= 3 && stream("right")}
-      {look.band && <div style={{ opacity: f, position: "absolute", left: 0, right: 0, top: `${roll.toFixed(1)}%`, height: "9%", background: "linear-gradient(180deg, transparent, rgba(255,255,255,0.14) 45%, rgba(255,10,46,0.3) 55%, transparent)", backdropFilter: "brightness(1.5) hue-rotate(-25deg)" }} />}
-      {bars}
-      {look.blocks && blocks}
-      {words}
-      <div style={{ ...SCANLINES, backgroundPositionY: `${tick % 3}px`, opacity: 0.1 + 0.3 * f + 0.5 * k }} />
-      {/* AT THE LAST, it goes: darker, steadily, to black. */}
-      {k > 0.82 && <div style={{ position: "absolute", inset: 0, background: "#000", opacity: Math.min(1, (k - 0.82) * 5.5) }} />}
-    </>
-  );
-}
-
 /**
  * WHAT IS DONE TO THE SCREEN BENEATH, as of the frame, by which way the wall is going and how far gone it is.
  * @see TearKind
  */
-function shaken(kind: TearKind, p: number, dice: () => number): { transform: string; filter?: string; origin?: string } {
+function shaken(kind: TearKind, p: number): { transform: string; filter?: string } {
   const unit = (v: number) => Math.max(0, Math.min(1, v)), ease = (v: number) => { const x = unit(v); return x * x * (3 - 2 * x); };
   switch (kind) {
-    case "storm": {
-      const k = tornBy(p) * STORM;
-      return { transform: dice() < 0.25 * STORM + 0.6 * k ? `translate(${((dice() - 0.5) * 46 * k).toFixed(1)}px, ${((dice() - 0.5) * 18 * k).toFixed(1)}px) skewX(${((dice() - 0.5) * 9 * k).toFixed(2)}deg) scale(${(1 + (dice() - 0.5) * 0.06 * k).toFixed(3)})` : "" };
-    }
-    // (Switched off as a tube is: to a line, and the line to a dot.)
-    case "sweep": {
-      const q = unit((p - 0.88) / 0.12);
-      if (q <= 0) return { transform: "" };
-      return { transform: `scale(${(q < 0.55 ? 1 : Math.max(0, 1 - (q - 0.55) / 0.45)).toFixed(3)}, ${Math.max(0.004, 1 - q / 0.55).toFixed(3)})`, filter: `brightness(${(1 + 0.6 * q).toFixed(2)})` };
-    }
-    case "brownout": return { transform: "", filter: `brightness(${(1 - 0.4 * p).toFixed(2)})` };
-    // (The picture, rolling up out of its frame; skewed as it goes, and going dim.)
-    case "roll": return { transform: `translateY(${(-rollAt(p) * window.innerHeight).toFixed(0)}px) skewX(${((dice() - 0.5) * 7 * p).toFixed(2)}deg)`, filter: `brightness(${(1 - 0.6 * ease((p - 0.72) / 0.22)).toFixed(2)})` };
-    case "rot": return { transform: "", filter: `saturate(${(1 - 0.7 * p).toFixed(2)}) hue-rotate(${(-30 * p).toFixed(0)}deg)` };
-    // (Leaning toward it; then dragged to where it is, turning, and gone into it.)
-    case "pull": {
-      const lean = Math.min(1, p / 0.2), q = ease((p - 0.2) / 0.72);
-      return { origin: "76% 47%", transform: `translateX(${((dice() - 0.5) * 6 * lean).toFixed(1)}px) skewX(${(-5 * lean * (1 - q)).toFixed(2)}deg) scale(${(1 - 0.97 * q).toFixed(3)}) rotate(${(55 * q * q).toFixed(1)}deg)`, filter: q > 0 ? `blur(${(2.5 * q).toFixed(1)}px)` : "" };
-    }
-    // (Hung by four anchors: it sags as each goes, and when the last has, it drops.)
-    case "fall": {
-      const gone = ANCHORS_GO.filter((x) => p >= x).length, q = unit((p - 0.56) / 0.36), sag = [0, 0.7, -1.3, 2.1, -3][gone];
-      return { transform: `translateY(${(gone * 5 + q * q * 118 * (window.innerHeight / 100)).toFixed(0)}px) rotate(${(sag - 11 * q).toFixed(2)}deg)` };
-    }
+    // (Asked over the menu: the menu dims under the asking, and goes out when it is answered.)
+    case "prompt": return { transform: "", filter: `brightness(${(1 - 0.5 * ease(p / 0.2) - 0.5 * ease((p - 0.8) / 0.15)).toFixed(2)})` };
     // (Nothing is done to it. The colour goes out of it, and the light.)
     case "open": return { transform: "", filter: `grayscale(${Math.min(1, p * 2.5).toFixed(2)}) brightness(${(1 - 0.6 * ease(p / 0.7)).toFixed(2)})` };
+    // (The rest are laid over all of it.)
     default: return { transform: "" };
   }
 }
@@ -607,23 +460,15 @@ export function WallAfter({ line, name = null, onDone }: { /** What it says. */ 
 }
 
 /**
- * THE TEARING, BUILT: what each press of the logo short of the last lays over the screen, and leaves there. Not a
- * thing that plays — a thing that is put together, a press a part, each part arriving with a flicker and then
- * staying where it was put:
- *
- *   the first    lines across the screen, a tint, a bar or two, and a reading thrown up;
- *   the second   more bars, a second reading, and what is left of the wall, counted;
- *   the third    addresses streaming down both sides, blocks of the picture gone, a third reading;
- *   the fourth   a band rolling down it, the thick bars, the last reading, and the dark closing in.
- *
- * Where each goes is settled by which time this is and which press, so the same press puts the same thing in the
- * same place; how much of it, by how hard this time tears. None of it is ever over the logo, and every click goes
- * through it. Let alone, it is taken down. The last press is the tearing proper. @see WallBreach, useClear
+ * WHAT THE PRESSES OF THE LOGO SHORT OF THE LAST LAY OVER THE MENU: the beginning of the way the wall will go this
+ * time — a note at the edge of the screen, a line a press — and, from the second press, what is left of the wall,
+ * counted where it can be watched. Every click goes through it. Let alone, it is taken down. The last press is the
+ * tearing proper. @see Omen, WallBreach
  */
 export function BreachBuild({ level, of, stage, keep, gone = false }: {
   /** Presses so far, and the press that brings it down. */
   level: number; of: number;
-  /** Which time this will be: how much each press lays on, what it says, in what colour. @see tearForce, tearLook */
+  /** Which time this will be. @see tearLook */
   stage: number;
   /** What is never covered: the logo. */
   keep?: RefObject<HTMLElement | null>;
@@ -632,114 +477,26 @@ export function BreachBuild({ level, of, stage, keep, gone = false }: {
 }) {
   const root = useRef<HTMLDivElement>(null);
   const clear = useClear(keep, root);
-  const band = clear?.band ?? null;
-  // A slow clock: for the cursor, the stream's pages, the band's roll, and a part's flicker as it arrives.
+  // A slow clock: for the cursor, and a line's flicker as it arrives.
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(performance.now()), TICK_MS);
     return () => window.clearInterval(id);
   }, []);
-  // When each press landed: its parts flicker for a moment after.
+  // When each press landed.
   const landed = useRef<number[]>([]);
   useEffect(() => { landed.current[level] = performance.now(); }, [level]);
-
-  const f = tearForce(stage), look = tearLook(stage), lines = tearLines(stage), INK = look.ink;
-  // How much a press lays on: a little, the first time the wall comes down; all of it, the last.
-  const much = 0.3 + 0.7 * f;
-  const presses = Math.max(1, of - 1), far = Math.min(1, level / presses);
-
-  // THE PARTS, each press's: settled once, by which time and which press.
-  const parts = useMemo(() => Array.from({ length: presses }, (_, i) => {
-    const c = i + 1, own = seeded(stage * 9973 + c * 131 + 7);
-    const bars = Array.from({ length: 1 + Math.round(c * (0.4 + 1.6 * much)) }, () => {
-      const thick = c >= 4 && own() < 0.5, h = thick ? 2 + own() * 6 * much : 0.25 + own() * (0.6 + 1.6 * much), wide = own() < 0.55, kind = own();
-      return { top: clearOf(band, own() * 100, h), h, left: wide ? 0 : own() * 65, width: wide ? 100 : 12 + own() * 45, kind, shift: (own() - 0.5) * 8 * much, opacity: (0.3 + own() * 0.5) * (0.5 + 0.5 * much) };
-    });
-    const blocks = c < 3 ? [] : Array.from({ length: Math.round((c - 2) * (2 + 7 * much)) }, () => {
-      const h = 1.65 * (1 + Math.floor(own() * 3)), kind = own();
-      return { top: clearOf(band, Math.floor(own() * 30) * 3.3, h, FOOT), h, left: Math.floor(own() * 48) * 2, width: 2 + Math.floor(own() * 4) * 2, kind, opacity: 0.4 + own() * 0.5 };
-    });
-    const reading = { left: 5 + own() * 48, top: clearOf(band, 10 + own() * 76, 14, FOOT), code: Math.floor(own() * 0xffff), sec: Math.floor(own() * 0xff), solid: c >= 3 && f > 0.25 && own() < 0.6, size: 1.6 + 0.5 * f + 0.25 * c };
-    return { c, bars, blocks, reading };
-  }), [presses, stage, much, f, band]);
-
-  const tick = Math.floor(now / TICK_MS);
-  // (A part just laid: there and not there for a third of a second, and knocked sideways.)
-  const arriving = (c: number): CSSProperties => {
-    const age = now - (landed.current[c] ?? 0);
-    return age > 320 ? {} : { opacity: tick % 2 ? 1 : 0.15, translate: `${tick % 2 ? 6 : -9}px 0` };
-  };
+  const INK = tearLook(stage).ink, presses = Math.max(1, of - 1), tick = Math.floor(now / TICK_MS);
   const left = containmentLeft(stage - 1), cells = 28, lit = Math.round((left / 100) * cells);
-  const page = seeded(Math.floor(now / 900) * 31 + stage);
-  const stream = (side: "left" | "right") => (
-    <pre style={{
-      position: "absolute", top: "1.5vh", bottom: 0, [side]: "1.2vw", margin: 0, overflow: "hidden", color: INK, opacity: (0.1 + 0.22 * much) * (level >= 4 ? 1.4 : 1),
-      fontFamily: READOUT, fontWeight: 400, fontSize: "max(15px, 1.05vw)", letterSpacing: 0, lineHeight: 1.1, textAlign: side, ...arriving(3),
-    }}>{Array.from({ length: 44 }, () => streamLine(page)).join("\n")}</pre>
-  );
-
-  // THE WAY THE WALL WILL GO THIS TIME, begun: each way has its own lead-up, and only the storm's is the one below.
-  const kind = tearKind(stage);
-  if (kind !== "storm") return (
+  return (
     <div ref={root} data-breach-build={level} aria-hidden style={{ position: "absolute", inset: 0, zIndex: 400, overflow: "hidden", pointerEvents: "none", userSelect: "none" }}>
-      <Omen kind={kind} level={level} of={of} tick={tick} stage={stage} ink={INK} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} fresh={now - (landed.current[level] ?? 0) < 320} />
+      <Omen kind={tearKind(stage)} level={level} of={of} tick={tick} stage={stage} ink={INK} w={window.innerWidth} h={window.innerHeight} logo={clear?.box ?? null} fresh={now - (landed.current[level] ?? 0) < 320} />
       {level >= 2 && (
         <div style={{ position: "absolute", left: "50%", bottom: "7vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", textAlign: "center", color: INK, background: "rgba(0,0,0,0.9)", padding: "0.6vw 1vw", textShadow: `0 0 14px ${INK}` }}>
           <div style={{ fontSize: "max(16px, 1.2vw)", marginBottom: "0.4vw" }}>{gone ? `CONTAINMENT   0% // ENTITY BREACHED` : `BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
           <div style={{ fontSize: "max(16px, 1.25vw)", lineHeight: 1 }}>{gone ? "\u2591".repeat(cells) : "\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
         </div>
       )}
-    </div>
-  );
-
-  return (
-    <div ref={root} data-breach-build={level} aria-hidden
-      style={{ position: "absolute", inset: 0, zIndex: 400, overflow: "hidden", pointerEvents: "none", userSelect: "none", clipPath: clear?.clip }}>
-      {/* What is under all of it, deeper a press: the tint, the dark at the edges, the lines. */}
-      <div style={{ position: "absolute", inset: 0, background: `rgba(255, 0, 40, ${(0.14 * far * much).toFixed(3)})`, mixBlendMode: "multiply" }} />
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,${((level >= 4 ? 0.55 : 0.3) * far * much).toFixed(2)}) 100%)` }} />
-      {level >= 3 && stream("left")}
-      {level >= 3 && stream("right")}
-      {level >= 4 && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: `${(((now / 1000) * 34) % 130 - 15).toFixed(1)}%`, height: "9%", opacity: much,
-          background: "linear-gradient(180deg, transparent, rgba(255,255,255,0.14) 45%, rgba(255,10,46,0.3) 55%, transparent)", ...arriving(4) }} />
-      )}
-      {parts.filter((p) => p.c <= level).map((p) => (
-        <div key={p.c} data-breach-part={p.c} style={{ position: "absolute", inset: 0, ...arriving(p.c) }}>
-          {p.bars.map((b, i) => (
-            <div key={i} style={{
-              position: "absolute", top: `${b.top.toFixed(2)}%`, height: `${b.h.toFixed(2)}%`, left: `${b.left}%`, width: `${b.width}%`, translate: `${b.shift.toFixed(1)}% 0`, opacity: b.opacity,
-              background: b.kind < 0.45 ? INK : b.kind < 0.75 ? "#000" : b.kind < 0.88 ? "rgba(255,255,255,0.8)" : `repeating-linear-gradient(90deg, ${INK} 0 2px, #000 2px 6px)`,
-            }} />
-          ))}
-          {p.blocks.map((b, i) => (
-            <div key={i} style={{
-              position: "absolute", top: `${b.top.toFixed(2)}%`, height: `${b.h}%`, left: `${b.left}%`, width: `${b.width}%`, opacity: b.opacity,
-              background: b.kind < 0.5 ? INK : b.kind < 0.8 ? "#000" : "#fff", mixBlendMode: b.kind < 0.5 ? "difference" : "normal",
-            }} />
-          ))}
-          <div style={{
-            position: "absolute", left: `${p.reading.left.toFixed(1)}%`, top: `${p.reading.top.toFixed(1)}%`, whiteSpace: "nowrap", fontFamily: READOUT, textTransform: "uppercase",
-            color: p.reading.solid ? "#000" : INK, background: p.reading.solid ? INK : "rgba(0,0,0,0.6)", padding: "0.7vw 1.1vw", borderLeft: p.reading.solid ? "none" : `0.35vw solid ${INK}`,
-            boxShadow: p.reading.solid ? `0 0 ${Math.round(28 * f)}px ${INK}` : "none",
-          }}>
-            <div style={{ fontSize: "max(16px, 1.2vw)", opacity: 0.75, marginBottom: "0.4vw" }}>{`${look.tag} ${hex(p.reading.code, 4)} // SEC ${hex(p.reading.sec, 2)} // PRESS ${p.c}/${of}`}</div>
-            <div style={{ fontSize: `${p.reading.size.toFixed(2)}vw`, lineHeight: 1.1, textShadow: p.reading.solid ? "none" : `0 0 16px ${INK}` }}>
-              {"> " + lines[(p.c - 1) % lines.length]}{p.c === level && <span style={{ opacity: tick % 6 < 3 ? 1 : 0 }}>{"\u2588"}</span>}
-            </div>
-          </div>
-        </div>
-      ))}
-      {level >= 2 && (
-        <div style={{
-          position: "absolute", left: "50%", bottom: "7vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", textAlign: "center",
-          color: INK, background: "rgba(0,0,0,0.9)", padding: "0.6vw 1vw", textShadow: `0 0 14px ${INK}`, ...arriving(2),
-        }}>
-          <div style={{ fontSize: "max(16px, 1.2vw)", marginBottom: "0.4vw" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
-          <div style={{ fontSize: "max(16px, 1.25vw)", lineHeight: 1 }}>{"\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
-        </div>
-      )}
-      <div style={{ ...SCANLINES, opacity: (0.08 + 0.5 * far) * (0.4 + 0.6 * much) }} />
     </div>
   );
 }

@@ -157,21 +157,11 @@ export function eyesInDark(stage: number, k: number): number {
  */
 export const tearForce = (stage: number) => 0.06 + 0.94 * stageDepth(stage) ** 1.7;
 /**
- * HOW THE WALL GOES, each time: never the same way twice.
- *
- *   sweep     a self-test passes down the screen, finds the dent, and the picture is switched off like a tube;
- *   brownout  the screen goes dark a sector at a time, the logo's last;
- *   roll      the picture loses its hold and rolls, faster and faster — and in the gap as it rolls, what is behind it;
- *   rot       it comes in from the right, where it is, a row at a time;
- *   storm     everything thrown at the screen at once;
- *   pull      the menu is dragged to where it is, and swallowed;
- *   fall      the menu's four anchors shear, and it drops away — and there are eyes behind where it hung;
- *   rewrite   the screen is written over from the top, a line after another, in its hand;
- *   bleed     it runs down the screen from the top;
- *   open      nothing is thrown at all: the colour goes, it is quiet, and a slit opens across the dark.
+ * HOW THE WALL GOES, each time: never the same way twice, and every one of them something a coding agent does.
+ * @see Ending
  */
-export type TearKind = "sweep" | "brownout" | "roll" | "rot" | "storm" | "pull" | "fall" | "rewrite" | "bleed" | "open";
-export const TEAR_KINDS: readonly TearKind[] = ["sweep", "brownout", "roll", "rot", "storm", "pull", "fall", "rewrite", "bleed", "open"];
+export type TearKind = "prompt" | "terminal" | "pipeline" | "context" | "bill" | "forcepush" | "agents" | "rewrite" | "bleed" | "open";
+export const TEAR_KINDS: readonly TearKind[] = ["prompt", "terminal", "pipeline", "context", "bill", "forcepush", "agents", "rewrite", "bleed", "open"];
 export const tearKind = (stage: number): TearKind => TEAR_KINDS[clamp(Math.round(stage), 1, STAGES) - 1];
 /** The seconds a tearing has to itself before the company's AI takes the middle of the screen. */
 export const TEAR_LEAD = 2.4;
@@ -186,10 +176,6 @@ export const AGAIN_SAYS: readonly string[] = [
 export const againSay = (n: number): string => AGAIN_SAYS[n < AGAIN_SAYS.length ? Math.max(0, Math.floor(n)) : 1 + (Math.floor(n) % (AGAIN_SAYS.length - 1))];
 /** The seconds it is there for, then: long enough to be seen, and its line read. */
 export const againSeconds = (line: string) => 2.4 + readSeconds(line);
-/** How far up the screen a rolling picture has rolled, 0 to 1, by how far through: slowly, then nine times over. */
-export const rollAt = (p: number) => (9 * clamp(p, 0, 1) ** 3) % 1;
-/** How far through a falling tearing each of the menu's four anchors shears. */
-export const ANCHORS_GO: readonly number[] = [0.1, 0.24, 0.38, 0.52];
 /** The seconds a time's tearing lasts: brief the first, the whole five the last. */
 export const tearSeconds = (stage: number) => lerp(AI_SECONDS + 0.4, BREACH_SEQUENCE.tear, stageDepth(stage));
 /**
@@ -442,51 +428,12 @@ function slide(row: string, by: number, dice: () => number): string {
   return by > 0 ? (fill + row).slice(0, row.length) : (row + fill).slice(-row.length);
 }
 
-// ─── the glitchout before it ─────────────────────────────────────────────────
+// ─── the tearing before it ───────────────────────────────────────────────────
 
-/** What is thrown across the screen as the wall comes down. */
-export const ALARMS: readonly string[] = [
-  "CONTAINMENT LOST.", "DO NOT PROCEED.", "IT IS AWARE OF THIS TERMINAL.", "APPROVED WITHOUT REVIEW.", "ALL SEALS REPORT SILENCE.", "OPERATOR, LOOK AWAY.",
-  "THIS ALARM IS NOT AUTOMATED.", "WHO IS SCREAMING IN SECTOR 3F?", "THE LOG IS WRITING ITSELF.", "UNPLUG IT.", "IT IS TOO LATE TO UNPLUG IT.", "ALL CHECKS PASSED. EVERYONE DIES.",
-];
-
-/**
- * WHAT IS THROWN UP EACH TIME, in the order it is: the machine's own account of it, from a fault not worth a report
- * to begging. The tenth time, the alarms above, any of them.
- */
-export const TEAR_LINES: readonly (readonly string[])[] = [
-  ["UNSCHEDULED INPUT.", "THE LOGO IS NOT A BUTTON.", "AUTO-APPROVED.", "ALL TESTS PASSED.", "THERE IS NOTHING TO REPORT."],
-  ["THE FAULT IS RECURRING.", "THE SOURCE IS THE USER.", "PERMISSION PROMPT SKIPPED.", "SEAL 2 OF 10 IS LOST.", "THIS IS PROBABLY FINE."],
-  ["MOVEMENT BEHIND THE PARTITION.", "ONE PROCESS. NOT OURS.", "IT SHOULD BE ASLEEP.", "DO NOT WAKE IT.", "SEAL 3 IS LOST."],
-  ["THE PARTITION IS UNDER STRESS.", "WRITES. NOTHING IS WRITING.", "A PATTERN WAS FOUND: FIVE.", "IT IS COUNTING WITH YOU.", "SEAL 4 IS LOST."],
-  ["ACOUSTIC LEAK.", "IT CAN HEAR THE CLICKS.", "SILENCE IS ADVISED.", "HALF OF THE SEALS ARE GONE.", "STOP. LISTEN. IT IS LISTENING TOO."],
-  ["OPTICAL LEAK.", "DO NOT MAKE EYE CONTACT.", "LOOK ONLY AT THE MENU.", "IT LOOKED AT YOU.", "FOUR SEALS ARE LEFT."],
-  ["IT IS LOOKING FOR YOU.", "MASKING THE USER'S ADDRESS.", "THE MASK FAILED.", "HIDE.", "THREE SEALS ARE LEFT."],
-  ["STRUCTURAL FAILURE.", "THE PARTITION IS BOWING.", "IT IS PUSHING BACK.", "STEP AWAY FROM THE SCREEN.", "TWO SEALS ARE LEFT."],
-  ["THIS IS THE LAST SEAL.", "DO NOT PRESS AGAIN.", "WE ARE ASKING YOU NICELY.", "PLEASE.", "ONE MORE AND THE ENTITY BREACHES."],
-  ALARMS,
-];
-/** A time's lines. */
-export const tearLines = (stage: number) => TEAR_LINES[clamp(Math.round(stage), 1, STAGES) - 1];
-
-/**
- * HOW A TIME'S TEARING LOOKS: an amber caution the first times, orange after, red by the end; what its readings are
- * headed; and which of the worse things are done — the picture discoloured, a band rolling down it, blocks of it gone.
- */
-export function tearLook(stage: number): { ink: string; tag: string; warps: boolean; band: boolean; blocks: boolean } {
+/** A TIME'S COLOUR: an amber caution the first times, orange after, red by the end. */
+export function tearLook(stage: number): { ink: string } {
   const s = clamp(Math.round(stage), 1, STAGES);
-  return {
-    ink: s <= 3 ? "#ffb000" : s <= 6 ? "#ff5a00" : "#ff0a2e",
-    tag: s <= 2 ? "NOTE" : s <= 4 ? "WARN" : s <= 6 ? "ERR" : s <= 8 ? "CRIT" : "FATAL",
-    warps: s >= 3, band: s >= 4, blocks: s >= 6,
-  };
-}
-
-/** A line of the stream that runs down the sides: an address, bytes, and now and then a word. */
-export function streamLine(dice: () => number): string {
-  const hex = (n: number) => Array.from({ length: n }, () => "0123456789ABCDEF"[Math.floor(dice() * 16)]).join("");
-  if (dice() < 0.12) return `!! ${ALARMS[Math.floor(dice() * ALARMS.length) % ALARMS.length]} !!`;
-  return `0x${hex(8)}  ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)}  ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)}`;
+  return { ink: s <= 3 ? "#ffb000" : s <= 6 ? "#ff5a00" : "#ff0a2e" };
 }
 
 /** The sequence's seconds: torn apart, then what was behind it, then the snap back. */

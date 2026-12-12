@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  ALARMS, ART_H, ART_W, BREACH_SEQUENCE, MURMURS, NOTICES_AT, SAYS, STAGES, TURNED_BY, WHISPERS, TEAR_LINES, containmentLeft, faceSeconds, lingerSeconds, AI_SECONDS, tearForce, tearLines, tearLook, tearSeconds, tearKind, TEAR_KINDS, ANCHORS_GO, AGAIN_SAYS, againSay, againSeconds, lifeformFrame, pupilOf, seeded,
+  ART_H, ART_W, BREACH_SEQUENCE, MURMURS, NOTICES_AT, SAYS, STAGES, TURNED_BY, WHISPERS, containmentLeft, faceSeconds, lingerSeconds, AI_SECONDS, tearForce, tearLook, tearSeconds, tearKind, TEAR_KINDS, AGAIN_SAYS, againSay, againSeconds, lifeformFrame, pupilOf, seeded,
   COMES_AT, KEEPER_LAST, MARGINS, RETURN_SAYS, marginAt, eyesInDark, keeperAt, type Known,
   aiSeconds,
-  spokenAt, stageOf, streamLine,
+  spokenAt, stageOf,
 } from "./breach-art";
 import { NAME_BREACHES, NAME_EVERY, NAME_FIRST, nameDelay, pickNameBreach } from "./home-haunt";
 
@@ -112,13 +112,6 @@ describe("what is behind the wall", () => {
     expect(still.every((row) => row.length === ART_W)).toBe(true);
     expect(Math.abs(pupilOf(still)!.col - (ART_W - 1) / 2)).toBeLessThan(2);
   });
-
-  test("the stream is addresses, and now and then an alarm", () => {
-    const dice = seeded(4);
-    const lines = Array.from({ length: 400 }, () => streamLine(dice));
-    expect(lines.some((l) => /^0x[0-9A-F]{8} /.test(l))).toBe(true);
-    expect(lines.some((l) => ALARMS.some((a) => l.includes(a)))).toBe(true);
-  });
 });
 
 describe("the ten times it comes down", () => {
@@ -168,10 +161,6 @@ describe("the ten times it comes down", () => {
   });
 
   test("each tearing has its own lines and no other's, and worsens: amber to red, and more done to the picture", () => {
-    expect(TEAR_LINES.length).toBe(STAGES);
-    const seen = new Set<string>();
-    for (let s = 1; s <= STAGES; s++) for (const line of tearLines(s)) { expect(seen.has(line)).toBe(false); seen.add(line); }
-    expect(tearLines(STAGES)).toBe(ALARMS);
     expect(tearLook(1).ink).not.toBe(tearLook(STAGES).ink);
     // Harder and longer each time: hardly at all the first, under a third by the fifth, and all of it only the tenth.
     for (let s = 2; s <= STAGES; s++) { expect(tearForce(s)).toBeGreaterThan(tearForce(s - 1)); expect(tearSeconds(s)).toBeGreaterThan(tearSeconds(s - 1)); }
@@ -182,8 +171,6 @@ describe("the ten times it comes down", () => {
     // …and never so short that the AI's four seconds at the end of it do not fit.
     expect(AI_SECONDS).toBe(4);
     expect(tearSeconds(1)).toBeGreaterThan(AI_SECONDS);
-    expect(tearLook(1)).toMatchObject({ warps: false, band: false, blocks: false });
-    expect(tearLook(STAGES)).toMatchObject({ warps: true, band: true, blocks: true, tag: "FATAL" });
   });
 
   test("it says more each time, and only the last time to you by name", () => {
@@ -225,8 +212,6 @@ describe("home's name: breached", () => {
     expect(new Set(Array.from({ length: STAGES }, (_, i) => tearKind(i + 1))).size).toBe(STAGES);
     expect(tearKind(0)).toBe(tearKind(1));
     expect(tearKind(99)).toBe("open");
-    for (let i = 1; i < ANCHORS_GO.length; i++) expect(ANCHORS_GO[i]).toBeGreaterThan(ANCHORS_GO[i - 1]);
-    expect(ANCHORS_GO[ANCHORS_GO.length - 1]).toBeLessThan(0.6);
   });
 
   test("pressed again once it is out, it says one short thing, and not the same thing twice running", () => {
