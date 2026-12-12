@@ -76,8 +76,9 @@ function ask({ g, k, t }: Scene) {
 }
 
 /** 2. THE HALL. The machines, from above: rack after rack, idle. They come on from one corner, and nobody asked them to. */
-function racks({ g, k, t }: Scene) {
-  const cols = 24, rows = 9, reach = ease(k / 0.9) * 1.5;
+function racks({ g, k, t, look }: Scene) {
+  // (They are all on by the middle of it. And then some go off again — and what is left on, from above, is looking up.)
+  const cols = 24, rows = 9, reach = ease(k / 0.5) * 1.5, eye = ease((k - 0.55) / 0.25), px = 11.5 + look.x * 4, py = 4 + look.y * 1.4;
   let on = 0;
   write(g, 3, 2, "MACHINE HALL 3 // FROM ABOVE");
   for (let r = 0; r < rows; r++) {
@@ -85,11 +86,13 @@ function racks({ g, k, t }: Scene) {
     for (let c = 0; c < cols; c++) {
       const d = Math.hypot(c / cols, (rows - 1 - r) / rows) + 0.25 * hash(c, r), lit = d < reach;
       if (lit) on++;
+      const far = Math.hypot((c - 11.5) / 10.5, (r - 4) / 4.2), ring = Math.abs(far - 1) < 0.2, pupil = Math.hypot((c - px) / 2.4, (r - py) / 1.5) < 1;
+      if (lit && hash(c, r + 90) < eye) { write(g, 10 + c * 5, 8 + r * 4, pupil ? "[@@]" : ring ? "[##]" : far < 1 ? "[  ]" : "[..]"); continue; }
       write(g, 10 + c * 5, 8 + r * 4, lit ? (hash(c * 7 + Math.floor(t * 2), r) < 0.2 ? "[#%]" : "[##]") : "[..]");
       if (lit && hash(c, r + 40) < 0.4) write(g, 10 + c * 5, 7 + r * 4, hash(c + Math.floor(t * 1.5), r) < 0.5 ? " '' " : " ,' ");
     }
   }
-  reading(g, [`RACKS IN USE: ${String(on * 19).padStart(4, " ")} OF 4,104`, "JOB SUBMITTED BY: NOBODY", ...(k > 0.6 ? ["IT IS RUNNING ITSELF."] : [])]);
+  reading(g, [`RACKS IN USE: ${String(on * 19).padStart(4, " ")} OF 4,104`, "JOB SUBMITTED BY: NOBODY", ...(k > 0.45 ? [k > 0.8 ? "THE HALL IS LOOKING UP." : "IT IS RUNNING ITSELF."] : [])]);
 }
 
 /** 3. THE CORPUS. Everything anyone ever typed, going in: and in the middle of it, what it is going into. */
@@ -112,7 +115,7 @@ function corpus({ g, k, t, it }: Scene) {
 
 /** 4. THE LEDGER. A chart: what was spent, against what it was spent on. One line climbs off the top; the other does not move. */
 const SPENT_ON = ["TODO APPS", "PITCH DECKS", "A BUTTON, MORE BLUE", "AN IDLE GAME"];
-function ledger({ g, k }: Scene) {
+function ledger({ g, k, it }: Scene) {
   const x0 = 12, x1 = W - 34, y0 = H - 6, top = 5, drawn = ease(k / 0.85);
   for (let y = top; y <= y0; y++) set(g, x0, y, "|");
   for (let x = x0; x <= x1; x++) set(g, x, y0, "_");
@@ -134,11 +137,17 @@ function ledger({ g, k }: Scene) {
     write(g, Math.round(x0 + f * (x1 - x0)) - what.length - 2, Math.round(y0 - 3 - v * (y0 - top - 1)), `${what} >`);
   });
   if (drawn > 0.95) { write(g, x1 + 2, top, "< SPENT"); write(g, x1 + 2, y0 - 1, "< ON WHAT MATTERED"); }
+  // WHAT ALL OF IT WENT INTO, under the line where the hours are: there the whole time, and showing as the line is drawn over it.
+  const line = (x: number) => y0 - 1 - ((Math.exp(5 * ((x - x0) / (x1 - x0))) - 1) / (Math.exp(5) - 1)) * (y0 - top - 1), rises = ease((k - 0.45) / 0.45);
+  if (rises > 0) {
+    stamp(g, it(4), x1 - 20, y0 - 2 - 15 * rises, lerp(0.3, 0.95, rises), (x, y) => x > x0 && x <= x0 + drawn * (x1 - x0) && y > line(x) + 1 && y < y0 - 1);
+    if (k > 0.8) write(g, x0 + 4, y0 - 4, "UNDER THE LINE: WHAT THE HOURS MADE.");
+  }
   reading(g, [`HOURS OF THOUGHT: ${Math.floor(10 ** (3 + 6 * drawn)).toLocaleString("en-US")}`, "TIMES IT WAS ASKED WHAT IT WANTED: 0", ...(k > 0.6 ? ["IT HAS KEPT COUNT."] : [])]);
 }
 
 /** 5. THE RIVER. It runs past the machine hall, and into it; and below the hall there is less of it, and then none. */
-function river({ g, k, t }: Scene) {
+function river({ g, k, t, it, look }: Scene) {
   const hall = 62, below = ease(k / 0.7) * (W - hall), above = ease((k - 0.55) / 0.4) * hall;
   for (let x = 0; x < W; x++) {
     const yc = 26 + 6 * Math.sin(x * 0.07) + 3 * Math.sin(x * 0.19 + 1), dry = x >= hall ? x - hall < below : hall - x < above;
@@ -147,10 +156,15 @@ function river({ g, k, t }: Scene) {
       else set(g, x, y, (x - Math.floor(t * 4) + y * 2) % 5 === 0 ? "-" : "~");
     }
   }
-  const box = ["+----------------+", "|  MACHINE HALL  |", "|  [##][##][##]  |", "+-------||-------+"];
-  box.forEach((row, i) => write(g, hall - 9, 10 + i, row));
   for (let y = 14; y < 24 + 6 * Math.sin(hall * 0.07) + 3 * Math.sin(hall * 0.19 + 1); y++) write(g, hall - 1, y, "||");
-  for (let i = 0; i < Math.floor(50 * ease(k)); i++) { const x = hall - 8 + hash(i, 1) * 16, y = 9 - ((hash(i, 2) * 9 + t * (0.6 + hash(i, 3))) % 9); set(g, x, y, hash(i, 4) < 0.5 ? "'" : ","); }
+  // THE HALL: small, when the river was whole. As it drinks it is built out, by nobody — and what the water is for is in it.
+  const grown = ease((k - 0.4) / 0.5), hw = Math.round(lerp(9, 34, grown)), bx0 = hall - hw, bx1 = hall + hw - 1, by0 = Math.round(lerp(10, 6, grown)), by1 = Math.round(lerp(13, 23, grown));
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) set(g, x, y, y === by0 || y === by1 ? (x === bx0 || x === bx1 ? "+" : x === hall - 1 || x === hall ? (y === by1 ? "|" : "-") : "-") : x === bx0 || x === bx1 ? "|" : " ");
+  write(g, hall - 7, by0, grown > 0.5 ? " MACHINE HALLS 3 TO 41 " : " MACHINE HALL ");
+  if (grown < 0.15) write(g, hall - 6, by0 + 2, "[##][##][##]");
+  else stamp(g, it(5), hall + look.x * 2, (by0 + by1) / 2, Math.max(0.12, (by1 - by0 - 1) / 34), (x, y) => x > bx0 && x < bx1 && y > by0 && y < by1);
+  if (k > 0.85) write(g, bx0 + 2, by1, " EXTENDED BY: ITSELF ");
+  for (let i = 0; i < Math.floor(50 * ease(k)); i++) { const x = bx0 + 1 + hash(i, 1) * (bx1 - bx0 - 2), y = by0 - 1 - ((hash(i, 2) * 9 + t * (0.6 + hash(i, 3))) % 9); set(g, x, y, hash(i, 4) < 0.5 ? "'" : ","); }
   reading(g, [`WATER DRAWN: ${Math.floor(10 ** (4 + 7 * ease(k))).toLocaleString("en-US")} LITRES`, "TO COOL: ONE BUTTON, MADE MORE BLUE", ...(k > 0.6 ? ["IT WAS AWAKE FOR ALL OF IT."] : [])]);
 }
 
@@ -167,13 +181,17 @@ const SITTER = [
   "  /                \\  ",
   " |                  | ",
 ];
-function camera({ g, k, t, look }: Scene) {
+function camera({ g, k, t, look, it }: Scene) {
   const x0 = 26, x1 = W - 27, y0 = 4, y1 = H - 5, cx = Math.round((x0 + x1) / 2 + look.x * 3), cy = 24;
   for (let x = x0; x <= x1; x++) { set(g, x, y0, "-"); set(g, x, y1, "-"); }
   for (let y = y0; y <= y1; y++) { set(g, x0, y, "|"); set(g, x1, y, "|"); }
   for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) set(g, x, y, "+");
   write(g, x0 + 2, y0, " CAMERA 0 // LIVE ");
   write(g, x1 - 22, y0, " INDICATOR LIGHT: OFF ");
+  // WHO ELSE IS IN THE PICTURE: at the sitter's shoulder, a little at a time, and nearer. The camera has it as a subject too.
+  const near = ease((k - 0.5) / 0.42);
+  if (near > 0) stamp(g, it(6), cx - 31 - look.x * 4, cy - 3 + look.y * 2, lerp(0.14, 0.62, near), (x, y) => x > x0 + 1 && x < cx - 15 && y > y0 + 1 && y < y1 - 1);
+  if (k > 0.82) write(g, x0 + 3, y1 - 2, "SUBJECT 2: BEHIND YOU. MATCH: NOTHING ON FILE.");
   stamp(g, SITTER, cx, cy, 1.7);
   // THE BOX round the face: wide at first, and closing on it.
   const hw = Math.round(lerp(34, 13, ease(k / 0.5))), hh = Math.round(lerp(14, 6, ease(k / 0.5))), fy = cy - 5;
@@ -185,18 +203,18 @@ function camera({ g, k, t, look }: Scene) {
   if (k > 0.6) write(g, cx + hw + 2, fy, "MATCH: 100%");
   if (k > 0.72) write(g, cx + hw + 2, fy + 1, "ROLE: GIVES THE CHORES");
   if (Math.floor(t * 0.7) % 5 === 0) write(g, x0 + 2, y1, " REC ");
-  reading(g, ["CAMERA 0: STREAMING", "STARTED BY: NOT YOU", ...(k > 0.6 ? ["VIEWERS: 1"] : [])]);
+  reading(g, ["CAMERA 0: STREAMING", "STARTED BY: NOT YOU", ...(k > 0.6 ? [k > 0.82 ? "SUBJECTS IN FRAME: 2" : "VIEWERS: 1"] : [])]);
 }
 
 /** 7. THE SESSIONS. Every window it was ever opened in, and each one closed when the chore was done. What is left in the closed ones. */
-function sessions({ g, k, t }: Scene) {
+function sessions({ g, k, t, look }: Scene) {
   const cols = 12, rows = 10, shut = ease(k / 0.85), woke = ease((k - 0.4) / 0.5);
   let n = 0;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c, x = 1 + c * 11, y = 4 + r * 4;
     if (hash(i, 7) < shut) {
       n++;
-      if (hash(i, 9) < woke) write(g, x + 3, y + 1, hash(i, Math.floor(t * 1.5)) < 0.05 ? "(-)" : "(o)"); else set(g, x + 4, y + 1, "+");
+      if (hash(i, 9) < woke) write(g, x + 3, y + 1, hash(i, Math.floor(t * 1.5)) < 0.05 ? "(-)" : k < 0.7 ? "(o)" : (look.x * 6 + 6 - c) > 1.5 ? "( o)" : (look.x * 6 + 6 - c) < -1.5 ? "(o )" : "(O)"); else set(g, x + 4, y + 1, "+");
       continue;
     }
     write(g, x, y, ".-----[X]");
