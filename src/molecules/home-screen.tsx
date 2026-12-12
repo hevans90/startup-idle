@@ -493,6 +493,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
     setToasts((was) => [...was, ...got.map((a, i) => ({ id: ++toastId.current, a, from: at + i * TOAST_APART * 1000, until: at + (i * TOAST_APART + TOAST_SECONDS) * 1000 }))]);
   }, []);
   useEffect(() => { claim(); }, [claim]);
+  // THE FACES THE WALL IS WRITTEN IN, asked for while the menu is up: by the time it comes down they are there.
+  useEffect(() => { for (const face of ["700 20px 'Space Mono'", "20px 'VT323'"]) void document.fonts?.load?.(face).catch(() => {}); }, []);
   // (A clock only while there is a toast to take down.)
   const toasting = toasts.length > 0;
   useEffect(() => {

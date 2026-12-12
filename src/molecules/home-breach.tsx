@@ -389,6 +389,23 @@ function Typed({ full, said, lit }: { full: string; said: string; lit: boolean }
 }
 
 /**
+ * HOW BIG A THING IS AS IT IS LAID OUT, before anything is done to its size: measured when it is laid, when the
+ * window changes, and when a face has finished loading — the scene is sized by how wide a character is, and a face
+ * that has not come yet is stood in for by one that is wider.
+ */
+function useNatural(ref: RefObject<HTMLElement | null>): { w: number; h: number } | null {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => { const el = ref.current; if (el && el.offsetWidth > 0) setSize((was) => (was && was.w === el.offsetWidth && was.h === el.offsetHeight ? was : { w: el.offsetWidth, h: el.offsetHeight })); };
+    measure();
+    window.addEventListener("resize", measure);
+    document.fonts?.addEventListener?.("loadingdone", measure);
+    return () => { window.removeEventListener("resize", measure); document.fonts?.removeEventListener?.("loadingdone", measure); };
+  }, [ref]);
+  return size;
+}
+
+/**
  * WHAT IS SEEN WHEN IT IS DOWN, on black: a scene, a different one each time, drawn again every frame in characters
  * that fill the screen — and under it the little it says. Quiet: it comes up out of the dark slowly, nothing in it is
  * thrown about, and nothing flashes. @see sceneFrame
@@ -399,6 +416,7 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
   /** What it can see of whoever is looking. */ known: Known;
 }) {
   const k = Math.min(1, t / of), last = stage >= STAGES;
+  const pre = useRef<HTMLPreElement>(null), natural = useNatural(pre);
   const ease = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
   // THE LAST TIME, in its parts. THE DARK: nothing, and the keeper still talking. FAR: it, a long way off. NOTICED: it
   // stops, and turns. THROUGH: it comes, and does not stop at the glass. And then it only looks, until the screen is
@@ -439,12 +457,15 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
     );
   }
   const margin = only || dark || (last && !awake) ? null : marginAt(stage, t);
+  // (Never wider or taller than the screen, whatever face it has ended up drawn in. @see useNatural)
+  const fit = natural ? Math.min(1, window.innerWidth / natural.w, window.innerHeight / natural.h) : 1;
   // (Up out of the dark, and back into it before the cut: slowly, both.)
   const shows = ease(t / 2.2) * (last ? 1 : 1 - 0.85 * ease((k - 0.95) / 0.05));
   return (
     <div data-breach-act={!last ? "seen" : dark ? "dark" : !awake ? "far" : only ? "looking" : come > 0 ? "through" : k < TURNED_BY ? "noticed" : "seen"}
       style={{ position: "absolute", inset: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
-      <pre data-breach-face style={{
+      <pre ref={pre} data-breach-face style={{
+        scale: fit, flexShrink: 0,
         margin: 0, opacity: shows, fontFamily: MONO, fontWeight: 700, letterSpacing: 0, lineHeight: 1, whiteSpace: "pre",
         // (As many characters as it is wide, each six tenths as wide as it is tall; and no taller than the screen.)
         fontSize: `min(${(100 / (SCENE_W * 0.602)).toFixed(3)}vw, ${(100 / SCENE_H).toFixed(3)}vh)`,
