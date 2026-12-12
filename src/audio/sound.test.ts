@@ -6,7 +6,7 @@ describe("sound", () => {
   test("with no AudioContext, every call is a quiet no-op", () => {
     expect(canPlay()).toBe(false);
     expect(() => { unlock(); sfx("build"); sfx("click"); ambience(1, 0); listen()(); }).not.toThrow();
-    expect(() => { for (const n of ["knock", "tear", "stutter", "alarm", "cut", "drone", "voice", "notice", "snap", "approach", "after", "relay", "crt", "shear", "roll", "rush", "write", "drip", "lid", "take", "merge", "close"] as const) breachSfx(n, 0.5, 3); hushSwells(); }).not.toThrow();
+    expect(() => { for (const n of ["knock", "tear", "stutter", "alarm", "cut", "drone", "voice", "notice", "snap", "approach", "after", "relay", "crt", "shear", "roll", "rush", "write", "drip", "lid", "take", "merge", "close", "sign"] as const) breachSfx(n, 0.5, 3); hushSwells(); }).not.toThrow();
     // The wall's sounds start a little over an octave up and come down a stage at a time, to where they end.
     expect(breachPitch(1)).toBeCloseTo(2 ** 1.25);
     expect(breachPitch(10)).toBe(1);

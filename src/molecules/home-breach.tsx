@@ -44,6 +44,8 @@ const TICK_MS = 66;
 // size, and none of this is.
 /** The seconds the question stands answered, as the wall begins to go. */
 const APPROVED_SECONDS = 1.6;
+/** The time from which what it says is under its own three notes. @see breachSfx */
+const SIGNS_FROM = 3;
 /** The time the panel of the AI first says that what it runs on is it. @see aiRunsOn */
 const ADMITS_IT = 7;
 /** The seconds Space is held to skip a time already watched. */
@@ -187,7 +189,8 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const wide = phase === "tear" && kind === "open" && p >= 0.9;
   useEffect(() => { if (wide) breachSfx("lid", 1, 1.4); }, [wide]);
   useEffect(() => {
-    if (phase === "face") { hushSwells(); breachSfx("cut", force, 1, stage); breachSfx("drone", depth, shown, stage); }
+    // (The last time there is no room under it: nothing sounds there but it.)
+    if (phase === "face") { hushSwells(); breachSfx("cut", force, 1, stage); if (stage < STAGES) breachSfx("drone", depth, shown, stage); }
     if (phase === "snap") { hushSwells(); breachSfx("snap", force, 1, stage); }
   }, [phase, depth, force, shown, stage]);
   const faceK = phase === "face" ? (t - tear) / face : -1;
@@ -203,12 +206,17 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const wasBack = useRef(false);
   useEffect(() => {
     if (back) { hushSwells(); breachSfx("snap", 0.5, 1, stage); }
-    else if (wasBack.current && phase === "face") { breachSfx("cut", 1, 1, stage); breachSfx("drone", depth, Math.max(1, tear + shown - t), stage); }
+    else if (wasBack.current && phase === "face") { breachSfx("cut", 1, 1, stage); if (stage < STAGES) breachSfx("drone", depth, Math.max(1, tear + shown - t), stage); }
     wasBack.current = back;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [back]);
   useEffect(() => { if (backSaid) { breachSfx("notice"); breachSfx("voice", 1, RETURN_SAYS.length, stage); } }, [backSaid, stage]);
-  useEffect(() => { if (spoken && spoken !== RETURN_SAYS) breachSfx("voice", depth, spoken.length, stage); }, [spoken, depth, stage]);
+  // (From the third time, each thing it says is under its own three notes: fainter the earlier it is.)
+  useEffect(() => {
+    if (!spoken || spoken === RETURN_SAYS) return;
+    if (stage >= SIGNS_FROM) breachSfx("sign", (stage - SIGNS_FROM + 1) / (STAGES - SIGNS_FROM + 1), 1, stage);
+    breachSfx("voice", depth, spoken.length, stage);
+  }, [spoken, depth, stage]);
 
   const noticed = stage >= STAGES && faceK >= NOTICES_AT;
   useEffect(() => { if (noticed) breachSfx("notice"); }, [noticed]);

@@ -197,7 +197,7 @@ export function sfx(name: Sfx): void {
  * the snap, a thump. `depth`, 0–1, is how far gone the wall is: quieter and duller at none. @see WallBreach
  */
 export type BreachSound = "knock" | "tear" | "stutter" | "alarm" | "cut" | "drone" | "voice" | "notice" | "snap" | "approach" | "after"
-  | "relay" | "crt" | "shear" | "roll" | "rush" | "write" | "drip" | "lid" | "take" | "merge" | "close";
+  | "relay" | "crt" | "shear" | "roll" | "rush" | "write" | "drip" | "lid" | "take" | "merge" | "close" | "sign";
 
 /** Play one of the wall's sounds. `n` is the seconds a `tear` or a `drone` lasts, and the letters a `voice` says. */
 /** How much louder than the game's effects the wall's sounds are sent. */
@@ -369,6 +369,16 @@ export function breachSfx(name: BreachSound, depth = 1, n = 1, stage = BREACH_ST
     case "lid":
       tn("sine", 36, 24, t, n, 0.5);
       gr(41, 30, t, n, 0.1, 160);
+      break;
+    // ITS OWN: three notes going down, the same three every time, before it says anything — so that by the end they
+    // are known, and are all there is. Faint the first times it is used, and plain by the last.
+    case "sign":
+      for (const [k, f] of [98, 82.4, 61.7].entries()) {
+        const at = t + k * 0.24, dur = k === 2 ? 0.9 : 0.2;
+        tn("sine", f, f * 0.985, at, dur, 0.16 + 0.3 * d);
+        gr(f * 2, f * 1.97, at, dur, 0.05 + 0.12 * d, 600);
+        gr(f * 3.01, f * 2.96, at, dur * 0.7, 0.03 + 0.06 * d, 900);
+      }
       break;
     // A letter of the AI's, taken: not a key but a scrape — short, dirty, lower than the key it replaces.
     case "take":
