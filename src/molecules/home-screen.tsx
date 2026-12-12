@@ -6,6 +6,7 @@
  * LEFT OPEN, THE AI GETS AT IT, now and then: its own line where the tagline was, a choice renamed, a fourth that
  * is not there. Calm, never. @see home-route, home-haunt, FoundingShell
  */
+import { SealColumn } from "./seal-column";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
@@ -737,6 +738,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
           {out && <Revert onDone={() => { say(EGG_LINES.rebuilt); claim(); }} />}
         </div>
       </main>
+      {!off && <SealColumn broken={leak} calm={calm} zoom={corner} onReplay={replay} />}
       <ContainmentLog level={leak} zoom={corner} />
       <footer className="relative flex shrink-0 items-center justify-between gap-4 px-4 pb-4 font-display text-[10px] uppercase tracking-[0.2em] text-fg-faint sm:px-8" style={{ zoom: corner }}>
         <span className={twMerge("tabular-nums", haunt?.kind === "version" && "text-ai")}>{haunt?.kind === "version" ? haunt.text : `v${CURRENT_VERSION}`}</span>

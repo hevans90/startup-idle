@@ -515,3 +515,15 @@ body.asc-film [data-film="screen"] { visibility: visible; }
 
 /* THE WIKI: while Alt is held, what has a page shows the help pointer. @see WikiRoot */
 .wiki-alt [data-hint], .wiki-alt [data-tool], .wiki-alt [data-wiki], .wiki-alt [data-hint="map"] canvas { cursor: help !important; }
+
+/* THE SEALS on home: the next one's ring turning, a broken one's light unsteady, and bars that move a little under
+   the pointer, as if something were behind them. @see SealColumn */
+@keyframes seal-spin { to { transform: rotate(360deg); } }
+@keyframes seal-pulse { 50% { stroke-opacity: 0.12; } }
+@keyframes seal-flicker { 0%, 100% { opacity: 1; } 43% { opacity: 1; } 45% { opacity: 0.72; } 47% { opacity: 1; } 81% { opacity: 0.86; } 83% { opacity: 1; } }
+@keyframes seal-bar { 0%, 100% { transform: none; } 20% { transform: translateX(1.5px) scaleX(1.05); } 55% { transform: translateX(-1px) scaleX(0.96); } 80% { transform: translateX(0.5px); } }
+.seal-spin { animation: seal-spin 22s linear infinite; }
+.seal-pulse { animation: seal-pulse 2.6s ease-in-out infinite; }
+.seal-flicker { animation: seal-flicker 5.5s steps(1, end) infinite; }
+.seal-hush .group:hover .seal-bar { animation: seal-bar 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .seal-spin, .seal-pulse, .seal-flicker, .seal-hush .group:hover .seal-bar { animation: none; } }
