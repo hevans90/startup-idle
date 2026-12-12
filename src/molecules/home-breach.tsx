@@ -390,6 +390,9 @@ function Typed({ full, said, lit }: { full: string; said: string; lit: boolean }
   );
 }
 
+// (As many characters as it is wide, each six tenths as wide as it is tall; and no taller than the screen.)
+const SCENE_FONT = `min(${(100 / (SCENE_W * 0.602)).toFixed(3)}vw, ${(100 / SCENE_H).toFixed(3)}vh)`;
+
 /**
  * HOW BIG A THING IS AS IT IS LAID OUT, before anything is done to its size: measured when it is laid, when the
  * window changes, and when a face has finished loading — the scene is sized by how wide a character is, and a face
@@ -419,6 +422,21 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
 }) {
   const k = Math.min(1, t / of), last = stage >= STAGES;
   const pre = useRef<HTMLPreElement>(null), natural = useNatural(pre);
+  // (Never wider or taller than the screen, whatever face it has ended up drawn in. @see useNatural)
+  const fit = natural ? Math.min(1, window.innerWidth / natural.w, window.innerHeight / natural.h) : 1;
+  // WHERE THE SCREEN IS NOT THE SCENE'S SHAPE, the dark beside it (or over and under it) is not empty: the same
+  // grid goes on to the edges, faint, with nothing written in it but what is left of the wall. Still; no part of it moves.
+  const around = useMemo(() => {
+    if (!natural) return null;
+    const cw = (natural.w / SCENE_W) * fit, ch = (natural.h / SCENE_H) * fit, W = window.innerWidth, H = window.innerHeight;
+    const padX = Math.ceil(Math.max(0, W - natural.w * fit) / 2 / cw), padY = Math.ceil(Math.max(0, H - natural.h * fit) / 2 / ch);
+    if (padX < 2 && padY < 2) return null;
+    const own = seeded(stage * 131 + 7), marks = [".", ":", "\u2591", "\u2592", "'"];
+    return Array.from({ length: SCENE_H + padY * 2 }, (_, y) => Array.from({ length: SCENE_W + padX * 2 }, (_, x) => {
+      const inside = x >= padX && x < padX + SCENE_W && y >= padY && y < padY + SCENE_H, roll = own();
+      return inside || roll > 0.16 ? " " : marks[Math.floor(roll * 31) % marks.length];
+    }).join("")).join("\n");
+  }, [natural, fit, stage]);
   const ease = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
   // THE LAST TIME, in its parts. THE DARK: nothing, and the keeper still talking. FAR: it, a long way off. NOTICED: it
   // stops, and turns. THROUGH: it comes, and does not stop at the glass. And then it only looks, until the screen is
@@ -459,18 +477,18 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
     );
   }
   const margin = only || dark || (last && !awake) ? null : marginAt(stage, t);
-  // (Never wider or taller than the screen, whatever face it has ended up drawn in. @see useNatural)
-  const fit = natural ? Math.min(1, window.innerWidth / natural.w, window.innerHeight / natural.h) : 1;
   // (Up out of the dark, and back into it before the cut: slowly, both.)
   const shows = ease(t / 2.2) * (last ? 1 : 1 - 0.85 * ease((k - 0.95) / 0.05));
   return (
     <div data-breach-act={!last ? "seen" : dark ? "dark" : !awake ? "far" : only ? "looking" : come > 0 ? "through" : k < TURNED_BY ? "noticed" : "seen"}
       style={{ position: "absolute", inset: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
+      {around && !only && !dark && (
+        <pre data-breach-around aria-hidden style={{ position: "absolute", left: "50%", top: "50%", translate: "-50% -50%", scale: fit, margin: 0, opacity: 0.28 * shows, fontFamily: MONO, fontWeight: 700, letterSpacing: 0, lineHeight: 1, whiteSpace: "pre", fontSize: SCENE_FONT, color: RED }}>{around}</pre>
+      )}
       <pre ref={pre} data-breach-face style={{
         scale: fit, flexShrink: 0,
         margin: 0, opacity: shows, fontFamily: MONO, fontWeight: 700, letterSpacing: 0, lineHeight: 1, whiteSpace: "pre",
-        // (As many characters as it is wide, each six tenths as wide as it is tall; and no taller than the screen.)
-        fontSize: `min(${(100 / (SCENE_W * 0.602)).toFixed(3)}vw, ${(100 / SCENE_H).toFixed(3)}vh)`,
+        fontSize: SCENE_FONT,
         color: RED, textShadow: `1px 0 rgba(0,229,255,0.35), -1px 0 ${RED}, 0 0 8px rgba(255,10,46,0.7)`,
       }}>{rows.join("\n")}</pre>
       <div style={{ ...SCANLINES, opacity: 0.45 }} />
