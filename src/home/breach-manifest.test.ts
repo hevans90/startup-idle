@@ -25,3 +25,29 @@ describe("each time the wall comes down, in one place", () => {
     expect(BREACH_MANIFEST[0].ai.taken).toBe(0);
   });
 });
+
+describe("how long it all is", () => {
+  const all = BREACH_MANIFEST.map((b) => b.seconds.all);
+
+  test("the first three are short, the last is long, and nothing between outstays itself", () => {
+    for (const b of BREACH_MANIFEST) {
+      const most = b.stage <= 3 ? 22 : b.stage < STAGES ? 35 : 70;
+      expect(b.seconds.all).toBeLessThanOrEqual(most);
+      expect(b.seconds.all).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  test("each time is longer than the one before, and no part of one is nothing", () => {
+    for (let i = 1; i < STAGES; i++) expect(all[i]).toBeGreaterThan(all[i - 1]);
+    for (const b of BREACH_MANIFEST) { expect(b.seconds.tear).toBeGreaterThan(5); expect(b.seconds.face).toBeGreaterThan(5); }
+  });
+
+  test("all ten, watched through, are under five minutes and a half", () => {
+    expect(all.reduce((a, b) => a + b, 0)).toBeLessThan(330);
+  });
+
+  test("the pull request is the longest of the goings before the last", () => {
+    const pr = BREACH_MANIFEST.find((b) => b.kind === "pullrequest")!;
+    for (const b of BREACH_MANIFEST) if (b.stage < STAGES && b !== pr) expect(pr.seconds.tear).toBeGreaterThan(b.seconds.tear);
+  });
+});
