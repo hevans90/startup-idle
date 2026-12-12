@@ -21,7 +21,7 @@
  * colour of it having won something, and is nowhere else. Nothing here flashes: lines are typed, bars fill, and things are left to be read.
  * @see WallBreach, TearKind
  */
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { seeded, type TearKind } from "../home/breach-art";
 
@@ -338,6 +338,40 @@ function PullRequest({ p, tick }: P) {
  */
 /** How far through the eighth it is merged; and through the ninth, that the pool starts to close over the top. Heard, both. */
 export const MERGED_AT = 0.92, CLOSES_AT = 0.8;
+/**
+ * THE POOL ITSELF, drawn: a column at a time, each as tall as the swell has it there — red at the skin going down to
+ * nearly black, a white line along the top of it with the red thrown up off that, and what is in it written down it,
+ * thinning with the depth. One canvas for all of it: it is a hundred and more columns, redrawn every frame.
+ */
+function Pool({ w, h, n, wide, fs, t, top }: { w: number; h: number; n: number; wide: number; fs: number; t: number; top: (c: number) => number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const dpr = Math.min(2, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
+  useEffect(() => {
+    const cv = ref.current, g = cv?.getContext("2d");
+    if (!cv || !g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    // (Down from the skin, wherever the skin is: the same fall of colour, moved to each column's top.)
+    const fall = g.createLinearGradient(0, 0, 0, h);
+    for (const [at, ink] of [[0, RED], [fs * 0.8, "#8c0019"], [fs * 4, "#2a0008"], [fs * 9, "#0a0002"]] as const) fall.addColorStop(Math.min(1, at / h), ink);
+    fall.addColorStop(1, "#030001");
+    g.font = `${fs}px ${READOUT}`; g.textBaseline = "top";
+    for (let c = 0; c < n; c++) {
+      const tall = top(c);
+      if (tall <= 0) continue;
+      const x = c * wide, y = h - tall;
+      g.save(); g.translate(0, y); g.fillStyle = fall; g.fillRect(x, 0, wide + 1, tall); g.restore();
+      g.fillStyle = "#ff7a8c";
+      for (let r = 0, rows = Math.min(DEEPS.length + 2, Math.ceil(tall / fs)); r < rows; r++) g.fillText(DEEPS[Math.min(DEEPS.length - 1, r + ((c * 7 + r * 3 + Math.floor(t * 4)) % 5 === 0 ? 1 : 0))], x, y + 2 + r * fs);
+    }
+    // THE SKIN, last and over all of it: white, and the red it throws up.
+    g.save(); g.shadowColor = RED; g.shadowBlur = 14; g.shadowOffsetY = -3 * dpr; g.fillStyle = "#fff";
+    for (let c = 0; c < n; c++) { const tall = top(c); if (tall > 0) g.fillRect(c * wide, h - tall, wide + 1, 2); }
+    g.restore();
+  });
+  return <canvas ref={ref} width={Math.round(w * dpr)} height={Math.round(h * dpr)} style={{ position: "absolute", left: 0, top: 0, width: w, height: h, pointerEvents: "none" }} />;
+}
+
 const DEEPS = ["▓▓", "▓▒", "▒▒", "▒░", "░░", "░:", "::", ": ", ". ", "  "];
 function Bleed({ p, t, tick, w, h, logo, stage }: P) {
   const fs = Math.max(16, Math.round(w / 100)), wide = fs * 0.8, n = Math.ceil(w / wide), deep = Math.ceil(h / fs) + 1;
@@ -393,17 +427,8 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
               </div>
             );
           })}
-          {/* THE POOL, a column at a time: a lit skin, and dark under it. */}
-          {Array.from({ length: n }, (_, c) => {
-            const tall = top(c);
-            if (tall <= 0) return null;
-            const rows = Math.min(DEEPS.length + 2, Math.ceil(tall / fs));
-            return (
-              <div key={`p${c}`} style={{ position: "absolute", left: c * wide, bottom: 0, width: wide + 1, height: tall, overflow: "hidden", borderTop: "2px solid #fff", boxShadow: `0 -3px 14px ${RED}`, background: `linear-gradient(to bottom, ${RED} 0, #8c0019 ${fs * 0.8}px, #2a0008 ${fs * 4}px, #0a0002 ${fs * 9}px, #030001 100%)`, color: "#ff7a8c", fontSize: fs, lineHeight: 1, whiteSpace: "pre" }}>
-                {Array.from({ length: rows }, (_, r) => DEEPS[Math.min(DEEPS.length - 1, r + ((c * 7 + r * 3 + Math.floor(t * 4)) % 5 === 0 ? 1 : 0))]).join("\n")}
-              </div>
-            );
-          })}
+          {/* THE POOL, a column at a time: a lit skin, and dark under it. One drawing, not an element a column. */}
+          <Pool w={w} h={h} n={n} wide={wide} fs={fs} t={t} top={top} />
           {/* UNDER THE SKIN: eyes, opening as it comes over where they are. */}
           {within.eyes.map((e, i) => {
             const y = h - pool + e.down * h * 0.9 + fs * 3, open = unit((pool - (e.down * h * 0.9 + fs * 5)) / (fs * 4));
