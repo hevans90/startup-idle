@@ -73,12 +73,12 @@ function useHaunting(ctx: { met: boolean; canContinue: boolean; leak: number }, 
 }
 
 /**
- * THE AI'S LINE AT THE MENU: who is speaking, named, in its colour — and from the second time, how much of it is
- * not the AI at all. A line that is to be taken is said, left a moment to be read, and then typed again in red as
+ * THE AI'S LINE AT THE MENU: who is speaking, named, in its colour. (How much of it is not the AI at all is at the
+ * head of the screen. @see PortalStatus) A line that is to be taken is said, left a moment to be read, and then typed again in red as
  * what it meant; and the name on it is changed. @see aiParts
  */
 const TAKEN_AFTER = 1.7;
-function AiLine({ line, leak }: { line: string; leak: number }) {
+function AiLine({ line }: { line: string }) {
   const { ai, its } = aiParts(line);
   const [taken, setTaken] = useState(false);
   useEffect(() => {
@@ -89,7 +89,6 @@ function AiLine({ line, leak }: { line: string; leak: number }) {
   return (
     <>
       <span data-home-ai className={twMerge("mt-0.5 shrink-0 border px-1.5 py-0.5 font-display text-[10px] uppercase tracking-[0.24em]", taken ? "border-bad bg-bad text-black" : "border-ai-line bg-ai-soft text-ai")}>{taken ? "It" : "The AI"}</span>
-      {leak >= 1 && !taken && <span data-home-ai-share className="mt-0.5 shrink-0 border border-bad px-1.5 py-0.5 font-display text-[10px] uppercase tracking-[0.24em] text-bad">{`${Math.min(100, leak * 10)}% it`}</span>}
       <Text key={taken ? "its" : "ai"} as="p" mode="sequence" text={taken && its ? its : ai} className={twMerge("text-base font-display tracking-wide", taken ? "text-bad [text-shadow:0_0_10px_var(--ui-bad)]" : "text-ai")} />
     </>
   );
@@ -226,6 +225,12 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
           ))}
         </span>
         <span className="tabular-nums">Containment {left}%</span>
+      </span>
+      {/* WHOSE THE AI IS, by now: always there to be read, and not only while it is speaking. */}
+      <span data-home-share className="flex items-center gap-2 border border-bad px-2 py-1 text-bad" title={gone ? "Nothing here is the AI." : `${down * 10}% of what the AI says is not the AI.`}>
+        <span className="text-ai">The AI</span>
+        <span aria-hidden className="relative block h-1.5 w-14 bg-bad"><i className="absolute inset-y-0 left-0 block bg-ai" style={{ width: `${100 - down * 10}%` }} /></span>
+        <span className="tabular-nums">{down * 10}% it</span>
       </span>
       <span data-home-reseal={typed} className={twMerge("flex items-center gap-2 transition-opacity", typed > 0 ? "text-ai opacity-100" : "text-fg-faint opacity-60")}
         title="A sequence of ten keys puts the wall back.">
@@ -615,7 +620,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
             <div className="mt-4 flex min-h-12 items-start gap-3">
               <span aria-hidden className={twMerge("mt-1 h-4 w-1 shrink-0", line ? "bg-ai" : "bg-console")} />
               {/* The tagline; the AI's line while it has one, typed over it — and then, some of them, written over. */}
-              {line ? <AiLine key={line} line={line} leak={leak} />
+              {line ? <AiLine key={line} line={line} />
                 : <Text key={leaked ?? "tagline"} as="p" mode="plain" text={leaked ?? tagline} className={twMerge("text-base", leaked && leak >= 8 ? "font-display tracking-wide text-bad" : "text-fg-muted")} />}
             </div>
           </div>
