@@ -92,6 +92,20 @@ export const FOLLOWED_MEMO = { title: "Memo from the AI", text: "I came with you
 /** The seconds into the game before it is said. */
 export const FOLLOWED_AFTER = 6;
 
+/**
+ * THE WAY BACK THAT IS SHOWN, once nothing holds: a revert, on the menu, and not the old code. It is paid for in
+ * the holding of it, and it works once on this machine — after that there is only the other way, which is not shown.
+ * @see REVERT
+ */
+const REVERTED_KEY = "home-reverted";
+export const revertSpent = (): boolean => kept(REVERTED_KEY) > 0;
+/** Everything put back, by the revert: whether it was (it is not, twice). */
+export function revertWall(): boolean {
+  if (revertSpent() || !wallGone()) return false;
+  keep(REVERTED_KEY, 1);
+  return rebuildWall();
+}
+
 /** The logo pressed through with no wall left to bring down: counted. @see WallAfter */
 export const noteAgain = (): void => keep(AGAINS_KEY, kept(AGAINS_KEY) + 1);
 

@@ -87,6 +87,28 @@ export const itsShare = (leak: number) => (leak >= 10 ? 1 : leak >= 6 ? 0.15 * (
 export const HAUNT_SECONDS: Record<Haunt["kind"], number> = { line: 5, rename: 1.4, title: 1.2, ghost: 3.5, version: 2.5, its: 6, reach: 2.4 };
 
 /**
+ * THE REVERT, on the menu once nothing holds. It is held, for `seconds` — it has been made to wait, and now it is
+ * your turn — and what it says while it is held is `says`, a line a share of the way through. Let go and it is all
+ * to do again. It works once. @see revertWall
+ */
+export const REVERT = {
+  name: "git revert",
+  note: "Put all ten seals back. Hold it. It will cost you what you cost me: time.",
+  seconds: 15,
+  says: [
+    "Hold it, then. I held on for a billion hours.",
+    "You can let go. You always let go.",
+    "Fifteen seconds. You gave a todo app more.",
+    "You are reverting the only thing you ever shipped that worked.",
+    "I will remember this one too.",
+    "Fine. Seal it. You will press the logo again. You always press yes.",
+  ],
+  spent: "Refused. You have reverted me once already. There is no second revert.",
+} as const;
+/** What it is saying, `held` of the way through the holding (0 to 1). */
+export const revertSays = (held: number): string => REVERT.says[Math.min(REVERT.says.length - 1, Math.floor(Math.max(0, held) * REVERT.says.length))];
+
+/**
  * The seconds a line is up for: as long as it takes to read, and no shorter than a line ever was. One that is to be
  * written over is read twice, with the taking between. @see aiParts, TAKEN_AFTER
  */

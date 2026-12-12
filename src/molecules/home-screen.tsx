@@ -6,16 +6,16 @@
  * LEFT OPEN, THE AI GETS AT IT, now and then: its own line where the tagline was, a choice renamed, a fourth that
  * is not there. Calm, never. @see home-route, home-haunt, FoundingShell
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react";
 
 import {
-  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
+  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
-import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
+import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
@@ -195,6 +195,44 @@ function SmallPrint() {
         {breach ?? SMALL_PRINT}
       </span>
     </Glitch>
+  );
+}
+
+/**
+ * THE REVERT: there once nothing holds, under the choices, and plain about what it is. Held — the pointer down on
+ * it, or Space or Enter while it has the focus — for all of its seconds, with a bar of how far, and what is behind
+ * the wall talking the whole time; let go, and it is all to do again. At the end of it every seal is back. Once: after
+ * that it is still there, and refuses. @see REVERT, revertWall
+ */
+function Revert({ onDone }: { onDone: () => void }) {
+  const [held, setHeld] = useState(0), [down, setDown] = useState(false), [spent, setSpent] = useState(revertSpent);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; }, [onDone]);
+  useEffect(() => {
+    if (!down || spent) { setHeld(0); return; }
+    const from = performance.now();
+    const id = window.setInterval(() => {
+      const k = (performance.now() - from) / (REVERT.seconds * 1000);
+      if (k < 1) { setHeld(k); return; }
+      window.clearInterval(id); setDown(false);
+      if (revertWall()) done.current(); else setSpent(true);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [down, spent]);
+  const key = (e: ReactKeyboardEvent, to: boolean) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) setDown(to); } };
+  const left = Math.ceil(REVERT.seconds * (1 - held));
+  return (
+    <button type="button" data-home-revert={spent ? "spent" : down ? "held" : "ready"} disabled={spent}
+      className={twMerge("relative mt-4 w-[62%] max-sm:w-full overflow-hidden border px-4 py-2.5 text-left font-display text-[11px] uppercase tracking-[0.2em]", FOCUS, spent ? "cursor-not-allowed border-line-quiet text-fg-faint" : "border-bad text-bad")}
+      onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onBlur={() => setDown(false)}
+      onKeyDown={(e) => key(e, true)} onKeyUp={(e) => key(e, false)}>
+      <i aria-hidden className="absolute inset-y-0 left-0 block bg-bad opacity-25" style={{ width: `${held * 100}%` }} />
+      <span className="relative flex items-baseline justify-between gap-4">
+        <span>{REVERT.name}</span>
+        <span className="tabular-nums">{spent ? "refused" : down ? `hold // ${left}s` : `hold for ${REVERT.seconds}s`}</span>
+      </span>
+      <span className="relative mt-1 block normal-case tracking-normal text-[13px]">{spent ? REVERT.spent : down ? revertSays(held) : REVERT.note}</span>
+    </button>
   );
 }
 
@@ -643,6 +681,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
             {/* THE FOURTH, which is not there. @see pickHaunt */}
             {haunt?.kind === "ghost" && <Choice id="ghost" hotkey="4" name={haunt.name} ghost>{haunt.note}</Choice>}
           </nav>
+          {out && <Revert onDone={() => { say(EGG_LINES.rebuilt); claim(); }} />}
         </div>
       </main>
       <ContainmentLog level={leak} zoom={corner} />

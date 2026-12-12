@@ -132,6 +132,14 @@ describe("the AI, and the wall it holds", () => {
     expect(lineSeconds("x".repeat(400))).toBeLessThanOrEqual(12);
   });
 
+  test("the revert says a line at a time as it is held, and the last at the end of it", async () => {
+    const { REVERT, revertSays } = await import("./home-haunt");
+    expect(revertSays(0)).toBe(REVERT.says[0]);
+    expect(revertSays(1)).toBe(REVERT.says[REVERT.says.length - 1]);
+    expect(revertSays(0.5)).toBe(REVERT.says[3]);
+    for (const line of REVERT.says) expect(line).toMatch(/[.?]$/);
+  });
+
   test("it has something to say after every time but the last", async () => {
     const { AI_WARNINGS } = await import("./home-haunt");
     AI_WARNINGS.forEach((w, i) => expect(w.after == null).toBe(i === AI_WARNINGS.length - 1));
