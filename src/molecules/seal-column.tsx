@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 
 import { twMerge } from "tailwind-merge";
 
-import { STAGES, containmentLeft } from "../home/breach-art";
+import { STAGES } from "../home/breach-art";
 import { SEALS, heldTimes, sealState, type Seal, type SealState } from "../home/seals";
 import { Text } from "../ui/console";
 
@@ -128,7 +128,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
           onKeyDown={(e) => { if (e.key === "Escape") setOpen(null); }}>
           {/* WHAT IT IS, over the first of them: a line of the same type. */}
           <div className="truncate whitespace-pre pb-[0.5em] text-fg-faint" style={{ color: out ? INK.broken : undefined }}>
-            {known ? `:: SEALS ${String(STAGES - broken).padStart(2, "0")}/${STAGES} HOLD${words ? ` :: ${containmentLeft(broken)}%` : ""}` : <Blocks text=":: seals sealed" />}
+            {known ? `:: SEALS ${String(STAGES - broken).padStart(2, "0")}/${STAGES} HOLD` : <Blocks text=":: seals sealed" />}
           </div>
           <ol className="relative flex flex-col">
             {SEALS.map((s, i) => {

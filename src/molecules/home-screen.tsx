@@ -15,7 +15,7 @@ import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react
 import {
   BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
-import { STAGES, TEAR_NAMES, againSay, containmentLeft, tearForce, tearKind, tearLook } from "../home/breach-art";
+import { STAGES, TEAR_NAMES, againSay, tearForce, tearKind, tearLook } from "../home/breach-art";
 import { restInGame, breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
@@ -237,18 +237,18 @@ function Revert({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * THE PORTAL'S STATE, at the head of the screen: one line. Untouched, it says what it always said — unsecured, and
- * nobody minds. Once the wall has been down it is a reading: a seal a time it can still come down, the broken ones
- * dark, how much holds — in the caution's colour the tearing has by then, and in red, pulsing, when nothing does.
+ * THE PORTAL'S STATE, at the head of the screen: one line, and no count in it — the seals down the left are the count.
+ * Untouched, it says what it always said: unsecured, and nobody minds. Once the wall has been down it says how it
+ * stands, in a word, in the caution's colour the tearing has by then; in red, pulsing, when nothing holds.
  *
- * AND THE WAY BACK, beside it, for as long as there is anything to put back: ten places for the old code, each
- * lit with its key as it is typed, and emptied by a wrong one. It does not say what the keys are.
- * @see containmentLeft, tearLook, konamiStep, rebuildWall
+ * AND THE WAY BACK, beside it, only once a key of the old code has been typed: ten places, each lit with its key as
+ * it is typed, and emptied by a wrong one. It does not say what the keys are, nor, until then, that there are any.
+ * @see tearLook, konamiStep, rebuildWall, SealColumn
  */
 function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ broken: number; /** Keys of the old code typed so far. */ typed: number }) {
   const faint = "font-display text-[10px] uppercase tracking-[0.24em] text-fg-faint";
   if (broken <= 0) return <span data-home-portal="unsecured" className={faint}>Board portal · unsecured</span>;
-  const down = Math.min(STAGES, broken), left = containmentLeft(down), ink = tearLook(down).ink, gone = down >= STAGES;
+  const down = Math.min(STAGES, broken), ink = tearLook(down).ink, gone = down >= STAGES;
   return (
     <span data-home-portal={down} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-display text-[10px] uppercase tracking-[0.24em]">
       <span className="flex items-center gap-2.5 border px-2 py-1" style={{ color: ink, borderColor: `color-mix(in srgb, ${ink} 45%, transparent)`, background: `color-mix(in srgb, ${ink} 8%, transparent)` }}
@@ -256,20 +256,9 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
         <span className="text-fg-muted">Board portal</span>
         <span aria-hidden className="opacity-50">//</span>
         <span className={twMerge(gone && "animate-pulse")}>{gone ? "Breached" : down >= 7 ? "Failing" : "Compromised"}</span>
-        <span aria-hidden className="flex gap-[3px]">
-          {Array.from({ length: STAGES }, (_, i) => (
-            <i key={i} className="block h-2.5 w-1.5" style={i < STAGES - down ? { background: ink, boxShadow: `0 0 6px ${ink}` } : { border: `1px solid ${ink}`, opacity: 0.35 }} />
-          ))}
-        </span>
-        <span className="tabular-nums">Containment {left}%</span>
       </span>
-      {/* WHOSE THE AI IS, by now: always there to be read, and not only while it is speaking. */}
-      <span data-home-share className="flex items-center gap-2 border border-bad px-2 py-1 text-bad" title={gone ? "Nothing here is the AI." : `${down * 10}% of what the AI says is not the AI.`}>
-        <span className="text-ai">The AI</span>
-        <span aria-hidden className="relative block h-1.5 w-14 bg-bad"><i className="absolute inset-y-0 left-0 block bg-ai" style={{ width: `${100 - down * 10}%` }} /></span>
-        <span className="tabular-nums">{down * 10}% it</span>
-      </span>
-      <span data-home-reseal={typed} className={twMerge("flex items-center gap-2 transition-opacity", typed > 0 ? "text-ai opacity-100" : "text-fg-faint opacity-60")}
+      {typed > 0 && (
+      <span data-home-reseal={typed} className="flex items-center gap-2 text-ai"
         title="A sequence of ten keys puts the wall back.">
         <span>Reseal</span>
         <span aria-hidden className="flex gap-[3px]">
@@ -282,6 +271,7 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
         </span>
         <span className="tabular-nums">{typed}/{KONAMI_GLYPHS.length}</span>
       </span>
+      )}
     </span>
   );
 }
@@ -454,7 +444,6 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
       style={{ ...(room.width != null ? { width: room.width, maxWidth: "none" } : null), ["--ui-ai" as string]: "#b48cff", ["--ui-ai-line" as string]: "#b48cff", ["--ui-bad" as string]: "#ff3b57", zoom, fontFamily: "'VT323', 'Share Tech Mono', Consolas, monospace", borderColor: out ? "var(--ui-bad)" : "var(--ui-ai-line, var(--ui-ai))", transformOrigin: "bottom right", rotate: level >= 7 ? `${(level - 6) * -0.35}deg` : undefined }}>
       <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5 text-[15px] uppercase leading-none" style={{ borderColor: "inherit", color: out ? "var(--ui-bad)" : "var(--ui-ai)" }}>
         <span>{out ? "Containment log // nobody" : "Containment log // the AI"}</span>
-        <span className="tabular-nums opacity-70">{String(level).padStart(2, "0")}/{STAGES}</span>
       </div>
       {/* (Four entries or so in view; the wheel, a drag of its bar, or the arrow keys for the rest.) */}
       <ol ref={list} tabIndex={0} hidden={room.fold} className={`${room.fold ? "hidden" : "flex"} max-h-[9.5rem] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2 text-[17px] leading-tight ${FOCUS}`}
