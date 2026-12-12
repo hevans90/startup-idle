@@ -38,6 +38,8 @@ const AI = "var(--ui-ai, #b48cff)";
 const TICK_MS = 66;
 /** The seconds the question stands answered, as the wall begins to go. */
 const APPROVED_SECONDS = 1.6;
+/** The time the panel of the AI first says that what it runs on is it. @see aiRunsOn */
+const ADMITS_IT = 7;
 /** The seconds Space is held to skip a time already watched. */
 const SKIP_SECONDS = 0.8;
 /** How far into the menu given back it speaks: the quiet first, and the eyes. */
@@ -290,6 +292,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
   }).filter((c) => c.ch !== "");
   useEffect(() => { if (taking && n % 3 === 0) breachSfx("relay", 0.45, 1, stage); }, [taking, n, stage]);
   if (!told) return null;
+  const admits = (stage === ADMITS_IT || stage === STAGES) && heard < 0.3;
   const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 6 < 3;
   const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
@@ -304,7 +307,8 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
           {mine && <span style={{ color: RED }}>{"  IT"}</span>}
           <span style={{ opacity: 0.85 }}>{" // to you"}</span>
         </span>
-        <span style={{ color: stage >= 4 || mine ? RED : AI, opacity: stage >= 4 || mine ? 1 : 0.7 }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
+        {/* (The time it first says what, and the time it says who: said large, and left a moment, before it is small again.) */}
+        <span data-breach-runs-on style={{ color: stage >= 4 || mine ? RED : AI, opacity: stage >= 4 || mine ? 1 : 0.7, ...(admits ? { fontSize: "2.2em", lineHeight: 1, textShadow: `0 0 14px ${RED}` } : null) }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
       </div>
       <div style={{ padding: "0.7vw 2vw", fontSize: "max(24px, 2.3vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
         <span style={{ position: "relative", display: "inline-block", textAlign: "left", whiteSpace: "pre" }}>
