@@ -331,8 +331,8 @@ function Rewrite({ p, tick }: P) {
 /**
  * THE NINTH: it runs down the screen from the top, a strip at a time, each at its own pace — over the logo last.
  * Where it reaches the foot of the screen it pools; and the pool rises — all the way. It is not a flat thing: it has a
- * swell to it, a lit skin and a dark under it; ahead of it, out of it, things reach up the screen to meet what is
- * coming down; and under the skin, as it comes, eyes open. When it has closed over the top there is only that.
+ * swell to it, a lit skin and a dark under it; ahead of it, out of it, a few long things reach up the screen to what
+ * is coming down, and where they meet it they hold; and under the skin, as it comes, eyes open. When it has closed over the top there is only that.
  */
 const DEEPS = ["▓▓", "▓▒", "▒▒", "▒░", "░░", "░:", "::", ": ", ". ", "  "];
 function Bleed({ p, t, tick, w, h, logo, stage }: P) {
@@ -347,18 +347,20 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
   const pool = ease((p - 0.36) / 0.56) * (h + 4 * fs), swell = Math.min(1, pool / (h * 0.25)) * fs;
   const top = (c: number) => Math.max(0, pool + swell * (1.5 * Math.sin(c * 0.057 - t * 1.1) + 0.9 * Math.sin(c * 0.21 + t * 1.9) + 0.5 * Math.sin(c * 0.83 + t * 3.1)));
   const reach = ease((p - 0.4) / 0.35);
+  // (How far down the screen a strip has come.)
+  const fallen = (c: number) => { const s = strips[c]; return s ? unit((p - s.delay * (s.thin ? 0.3 : 1)) * s.speed * (s.thin ? 2.6 : 1.9)) * h : 0; };
   const within = useMemo(() => {
     const own = seeded(stage * 977 + 13);
     return {
-      // (What reaches up out of it: one column in a few, each its own length.)
-      arms: Array.from({ length: n }, () => (own() < 0.16 ? 0.1 + own() * 0.3 : 0)),
+      // (What reaches up out of it: few, and far — one column in fifteen or so, each most of the way up the screen.)
+      arms: Array.from({ length: n }, () => (own() < 0.065 ? 0.45 + own() * 0.4 : 0)),
       eyes: Array.from({ length: 22 }, () => ({ x: 0.03 + own() * 0.94, down: 0.06 + own() * 0.8, size: 1.2 + own() * 1.8 })),
     };
   }, [n, stage]);
   return (
     <>
       {strips.map((s, c) => {
-        const len = unit((p - s.delay * (s.thin ? 0.3 : 1)) * s.speed * (s.thin ? 2.6 : 1.9)) * h;
+        const len = fallen(c);
         if (len <= 0) return null;
         const rows = Math.max(1, Math.ceil(len / fs));
         return (
@@ -374,14 +376,15 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
           <div style={{ position: "absolute", left: 0, right: 0, bottom: pool, height: "16vh", background: `linear-gradient(to top, color-mix(in srgb, ${RED} 30%, transparent), transparent)`, pointerEvents: "none" }} />
           {/* WHAT REACHES UP out of it, swaying. */}
           {within.arms.map((a, c) => {
-            const len = a * reach * h;
+            // (As far as it has got; and no further than what is coming down over it — there, they meet, and it holds on.)
+            const room = h - fallen(c) - top(c), want = a * reach * h, met = want >= room, len = Math.min(want, room + fs);
             if (len < fs) return null;
             const rows = Math.ceil(len / fs);
             return (
               <div key={`a${c}`} style={{ position: "absolute", left: c * wide, bottom: top(c) - 2, width: wide * 2, color: RED, fontSize: fs, lineHeight: 1, whiteSpace: "pre", textShadow: `0 0 8px ${RED}` }}>
                 {Array.from({ length: rows }, (_, r) => {
                   const up = rows - r, lean = Math.sin(t * 1.7 + c * 0.9 + up * 0.35) * Math.min(1, up / 5);
-                  return r === 0 ? (lean > 0.3 ? " ,\n" : lean < -0.3 ? "` \n" : "'\n") : (lean > 0.45 ? " )" : lean < -0.45 ? "( " : up < 4 ? "█" : "|") + "\n";
+                  return r === 0 ? (met ? "╨\n" : lean > 0.3 ? " ,\n" : lean < -0.3 ? "` \n" : "'\n") : (lean > 0.45 ? " )" : lean < -0.45 ? "( " : up < 4 ? "█" : "|") + "\n";
                 }).join("")}
               </div>
             );
