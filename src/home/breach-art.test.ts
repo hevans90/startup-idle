@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  ART_H, ART_W, BREACH_SEQUENCE, MURMURS, NOTICES_AT, SAYS, STAGES, TURNED_BY, WHISPERS, containmentLeft, faceSeconds, lingerSeconds, AI_SECONDS, tearForce, tearLook, tearSeconds, tearKind, TEAR_KINDS, AGAIN_SAYS, againSay, againSeconds, lifeformFrame, pupilOf, seeded,
+  ART_H, ART_W, BREACH_SEQUENCE, MURMURS, NOTICES_AT, SAYS, STAGES, TURNED_BY, WHISPERS, containmentLeft, faceSeconds, lingerSeconds, AI_SECONDS, tearFor, tearForce, tearLook, tearSeconds, tearKind, TEAR_KINDS, AGAIN_SAYS, againSay, againSeconds, lifeformFrame, pupilOf, seeded,
   COMES_AT, KEEPER_LAST, MARGINS, RETURN_SAYS, marginAt, eyesInDark, keeperAt, type Known,
   aiSeconds,
   spokenAt, stageOf,
@@ -171,6 +171,8 @@ describe("the ten times it comes down", () => {
     // …and never so short that the AI's four seconds at the end of it do not fit.
     expect(AI_SECONDS).toBe(4);
     expect(tearSeconds(1)).toBeGreaterThan(AI_SECONDS);
+    // …and the pull request, which has the most to read, the longest of the nine before the last.
+    for (let s = 1; s < STAGES; s++) if (s !== 8) expect(tearFor(8)).toBeGreaterThan(tearFor(s));
   });
 
   test("it says more each time, and only the last time to you by name", () => {

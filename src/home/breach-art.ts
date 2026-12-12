@@ -179,6 +179,13 @@ export const againSeconds = (line: string) => 2.4 + readSeconds(line);
 /** The seconds a time's tearing lasts: brief the first, the whole five the last. */
 export const tearSeconds = (stage: number) => lerp(AI_SECONDS + 0.4, BREACH_SEQUENCE.tear, stageDepth(stage));
 /**
+ * THE SECONDS EACH WAY OF GOING NEEDS, at the least: they are pages of writing, typed out and then written over, and
+ * a page that cannot be read before it is taken is not worth the taking. The pull request has the most on it.
+ */
+export const TEAR_LEAST: Record<TearKind, number> = { prompt: 7, terminal: 10, pipeline: 10, context: 9, bill: 11, forcepush: 11, agents: 9, rewrite: 15, bleed: 9, open: 0 };
+/** The seconds a time's tearing lasts, all told: its own, what its way of going needs, and what the AI needs to be heard in. */
+export const tearFor = (stage: number, warns: readonly string[] | null = null) => Math.max(tearSeconds(stage), TEAR_LEAST[tearKind(stage)], aiSeconds(warns) + TEAR_LEAD);
+/**
  * The seconds the company's AI has the middle of the screen for, at the end of every tearing: what it says to whoever
  * is doing this is the last thing read before the cut, and is given long enough to be. No tearing is shorter than it.
  */

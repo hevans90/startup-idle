@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 
 import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
-import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, tearForce, tearLook, tearSeconds, tearKind, TEAR_LEAD, againSeconds, type TearKind } from "../home/breach-art";
+import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
 import { Ending, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
@@ -102,7 +102,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
 
   useEffect(() => {
     start.current = performance.now();
-    const whole = (Math.max(tearSeconds(stage), aiSeconds(warns) + TEAR_LEAD) + faceSeconds(stage) + lingerSeconds(stage) + BREACH_SEQUENCE.snap) * 1000;
+    const whole = (tearFor(stage, warns) + faceSeconds(stage) + lingerSeconds(stage) + BREACH_SEQUENCE.snap) * 1000;
     const id = window.setInterval(() => {
       if (performance.now() - (start.current ?? 0) >= whole) { window.clearInterval(id); done.current(); return; }
       setTick((n) => n + 1);
@@ -121,7 +121,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   // (What it does is paced by `face`; the last time it is left on screen a while longer, done and looking.)
   const face = faceSeconds(stage), shown = face + lingerSeconds(stage), depth = stageDepth(stage);
   // How hard it tears, and for how long: hardly and briefly the first time, all of it the last. @see tearForce
-  const force = tearForce(stage), heardFor = aiSeconds(warns), tear = Math.max(tearSeconds(stage), heardFor + TEAR_LEAD), kind = tearKind(stage);
+  const force = tearForce(stage), heardFor = aiSeconds(warns), tear = tearFor(stage, warns), kind = tearKind(stage);
   const phase = t < tear ? "tear" : t < tear + shown ? "face" : "snap";
 
   // THE SCREEN BENEATH, and what is done to it while the wall goes: thrown about, switched off, dragged away, let
