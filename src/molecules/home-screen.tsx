@@ -14,7 +14,7 @@ import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react
 import {
   BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
-import { STAGES, againSay, containmentLeft, tearForce, tearLook } from "../home/breach-art";
+import { STAGES, TEAR_NAMES, againSay, containmentLeft, tearForce, tearKind, tearLook } from "../home/breach-art";
 import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
@@ -291,13 +291,18 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
  * has them — and how many are had. One just earned is lit in the list while its toast is up.
  * @see AchievementGrid, AchievementToasts, claimWallAchievements
  */
-function HomeAchievements({ won }: { /** Those only just earned. */ won: readonly AchievementDef[] }) {
+function HomeAchievements({ won, most, onReplay }: {
+  /** Those only just earned. */ won: readonly AchievementDef[];
+  /** The most the wall has ever been down on this machine: those times can be watched again, and no others. */ most: number;
+  onReplay: (stage: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
   const ids = useVapeAchievementsStore((s) => s.unlockedAchievementIds);
   const unlocked = new Set(ids), fresh = new Set(won.map((a) => a.id));
   const had = ACHIEVEMENT_CATALOG.filter((a) => unlocked.has(a.id)).length;
   return (
     <>
-      <Popover placement="bottom-start">
+      <Popover placement="bottom-start" open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" aria-label={`Achievements: ${had} of ${ACHIEVEMENT_CATALOG.length}`} data-home-achievements={had}
             className={twMerge("flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-line-quiet px-2 text-fg-muted hover:bg-surface-2 hover:text-fg", won.length > 0 && "border-good-line text-good", FOCUS)}>
@@ -313,6 +318,27 @@ function HomeAchievements({ won }: { /** Those only just earned. */ won: readonl
           </header>
           <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-3" style={{ scrollbarWidth: "thin" }}>
             <AchievementGrid list={ACHIEVEMENT_CATALOG} unlocked={unlocked} above={700} fresh={fresh} />
+            {/* WATCHED AGAIN: each time the wall has come down here, by what it was. Nothing is counted for it, and
+                the wall is as it was after. Those not yet seen are not named. */}
+            {most > 0 && (
+              <section data-home-replays aria-label="Watch again" className="mt-3 border-t border-line-quiet pt-3">
+                <h3 className="mb-2 font-display text-[10px] uppercase tracking-widest text-fg-muted">Watch again</h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {Array.from({ length: STAGES }, (_, i) => i + 1).map((stage) => (stage <= most ? (
+                    <button key={stage} type="button" data-home-replay={stage} onClick={() => { setOpen(false); onReplay(stage); }}
+                      className={twMerge("flex cursor-pointer items-baseline gap-2 border border-line-quiet px-2 py-1.5 text-left text-[12px] hover:border-bad hover:text-bad", FOCUS)}>
+                      <span className="font-display text-[10px] tabular-nums tracking-widest text-fg-muted">{String(stage).padStart(2, "0")}</span>
+                      <span>{TEAR_NAMES[tearKind(stage)]}</span>
+                    </button>
+                  ) : (
+                    <span key={stage} className="flex items-baseline gap-2 border border-dashed border-line-quiet px-2 py-1.5 text-[12px] text-fg-faint">
+                      <span className="font-display text-[10px] tabular-nums tracking-widest">{String(stage).padStart(2, "0")}</span>
+                      <span>Not yet seen</span>
+                    </span>
+                  )))}
+                </div>
+              </section>
+            )}
           </div>
         </PopoverContent>
       </Popover>
@@ -551,14 +577,21 @@ export function HomeScreen({ save, onContinue, onNew }: {
     if (pokes > 0 && !calm && !wallGone()) speak.current(aiWarning(upcomingBreach()).knocks[pokes - 1]);
   }, [pokes, calm]);
   // …and when it is over, what it makes of it. (The tenth time, nothing: it is not there to.)
+  // (One watched again is not one that happened: nothing is said after it, and nothing claimed.)
+  const replaying = useRef(false);
   const closed = () => {
-    const after = wall != null ? aiWarning(wall).after : null;
+    const after = wall != null && !replaying.current ? aiWarning(wall).after : null, again = replaying.current;
+    replaying.current = false;
     setWall(null);
+    if (again) return;
     claim();
     if (after && !wallGone()) say(after);
   };
   // What it says while it comes down: only while it is still there to say it — the tenth time, the first of them.
   const [warns, setWarns] = useState<readonly string[] | null>(null);
+  // WATCHED AGAIN, from the achievements: that time as it was, with what the AI said over it — skippable, as one seen
+  // before is, and not counted. @see HomeAchievements
+  const replay = (stage: number) => { if (still || wall != null) return; replaying.current = true; setSeen(true); setWarns(aiWarning(stage).tear); setWall(stage); };
   // THE LOGO, POKED, TEARS: harder and more often with each press, and redder, until the press that does it.
   // (And stays torn, red through, for as long as the wall is down: the last press sets it off, it does not let it go.)
   const poked = wall != null ? POKES : pokes, worry = poked / POKES;
@@ -633,7 +666,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
         {/* (The count read as the screen is drawn: it is drawn again when the wall comes down, and when it is put back.) */}
         <span className="flex min-w-0 items-center gap-3">
           <HomeSettings />
-          <HomeAchievements won={won} />
+          <HomeAchievements won={won} most={off ? 0 : wallRecord().most} onReplay={replay} />
           <PortalStatus broken={breachCount()} typed={typed} />
         </span>
         <Segmented label="Theme" value={theme} onChange={setTheme} options={[

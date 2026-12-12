@@ -183,6 +183,11 @@ export const tearSeconds = (stage: number) => lerp(AI_SECONDS + 0.4, BREACH_SEQU
  * THE SECONDS EACH WAY OF GOING NEEDS, at the least: they are pages of writing, typed out and then written over, and
  * a page that cannot be read before it is taken is not worth the taking. The pull request has the most on it.
  */
+/** What each is called, where they are listed to be watched again. @see HomeAchievements */
+export const TEAR_NAMES: Record<TearKind, string> = {
+  prompt: "The permission prompt", terminal: "The terminal", pipeline: "The pipeline", context: "The context window", bill: "The invoice",
+  forcepush: "The force-push", agents: "The agents", rewrite: "The pull request", bleed: "The ninth seal", open: "Merged",
+};
 export const TEAR_LEAST: Record<TearKind, number> = { prompt: 7, terminal: 10, pipeline: 10, context: 9, bill: 11, forcepush: 11, agents: 9, rewrite: 15, bleed: 9, open: 0 };
 /** The seconds a time's tearing lasts, all told: its own, what its way of going needs, and what the AI needs to be heard in. */
 export const tearFor = (stage: number, warns: readonly string[] | null = null) => Math.max(tearSeconds(stage), TEAR_LEAST[tearKind(stage)], aiSeconds(warns) + TEAR_LEAD);
