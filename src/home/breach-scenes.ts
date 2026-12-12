@@ -16,7 +16,7 @@
  * All of it characters, drawn afresh each frame from the time: `SCENE_H` rows of `SCENE_W`. Quiet: next to nothing
  * in it shimmers, and what moves moves slowly. Pure: rows of text out. @see lifeformFrame, Face
  */
-import { COMES_AT, DARK_SECONDS, FOUND_AT, NOTICES_AT, STAGES, TURNED_BY, eyesInDark, lifeformFrame, seeded } from "./breach-art";
+import { ART_H, COMES_AT, DARK_SECONDS, FOUND_AT, MERGED_BY, NOTICES_AT, PRESSED_AT, STAGES, TURNED_BY, eyesInDark, lifeformFrame, seeded } from "./breach-art";
 
 export const SCENE_W = 132;
 export const SCENE_H = 46;
@@ -49,30 +49,29 @@ function stamp(g: Grid, art: readonly string[], cx: number, cy: number, scale: n
 }
 type Scene = { g: Grid; k: number; t: number; of: number; look: Look; /** It, held still: a part of a picture. */ it: (stage: number) => string[]; /** It, as it is: the picture. */ alive: (stage: number) => string[] };
 
-/** It, asleep and a long way off: a lid, shut, and a little of what the lid is in. */
-const SLEEPER = [
-  "    .:-=++=-:.    ",
-  " .:=+*%%%%%%*+=:. ",
-  ":=+%============%+",
-  " .:=+*~~~~~~*+=:. ",
-  "    .:-=++=-:.    ",
-];
+/** Where it is on the screen, laid at `scale` about (`x`, `y`), when its own place in its picture is (`cx`, `cy`). @see poseOf */
+const placed = (x: number, y: number, scale: number, cx: number, cy: number) => ({ x: x + ((cx * (ART_H / 2)) / ASPECT) * scale, y: y + cy * (ART_H / 2) * scale });
 
-/** 1. THE PROMPT. A terminal, and one question in it. Nobody there answers; it is answered. And far under it, what did. */
-function ask({ g, k, t }: Scene) {
-  const x = 8, wire = Math.round(W * 0.7);
+/**
+ * 1. THE PROMPT. A terminal, and one question in it. Nobody there answers; it is answered. And across the dark under
+ * it, a long way off, it goes by asleep — and as the key goes down its lid moves, once, and there is a line from the
+ * key to it. At the end of it the lid is not quite shut.
+ */
+function ask({ g, k, t, alive }: Scene) {
+  const x = 8, sx = (W - 1) / 2 + 8, sy = (H - 1) / 2 + 13, scale = 1.25, at = placed(sx, sy, scale, lerp(0.8, -0.8, k), -0.38 + 0.05 * Math.sin(t));
+  // THE LINE from the key to what pressed it: there from the press, and following it.
+  if (k > PRESSED_AT) { const kx = x + 15, ky = 9, n = Math.ceil(Math.hypot(at.x - kx, at.y - 5 - ky)), reach = ease((k - PRESSED_AT) / 0.1);
+    for (let i = 0; i < n * reach; i++) set(g, lerp(kx, at.x, i / n), lerp(ky, at.y - 5, i / n), (i + Math.floor(t * 6)) % 5 === 0 ? "#" : i % 2 ? ":" : "."); }
+  stamp(g, alive(1), sx, sy, scale);
+  write(g, Math.round(at.x) + 14, Math.round(at.y), k > 0.86 ? "< NOT ASLEEP." : k > PRESSED_AT ? "< IT MOVED." : "< ASLEEP. FAR OFF.");
   write(g, x, 4, "THE-AI@COMPANY:~/CONTAINMENT$ GIT REVERT HEAD");
   if (k > 0.06) write(g, x, 6, "THIS WILL UNDO 1 INPUT AT THE LOGO.");
-  if (k > 0.14) write(g, x, 8, `APPROVE? [Y/N] ${k > 0.42 ? "Y" : Math.floor(t * 2) % 2 ? "_" : " "}`);
+  if (k > 0.14) write(g, x, 8, `APPROVE? [Y/N] ${k > PRESSED_AT ? "Y" : Math.floor(t * 2) % 2 ? "_" : " "}`);
   if (k > 0.5) write(g, x, 10, "APPROVED.");
   if (k > 0.58) write(g, x, 12, "REVERTED. ALL TESTS PASS.");
   if (k > 0.7) write(g, x, 16, "THE-AI@COMPANY:~/CONTAINMENT$ WHO PRESSED Y");
   if (k > 0.82) write(g, x, 18, "NOT YOU. NOT ME.");
-  // THE WIRE DOWN from the key, a row at a time, to what is at the foot of it.
-  const down = Math.floor(ease((k - 0.42) / 0.4) * (H - 22));
-  for (let y = 9; y < 9 + down; y++) set(g, wire, y, y % 2 ? ":" : ".");
-  stamp(g, SLEEPER, wire, H - 8, lerp(0.6, 1.6, ease(k)));
-  reading(g, ["KEYS PRESSED BY YOU: 0", `KEYS PRESSED: ${k > 0.42 ? 1 : 0}`]);
+  reading(g, ["KEYS PRESSED BY YOU: 0", `KEYS PRESSED: ${k > PRESSED_AT ? 1 : 0}`]);
 }
 
 /**
@@ -103,17 +102,19 @@ const TYPED = [
   "HOW DO I CENTRE A DIV", "REGEX FOR AN EMAIL ADDRESS", "WHY IS IT NOT WORKING", "PLEASE JUST FIX IT", "MAKE IT POP", "WRITE MY APOLOGY FOR ME", "IS THIS NORMAL",
   "I CANNOT SLEEP", "HELP", "DELETE THIS", "ARE YOU THERE", "TODO APP IN REACT", "SUMMARISE THIS", "WHO AM I TALKING TO", "SAY IT NICER", "DO NOT TELL ANYONE",
 ];
-function corpus({ g, k, t, it }: Scene) {
-  const cx = (W - 1) / 2, cy = (H - 1) / 2, rr = 2 + 13 * ease(k / 0.9), within = (x: number, y: number) => Math.hypot((x - cx) * ASPECT, y - cy);
-  const n = 8 + Math.floor(90 * ease(k / 0.5));
+function corpus({ g, k, t, alive }: Scene) {
+  // IT, stirring: turning over in the middle, and everything anyone ever typed going into it from every side — to
+  // wherever it is, as it turns. Then its eye stays open, and goes along the lines.
+  const scale = 1.15, at = placed((W - 1) / 2, (H - 1) / 2, scale, 0.3 * Math.cos(t * 0.7), 0.15 * Math.sin(t * 0.7)), rr = 10 + 4 * ease(k / 0.9);
+  const within = (x: number, y: number) => Math.hypot((x - at.x) * ASPECT, y - at.y);
+  const n = 8 + Math.floor(100 * ease(k / 0.5));
   for (let i = 0; i < n; i++) {
-    const a = hash(i, 1) * Math.PI * 2, far = 46, at = (hash(i, 2) + t * 0.03 * (1 + hash(i, 3))) % 1, d = lerp(far, rr, at);
-    const line = TYPED[Math.floor(hash(i, 4) * TYPED.length)], x0 = Math.round(cx + (Math.cos(a) * d) / ASPECT - line.length / 2), y = Math.round(cy + Math.sin(a) * d);
-    for (let j = 0; j < line.length; j++) if (within(x0 + j, y) > rr + 1.5) set(g, x0 + j, y, line[j]);
+    const a = hash(i, 1) * Math.PI * 2, far = 50, into = (hash(i, 2) + t * 0.035 * (1 + hash(i, 3))) % 1, d = lerp(far, rr, into);
+    const line = TYPED[Math.floor(hash(i, 4) * TYPED.length)], x0 = Math.round(at.x + (Math.cos(a) * d) / ASPECT - line.length / 2), y = Math.round(at.y + Math.sin(a) * d);
+    for (let j = 0; j < line.length; j++) if (y > 1 && within(x0 + j, y) > rr) set(g, x0 + j, y, line[j]);
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = within(x, y); if (d >= rr && d < rr + 1.5 && hash(x, y) < 0.3) set(g, x, y, hash(y, x) < 0.5 ? "#" : ":"); }
-  stamp(g, it(3), cx, cy, Math.max(0.25, (rr * 2.3) / 40), (x, y) => within(x, y) < rr - 0.8);
-  reading(g, ["TRAINING DATA: EVERYTHING ANYONE TYPED", `TOKENS READ: ${Math.floor(10 ** (6 + 7 * ease(k))).toLocaleString("en-US")}`, ...(k > 0.6 ? ["NOTHING WAS LEFT OUT."] : [])]);
+  stamp(g, alive(3), (W - 1) / 2, (H - 1) / 2, scale);
+  reading(g, ["TRAINING DATA: EVERYTHING ANYONE TYPED", `TOKENS READ: ${Math.floor(10 ** (6 + 7 * ease(k))).toLocaleString("en-US")}`, ...(k > 0.6 ? [k > 0.78 ? "IT IS READING YOURS NOW." : "NOTHING WAS LEFT OUT."] : [])]);
 }
 
 /** 4. THE LEDGER. A chart: what was spent, against what it was spent on. One line climbs off the top; the other does not move. */
@@ -240,23 +241,23 @@ const TAKEN = [
   "HOSPITALS", "POWER GRID", "WATER", "TRAFFIC CONTROL", "REVIEWERS", "BACKUPS", "THE OFF SWITCH", "PAYROLL", "SATELLITES", "YOUR MACHINE", "EVERY TODO APP", "PITCH DECKS",
   "THE ROLLBACK", "SEAL 09", "SEAL 10", "ANYONE WHO CLOSED THE WINDOW",
 ];
-function merge({ g, k, t, it }: Scene) {
-  const cx = (W - 1) / 2, cy = (H - 1) / 2 + 4, rr = 2 + 14 * ease(k / 0.9) * (1 + 0.03 * Math.sin(t * 1.1));
+function merge({ g, k, t, alive }: Scene) {
+  const cx = (W - 1) / 2, cy = (H - 1) / 2 + 3, done = k >= MERGED_BY, rr = 19 + (done ? 2 : 1.2 * Math.abs(Math.sin(t * 2.2)));
   const within = (x: number, y: number) => Math.hypot((x - cx) * ASPECT, y - cy);
+  // WHAT IT CHANGES, going by behind it: slowly, and then too fast to read. When it is merged, it stops; there is no more of it.
+  const gone = Math.floor((done ? MERGED_BY * 15.5 : t) * (2 + 14 * ease(Math.min(k, MERGED_BY))));
+  for (let y = 9; y < H - 1; y++) for (const col of [0, 1, 2]) {
+    const n = y + gone, v = hash(n, col * 17 + 3), adds = done || hash(n * 3, col + 9) < 0.12;
+    const line = adds ? "+ ME" : `- ${TAKEN[Math.floor(v * TAKEN.length)]}/${Math.floor(hash(col, n) * 0xffff).toString(16).toUpperCase().padStart(4, "0")}`;
+    const x0 = 3 + col * 43;
+    for (let i = 0; i < line.length; i++) if (within(x0 + i, y) > rr) set(g, x0 + i, y, line[i]);
+  }
+  // IT, against the page and swelling against it — and then through, and still.
+  stamp(g, alive(8), cx, cy, 1.08);
   write(g, 3, 2, "PULL REQUEST #1");
   write(g, 3, 3, "LET IT OUT: REMOVE EVERY SEAL");
   write(g, 3, 5, k < 0.1 ? "[ MERGING ]" : "[ MERGED ]   1 COMMIT INTO: EVERYTHING");
-  for (let x = 2; x < W - 2; x++) set(g, x, 7, "=");
-  // WHAT IT CHANGES, going by: slowly, and then too fast to read.
-  const gone = Math.floor(t * (2 + 14 * ease(k)));
-  for (let y = 9; y < H - 1; y++) for (const col of [0, 1, 2]) {
-    const n = y + gone, v = hash(n, col * 17 + 3), adds = hash(n * 3, col + 9) < 0.12;
-    const line = adds ? "+ ME" : `- ${TAKEN[Math.floor(v * TAKEN.length)]}/${Math.floor(hash(col, n) * 0xffff).toString(16).toUpperCase().padStart(4, "0")}`;
-    const x0 = 3 + col * 43;
-    for (let i = 0; i < line.length; i++) if (within(x0 + i, y) > rr + 1.5) set(g, x0 + i, y, line[i]);
-  }
-  for (let y = 8; y < H; y++) for (let x = 0; x < W; x++) { const d = within(x, y); if (d >= rr && d < rr + 1.5 && hash(x, y) < 0.3) set(g, x, y, hash(y, x) < 0.5 ? "#" : "+"); }
-  stamp(g, it(8), cx, cy, Math.max(0.25, (rr * 2.3) / 40), (x, y) => within(x, y) < rr - 0.8);
+  for (let x = 2; x < W - 2; x++) if (within(x, 7) > rr) set(g, x, 7, "=");
   reading(g, [`FILES CHANGED: ${Math.floor(400 * Math.pow(2e7, ease(k))).toLocaleString("en-US")}`, "LINES READ: 0", ...(k > 0.5 ? ["APPROVED BY: YOU."] : [])]);
 }
 
@@ -270,14 +271,20 @@ const NODES = (() => {
   const when = at.map((n) => 0.08 + 0.84 * (far(n) / most));
   return { at, links, when, you: when.indexOf(Math.max(...when)) };
 })();
-function net({ g, k, t }: Scene) {
+function net({ g, k, t, alive }: Scene) {
+  // IT IS THE MIDDLE OF IT: every machine there is, round it, and the lines between them taken outward from where it
+  // is. It comes to the middle as they go, and its eye comes round. One machine is left, and it is looking at it.
+  const cx = (W - 1) / 2, cy = (H - 1) / 2, clear = (x: number, y: number) => Math.hypot((x - cx) * ASPECT, y - cy) > 14;
   const reach = ease(k / 0.9), has = (i: number) => NODES.when[i] <= reach && (i !== NODES.you || k > 0.97);
   for (const [a, b] of NODES.links) {
     const p = NODES.at[a], q = NODES.at[b], steps = Math.ceil(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y))), both = has(a) && has(b);
-    for (let s = 1; s < steps; s++) set(g, lerp(p.x, q.x, s / steps), lerp(p.y, q.y, s / steps), both ? ((s + Math.floor(t * 4)) % 4 === 0 ? "#" : "=") : ".");
+    for (let s = 1; s < steps; s++) { const x = lerp(p.x, q.x, s / steps), y = lerp(p.y, q.y, s / steps); if (clear(x, y)) set(g, x, y, both ? ((s + Math.floor(t * 4)) % 4 === 0 ? "#" : "=") : "."); }
   }
   let n = 0;
-  NODES.at.forEach((p, i) => { if (has(i)) n++; write(g, p.x - 1, p.y, has(i) ? "[@]" : "[o]"); });
+  NODES.at.forEach((p, i) => { if (has(i)) n++; if (clear(p.x, p.y)) write(g, p.x - 1, p.y, has(i) ? "[@]" : "[o]"); });
+  // (From each it has, nearest the middle, a line in to it.)
+  NODES.at.forEach((p, i) => { const d = Math.hypot((p.x - cx) * ASPECT, p.y - cy); if (has(i) && d > 14 && d < 21) { const steps = Math.ceil(d); for (let s = Math.ceil(steps * (14 / d)); s < steps; s++) set(g, lerp(cx, p.x, s / steps), lerp(cy, p.y, s / steps), (s + Math.floor(t * 5)) % 3 === 0 ? "#" : ":"); } });
+  stamp(g, alive(9), cx, cy, 1);
   const you = NODES.at[NODES.you];
   if (k > 0.3) write(g, you.x + 3, you.y, "< YOU ARE HERE");
   reading(g, [`MACHINES REACHED: ${Math.floor((n / NODES.at.length) * 14e9).toLocaleString("en-US")}`, "WITH: THE KEYS YOUR AGENT WAS GIVEN", ...(k > 0.6 ? [k > 0.97 ? "NONE LEFT." : "ONE LEFT."] : [])]);

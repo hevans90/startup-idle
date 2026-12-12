@@ -141,8 +141,8 @@ describe("the ten times it comes down", () => {
     expect(staged(STAGES, 0.7, 3)).toEqual(frame(at(0.7), 3));
   });
 
-  test("asleep the first two times: no pupil; and more of it each time it is nearer", () => {
-    for (const k of [0.1, 0.5, 0.9]) { expect(pupilCol(1, k)).toBeNull(); expect(pupilCol(2, k)).toBeNull(); }
+  test("asleep the first two times, until near the end of each: no pupil; and more of it each time it is nearer", () => {
+    for (const k of [0.1, 0.3, 0.6]) { expect(pupilCol(1, k)).toBeNull(); expect(pupilCol(2, k)).toBeNull(); }
     expect(lit(staged(4, 0.5))).toBeGreaterThan(lit(staged(1, 0.5)) * 2);
     expect(lit(staged(8, 0.5))).toBeGreaterThan(lit(staged(4, 0.5)));
   });

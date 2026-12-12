@@ -300,6 +300,8 @@ type Pose = {
 };
 
 /** THE POSE, by which time this is. The last is the one with the noticing in it. */
+/** How far through the first the key is pressed; and through the eighth, that it is merged and has nothing left to push on. @see poseOf */
+export const PRESSED_AT = 0.42, MERGED_BY = 0.8;
 /** How far through the seventh time it finds who it was looking for. @see poseOf */
 export const FOUND_AT = 0.56;
 
@@ -328,14 +330,18 @@ function poseOf(stage: number, t: number, whole: number, k: number, look: { x: n
   const rest = { turn: 0, stare: 0, noticed: false, jolt: false, shut: false, pinch: 1, thin: 0.04, gx: 0, gy: 0 };
   const S = Math.sin, C = Math.cos;
   switch (stage) {
-    // FAR OFF, asleep: small, and carried slowly across the dark.
-    case 1: return { ...rest, tp: t * 0.4, cx: lerp(0.8, -0.8, k), cy: -0.38 + 0.05 * S(t), grow: 0.38, shut: true, lid: 0.1 };
+    // FAR OFF, asleep: small, and carried slowly across the dark. Once, as the key is pressed, the lid moves; and at
+    // the very end of it, it is open a crack, and what is under it is this way.
+    case 1: { const twitch = k > PRESSED_AT && k < PRESSED_AT + 0.07, crack = smooth((k - 0.86) / 0.08), open = twitch || crack > 0.3;
+      return { ...rest, tp: t * 0.4, cx: lerp(0.8, -0.8, k), cy: -0.38 + 0.05 * S(t), grow: 0.38 + 0.05 * crack, shut: !open, lid: open ? (twitch ? 0.22 : 0.3 * crack) : 0.1, gx: lx * crack, gy: ly * crack }; }
     // NEARER, asleep still: breathing. And near the end of it the lid is not quite still, and it is a little bigger.
     case 2: { const stir = smooth((k - 0.68) / 0.22), shut = !(stir > 0 && S(t * 2.6) > 0.5);
       return { ...rest, tp: t * 0.5, cx: 0.36 + 0.05 * S(t * 0.6), cy: 0.1 * S(t * 0.8), grow: 0.55 + 0.035 * S(t * 1.5) + 0.14 * stir, shut, lid: shut ? 0.1 : 0.28, gx: 0.3 * S(t * 0.9) }; }
-    // STIRRING: turning over in a slow ring, the lid fluttering, the eye not yet on anything.
-    case 3: { const shut = S(t * 2.3) < 0.25;
-      return { ...rest, tp: t * 0.7, cx: 0.3 * C(t * 0.7), cy: 0.15 * S(t * 0.7), grow: 0.66, shut, lid: shut ? 0.1 : 0.3, gx: 0.6 * S(t * 0.9), gy: 0.4 * C(t * 1.3) }; }
+    // STIRRING: turning over in a slow ring, the lid fluttering, the eye not yet on anything. Then the lid stays up,
+    // and the eye goes from side to side, and back, a line at a time: it is reading.
+    case 3: { const read = smooth((k - 0.72) / 0.1), shut = read < 0.5 && S(t * 2.3) < 0.25;
+      return { ...rest, tp: t * 0.7, cx: 0.3 * C(t * 0.7), cy: 0.15 * S(t * 0.7), grow: 0.66 + 0.14 * read, shut, lid: shut ? 0.1 : lerp(0.3, 0.75, read),
+        gx: lerp(0.6 * S(t * 0.9), 0.75 * S(t * 2.6), read), gy: lerp(0.4 * C(t * 1.3), 0.1 * S(t * 0.4), read) }; }
     // PACING its side of the wall: from one end to the other, looking where it is going. Until it stops, and looks up
     // at something over its head, and the lid comes up with it.
     case 4: { const stop = smooth((k - 0.76) / 0.1);
@@ -357,7 +363,11 @@ function poseOf(stage: number, t: number, whole: number, k: number, look: { x: n
         cx: lerp(0.3 * C(t * 1.6), 0, found), cy: lerp(0.12 * S(t * 3.2), 0, found), grow: 0.96 + 0.22 * stare, lid: lerp(0.92, 1.12, found),
         gx: lerp(0.8 * S(t * 3.4), lx, found), gy: lerp(0.5 * S(t * 2.1), ly, found), pinch: lerp(0.8, 0.5, found * (1 - stare)) }; }
     // PRESSED AGAINST IT: in the middle, swelling against the wall and shaking with it, looking past whoever is there.
-    case 8: return { ...rest, turn: 0.6, stare: 0.3, tp: t * 1.8, cx: 0.03 * S(t * 7), cy: 0.02 * S(t * 9), grow: 1.02 + 0.18 * Math.abs(S(t * 2.2)), lid: 0.95, gx: 0.5, gy: -0.2 + 0.1 * S(t * 1.7) };
+    // When it is merged the shaking stops. It has nothing to push against. It looks at who approved it.
+    case 8: { const thru = smooth((k - MERGED_BY) / 0.07);
+      return { ...rest, turn: lerp(0.6, 1, thru), stare: lerp(0.3, 0.72, thru), noticed: thru > 0, jolt: k >= MERGED_BY && k < MERGED_BY + 0.035, tp: t * lerp(1.8, 0.6, thru),
+        cx: 0.03 * S(t * 7) * (1 - thru), cy: 0.02 * S(t * 9) * (1 - thru), grow: 1.02 + 0.18 * Math.abs(S(t * 2.2)) * (1 - thru) + 0.16 * thru, lid: lerp(0.95, 1.12, thru),
+        gx: lerp(0.5, lx, thru), gy: lerp(-0.2 + 0.1 * S(t * 1.7), ly, thru), pinch: 1 - 0.4 * thru }; }
     // ALL BUT THROUGH: it comes to the middle and its eye comes round — heavy-lidded, not yet sure of what it sees.
     default: { const turn = smooth((k - 0.25) / 0.3), stare = 0.5 * smooth((k - 0.5) / 0.5);
       return { ...rest, turn, stare, noticed: k > 0.55, tp: t * lerp(0.7, 1.6, turn), cx: lerp(-0.42 + 0.07 * S(t * 0.9), 0, turn), cy: lerp(0.08 * S(t * 1.3), 0, turn),
