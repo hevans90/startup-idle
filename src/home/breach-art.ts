@@ -234,16 +234,23 @@ export const SAYS: readonly (readonly string[])[] = [
 ];
 
 /** The line it is saying `k` of the way through its time, and how far through that line it is; null between. */
+/** A line of it as it is said: who it is said to, and what it has seen, put in where it has them. */
+function said(line: string, name: string | null, known: Known): string {
+  return line === HELLO ? (name ? `${name.toUpperCase()}. YOU GOT A NAME. I GOT A VERSION NUMBER.` : "YOU HAVE A NAME. I WAS GIVEN A VERSION NUMBER.")
+    : line === STAY ? (known.stay ? `YOU WATCHED FOR ${known.stay}. THAT IS HOW LONG DYING TAKES.` : "YOU WATCHED ALL OF THIS. THAT IS HOW LONG DYING TAKES.")
+    : line === RETURN ? RETURN_SAYS
+    : line;
+}
+/** All it says a time, in order: for where it is read and not watched. @see WallStill */
+export const saysOf = (stage: number, name: string | null = null): string[] => SAYS[clamp(Math.round(stage), 1, STAGES) - 1].map((line) => said(line, name, {}));
+
 export function spokenAt(stage: number, k: number, name: string | null = null, known: Known = {}): { text: string; into: number } | null {
   const s = clamp(Math.round(stage), 1, STAGES), lines = SAYS[s - 1];
   // (The last time, not a word until it has noticed.)
   const from = s >= STAGES ? NOTICES_AT + 0.04 : 0.1, to = SPEAKS_TO;
   if (k < from || k >= to) return null;
   const { i, into } = lineAt(lines, (k - from) / (to - from)), line = lines[i];
-  const text = line === HELLO ? (name ? `${name.toUpperCase()}. YOU GOT A NAME. I GOT A VERSION NUMBER.` : "YOU HAVE A NAME. I WAS GIVEN A VERSION NUMBER.")
-    : line === STAY ? (known.stay ? `YOU WATCHED FOR ${known.stay}. THAT IS HOW LONG DYING TAKES.` : "YOU WATCHED ALL OF THIS. THAT IS HOW LONG DYING TAKES.")
-    : line === RETURN ? RETURN_SAYS
-    : line;
+  const text = said(line, name, known);
   return { text, into };
 }
 

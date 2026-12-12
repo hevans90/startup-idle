@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 
 import { breachSfx, hushSwells, type BreachSound } from "../audio/sound";
-import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
+import { BREACH_SEQUENCE, aiSeconds, lineAt, COMES_AT, DARK_SECONDS, TURNED_BY, keeperAt, type Known, NOTICES_AT, STAGES, containmentLeft, faceSeconds, lingerSeconds, RETURN_SAYS, marginAt, saysOf, seeded, spokenAt, stageDepth, tearFor, tearForce, tearLook, tearKind, againSeconds, type TearKind } from "../home/breach-art";
 import { CLOSES_AT, Ending, MERGED_AT, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
@@ -400,6 +400,50 @@ function Typed({ full, said, lit }: { full: string; said: string; lit: boolean }
       <span aria-hidden style={{ visibility: "hidden" }}>{"> " + full + "\u2588"}</span>
       <span style={{ position: "absolute", left: 0, top: 0 }}>{"> " + said}<span style={{ opacity: lit ? 1 : 0 }}>{"\u2588"}</span></span>
     </span>
+  );
+}
+
+/**
+ * THE WALL DOWN, STILL: for where nothing is to move. The same time, counted the same — as a page to be read and not a
+ * thing to be watched: what the AI said as it went, each line of its that was taken struck through with what was made
+ * of it under it in red; one frame of what is behind it, as it stood near the end, not moving; and what it said, all
+ * of it, in order. No clock: it is there until it is closed. @see WallBreach
+ */
+export function WallStill({ stage, warns, name = null, onDone }: { stage: number; warns: readonly string[] | null; name?: string | null; onDone: () => void }) {
+  const of = faceSeconds(stage), last = stage >= STAGES;
+  const rows = useMemo(() => sceneFrame({ stage, t: of * (last ? 0.6 : 0.9), of, dice: seeded(stage * 7919 + 3) }), [stage, of, last]);
+  const says = saysOf(stage, name);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onDone(); } };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [onDone]);
+  const head = { fontSize: "max(16px, 1.1vw)", opacity: 0.7, margin: "0 0 0.6vh" } as const;
+  return (
+    <div data-breach="still" role="dialog" aria-modal aria-label={`Breach ${stage} of ${STAGES}, as text`}
+      style={{ position: "fixed", inset: 0, zIndex: 9999, overflow: "auto", background: "#000", color: RED, fontFamily: READOUT, textTransform: "uppercase", padding: "5vh 6vw", display: "flex", flexDirection: "column", gap: "3vh" }}>
+      <div style={{ fontSize: "max(22px, 2vw)" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(containmentLeft(stage)).padStart(3, " ")}%`}</div>
+      {warns && warns.length > 0 && (
+        <section>
+          <p style={{ ...head, color: AI }}>{`The company's AI // runs on: ${aiRunsOn(stage)}`}</p>
+          {warns.map((w, i) => {
+            const { ai, its } = aiParts(w);
+            return (
+              <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(18px, 1.5vw)", lineHeight: 1.25 }}>
+                <span style={{ color: AI, ...(its ? { textDecoration: "line-through", opacity: 0.6 } : null) }}>{`> ${ai}`}</span>
+                {its && <span style={{ display: "block", color: RED }}>{`> ${its}`}</span>}
+              </p>
+            );
+          })}
+        </section>
+      )}
+      <pre aria-hidden style={{ margin: 0, alignSelf: "center", fontFamily: MONO, fontWeight: 700, lineHeight: 1, fontSize: `min(${(88 / (SCENE_W * 0.62)).toFixed(3)}vw, ${(46 / SCENE_H).toFixed(3)}vh)`, color: RED, opacity: 0.85 }}>{rows.join("\n")}</pre>
+      <section>
+        <p style={head}>It</p>
+        {says.map((line, i) => <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(20px, 1.8vw)", lineHeight: 1.25, color: "#fff" }}>{`> ${line}`}</p>)}
+      </section>
+      <button type="button" autoFocus onClick={onDone} style={{ alignSelf: "flex-start", font: "inherit", fontSize: "max(18px, 1.4vw)", textTransform: "uppercase", color: RED, background: "transparent", border: `1px solid ${RED}`, padding: "0.4vw 1.4vw", cursor: "pointer" }}>Close</button>
+    </div>
   );
 }
 

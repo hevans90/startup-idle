@@ -25,7 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { SoundControls } from "./sound-controls";
 import { breachSfx, setLevel, setMix, unlock } from "../audio/sound";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
-import { BreachBuild, WallAfter, WallBreach } from "./home-breach";
+import { BreachBuild, WallAfter, WallBreach, WallStill } from "./home-breach";
 import { HomeLeak } from "./home-leak";
 import { useThemeStore } from "../state/theme.store";
 import { CURRENT_VERSION } from "../state/version.store";
@@ -536,16 +536,17 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const agains = useRef(0);
   const screen = useRef<HTMLDivElement>(null);
   const breach = useCallback(() => {
-    if (calm) { say(EGG_LINES.poke); return; }
+    if (off) { say(EGG_LINES.poke); return; }
     // (No wall left to bring down: it is there already, and says one thing. Not counted. @see WallAfter)
-    if (wallGone()) { noteAgain(); setAgain(againSay(agains.current++)); return; }
+    if (wallGone()) { noteAgain(); const line = againSay(agains.current++); if (still) say(line); else setAgain(line); return; }
     // (The menu tears with it: as hard as this time tears, and no harder.)
     const heard = !wallGone(), before = wallRecord().most, stage = nextBreach(), f = tearForce(stage);
     setSeen(before >= stage);
     setWarns(heard ? aiWarning(stage).tear : null);
-    tear({ strength: 0.4 + 2 * f, burst: 0.6 + 2 * f });
+    // (Where nothing is to move, nothing tears: it is a page, read. @see WallStill)
+    if (!still) tear({ strength: 0.4 + 2 * f, burst: 0.6 + 2 * f });
     setWall(stage);
-  }, [calm, say, tear]);
+  }, [off, still, say, tear]);
   // THE WALL'S ACHIEVEMENTS, claimed here, where they are earned: when home is opened, when the wall has come down,
   // when it has been put back, when the logo has been pressed with none left. Those just earned are said, a while.
   const [toasts, setToasts] = useState<readonly Toast[]>([]);
@@ -591,7 +592,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const [warns, setWarns] = useState<readonly string[] | null>(null);
   // WATCHED AGAIN, from the achievements: that time as it was, with what the AI said over it — skippable, as one seen
   // before is, and not counted. @see HomeAchievements
-  const replay = (stage: number) => { if (still || wall != null) return; replaying.current = true; setSeen(true); setWarns(aiWarning(stage).tear); setWall(stage); };
+  const replay = (stage: number) => { if (wall != null) return; replaying.current = true; setSeen(true); setWarns(aiWarning(stage).tear); setWall(stage); };
   // THE LOGO, POKED, TEARS: harder and more often with each press, and redder, until the press that does it.
   // (And stays torn, red through, for as long as the wall is down: the last press sets it off, it does not let it go.)
   const poked = wall != null ? POKES : pokes, worry = poked / POKES;
@@ -725,7 +726,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
       {/* THE TEARING, BEGUN by the presses themselves: the same that the last press finishes, a share more a press. */}
       {wall == null && again == null && !calm && pokes > 0 && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} ask={ask} />}
       {again != null && <WallAfter line={again} name={save?.founder ?? null} onDone={() => { setAgain(null); claim(); }} />}
-      {wall != null && <WallBreach seen={seen} shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
+      {wall != null && still && <WallStill stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
+      {wall != null && !still && <WallBreach seen={seen} shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
     </div>
   );
 }
