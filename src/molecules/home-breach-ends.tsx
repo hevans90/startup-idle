@@ -177,7 +177,8 @@ function Pipeline({ p, tick }: P) {
  * was put in first is what falls out of it. The instructions are summarised. The summary is one word.
  */
 function Context({ p, w }: P) {
-  const cols = Math.max(40, Math.min(96, Math.floor((w * 0.82) / (Math.max(18, w * 0.0145) * 0.42)))), rows = 14, cells = cols * rows;
+  // (As many across as there is room for, a block being as wide as the widest face it may be drawn in.)
+  const cols = Math.max(28, Math.min(96, Math.floor((w * 0.78) / (Math.max(18, w * 0.0145) * 0.62)))), rows = 14, cells = cols * rows;
   const ais = Math.round(cells * 0.34 * ease(p / 0.26)), its = Math.round(cells * 1.25 * ease((p - 0.3) / 0.55));
   const over = Math.max(0, ais + its - cells), kept = Math.max(0, ais - over), red = Math.min(cells - kept, its), gone = kept === 0 && p > 0.4;
   return (
