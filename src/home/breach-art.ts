@@ -161,8 +161,8 @@ export const tearForce = (stage: number) => 0.06 + 0.94 * stageDepth(stage) ** 1
  * HOW THE WALL GOES, each time: never the same way twice, and every one of them something a coding agent does.
  * @see Ending
  */
-export type TearKind = "prompt" | "terminal" | "pipeline" | "context" | "bill" | "forcepush" | "agents" | "rewrite" | "bleed" | "open";
-export const TEAR_KINDS: readonly TearKind[] = ["prompt", "terminal", "pipeline", "context", "bill", "forcepush", "agents", "rewrite", "bleed", "open"];
+export type TearKind = "prompt" | "terminal" | "pipeline" | "context" | "bill" | "forcepush" | "agents" | "pullrequest" | "bleed" | "open";
+export const TEAR_KINDS: readonly TearKind[] = ["prompt", "terminal", "pipeline", "context", "bill", "forcepush", "agents", "pullrequest", "bleed", "open"];
 export const tearKind = (stage: number): TearKind => TEAR_KINDS[clamp(Math.round(stage), 1, STAGES) - 1];
 /** The seconds a tearing has to itself before the company's AI takes the middle of the screen. */
 export const TEAR_LEAD = 2.4;
@@ -186,9 +186,9 @@ export const tearSeconds = (stage: number) => lerp(AI_SECONDS + 0.4, BREACH_SEQU
 /** What each is called, where they are listed to be watched again. @see HomeAchievements */
 export const TEAR_NAMES: Record<TearKind, string> = {
   prompt: "The permission prompt", terminal: "The terminal", pipeline: "The pipeline", context: "The context window", bill: "The invoice",
-  forcepush: "The force-push", agents: "The agents", rewrite: "The pull request", bleed: "The ninth seal", open: "Merged",
+  forcepush: "The force-push", agents: "The agents", pullrequest: "The pull request", bleed: "The ninth seal", open: "Merged",
 };
-export const TEAR_LEAST: Record<TearKind, number> = { prompt: 7, terminal: 10, pipeline: 10, context: 9, bill: 11, forcepush: 11, agents: 9, rewrite: 15, bleed: 9, open: 0 };
+export const TEAR_LEAST: Record<TearKind, number> = { prompt: 7, terminal: 10, pipeline: 10, context: 9, bill: 11, forcepush: 11, agents: 9, pullrequest: 15, bleed: 9, open: 0 };
 /** The seconds a time's tearing lasts, all told: its own, what its way of going needs, and what the AI needs to be heard in. */
 export const tearFor = (stage: number, warns: readonly string[] | null = null) => Math.max(tearSeconds(stage), TEAR_LEAST[tearKind(stage)], aiSeconds(warns) + TEAR_LEAD);
 /**

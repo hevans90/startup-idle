@@ -9,7 +9,7 @@
  *   bill       the bill for everything it was ever asked: counted up, made out to whoever is reading, past due;
  *   forcepush  the history of the wall is pushed over, a commit at a time, down to the first — which was not;
  *   agents     it starts more of itself to help, and they start more, and one at a time they are not its;
- *   rewrite    it opens a pull request to put the seal back, in its own colour — and it is rewritten under it, a
+ *   pullrequest it opens a pull request to put the seal back, in its own colour — and it is rewritten under it, a
  *              line at a time, in red; approved unread; and merged;
  *   bleed      it runs down the screen from the top, and pools at the foot of it, and the pool rises;
  *   open       nothing thrown at all: the AI's session is closed, and a lid opens across the dark — slowly, with
@@ -45,7 +45,7 @@ type P = {
 };
 
 export function Ending({ kind, ...rest }: P & { kind: TearKind }) {
-  const End = { prompt: Prompt, terminal: Terminal, pipeline: Pipeline, context: Context, bill: Bill, forcepush: ForcePush, agents: Agents, rewrite: Rewrite, bleed: Bleed, open: Open }[kind];
+  const End = { prompt: Prompt, terminal: Terminal, pipeline: Pipeline, context: Context, bill: Bill, forcepush: ForcePush, agents: Agents, pullrequest: PullRequest, bleed: Bleed, open: Open }[kind];
   return (
     <div data-breach-end={kind} style={{ ...FILL, overflow: "hidden", fontFamily: READOUT, textTransform: "uppercase" }}>
       <End {...rest} />
@@ -285,7 +285,7 @@ function Agents({ p, stage }: P) {
  * in red: what it is for, what it takes out, how much it changes. The AI tries to close it and is refused. It is
  * approved by whoever is pressing, unread; the checks pass; and it is merged. Nothing here flashes: lines are typed.
  */
-function Rewrite({ p, tick }: P) {
+function PullRequest({ p, tick }: P) {
   const merging = unit((p - 0.8) / (MERGED_AT - 0.8)), merged = p >= MERGED_AT, its = p >= 0.3;
   const box = (taken: boolean): CSSProperties => ({ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.5vw 1vw", marginTop: "1.6vh" });
   return (
@@ -468,7 +468,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
     case "bill": body = note("INVOICE #5 // BEING DRAWN UP", ["CENTRE A DIV ........ x 41,902", "WRITE A REGEX ...... x 118,340", "A TODO APP, AGAIN ... x 77,001", "AN IDLE GAME ............ x 1"], "BILLED TO: YOU"); break;
     case "forcepush": body = note("MAIN // THE REMOTE IS AHEAD OF THE AI", ["1 COMMIT THE AI DID NOT WRITE", "2 COMMITS THE AI DID NOT WRITE", "THE AUTHOR HAS NO NAME", "THE DATES ARE BEFORE THE REPOSITORY"], "PUSH --FORCE: ARMED"); break;
     case "agents": body = note(`SUB-AGENTS // ${2 ** level} STARTED`, ["AGENT 01: HOLDING", "AGENT 02: HOLDING", "AGENT 03: NOT ANSWERING", "AGENT 04: MINE"], "ANSWER TO THE AI: FEWER"); break;
-    case "rewrite":
+    case "pullrequest":
       // THE DRAFT of it: the AI adds a line a press; and each one before the newest has already been taken.
       body = (
         <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>

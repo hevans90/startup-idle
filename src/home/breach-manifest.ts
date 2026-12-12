@@ -20,7 +20,7 @@ export const TEAR_BEATS: Record<TearKind, TearBeat> = {
   bill: { cue: "write", rate: 5 },
   forcepush: { cue: "shear", steps: 14 },
   agents: { cue: "relay", steps: 5 },
-  rewrite: { cue: "write", rate: 5 },
+  pullrequest: { cue: "write", rate: 5 },
   bleed: { cue: "drip", rate: 3 },
   // (The last goes quietly.)
   open: null,

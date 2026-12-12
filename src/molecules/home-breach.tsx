@@ -182,7 +182,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   // (No stutter to a tearing too slight to have one.)
   useEffect(() => { if (beat > 0 && (cue !== "stutter" || force > 0.2)) breachSfx(cue, cue !== "stutter" ? Math.max(0.4, force) : tornBy(beat / (tear * 2)) * force, 1, stage); }, [beat, cue, force, tear, stage]);
   // The pull request, merged; and the pool, closing over the top of the screen — each heard once, as it happens.
-  const merged = phase === "tear" && kind === "rewrite" && p >= MERGED_AT, closing = phase === "tear" && kind === "bleed" && p >= CLOSES_AT;
+  const merged = phase === "tear" && kind === "pullrequest" && p >= MERGED_AT, closing = phase === "tear" && kind === "bleed" && p >= CLOSES_AT;
   useEffect(() => { if (merged) breachSfx("merge", 1, 1, stage); }, [merged, stage]);
   useEffect(() => { if (closing) breachSfx("close", 1, Math.max(0.4, (1 - CLOSES_AT) * tear - 0.2), stage); }, [closing, tear, stage]);
   // The lid all the way open, the last time.
