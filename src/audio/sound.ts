@@ -189,6 +189,281 @@ export function sfx(name: Sfx): void {
   }
 }
 
+/**
+ * THE HOME SCREEN'S WALL, heard — and all of it low: nothing here is a bleep. A knock for each press of the logo, a
+ * sub's thud with more growl in it the nearer the last; the tearing — a bass climbing and its filter opening, gated
+ * growls under it as it worsens, a low horn's fall as each reading is thrown up; the cut, a drop into nothing, and a
+ * drone under what is behind it, which mutters each line in a voice under any voice; a long horn when it notices; and
+ * the snap, a thump. `depth`, 0–1, is how far gone the wall is: quieter and duller at none. @see WallBreach
+ */
+export type BreachSound = "knock" | "tear" | "stutter" | "alarm" | "cut" | "drone" | "voice" | "notice" | "snap" | "approach" | "after"
+  | "relay" | "crt" | "shear" | "roll" | "rush" | "write" | "drip" | "lid";
+
+/** Play one of the wall's sounds. `n` is the seconds a `tear` or a `drone` lasts, and the letters a `voice` says. */
+/** How much louder than the game's effects the wall's sounds are sent. */
+const BREACH_LIFT = 1.35;
+let lifted: { of: Bus; to: GainNode } | null = null;
+/** The times the wall comes down, as the sounds count them; and how far above the last the first is heard. */
+const BREACH_STAGES = 10, BREACH_OCTAVES = 1.25;
+/**
+ * HOW HIGH A TIME IS HEARD, as a multiple of where the last is: the first an octave and a quarter up — clearer, nearly
+ * harmless — and each after it lower, until the last is where it was always going: under everything, and muffled.
+ */
+export const breachPitch = (stage: number) => 2 ** (BREACH_OCTAVES * (1 - (Math.max(1, Math.min(BREACH_STAGES, stage)) - 1) / (BREACH_STAGES - 1)));
+export function breachSfx(name: BreachSound, depth = 1, n = 1, stage = BREACH_STAGES): void {
+  if (!bus || level.muted || level.volume <= 0) return;
+  // (Through a lift of their own: a little louder than the game's effects, which they are not among.)
+  if (!lifted || lifted.of !== bus) { const g = bus.ctx.createGain(); g.gain.value = BREACH_LIFT; g.connect(bus.sfx); lifted = { of: bus, to: g }; }
+  const b: Bus = { ...bus, sfx: lifted.to }, t = b.ctx.currentTime, d = Math.max(0, Math.min(1, depth)), any = Math.random;
+  // WHERE IT SITS: `up` times above where it ends — and brighter, and a little quieter, for being there. Every
+  // tone, growl, thud and swell below is said through these. @see breachPitch
+  const up = breachPitch(stage), cut = (c: number) => Math.min(9000, c * up), soft = 1 - 0.4 * Math.log2(up) / BREACH_OCTAVES;
+  const tn = (type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number) => tone(b, type, f0 * up, f1 * up, at, dur, peak * soft);
+  const gr = (f0: number, f1: number, at: number, dur: number, peak: number, c: number) => growl(b, f0 * up, f1 * up, at, dur, peak * soft, cut(c));
+  const th = (at: number, dur: number, c: number, peak: number) => thud(b, at, dur, cut(c), peak * soft);
+  const sw = (type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number, c0: number, c1: number) => swell(b, type, f0 * up, f1 * up, at, dur, peak * soft, cut(c0), cut(c1));
+  const hd = (type: OscillatorType, f: number, at: number, dur: number, peak: number, c: number) => hold(b, type, f * up, at, dur, peak * soft, cut(c));
+  // THE GRIT ABOVE: each low thing said again two and three times up, dirty — where a small speaker can say it at
+  // all. The bottom is still the sound; this is how it is heard without one.
+  const mid = (f0: number, f1: number, dur: number, peak: number, at = t) => {
+    gr(f0 * 2, f1 * 2, at, dur, peak, 520);
+    gr(f0 * 3.01, f1 * 3.01, at, dur, peak * 0.6, 820);
+  };
+  switch (name) {
+    case "knock":
+      tn("sine", 72 - 14 * d, 28, t, 0.55, 0.55 + 0.3 * d);
+      th(t, 0.16, 140 + 160 * d, 0.3 + 0.3 * d);
+      if (d > 0.3) gr(44, 36, t, 0.5 + 0.5 * d, 0.05 + 0.14 * d, 160 + 380 * d);
+      mid(72 - 14 * d, 40, 0.3, 0.12 + 0.1 * d);
+      break;
+    case "tear":
+      tn("sine", 58, 24, t, 0.9, 0.45 + 0.3 * d);
+      th(t, 0.3, 180, 0.3 + 0.2 * d);
+      sw("sawtooth", 32.7, 36.7 + 18 * d, t, n, 0.08 + 0.12 * d, 70, 260 + 900 * d);
+      sw("sawtooth", 33.1, 37.2 + 18 * d, t, n, 0.08 + 0.12 * d, 70, 260 + 900 * d);
+      sw("sine", 27.5, 27.5 + 14 * d, t, n, 0.2 + 0.25 * d, 200, 200);
+      sw("sawtooth", 98, 110 + 54 * d, t, n, 0.05 + 0.07 * d, 220, 500 + 700 * d);
+      mid(58, 30, 0.6, 0.14);
+      break;
+    case "stutter":
+      for (let k = 0; k < 1 + Math.round(3 * d); k++) {
+        const at = t + k * 0.07;
+        gr(49 - 6 * any(), 41, at, 0.05, 0.08 + 0.16 * d, 220 + 500 * d);
+        if (k % 2 === 0) th(at, 0.05, 260 + 500 * d, 0.1 + 0.16 * d);
+        mid(49, 41, 0.05, 0.08 + 0.1 * d, at);
+      }
+      break;
+    case "alarm":
+      gr(82.4 - 20 * d, 41.2, t, 0.55, 0.07 + 0.1 * d, 240 + 420 * d);
+      gr(83.3 - 20 * d, 41.6, t, 0.55, 0.07 + 0.1 * d, 240 + 420 * d);
+      mid(82.4 - 20 * d, 41.2, 0.55, 0.08 + 0.08 * d);
+      break;
+    case "cut":
+      tn("sine", 62, 18, t, 2.2, 0.5 + 0.35 * d);
+      th(t, 0.7, 150, 0.3 + 0.25 * d);
+      mid(62, 25, 1.2, 0.16);
+      break;
+    case "drone": {
+      // WHAT IS HEARD WHILE IT IS LOOKED AT: not an effect but a room, and a worse room each time. A stage lays a
+      // thing more on all the stages before it, and all of it sits lower:
+      //   1  two thin tones, not quite one              6  a groan a long way down, wandering off its note
+      //   2  a third a semitone off them                7  something fluttering, like wings on glass
+      //   3  air, breathing                             8  a second groan under the first, and the breath close
+      //   4  the devil's interval under it, throbbing   9  all of it sinking, slowly, the whole time
+      //   5  a pulse — slow, then not so slow          10  and the bottom it was sinking to
+      const S = stage, w = Math.min(1, 0.55 + 0.05 * S);
+      hd("sine", 36.7, t, n, (0.16 + 0.1 * d) * w, 200);
+      hd("sine", 37.2, t, n, (0.16 + 0.1 * d) * w, 200);
+      if (S >= 2) { const h = hd("sine", 36.7 * 1.0595, t, n, 0.1 * w, 220); waver(b, h.g.gain, 0.31, 0.07 * w, t, n); }
+      if (S >= 3) breath(b, t, n, 240 + 25 * S, 0.04 + 0.012 * S, S >= 8 ? 0.42 : 0.19);
+      if (S >= 4) { const h = hd("sawtooth", 36.7 * 1.4142, t, n, 0.05 + 0.008 * S, 190); waver(b, h.g.gain, 0.7, 0.04, t, n); }
+      if (S >= 5) { const h = hold(b, "sine", 46, t, n, 0.22, 120); waver(b, h.g.gain, 0.75 + 0.09 * S, 0.21, t, n); }
+      if (S >= 6) { const h = hold(b, "sawtooth", 98, t, n, 0.05 + 0.005 * S, 300); waver(b, h.o.frequency, 0.11, 5, t, n); waver(b, h.g.gain, 0.17, 0.035, t, n); }
+      if (S >= 7) { const h = hd("sawtooth", 73.4, t, n, 0.05, 260); waver(b, h.g.gain, 6.5 + 0.6 * S, 0.05, t, n, "square"); }
+      if (S >= 8) { const h = hold(b, "sawtooth", 61.7, t, n, 0.07, 240); waver(b, h.o.frequency, 0.23, 4, t, n); waver(b, h.g.gain, 0.09, 0.05, t, n); }
+      if (S >= 9) swell(b, "sawtooth", 110, 55, t, n, 0.07, 420, 180);
+      if (S >= 10) {
+        hold(b, "sawtooth", 36.7, t, n, 0.14, 410);
+        hold(b, "sawtooth", 55, t, n, 0.08, 410);
+        hold(b, "sawtooth", 73.6, t, n, 0.05, 240);
+        hold(b, "sawtooth", 110, t, n, 0.08, 380);
+        hold(b, "sawtooth", 146.8, t, n, 0.06, 440);
+        hold(b, "sawtooth", 38.9, t + n * 0.2, n * 0.8, 0.14, 420);
+      }
+      break;
+    }
+    case "voice": {
+      const base = 38 + 22 * (1 - d);
+      for (let k = 0, at = t; k < Math.max(2, Math.min(9, Math.ceil(n / 3))); k++) {
+        const f = base * (0.85 + 0.4 * any()), dur = 0.11 + 0.1 * any();
+        gr(f, f * 0.78, at, dur, 0.14 + 0.2 * d, 260 + 380 * d);
+        tn("sine", f * 0.5, f * 0.45, at, dur, 0.1 + 0.15 * d);
+        gr(f * 2, f * 1.56, at, dur, 0.1 + 0.12 * d, 700);
+        at += dur + 0.03 + 0.06 * any();
+      }
+      break;
+    }
+    case "notice":
+      gr(55, 27.5, t, 2.6, 0.4, 700);
+      gr(55.9, 27.9, t, 2.6, 0.4, 700);
+      gr(82.4, 41.2, t, 2.2, 0.16, 500);
+      tn("sine", 41, 18, t, 2.8, 0.7);
+      th(t, 0.9, 220, 0.5);
+      mid(55, 27.5, 2.4, 0.2);
+      break;
+    // IT COMES THROUGH: no blow, nothing sudden — the floor of the sound rising for `n` seconds, and a pulse in it.
+    case "approach": {
+      swell(b, "sine", 27.5, 41, t, n, 0.3, 200, 200);
+      swell(b, "sawtooth", 55, 82, t, n, 0.07, 150, 520);
+      const h = hold(b, "sine", 46, t, n, 0.2, 120);
+      waver(b, h.g.gain, 2.3, 0.19, t, n);
+      break;
+    }
+    // AND AFTER, while it only looks: almost nothing. One tone too low to be sure of, and something breathing.
+    case "after":
+      hold(b, "sine", 27.5, t, n, 0.13, 200);
+      hold(b, "sine", 27.9, t, n, 0.13, 200);
+      breath(b, t, n, 320, 0.022, 0.24);
+      break;
+    // THE WAYS THE WALL GOES, each heard as what it is. None of them high: a clack, a thunk, a twang, a buzz.
+    // A sector's relay, dropping out.
+    case "relay":
+      th(t, 0.04, 700, 0.3 + 0.1 * d);
+      tn("sine", 110, 48, t, 0.18, 0.38);
+      mid(110, 60, 0.1, 0.1);
+      break;
+    // The tube, switched off: down, and a thump as the picture goes.
+    case "crt":
+      tn("sine", 160, 22, t, 0.9, 0.6);
+      th(t, 0.12, 500, 0.35);
+      gr(120, 30, t, 0.7, 0.12, 400);
+      break;
+    // An anchor shearing: the twang of what held it, and the weight coming onto the rest.
+    case "shear":
+      gr(196, 62, t, 0.35, 0.22, 900);
+      th(t, 0.09, 1200, 0.32);
+      tn("sine", 70, 26, t + 0.05, 0.8, 0.5);
+      mid(70, 36, 0.4, 0.12, t + 0.05);
+      break;
+    // The picture coming round again: the buzz of the bar.
+    case "roll":
+      gr(55, 55, t, 0.22, 0.16, 300);
+      gr(110, 104, t, 0.22, 0.08, 500);
+      break;
+    // Everything going to where it is: air, for as long as it takes.
+    case "rush":
+      sw("sawtooth", 40, 70, t, n, 0.1, 80, 700);
+      breath(b, t, n, 260, 0.05, 0.5);
+      break;
+    // A line of it, written.
+    case "write":
+      th(t, 0.025, 500, 0.1 + 0.06 * d);
+      tn("sine", 140, 120, t, 0.03, 0.07);
+      break;
+    // A drop of it, landing.
+    case "drip":
+      tn("sine", 120 - 40 * any(), 38, t, 0.25, 0.24 + 0.1 * d);
+      th(t, 0.05, 220, 0.1);
+      break;
+    // The lid, opening all the way: nearly nothing, and very low.
+    case "lid":
+      tn("sine", 36, 24, t, n, 0.5);
+      gr(41, 30, t, n, 0.1, 160);
+      break;
+    case "snap":
+      tn("sine", 86, 24, t, 0.6, 0.6 + 0.2 * d);
+      th(t, 0.1, 900, 0.3);
+      mid(86, 30, 0.3, 0.15);
+      break;
+  }
+}
+
+/** The bend a growl is put through: soft clipping, for the grit in it. Made once. */
+let grit: Float32Array<ArrayBuffer> | null = null;
+
+/** A growl: a saw falling `f0`→`f1`, driven into clipping, then low-passed at `cutoff` — a bass with teeth. */
+function growl(b: Bus, f0: number, f1: number, at: number, dur: number, peak: number, cutoff: number) {
+  if (!grit) { grit = new Float32Array(1024); for (let i = 0; i < grit.length; i++) grit[i] = Math.tanh(((i / (grit.length - 1)) * 2 - 1) * 4); }
+  const o = b.ctx.createOscillator(), w = b.ctx.createWaveShaper(), lp = b.ctx.createBiquadFilter(), g = b.ctx.createGain();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(f0, at);
+  o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), at + dur);
+  w.curve = grit;
+  lp.type = "lowpass";
+  lp.frequency.value = cutoff;
+  lp.Q.value = 4;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.02, dur / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(w).connect(lp).connect(g).connect(b.sfx);
+  o.start(at);
+  o.stop(at + dur + 0.02);
+}
+
+/** A thud: noise with nothing left of it above `cutoff`. */
+function thud(b: Bus, at: number, dur: number, cutoff: number, peak: number) { burst(b, at, dur, cutoff, peak); }
+
+/** A tone held level for `dur` seconds through a low-pass, faded in and out; cut short with the swells. @see hushSwells */
+function hold(b: Bus, type: OscillatorType, f: number, at: number, dur: number, peak: number, cutoff: number): { o: OscillatorNode; g: GainNode } {
+  const o = b.ctx.createOscillator(), lp = b.ctx.createBiquadFilter(), g = b.ctx.createGain();
+  o.type = type;
+  o.frequency.value = f;
+  lp.type = "lowpass";
+  lp.frequency.value = cutoff;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.5, dur / 3));
+  g.gain.setValueAtTime(peak, at + dur - 0.2);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(lp).connect(g).connect(b.sfx);
+  o.start(at);
+  o.stop(at + dur + 0.05);
+  const held = { o, g };
+  swells.push(held);
+  o.onended = () => { swells = swells.filter((x) => x !== held); };
+  return held;
+}
+
+/**
+ * Something slow laid on a held thing — its loudness, or its pitch — so it pulses, flutters or drifts: `rate` times a
+ * second, `depth` either way. Cut short with what it is laid on. @see hold, hushSwells
+ */
+function waver(b: Bus, on: AudioParam, rate: number, depth: number, at: number, dur: number, type: OscillatorType = "sine") {
+  const o = b.ctx.createOscillator(), g = b.ctx.createGain();
+  o.type = type;
+  o.frequency.value = rate;
+  g.gain.value = depth;
+  o.connect(g).connect(on);
+  o.start(at);
+  o.stop(at + dur + 0.05);
+  const held = { o, g };
+  swells.push(held);
+  o.onended = () => { swells = swells.filter((x) => x !== held); };
+}
+
+/**
+ * Air, held: the noise through a narrow band, breathing in and out `rate` times a second. Cut short with the rest.
+ * @see hushSwells
+ */
+function breath(b: Bus, at: number, dur: number, band: number, peak: number, rate: number) {
+  const src = b.ctx.createBufferSource(), f = b.ctx.createBiquadFilter(), g = b.ctx.createGain();
+  src.buffer = b.noise;
+  src.loop = true;
+  f.type = "bandpass";
+  f.frequency.value = band;
+  f.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + Math.min(1, dur / 3));
+  g.gain.setValueAtTime(peak, at + dur - 0.2);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(f).connect(g).connect(b.sfx);
+  src.start(at);
+  src.stop(at + dur + 0.05);
+  const held = { o: src as unknown as OscillatorNode, g };
+  swells.push(held);
+  src.onended = () => { swells = swells.filter((x) => x !== held); };
+  waver(b, g.gain, rate, peak * 0.85, at, dur);
+}
+
 /** The town's ambience: `town` 0–1 how big it is, `night` 0–1 how dark. Call a few times a second. */
 export function ambience(town: number, night: number): void {
   mood = { town: Math.max(0, Math.min(1, town)), night: Math.max(0, Math.min(1, night)) };

@@ -1,8 +1,9 @@
 import { IconSettings } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { goHome } from "../home/home-route";
 import { report } from "../state/comms.store";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { useSessionStore } from "../state/session.store";
@@ -46,8 +47,12 @@ export const SettingsPopover = ({
   const tutorialOff = useTutorialStore((s) => s.off);
   const setTutorialOff = useTutorialStore((s) => s.setOff);
   const setShowFps = useGlobalSettingsStore((s) => s.setShowFps);
+  // Open or shut, kept here: "Main menu" shuts it, as the game stays loaded behind home and it would be open on the way back.
+  const [open, setOpen] = useState(false);
   return (
     <Popover
+      open={open}
+      onOpenChange={setOpen}
       openOnHover={true}
       persistOnHoverContent={true}
       placement="bottom-start"
@@ -102,6 +107,8 @@ export const SettingsPopover = ({
           <Field label="Tutorial" hint="A short tutorial as you unlock each system">
             <Toggle label="Tutorials" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
           </Field>
+          {/* Back to home: continue, a new game, the creative map. In place: the game is kept behind it, paused. @see goHome */}
+          <Button className="w-full" onClick={() => { setOpen(false); goHome(); }}>Main menu</Button>
           <Button variant="danger" confirm="Press again: wipe everything" className="w-full"
             onClick={() => {
               // Every game store (the founder too), so a reset returns to founding.

@@ -10,7 +10,7 @@
 import {
   IconAdjustmentsHorizontal, IconBuildingCommunity, IconFlask, IconFolder, IconArrowBackUp, IconArrowBigDownLines, IconArrowBigUpLines, IconArrowForwardUp,
   IconBackhoe, IconBrush, IconBuildingSkyscraper, IconBulldozer, IconDroplet, IconDropletOff,
-  IconEraser, IconFlower, IconFountain, IconLine, IconMap, IconMountain, IconPlayerPlayFilled, IconPlugConnected, IconPoint,
+  IconEraser, IconFlower, IconFountain, IconHome, IconLine, IconMap, IconMountain, IconPlayerPlayFilled, IconPlugConnected, IconPoint,
   IconPointer, IconRipple, IconRoad, IconRoadOff, IconSearch, IconShip, IconSquareDashed, IconStairs, IconStairsDown,
   IconSubtask, IconTree, IconTrees, IconWaveSine, IconArrowBarToDown, IconMinus, IconPlant2,
 } from "@tabler/icons-react";
@@ -30,6 +30,7 @@ import { PLANTINGS, type Planting } from "../vegetation/tend";
 import { fluidChoices } from "../water/materials";
 import { Beds, Networks, Sources, WaterMeta } from "./edit-panel";
 import type { PanelId } from "./editor-panels";
+import { goHome } from "../../home/home-route";
 import { FIXTURES, fixtureAddress, type FixtureKind } from "./fixture-list";
 import { FIXTURE_SIZE } from "./fixtures";
 import { DockBar, DockButton, DockTip, DockTool, DockTray, Part, Rule, Slide, Tip } from "../play/dock";
@@ -381,6 +382,7 @@ export function ToolDock({ panel, setPanel }: { panel: PanelId | null; setPanel:
         <BarButton name="Fixtures" k="⇧7" tone={FIXTURE_TONE} on={fixtures} onClick={() => setFixtures(!fixtures)} data-fixtures=""><IconFlask size={20} /></BarButton>
         <BarButton name="View" on={panel === "view"} onClick={() => toggle("view")}><IconAdjustmentsHorizontal size={20} /></BarButton>
         <BarButton name="Map" on={panel === "map"} onClick={() => toggle("map")}><IconMap size={20} /></BarButton>
+        <BarButton name="Main menu" hint="Leave the editor for home; its map is kept" onClick={goHome}><IconHome size={20} /></BarButton>
         <Hover />
       </DockBar>
     </div>

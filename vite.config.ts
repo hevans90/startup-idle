@@ -126,6 +126,12 @@ export default defineConfig({
    * asks for WebGL gets a 504 on a chunk that does not exist yet, which looks
    * exactly like a blank map. Named here so both are bundled up front.
    */
+  // THE ICONS, AS ONE FILE. Asked for by its name the library is pre-bundled, in development, into a chunk an icon —
+  // some six thousand of them — and its index asks for every one: six thousand requests before the first screen, for
+  // the ninety icons used. Its one-file build is a single request; a build still drops what is not used.
+  resolve: {
+    alias: { "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs" },
+  },
   optimizeDeps: {
     include: ["pixi.js/webworker", "pixi.js"],
   },

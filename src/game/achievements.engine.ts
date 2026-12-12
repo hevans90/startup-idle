@@ -1,3 +1,4 @@
+import { wallRecord } from "../home/breaches";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { report } from "../state/comms.store";
 import { useExitsStore } from "../state/exits.store";
@@ -61,6 +62,10 @@ export function buildAchievementContext(): AchievementContext {
     juiceUpgradeCount:
       useVapeAchievementsStore.getState().purchasedJuiceUpgradeIds.length,
     founderExitCounts,
+    wallBreaches: wallRecord().most,
+    wallReseals: wallRecord().reseals,
+    wallResealedAll: wallRecord().resealedAll,
+    wallAgains: wallRecord().agains,
   };
 }
 

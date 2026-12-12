@@ -22,6 +22,10 @@ const zeroCtx = {
   totalMandateLevels: 0,
   juiceUpgradeCount: 0,
   founderExitCounts: {} as Record<string, number>,
+  wallBreaches: 0,
+  wallReseals: 0,
+  wallResealedAll: false,
+  wallAgains: 0,
 };
 
 describe("achievementsNewlyMet", () => {
@@ -106,5 +110,21 @@ describe("useVapeAchievementsStore", () => {
   test("the upgrades compete: all of them come to far more than every achievement pays", () => {
     const all = JUICE_SHOP_UPGRADES.reduce((n, u) => n + u.cost, 0), paid = ACHIEVEMENT_CATALOG.reduce((n, a) => n + a.juiceReward, 0);
     expect(all).toBeGreaterThan(paid * 1.7);
+  });
+});
+
+describe("the wall's achievements", () => {
+  const met = (over: Partial<typeof zeroCtx>) => achievementsNewlyMet({ ...zeroCtx, ...over }, new Set()).map((a) => a.id).filter((id) => id.startsWith("wall_"));
+  test("one more of the series at each of its counts, and all of it at ten", () => {
+    expect(met({})).toEqual([]);
+    expect(met({ wallBreaches: 1 })).toEqual(["wall_knocked"]);
+    let before = 0;
+    for (let n = 1; n <= 10; n++) { const now = met({ wallBreaches: n }).length; expect(now).toBeGreaterThanOrEqual(before); before = now; }
+    expect(met({ wallBreaches: 10 })).toEqual(["wall_knocked", "wall_twice", "wall_stirring", "wall_half", "wall_seen", "wall_last_seal", "wall_down"]);
+  });
+  test("pressing again, and putting it back, are their own", () => {
+    expect(met({ wallAgains: 1 })).toEqual(["wall_again"]);
+    expect(met({ wallReseals: 1 })).toEqual(["wall_resealed"]);
+    expect(met({ wallReseals: 1, wallResealedAll: true })).toEqual(["wall_resealed", "wall_resealed_all"]);
   });
 });

@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { INTERFACE, ambience, canPlay, gainNow, listen, mixNow, setConsoleMix, setLevel, setMix, sfx, unlock } from "./sound";
+import { INTERFACE, ambience, breachPitch, breachSfx, hushSwells, canPlay, gainNow, listen, mixNow, setConsoleMix, setLevel, setMix, sfx, unlock } from "./sound";
 
 describe("sound", () => {
   test("with no AudioContext, every call is a quiet no-op", () => {
     expect(canPlay()).toBe(false);
     expect(() => { unlock(); sfx("build"); sfx("click"); ambience(1, 0); listen()(); }).not.toThrow();
+    expect(() => { for (const n of ["knock", "tear", "stutter", "alarm", "cut", "drone", "voice", "notice", "snap", "approach", "after", "relay", "crt", "shear", "roll", "rush", "write", "drip", "lid"] as const) breachSfx(n, 0.5, 3); hushSwells(); }).not.toThrow();
+    // The wall's sounds start a little over an octave up and come down a stage at a time, to where they end.
+    expect(breachPitch(1)).toBeCloseTo(2 ** 1.25);
+    expect(breachPitch(10)).toBe(1);
+    for (let s = 2; s <= 10; s++) expect(breachPitch(s)).toBeLessThan(breachPitch(s - 1));
   });
 
   test("muted is silent whatever the volume; the volume is heard on a curve", () => {

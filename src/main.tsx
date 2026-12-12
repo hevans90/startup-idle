@@ -18,11 +18,13 @@ installTheme()
 // …and the AI's colour over them, kept to where it stands. @see installAiColour
 import { installAiColour } from './ui/theme/install-ai'
 installAiColour()
-import App from './App.tsx'
 import { useFounderStore } from './state/founder.store'
 import { loadCompanyMap } from './world/play/company-map-loader'
 import { ErrorScreen } from './ui/console/error-screen'
 import { primeSaves } from './world/io/save-store'
+import { Home } from './home/home.tsx'
+import { loadGame } from './home/load-game'
+import { homePassed, opensOnHome } from './home/home-route'
 
 const isWorldV2 = new URLSearchParams(window.location.search).get('world') === '1'
 
@@ -52,14 +54,19 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('uiki
   void Promise.all([import('./world/world-editor.tsx'), primeSaves()]).then(([{ WorldEditor }]) => mount(<WorldEditor />))
 } else if (new URLSearchParams(window.location.search).has('fixture')) {
   // A fixture opened in the game: its company, seeded in the copy. @see seedFixtureCompany
-  void Promise.all([import('./world/debug/fixture-company.ts'), primeSaves()]).then(([{ seedFixtureCompany }]) => {
+  void Promise.all([import('./world/debug/fixture-company.ts'), loadGame(), primeSaves()]).then(([{ seedFixtureCompany }, { default: App }]) => {
     seedFixtureCompany()
     mount(<App />)
   })
+} else if (opensOnHome(window.location.search, homePassed())) {
+  // A FRESH OPEN lands on home: continue, a new game, or the creative map — and home does not wait for the game's
+  // code, which is fetched behind it. @see HomeScreen, loadGame
+  void primeSaves().then(() => mount(<Home />))
 } else if (useFounderStore.getState().selectedFounderId != null) {
   // A COMPANY ALREADY FOUNDED opens on its map: the map's chunk first, so it is drawn with the first render and
   // not held behind a suspense that React keeps back a third of a second. @see CompanyMap
-  void Promise.all([loadCompanyMap().catch(() => {}), primeSaves()]).then(() => mount(<App />))
+  // (Inside home's wrapper, entered: "Main menu" then shows home over the game, with no load. @see Home)
+  void Promise.all([loadCompanyMap().catch(() => {}), loadGame(), primeSaves()]).then(() => mount(<Home entered />))
 } else {
-  void primeSaves().then(() => mount(<App />))
+  void Promise.all([loadGame(), primeSaves()]).then(() => mount(<Home entered />))
 }

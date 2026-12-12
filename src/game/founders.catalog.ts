@@ -4,7 +4,7 @@ import {
   IconCpu,
   IconGhost,
   IconRobot,
-  IconSeeding,
+  IconSeedling,
   IconTelescope,
   type Icon,
 } from "@tabler/icons-react";
@@ -134,7 +134,7 @@ export const FOUNDERS: FounderDef[] = [
       label: "1 exit",
       check: (exits) => exits >= 1,
     },
-    icon: IconSeeding,
+    icon: IconSeedling,
     startingCash: 30,
     scalingModifier: {
       label: "Scar Tissue",

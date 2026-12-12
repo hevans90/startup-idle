@@ -226,7 +226,7 @@ export const PopoverContent = React.forwardRef<
           style={{
             ...context.floatingStyles,
             ...style,
-            zIndex: 100,
+            zIndex: style?.zIndex ?? 100,
             pointerEvents: "auto",
           }}
           aria-labelledby={context.labelId}

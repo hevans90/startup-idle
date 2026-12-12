@@ -14,6 +14,7 @@
         "@floating-ui/react": "^0.27.7",
         "@fontsource/share-tech-mono": "5.2.5",
         "@fontsource/space-mono": "^5.2.5",
+        "@fontsource/vt323": "^5.3.1",
         "@headlessui/react": "^2.2.2",
         "@pixi/react": "^8.0.5",
         "@tabler/icons-react": "^3.31.0",
@@ -184,6 +185,8 @@
     "@fontsource/share-tech-mono": ["@fontsource/share-tech-mono@5.2.5", "", {}, "sha512-elkcBO1znQKdqCTofXzFQaKU9nL/PiSJg+PcE2fSwVFt47W6/FbwN+rTZgBY5G9jOZh83dhRQGi5NKXiJywMLA=="],
 
     "@fontsource/space-mono": ["@fontsource/space-mono@5.2.5", "", {}, "sha512-yFU6K17ko4LEDHl5554n6mCrmDbuc2xYGCZZkCRpAvRtCaJisUjxFdDdph2d2hiIElaiMlinmkmV8IWlbQCMJA=="],
+
+    "@fontsource/vt323": ["@fontsource/vt323@5.3.1", "", {}, "sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q=="],
 
     "@headlessui/react": ["@headlessui/react@2.2.2", "", { "dependencies": { "@floating-ui/react": "^0.26.16", "@react-aria/focus": "^3.17.1", "@react-aria/interactions": "^3.21.3", "@tanstack/react-virtual": "^3.13.6", "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "^18 || ^19 || ^19.0.0-rc", "react-dom": "^18 || ^19 || ^19.0.0-rc" } }, "sha512-zbniWOYBQ8GHSUIOPY7BbdIn6PzUOq0z41RFrF30HbjsxG6Rrfk+6QulR8Kgf2Vwj2a/rE6i62q5vo+2gI5dJA=="],
 

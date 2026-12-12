@@ -1,0 +1,69 @@
+/**
+ * HOW OFTEN THE WALL HAS COME DOWN: counted on this machine and kept, apart from any save — it is the menu's own, and
+ * a new game does not put the wall back. Read by the menu, which shows the next time; by the company's AI, which
+ * built the wall and knows what each press costs it; and by the achievements. Nothing here needs the game loaded.
+ * `?breach=N`, in development, is the Nth time and is not counted.
+ * @see stageOf, AI_WARNINGS
+ */
+import { STAGES, stageOf } from "./breach-art";
+
+const BREACHES_KEY = "home-breaches";
+// What is kept of it besides, for the achievements: the most it has ever been down (putting it back does not take
+// that away), how often it has been put back, whether it has been put back from nothing, and how often the logo has
+// been pressed with no wall left.
+const MOST_KEY = "home-breaches-most", RESEALS_KEY = "home-reseals", RESEALED_ALL_KEY = "home-resealed-all", AGAINS_KEY = "home-agains";
+const kept = (key: string): number => { try { return Math.max(0, Math.floor(Number(window.localStorage.getItem(key)) || 0)); } catch { return 0; } };
+const keep = (key: string, n: number) => { try { window.localStorage.setItem(key, String(n)); } catch { /* no storage: nothing kept */ } };
+
+const askedBreach = (): number | null => {
+  try {
+    if (!import.meta.env?.DEV) return null;
+    const asked = Number(new URLSearchParams(window.location.search).get("breach"));
+    return asked >= 1 ? stageOf(asked - 1) : null;
+  } catch { return null; /* no window: nothing asked */ }
+};
+
+/** The times it has come down so far. (No storage: none, every time.) */
+export function breachCount(): number {
+  try { return Math.max(0, Math.floor(Number(window.localStorage.getItem(BREACHES_KEY)) || 0)); } catch { return 0; }
+}
+
+/** Which time the next will be, without its having happened: for what leads up to it. */
+export const upcomingBreach = (): number => askedBreach() ?? stageOf(breachCount());
+
+/** Which time this is, now that it is happening: counted. */
+export function nextBreach(): number {
+  const asked = askedBreach();
+  if (asked != null) return asked;
+  const before = breachCount();
+  try { window.localStorage.setItem(BREACHES_KEY, String(before + 1)); } catch { /* as above */ }
+  keep(MOST_KEY, Math.max(kept(MOST_KEY), Math.min(STAGES, before + 1)));
+  return stageOf(before);
+}
+
+/**
+ * Whether what was behind it is out: the wall has come down every time it can. The AI, which held it, has nothing
+ * more to say at the menu after that.
+ */
+export const wallGone = (): boolean => askedBreach() == null && breachCount() >= STAGES;
+
+/** The wall put back, every seal: the count forgotten. Whether there was anything to forget. @see EGG_LINES.rebuilt */
+export function rebuildWall(): boolean {
+  const down = breachCount(), had = down > 0;
+  if (had) {
+    // (What it had been is not forgotten with the count.)
+    keep(MOST_KEY, Math.max(kept(MOST_KEY), Math.min(STAGES, down)));
+    keep(RESEALS_KEY, kept(RESEALS_KEY) + 1);
+    if (down >= STAGES) keep(RESEALED_ALL_KEY, 1);
+  }
+  try { window.localStorage.removeItem(BREACHES_KEY); } catch { /* nothing kept, nothing to forget */ }
+  return had;
+}
+
+/** The logo pressed through with no wall left to bring down: counted. @see WallAfter */
+export const noteAgain = (): void => keep(AGAINS_KEY, kept(AGAINS_KEY) + 1);
+
+/** All that is kept of the wall, for the achievements. @see wallContext */
+export const wallRecord = (): { most: number; reseals: number; resealedAll: boolean; agains: number } => ({
+  most: Math.max(kept(MOST_KEY), Math.min(STAGES, breachCount())), reseals: kept(RESEALS_KEY), resealedAll: kept(RESEALED_ALL_KEY) > 0, agains: kept(AGAINS_KEY),
+});

@@ -36,6 +36,7 @@
     "@floating-ui/react": "^0.27.7",
     "@fontsource/share-tech-mono": "5.2.5",
     "@fontsource/space-mono": "^5.2.5",
+    "@fontsource/vt323": "^5.3.1",
     "@headlessui/react": "^2.2.2",
     "@pixi/react": "^8.0.5",
     "@tabler/icons-react": "^3.31.0",

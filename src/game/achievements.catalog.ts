@@ -23,6 +23,14 @@ export type AchievementContext = {
   juiceUpgradeCount: number;
   /** Exit count per founder id. */
   founderExitCounts: Record<string, number>;
+  /** The most the wall on the home screen has ever been down, of ten: the menu's own, which no reset clears and putting the wall back does not lower. @see wallRecord */
+  wallBreaches: number;
+  /** Times the wall has been put back with the old code. */
+  wallReseals: number;
+  /** Whether it has been put back after all ten seals were gone. */
+  wallResealedAll: boolean;
+  /** Times the logo has been pressed through with no wall left. */
+  wallAgains: number;
 };
 
 export type AchievementDef = {
@@ -335,6 +343,87 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
     description: "The company's AI becomes a Manager (60%).",
     juiceReward: 70,
     check: (c) => c.aiSingularity >= 60,
+  },
+  // The wall on the home screen: what the AI holds shut, and what a player can do about that. @see AI_WARNINGS
+  {
+    id: "wall_knocked",
+    name: "Not a button",
+    description: "Press the logo until something answers.",
+    juiceReward: 15,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 1,
+  },
+  {
+    id: "wall_twice",
+    name: "Cosmetic",
+    description: "Bring the wall down twice. The self-test said it was nothing.",
+    juiceReward: 20,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 2,
+  },
+  {
+    id: "wall_stirring",
+    name: "It turned over",
+    description: "Bring the wall down three times. It was asleep.",
+    juiceReward: 25,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 3,
+  },
+  {
+    id: "wall_half",
+    name: "Half the seals",
+    description: "Bring the wall down five times. It is listening now.",
+    juiceReward: 40,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 5,
+  },
+  {
+    id: "wall_seen",
+    name: "It knows someone is here",
+    description: "Bring the wall down seven times. Nothing is holding the menu up.",
+    juiceReward: 60,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 7,
+  },
+  {
+    id: "wall_last_seal",
+    name: "One more. Just one more.",
+    description: "Bring the wall down nine times. One seal left.",
+    juiceReward: 90,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 9,
+  },
+  {
+    id: "wall_down",
+    name: "It was holding something",
+    description: "Bring the wall down ten times. The AI asked you not to.",
+    juiceReward: 120,
+    isHidden: true,
+    check: (c) => c.wallBreaches >= 10,
+  },
+  {
+    id: "wall_again",
+    name: "Nobody knocks by accident",
+    description: "Press the logo again when there is no wall left.",
+    juiceReward: 20,
+    isHidden: true,
+    check: (c) => c.wallAgains >= 1,
+  },
+  {
+    id: "wall_resealed",
+    name: "Up, up, down, down",
+    description: "Put the wall back with the old code.",
+    juiceReward: 20,
+    isHidden: true,
+    check: (c) => c.wallReseals >= 1,
+  },
+  {
+    id: "wall_resealed_all",
+    name: "Ten seals, again",
+    description: "Put the wall back after all ten seals were gone. It remembers which of you it was.",
+    juiceReward: 60,
+    isHidden: true,
+    check: (c) => c.wallResealedAll,
   },
   {
     id: "singularity_complete",

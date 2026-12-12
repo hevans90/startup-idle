@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  BREACHES, BREACH_EVERY, BREACH_FIRST, BREACH_SECONDS, FIRST_AFTER, HAUNT_SECONDS, SMALL_PRINT, breachDelay, pickBreach, KONAMI_DONE, RENAMES, TAGLINES, THEN_EVERY, hauntDelay, konamiStep, pickHaunt, pickTagline,
+} from "./home-haunt";
+
+/** Dice that give these, in turn, then the last for ever. */
+const dice = (...rolls: number[]) => { let i = 0; return () => rolls[Math.min(i++, rolls.length - 1)]; };
+
+describe("home's hauntings: spaced", () => {
+  test("nothing at first, and a quiet after each", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      expect(hauntDelay(true, () => r)).toBeGreaterThanOrEqual(FIRST_AFTER[0]);
+      expect(hauntDelay(true, () => r)).toBeLessThanOrEqual(FIRST_AFTER[1]);
+      expect(hauntDelay(false, () => r)).toBeGreaterThanOrEqual(THEN_EVERY[0]);
+    }
+    expect(FIRST_AFTER[0]).toBeGreaterThanOrEqual(5);
+    expect(THEN_EVERY[0]).toBeGreaterThanOrEqual(10);
+  });
+
+  test("each is brief", () => {
+    for (const s of Object.values(HAUNT_SECONDS)) expect(s).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("home's hauntings: which", () => {
+  const all = { met: true, canContinue: true };
+
+  test("every kind can come up, and every roll gives one", () => {
+    const kinds = new Set<string>();
+    for (let a = 0; a < 100; a++) for (let b = 0; b < 10; b++) kinds.add(pickHaunt(all, dice(a / 100, b / 10)).kind);
+    expect([...kinds].sort()).toEqual(["ghost", "line", "rename", "title", "version"]);
+  });
+
+  test("a choice that cannot be pressed is never renamed", () => {
+    for (let b = 0; b < 100; b++) {
+      const h = pickHaunt({ met: false, canContinue: false }, dice(0.5, b / 100, b / 100));
+      expect(h.kind).toBe("rename");
+      if (h.kind === "rename") { expect(h.choice).not.toBe("continue"); expect(RENAMES[h.choice] as readonly string[]).toContain(h.text); }
+    }
+  });
+
+  test("the lines for someone it has met are kept for them", () => {
+    const lines = (met: boolean) => new Set(Array.from({ length: 200 }, (_, i) => pickHaunt({ met, canContinue: true }, dice(0, i / 200))).map((h) => (h.kind === "line" ? h.text : "")));
+    const stranger = lines(false), known = lines(true);
+    expect(known.size).toBeGreaterThan(stranger.size);
+    for (const l of stranger) expect(known.has(l)).toBe(true);
+  });
+
+  test("a tagline is one of the taglines, at either end of the dice", () => {
+    expect(pickTagline(() => 0)).toBe(TAGLINES[0]);
+    expect(pickTagline(() => 0.9999)).toBe(TAGLINES[TAGLINES.length - 1]);
+    expect(pickTagline(() => 1)).toBe(TAGLINES[TAGLINES.length - 1]);
+  });
+});
+
+describe("home's eggs: the old code", () => {
+  const CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+  const type = (keys: string[]) => keys.reduce(konamiStep, 0);
+
+  test("typed whole, it is done; B and A in capitals too", () => {
+    expect(type(CODE)).toBe(KONAMI_DONE);
+    expect(type([...CODE.slice(0, 8), "B", "A"])).toBe(KONAMI_DONE);
+  });
+
+  test("a wrong key starts it over", () => {
+    expect(type([...CODE.slice(0, 5), "x"])).toBe(0);
+    expect(type([...CODE.slice(0, 5), "x", ...CODE])).toBe(KONAMI_DONE);
+  });
+
+  test("an up too many does not lose the two before it", () => {
+    expect(type(["ArrowUp", "ArrowUp", "ArrowUp", ...CODE.slice(2)])).toBe(KONAMI_DONE);
+  });
+});
+
+describe("home's small print: breached", () => {
+  test("spaced, and brief", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      expect(breachDelay(true, () => r)).toBeGreaterThanOrEqual(BREACH_FIRST[0]);
+      expect(breachDelay(false, () => r)).toBeGreaterThanOrEqual(BREACH_EVERY[0]);
+      expect(breachDelay(false, () => r)).toBeLessThanOrEqual(BREACH_EVERY[1]);
+    }
+    expect(BREACH_FIRST[0]).toBeGreaterThanOrEqual(10);
+    expect(BREACH_SECONDS).toBeLessThanOrEqual(4);
+  });
+
+  test("it reads something else, never what it already says", () => {
+    expect(BREACHES).not.toContain(SMALL_PRINT);
+    expect(pickBreach(() => 0)).toBe(BREACHES[0]);
+    expect(pickBreach(() => 0.9999)).toBe(BREACHES[BREACHES.length - 1]);
+  });
+});
+
+describe("the AI, and the wall it holds", () => {
+  test("a warning for every time, and for every press before it", async () => {
+    const { AI_WARNINGS, POKES, aiWarning } = await import("./home-haunt");
+    const { STAGES } = await import("./breach-art");
+    expect(AI_WARNINGS.length).toBe(STAGES);
+    for (const w of AI_WARNINGS) { expect(w.knocks.length).toBe(POKES - 1); expect(w.tear.length).toBeGreaterThan(0); }
+    expect(aiWarning(1).knocks[0]).toBe("That is a logo.");
+    expect(aiWarning(99)).toBe(AI_WARNINGS[STAGES - 1]);
+  });
+
+  test("what is behind it writes over more of what it says each time: nothing the first, all of it the last", async () => {
+    const { AI_WARNINGS, aiParts } = await import("./home-haunt");
+    const taken = AI_WARNINGS.map((w) => [...w.knocks, ...w.tear].filter((l) => aiParts(l).its != null).length / (w.knocks.length + w.tear.length));
+    expect(taken[0]).toBe(0);
+    expect(taken[taken.length - 1]).toBe(1);
+    for (let i = 1; i < taken.length; i++) expect(taken[i]).toBeGreaterThanOrEqual(taken[i - 1]);
+    const red = (line: string) => { const { its, same } = aiParts(line); return [...(its ?? "")].filter((_, i) => !same[i]).join(""); };
+    expect(red("I cannot hide you from it.|It cannot hide you from me.")).toBe("It me.");
+    expect(red("Nobody reads the warnings.|Nobody reads the warnings. Good.")).toBe("Good.");
+    expect(aiParts("Stop.")).toEqual({ ai: "Stop.", its: null, same: [] });
+  });
+
+  test("it has something to say after every time but the last", async () => {
+    const { AI_WARNINGS } = await import("./home-haunt");
+    AI_WARNINGS.forEach((w, i) => expect(w.after == null).toBe(i === AI_WARNINGS.length - 1));
+  });
+
+  test("with nowhere to keep count, the wall has never come down", async () => {
+    const { breachCount, upcomingBreach, wallGone } = await import("./breaches");
+    expect(breachCount()).toBe(0);
+    expect(upcomingBreach()).toBe(1);
+    expect(wallGone()).toBe(false);
+  });
+});
