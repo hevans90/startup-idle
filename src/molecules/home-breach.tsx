@@ -26,6 +26,8 @@ import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
 import "@fontsource/vt323/latin-400.css";
 
 const RED = "#ff0a2e";
+/** A thing passed, that should not have been: the one use of it. @see Ending */
+const GOOD = "#3dff8a";
 /**
  * HOW FAR GONE IT IS, of all a time's tearing can be: the presses of the logo take it most of the way, a share each,
  * and the last press — the tearing proper — takes it from there to the whole. One thing, worsening; not a warning
@@ -350,7 +352,7 @@ function Approve({ stage, level, of, answered = false, ask = null }: { stage: nu
     <div data-breach-approve={answered ? "y" : level} style={{ position: "absolute", left: "50%", bottom: "16vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2, color: AI, background: "rgba(7,5,13,0.92)", border: `1px solid ${answered ? RED : AI}`, padding: "0.4vw 1.2vw", fontSize: "max(20px, 1.7vw)", lineHeight: 1.2 }}>
       {`APPROVE BREACH ${String(stage).padStart(2, "0")}? [Y/N] `}
       <span style={{ color: RED, textShadow: `0 0 10px ${RED}` }}>{answered ? "Y" : "\u25a0".repeat(Math.min(level, of - 1)) + "\u25a1".repeat(Math.max(0, of - 1 - level))}</span>
-      {answered && <span style={{ color: RED }}>{"   APPROVED."}</span>}
+      {answered && <span style={{ color: GOOD, textShadow: `0 0 10px ${GOOD}` }}>{"   APPROVED."}</span>}
       {!answered && ask && <span data-breach-ask style={{ color: "#fff" }}>{`   ${ask.asks}  ${"\u25b0".repeat(Math.round(ask.fill * 6))}${"\u25b1".repeat(6 - Math.round(ask.fill * 6))}   N TO DENY`}</span>}
     </div>
   );

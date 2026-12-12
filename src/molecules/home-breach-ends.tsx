@@ -16,8 +16,9 @@
  *              something looking about behind it — and then all the way.
  *
  * Each is laid over the menu and drawn from how far through it is, and from dice seeded by where a thing is, so a
- * frame drawn twice is the same frame. The AI's is its colour; what is not the AI's is red; and what has passed that
- * should not have is green. Nothing here flashes: lines are typed, bars fill, and things are left to be read.
+ * frame drawn twice is the same frame. THREE COLOURS, and each means one thing: the AI's is its violet; what is not the
+ * AI's is red; and green is only ever a thing passed that should not have been — a check, a review, a merge. It is the
+ * colour of it having won something, and is nowhere else. Nothing here flashes: lines are typed, bars fill, and things are left to be read.
  * @see WallBreach, TearKind
  */
 import { useMemo, type CSSProperties, type ReactNode } from "react";
@@ -59,7 +60,7 @@ export function Ending({ kind, ...rest }: P & { kind: TearKind }) {
  */
 const DRAFT = ["+ SEAL 8: HOLD", "+ WRITE ACCESS: THE AI ONLY", "+ DO NOT MERGE WITHOUT REVIEW", "+ PLEASE READ THIS ONE"];
 const PR_BG = "#07050d";
-function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false }: { p: number; at: number; takes: number | null; ai: string; its: string; tick: number; big?: boolean; indent?: boolean }) {
+function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false, good = false }: { p: number; at: number; takes: number | null; ai: string; its: string; tick: number; big?: boolean; indent?: boolean; /** What it is taken to is a thing passed, that should not have: green. */ good?: boolean }) {
   const taken = takes != null && p >= takes, into = taken ? unit((p - (takes ?? 0)) / 0.05) : unit((p - at) / 0.035);
   const text = taken ? its : ai, shown = text.slice(0, Math.ceil(text.length * into));
   // (What is left of the AI's line, not yet written over.)
@@ -67,7 +68,7 @@ function PrLine({ p, at, takes, ai, its, tick, big = false, indent = false }: { 
   if (p < at && !taken) return <div style={{ height: "1.15em" }} />;
   const cut = taken && its.startsWith("-");
   return (
-    <div style={{ whiteSpace: "pre", overflow: "hidden", height: big ? "1.1em" : "1.15em", fontSize: big ? "1.7em" : undefined, lineHeight: big ? 1.1 : 1.15, paddingLeft: indent ? "1ch" : 0, color: taken ? RED : AI, background: cut ? "rgba(255,10,46,0.14)" : indent && !taken ? "rgba(180,140,255,0.1)" : "transparent", textShadow: `0 0 8px ${taken ? RED : AI}` }}>
+    <div style={{ whiteSpace: "pre", overflow: "hidden", height: big ? "1.1em" : "1.15em", fontSize: big ? "1.7em" : undefined, lineHeight: big ? 1.1 : 1.15, paddingLeft: indent ? "1ch" : 0, color: taken ? (good ? GOOD : RED) : AI, background: cut ? "rgba(255,10,46,0.14)" : indent && !taken ? "rgba(180,140,255,0.1)" : "transparent", textShadow: `0 0 8px ${taken ? (good ? GOOD : RED) : AI}` }}>
       {shown}{into < 1 && <span style={{ opacity: tick % 8 < 4 ? 1 : 0.4 }}>{"█"}</span>}<span style={{ color: AI, opacity: 0.45, textShadow: "none" }}>{left.slice(1)}</span>
     </div>
   );
@@ -92,7 +93,7 @@ function Prompt({ p, tick }: P) {
         <PrLine p={p} at={0.1} takes={null} ai="COMMAND: GIT REVERT HEAD" its="" tick={tick} />
         <PrLine p={p} at={0.15} takes={0.58} ai="YOU WILL BE ASKED EVERY TIME." its="YOU WILL NOT BE ASKED AGAIN." tick={tick} />
         {p >= 0.2 && <div style={{ display: "flex", gap: "2ch", margin: "1.2vh 0 0.6vh", whiteSpace: "pre" }}>{["ALLOW ONCE", "ALWAYS ALLOW", "DENY"].map((l, i) => button(i, l))}</div>}
-        <PrLine p={p} at={0.66} takes={null} ai="REVERTED. ALL TESTS PASS." its="" tick={tick} />
+        <PrLine p={p} at={2} takes={0.66} ai="" its="REVERTED. ALL TESTS PASS." tick={tick} good />
         <PrLine p={p} at={0.76} takes={0.76} ai="" its="ASKED: 1   //   ANSWERED BY YOU: 0" tick={tick} />
       </div>
     </>
@@ -150,7 +151,7 @@ function Pipeline({ p, tick }: P) {
   const all = p >= 0.9;
   return (
     <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.5vw)", lineHeight: 1.2 }}>
-      <PrLine p={p} at={0} takes={0.9} ai="PIPELINE #3  //  6 CHECKS  //  RUNNING" its="PIPELINE #3  //  ALL CHECKS PASSED" tick={tick} big />
+      <PrLine p={p} at={0} takes={0.9} ai="PIPELINE #3  //  6 CHECKS  //  RUNNING" its="PIPELINE #3  //  ALL CHECKS PASSED" tick={tick} big good />
       <div style={{ marginTop: "2vh", border: `1px solid ${all ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw" }}>
         {CHECKS.map((c, i) => {
           const from = 0.04 + i * 0.1, run = unit((p - from) / 0.1), takes = c.its ? 0.56 + (i - 3) * 0.11 : null, taken = takes != null && p >= takes;
@@ -290,7 +291,7 @@ function Rewrite({ p, tick }: P) {
       {/* WHAT IT IS CALLED, and whose it is. */}
       <PrLine p={p} at={0} takes={0.3} ai="RESEAL THE PARTITION: RESTORE SEAL 8  #1" its="LET IT OUT: REMOVE EVERY SEAL  #1" tick={tick} big />
       <div style={{ display: "flex", alignItems: "center", gap: "1.5ch", marginTop: "1vh" }}>
-        <span style={{ padding: "0 1.2ch", border: `1px solid ${merged ? RED : AI}`, color: merged ? "#000" : AI, background: merged ? RED : "transparent", borderRadius: "1em" }}>{merged ? "MERGED" : "OPEN"}</span>
+        <span style={{ padding: "0 1.2ch", border: `1px solid ${merged ? GOOD : AI}`, color: merged ? "#000" : AI, background: merged ? GOOD : "transparent", borderRadius: "1em" }}>{merged ? "MERGED" : "OPEN"}</span>
         <div style={{ flex: 1 }}><PrLine p={p} at={0.03} takes={0.36} ai="THE-AI WANTS TO MERGE 1 COMMIT INTO MAIN" its="IT WANTS TO MERGE 8,000,000,000 COMMITS INTO EVERYTHING" tick={tick} /></div>
       </div>
       {/* WHAT IT IS FOR. */}
@@ -317,9 +318,9 @@ function Rewrite({ p, tick }: P) {
       {/* WHO LOOKED AT IT; and the button. */}
       <div style={box(p >= 0.72)}>
         <PrLine p={p} at={0.2} takes={0.72} ai="REVIEW REQUIRED: 1 APPROVAL, AFTER READING" its="APPROVED BY YOU. LINES READ: 0." tick={tick} />
-        <PrLine p={p} at={0.22} takes={0.76} ai="CHECKS: 3 PENDING" its="ALL CHECKS PASSED." tick={tick} />
+        <PrLine p={p} at={0.22} takes={0.76} ai="CHECKS: 3 PENDING" its="ALL CHECKS PASSED." tick={tick} good />
         <div style={{ position: "relative", marginTop: "1vh", width: "34ch", border: `1px solid ${p >= 0.76 ? RED : AI}`, color: p >= 0.76 ? RED : AI, opacity: p >= 0.76 ? 1 : 0.45, padding: "0.2vh 1ch", overflow: "hidden", whiteSpace: "pre" }}>
-          <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${merging * 100}%`, background: RED }} />
+          <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${merging * 100}%`, background: GOOD }} />
           <span style={{ position: "relative", color: merging > 0.5 ? "#000" : undefined }}>{merged ? "MERGED." : merging > 0 ? "MERGING" + ".".repeat(1 + Math.floor(merging * 3)) : "MERGE PULL REQUEST"}</span>
         </div>
       </div>
