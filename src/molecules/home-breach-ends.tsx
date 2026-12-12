@@ -26,7 +26,8 @@ import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { seeded, type TearKind } from "../home/breach-art";
 
 const RED = "#ff0a2e";
-const AI = "var(--ui-ai, #b48cff)";
+// (Its own violet, and not the theme's: all of this is on the dark, whatever the menu is on, and the light theme's is too deep to read there.)
+const AI = "#b48cff";
 /** What has passed, that should not have: the one colour here that is neither of theirs. */
 const GOOD = "#3dff8a";
 const READOUT = "'VT323', 'Share Tech Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";

@@ -36,7 +36,8 @@ const GOOD = "#3dff8a";
 const BUILT = 0.6;
 const tornBy = (done: number) => BUILT + (1 - BUILT) * Math.min(1, Math.max(0, done));
 // The company's AI, in its own colour: the one thing here that is on the player's side.
-const AI = "var(--ui-ai, #b48cff)";
+// (Its own violet, and not the theme's: all of this is on the dark, whatever the menu is on, and the light theme's is too deep to read there.)
+const AI = "#b48cff";
 const TICK_MS = 66;
 // NOTHING HERE BLINKS FAST. A cursor, a part just laid, a count that is low: each is on for four frames and off for
 // four — under twice a second — or slower. Between three and thirty times a second is what is warned against, at any
