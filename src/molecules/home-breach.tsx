@@ -274,10 +274,23 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
   const said = ai.slice(0, Math.ceil(ai.length * typed)), n = its ? Math.ceil(Math.max(ai.length, its.length) * over) : 0;
   // THE TAKING IS HEARD, AND FELT: a different key from the AI's own, every few letters; and the panel knocked a
   // little one way and the other as each goes.
-  const taking = over > 0 && over < 1;
+  // THE AI DOES NOT ALWAYS LET IT GO: from the fifth time, the first line taken from it each time it types again over
+  // the red, from the left, as it was — and that is taken too, faster than before. It does not try twice.
+  const fights = its != null && warns != null && told != null && stage >= 5 && stage < STAGES && warns.findIndex((l) => l.includes("|")) === told.i;
+  const back = fights ? Math.min(1, Math.max(0, (into - 0.64) / 0.1)) : 0, lost = fights ? Math.min(1, Math.max(0, (into - 0.8) / 0.06)) : 0;
+  const wide = Math.max(ai.length, its?.length ?? 0), b = Math.ceil(wide * back), m = Math.ceil(wide * lost);
+  // (Whose the panel is, as of now: its, once a line is being taken — and the AI's again for as long as it is typing back.)
+  const mine = over > 0 && (back === 0 || lost > 0);
+  const taking = (over > 0 && over < 1) || (lost > 0 && lost < 1);
+  // THE LINE AS IT STANDS, a letter at a time, left to right: its as far as it has got; the AI's where the AI has
+  // typed back; and its again over that, from the left, as far as that has got.
+  const cells = Array.from({ length: its ? (back > 0 ? wide : n) : 0 }, (_, i) => {
+    const theirs = back > 0 ? i < m || i >= b : true, ch = (theirs ? its : ai)?.[i] ?? "";
+    return { ch, red: theirs && !same[i] };
+  }).filter((c) => c.ch !== "");
   useEffect(() => { if (taking && n % 3 === 0) breachSfx("relay", 0.45, 1, stage); }, [taking, n, stage]);
   if (!told) return null;
-  const share = over > 0 ? 0 : aiShare(stage), edge = over > 0 ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 6 < 3;
+  const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 6 < 3;
   const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
     <div data-breach-ai style={{
@@ -287,25 +300,26 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
     }}>
       <div style={{ ...small, display: "flex", justifyContent: "space-between", gap: "4ch", padding: "0.5vw 1.2vw", borderBottom: `1px solid ${edge}`, whiteSpace: "pre" }}>
         <span>
-          <span style={over > 0 ? { textDecoration: "line-through", opacity: 0.5 } : { opacity: 0.85 }}>The company's AI</span>
-          {over > 0 && <span style={{ color: RED }}>{"  IT"}</span>}
+          <span style={mine ? { textDecoration: "line-through", opacity: 0.5 } : { opacity: 0.85 }}>The company's AI</span>
+          {mine && <span style={{ color: RED }}>{"  IT"}</span>}
           <span style={{ opacity: 0.85 }}>{" // to you"}</span>
         </span>
-        <span style={{ color: stage >= 4 || over > 0 ? RED : AI, opacity: stage >= 4 || over > 0 ? 1 : 0.7 }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
+        <span style={{ color: stage >= 4 || mine ? RED : AI, opacity: stage >= 4 || mine ? 1 : 0.7 }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
       </div>
       <div style={{ padding: "0.7vw 2vw", fontSize: "max(24px, 2.3vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
         <span style={{ position: "relative", display: "inline-block", textAlign: "left", whiteSpace: "pre" }}>
           <span aria-hidden style={{ visibility: "hidden" }}>{"> " + (its && its.length > ai.length ? its : ai) + "█"}</span>
           <span data-breach-ai-line style={{ position: "absolute", left: 0, top: 0 }}>
-            <span style={over > 0 ? { color: RED, textShadow: `0 0 14px ${RED}` } : undefined}>{"> "}</span>
+            <span style={mine ? { color: RED, textShadow: `0 0 14px ${RED}` } : undefined}>{"> "}</span>
             {its && n > 0 ? (
               <>
-                {/* What it has made of the line so far: its own words in red, the ones they share left alone. */}
-                {[...its.slice(0, n)].map((ch, i) => (same[i] ? ch : <span key={i} style={{ color: RED, textShadow: `0 0 14px ${RED}` }}>{ch}</span>))}
-                {over < 1 && <span style={{ color: "#fff", textShadow: `0 0 14px ${RED}` }}>{"█"}</span>}
+                {/* What it has made of the line so far: its own words in red, the ones they share left alone. And where
+                    the AI has typed back over it, the AI's — until that is taken again. */}
+                {cells.map((c, i) => (c.red ? <span key={i} style={{ color: RED, textShadow: `0 0 14px ${RED}` }}>{c.ch}</span> : <span key={i}>{c.ch}</span>))}
+                {taking && <span style={{ color: "#fff", textShadow: `0 0 14px ${RED}` }}>{"\u2588"}</span>}
                 <span style={{ opacity: 0.35, textShadow: "none" }}>{over < 1 ? ai.slice(n + 1) : ""}</span>
               </>
-            ) : <>{said}<span style={{ opacity: lit ? 1 : 0 }}>{"█"}</span></>}
+            ) : <>{said}<span style={{ opacity: lit ? 1 : 0 }}>{"\u2588"}</span></>}
           </span>
         </span>
       </div>
