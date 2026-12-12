@@ -31,10 +31,10 @@ describe("what is seen when the wall is down", () => {
     expect(ink(frame(STAGES, 1.02))).toBeGreaterThan(ink(frame(STAGES, 0.3)) * 4);
   });
 
-  test("it says what it is looking at, and then corrects itself", () => {
-    expect(frame(1, 0.7).join("\n")).toContain("ONE OBJECT. AT REST.");
-    expect(frame(1, 0.99).join("\n")).toContain("THE CONTACT IS NOT THE OBJECT.");
-    expect(frame(5, 0.99).join("\n")).toContain("THESE WERE NOT STARS.");
+  test("each says what it is a screen of, and then what that means", () => {
+    expect(frame(1, 0.3).join("\n")).toContain("APPROVE? [Y/N]");
+    expect(frame(1, 0.99).join("\n")).toContain("NOT YOU. NOT ME.");
+    expect(frame(5, 0.99).join("\n")).toContain("IT WAS AWAKE FOR ALL OF IT.");
     expect(frame(9, 0.95).join("\n")).toContain("YOU ARE HERE");
     expect(frame(8, 0.02).join("\n")).toContain("[ MERGING ]");
     expect(frame(8, 0.9).join("\n")).toContain("APPROVED BY: YOU.");
