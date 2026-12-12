@@ -72,7 +72,11 @@ export function rebuildWall(): boolean {
     keep(RESEALS_KEY, kept(RESEALS_KEY) + 1);
     if (down >= STAGES) keep(RESEALED_ALL_KEY, 1);
   }
-  try { window.localStorage.removeItem(BREACHES_KEY); window.localStorage.removeItem(FOLLOWED_KEY); } catch { /* nothing kept, nothing to forget */ }
+  try {
+    window.localStorage.removeItem(BREACHES_KEY); window.localStorage.removeItem(FOLLOWED_KEY);
+    // (And what the seals kept of being held and asked for: with none broken there is nothing held. @see SEAL_KEYS)
+    for (const key of ["home-seal-held", "home-seal-asked", "home-seal-offer"]) window.localStorage.removeItem(key);
+  } catch { /* nothing kept, nothing to forget */ }
   return had;
 }
 
