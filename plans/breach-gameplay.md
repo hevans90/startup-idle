@@ -218,7 +218,7 @@ Built, in this order, a commit each:
   off the meter, and on the board its speed and the firewalls.
 - The fight (`src/game/seal-fight.ts`, on `ShutdownPuzzle`): a rule a seal, and the last with all of them.
 - The Ask (`src/molecules/seal-ask.tsx`), before the Ascension's own choice; the breach played over the game.
-- The seal column down the left of the start screen (`src/molecules/seal-column.tsx`), redacted until the first.
+- The seal column down the left of the start screen (`src/molecules/seal-column.tsx`), redacted until the first. It is not a panel: a seam in the page with ten marks on it, in the page's own colours, measured so that neither it nor its card is ever over the menu. A broken seal is parted, and what is behind it looks at the pointer.
 - The logo breaks the first seal only.
 - Achievements for holding, reading, and the last.
 
@@ -243,5 +243,5 @@ Not done:
 - The tenth's true ending and the mode it unlocks: winning it keeps the seal and pays, and it can be fought
   again; that is all.
 - Seal benefits in the modifier popovers (the meter's "what moves it" does list "Broken seals").
-- The column on a narrow window: it is not shown under 1024 wide.
+- The column on a narrow window: it has only the margin left of the choices, and is not shown where that is too little to read its card in (under about 1250 wide).
 - Balance. None of the numbers has been played.

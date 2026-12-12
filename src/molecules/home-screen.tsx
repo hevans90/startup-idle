@@ -740,7 +740,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
           {out && <Revert onDone={() => { say(EGG_LINES.rebuilt); claim(); }} />}
         </div>
       </main>
-      {!off && <SealColumn broken={leak} calm={calm} zoom={corner} onReplay={replay} />}
+      {!off && <SealColumn broken={leak} calm={calm} zoom={corner} beside={words} onReplay={replay} />}
       <ContainmentLog level={leak} zoom={corner} />
       <footer className="relative flex shrink-0 items-center justify-between gap-4 px-4 pb-4 font-display text-[10px] uppercase tracking-[0.2em] text-fg-faint sm:px-8" style={{ zoom: corner }}>
         <span className={twMerge("tabular-nums", haunt?.kind === "version" && "text-ai")}>{haunt?.kind === "version" ? haunt.text : `v${CURRENT_VERSION}`}</span>
