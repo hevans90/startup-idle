@@ -38,6 +38,13 @@ const askedBreach = (): number | null => {
   } catch { return null; /* no window: nothing asked */ }
 };
 
+/**
+ * WHERE THE REST ARE BROKEN: the first seal is the menu's, and the logo's presses break it. The others are asked for
+ * in the game, one at the end of a run — the logo does nothing for them. (Asked for by number, in development, it
+ * still does.) @see SealAsk
+ */
+export const restInGame = (): boolean => askedBreach() == null && breachCount() >= 1 && breachCount() < STAGES;
+
 /** The times it has come down so far. (No storage: none, every time.) */
 export function breachCount(): number {
   if (horrorOff()) return 0;

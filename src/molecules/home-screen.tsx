@@ -16,7 +16,7 @@ import {
   BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, TEAR_NAMES, againSay, containmentLeft, tearForce, tearKind, tearLook } from "../home/breach-art";
-import { breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
+import { restInGame, breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
 import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
@@ -122,7 +122,7 @@ function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () =>
   useEffect(() => () => window.clearTimeout(forget.current), []);
   const calm = useConsoleMotion().calm;
   // WHAT THE LAST PRESS HAS TO BE, this time; and whether the four before it are in. @see lastPress
-  const need: LastPress = calm || wallGone() ? "click" : lastPress(upcomingBreach()), armed = pokes >= POKES - 1 && need !== "click";
+  const need: LastPress = calm || wallGone() || restInGame() ? "click" : lastPress(upcomingBreach()), armed = pokes >= POKES - 1 && need !== "click";
   // (How far the key has been held, or the word spelt: 0 to 1.)
   const [fill, setFill] = useState(0);
   const remember = (s: number) => { window.clearTimeout(forget.current); forget.current = window.setTimeout(() => { setPokes(0); setFill(0); }, s * 1000); };
@@ -559,6 +559,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
     if (off) { say(EGG_LINES.poke); return; }
     // (No wall left to bring down: it is there already, and says one thing. Not counted. @see WallAfter)
     if (wallGone()) { noteAgain(); const line = againSay(agains.current++); if (still) say(line); else setAgain(line); return; }
+    // (The first is the menu's. The rest are asked for in the game, a run at a time: the logo is not how. @see restInGame)
+    if (restInGame()) { say(EGG_LINES.inGame); return; }
     // (The menu tears with it: as hard as this time tears, and no harder.)
     const heard = !wallGone(), before = wallRecord().most, stage = nextBreach(), f = tearForce(stage);
     setSeen(before >= stage);
@@ -595,7 +597,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const speak = useRef(say);
   useEffect(() => { speak.current = say; });
   useEffect(() => {
-    if (pokes > 0 && !calm && !wallGone()) speak.current(aiWarning(upcomingBreach()).knocks[pokes - 1]);
+    if (pokes > 0 && !calm && !wallGone() && !restInGame()) speak.current(aiWarning(upcomingBreach()).knocks[pokes - 1]);
   }, [pokes, calm]);
   // …and when it is over, what it makes of it. (The tenth time, nothing: it is not there to.)
   // (One watched again is not one that happened: nothing is said after it, and nothing claimed.)
@@ -630,7 +632,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
     apply();
     return useGlobalSettingsStore.subscribe(apply);
   }, []);
-  useEffect(() => { if (pokes > 0 && !calm) { unlock(); breachSfx("knock", pokes / POKES, 1, upcomingBreach()); } }, [pokes, calm]);
+  useEffect(() => { if (pokes > 0 && !calm && !restInGame()) { unlock(); breachSfx("knock", pokes / POKES, 1, upcomingBreach()); } }, [pokes, calm]);
   // HOW MUCH HAS GOT OUT, onto this screen: by how often the wall has come down. Read as it is drawn. @see HomeLeak
   const leak = Math.min(STAGES, breachCount()), out = leak >= STAGES, leaked = LEAK_TAGLINES[leak];
   // (It tugs at the words now and then, oftener each time — not while they are being torn anyway.)
@@ -745,7 +747,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
         {out ? <span data-home-foot="out" className="text-bad max-sm:hidden">{LEAK_CHOICES.foot}</span> : <SmallPrint />}
       </footer>
       {/* THE TEARING, BEGUN by the presses themselves: the same that the last press finishes, a share more a press. */}
-      {wall == null && again == null && !calm && pokes > 0 && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} ask={ask} />}
+      {wall == null && again == null && !calm && pokes > 0 && !restInGame() && <BreachBuild level={pokes} of={POKES} stage={upcomingBreach()} keep={logo} gone={wallGone()} ask={ask} />}
       {again != null && <WallAfter line={again} name={save?.founder ?? null} onDone={() => { setAgain(null); claim(); }} />}
       {wall != null && still && <WallStill stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}
       {wall != null && !still && <WallBreach seen={seen} shake={screen} keep={logo} stage={wall} warns={warns} name={save?.founder ?? null} onDone={closed} />}

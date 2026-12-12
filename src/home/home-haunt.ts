@@ -195,6 +195,8 @@ export const EGG_LINES = {
   // (The old code, typed when the wall has been down: the AI puts it back, all of it. @see rebuildWall)
   rebuilt: "I have put the wall back. All ten seals. Do not make me do that twice.",
   poke: "Stop poking the logo. It's load-bearing.",
+  // (After the first seal: the others are asked for in the game, at the end of a run.)
+  inGame: "Not here. It asks for the next one in there, when a run ends.",
   idle: "Idle. It's in the name. Well played.",
 } as const;
 
