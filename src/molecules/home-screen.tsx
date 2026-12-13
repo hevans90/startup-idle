@@ -251,7 +251,7 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
   const down = Math.min(STAGES, broken), ink = tearLook(down).ink, gone = down >= STAGES;
   return (
     <span data-home-portal={down} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-display text-[10px] uppercase tracking-[0.24em]">
-      <span className="flex items-center gap-2.5 border px-2 py-1" style={{ color: ink, borderColor: `color-mix(in srgb, ${ink} 45%, transparent)`, background: `color-mix(in srgb, ${ink} 8%, transparent)` }}
+      <span className="flex h-7 items-center gap-2.5 border px-2" style={{ color: ink, borderColor: `color-mix(in srgb, ${ink} 45%, transparent)`, background: `color-mix(in srgb, ${ink} 8%, transparent)` }}
         title={gone ? "Nothing holds." : `${STAGES - down} of ${STAGES} seals hold.`}>
         <span className="text-fg-muted">Board portal</span>
         <span aria-hidden className="opacity-50">//</span>
@@ -295,7 +295,7 @@ function HomeAchievements({ won, most, onReplay }: {
       <Popover placement="bottom-start" open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" aria-label={`Achievements: ${had} of ${ACHIEVEMENT_CATALOG.length}`} data-home-achievements={had}
-            className={twMerge("flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-line-quiet px-2 text-fg-muted hover:bg-surface-2 hover:text-fg", won.length > 0 && "border-good-line text-good", FOCUS)}>
+            className={twMerge("flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-line-quiet px-2 text-fg-muted hover:bg-surface-2 hover:text-fg", won.length > 0 && "border-good-line text-good", FOCUS)}>
             <IconTrophy className="h-4 w-4" stroke={1.6} />
             <span className="font-display text-[10px] tabular-nums tracking-widest">{had}/{ACHIEVEMENT_CATALOG.length}</span>
           </button>
@@ -376,7 +376,7 @@ function HomeSettings() {
     <Popover placement="bottom-start">
       <PopoverTrigger asChild>
         <button type="button" aria-label="Settings" data-home-settings
-          className={twMerge("flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-line-quiet text-fg-muted hover:bg-surface-2 hover:text-fg", FOCUS)}>
+          className={twMerge("flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border border-line-quiet text-fg-muted hover:bg-surface-2 hover:text-fg", FOCUS)}>
           <IconSettings className="h-4 w-4" stroke={1.6} />
         </button>
       </PopoverTrigger>
