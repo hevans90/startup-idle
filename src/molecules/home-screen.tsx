@@ -420,7 +420,8 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
     const measure = () => {
       const nav = document.querySelector('nav[aria-label="Home"]')?.parentElement;
       if (!nav) return;
-      const r = nav.getBoundingClientRect(), edge = window.innerWidth >= 640 ? 32 : 16, gap = 28;
+      // (Its own margin and the gap it keeps are in its own measure: on a large screen both are larger.)
+      const r = nav.getBoundingClientRect(), edge = (window.innerWidth >= 640 ? 32 : 16) * zoom, gap = 28 * zoom;
       const beside = window.innerWidth - r.right - edge - gap, most = Math.min(26 * 16 * zoom, window.innerWidth * 0.38), under = window.innerHeight - 48 * zoom - r.bottom - gap;
       const next = beside >= Math.min(most, 15 * 16 * zoom) ? { width: Math.min(most, beside) / zoom, fold: false }
         : under >= 215 * zoom ? { width: null, fold: false } : under >= 34 * zoom ? { width: null, fold: true } : null;

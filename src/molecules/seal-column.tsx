@@ -75,7 +75,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
     const measure = () => {
       const s = screen.getBoundingClientRect(), head = screen.querySelector(":scope > header")?.getBoundingClientRect(), foot = screen.querySelector(":scope > footer")?.getBoundingClientRect();
       const top = (head ? head.bottom : s.top + 64) - s.top + EDGE, bottom = (foot ? foot.top : s.bottom - 48) - s.top - EDGE;
-      const next = { top: Math.round(top), height: Math.max(0, Math.round(bottom - top)), width: Math.max(0, Math.round(menu.getBoundingClientRect().left - s.left - GAP)) };
+      const next = { top: Math.round(top), height: Math.max(0, Math.round(bottom - top)), width: Math.max(0, Math.round(menu.getBoundingClientRect().left - s.left - GAP * zoom)) };
       setFit((was) => (was && was.top === next.top && was.height === next.height && was.width === next.width ? was : next));
     };
     measure();
