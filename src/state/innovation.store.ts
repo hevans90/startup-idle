@@ -401,30 +401,28 @@ export const useInnovationStore = create<InnovationState>()(
 
             for (const key of ManagerKeyValues) {
               const manager = newManagers[key];
-              const tierModifier = Decimal.pow(
-                manager.tierScalingExponent,
-                manager.tier
-              );
-              const baseGain = manager.assignment
-                .mul(manager.growthRate)
-                .mul(ticks)
-                .div(tierModifier);
               // Founder "Operator" + skill-tree: managers tier up faster.
               const speed = useFounderStore.getState().managerProgressMult * usePrestigeStore.getState().modifiers.managerSpeedMult;
-              const gain = baseGain.mul(speed);
 
-              const newProgress = manager.progress.add(gain);
+              // Each tier at its own pace, however long the gap: a long one (the machine asleep, the tab frozen)
+              // is not all paid at the pace of the tier it began in.
+              let left = new Decimal(ticks);
+              let progress = manager.progress;
+              for (let guard = 0; guard < 10_000 && left.gt(0); guard++) {
+                const perTick = manager.assignment.mul(manager.growthRate).mul(speed)
+                  .div(Decimal.pow(manager.tierScalingExponent, manager.tier));
+                if (perTick.lte(0)) break;
+                const need = PROGRESS_THRESHOLD.sub(progress).div(perTick);
+                if (need.gt(left)) { progress = progress.add(perTick.mul(left)); break; }
+                manager.tier = manager.tier.plus(1);
+                progress = new Decimal(0);
+                left = left.sub(need);
+              }
+              manager.progress = progress;
               manager.estimateToNextTier = estimateTimeToNextTierFormatted(
                 manager,
                 speed
               );
-
-              let progress = newProgress;
-              while (progress.greaterThanOrEqualTo(PROGRESS_THRESHOLD)) {
-                manager.tier = manager.tier.plus(1);
-                progress = progress.sub(PROGRESS_THRESHOLD);
-              }
-              manager.progress = progress;
 
               // Recalculate bonus multiplier
               manager.bonusMultiplier = Decimal.pow(

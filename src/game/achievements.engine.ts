@@ -2,7 +2,7 @@ import { wallRecord } from "../home/breaches";
 import { diffsRead, holdsEver, lastWon } from "../home/seals";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { report } from "../state/comms.store";
-import { useExitsStore } from "../state/exits.store";
+import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useGeneratorStore } from "../state/generators.store";
 import {
   ManagerKeyValues,
@@ -57,7 +57,7 @@ export function buildAchievementContext(): AchievementContext {
     purchasedUpgradeCount: useUpgradeStore.getState().unlockedUpgradeIds.length,
     managerTierTotal,
     aiSingularity: useAiSingularityStore.getState().value,
-    exits: prestigeState.exits,
+    exits: exitsMade(prestigeState.exits),
     allocatedNodes: prestigeState.allocated.length,
     totalMandateLevels,
     juiceUpgradeCount:

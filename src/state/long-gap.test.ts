@@ -1,0 +1,84 @@
+/**
+ * WHAT A LONG GAP AND A FULL TOWN MAY NOT DO: a manager's tiers each come at their own pace however long the clock
+ * was stopped, and nothing is paid for a hire there is no bed for. Companies sold are counted apart from Exits held.
+ */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import Decimal from "break_infinity.js";
+import { setHousingReader } from "../game/housing";
+import { exitsMade, useExitsStore } from "./exits.store";
+import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "./generators.store";
+import { MANGER_TICK_INTERVAL, PROGRESS_THRESHOLD, useInnovationStore } from "./innovation.store";
+import { useMoneyStore } from "./money.store";
+import { resetAllGameStores } from "../simulation/reset-game-stores";
+
+describe("a manager over a long gap", () => {
+  beforeEach(() => { localStorage.clear(); useInnovationStore.getState().reset?.(); });
+
+  test("tiers come each at its own pace: a gap in one step is the same gap in many", () => {
+    const key = Object.keys(useInnovationStore.getState().managers)[0] as keyof ReturnType<typeof useInnovationStore.getState>["managers"];
+    const start = () => {
+      const managers = { ...useInnovationStore.getState().managers };
+      managers[key] = { ...managers[key], assignment: new Decimal(1), tier: new Decimal(0), progress: new Decimal(0) };
+      useInnovationStore.setState({ managers });
+    };
+    const HOURS = 8, gap = HOURS * 3600 * 1000;
+
+    start();
+    useInnovationStore.setState({ globalLastTick: Date.now() - gap });
+    useInnovationStore.getState().tickManagers();
+    const atOnce = useInnovationStore.getState().managers[key].tier.toNumber();
+
+    start();
+    const steps = 2000;
+    for (let i = 0; i < steps; i++) {
+      useInnovationStore.setState({ globalLastTick: Date.now() - gap / steps });
+      useInnovationStore.getState().tickManagers();
+    }
+    const stepped = useInnovationStore.getState().managers[key].tier.toNumber();
+
+    expect(atOnce).toBeGreaterThan(0);
+    expect(Math.abs(atOnce - stepped)).toBeLessThanOrEqual(1);
+    // And far short of what the first tier's pace would have paid for all of it.
+    const m = useInnovationStore.getState().managers[key];
+    const naive = (gap / MANGER_TICK_INTERVAL) * m.growthRate.toNumber() / PROGRESS_THRESHOLD.toNumber();
+    if (m.tierScalingExponent.gt(1)) expect(atOnce).toBeLessThan(naive);
+  });
+});
+
+describe("auto-buy in a full town", () => {
+  let restore = () => {};
+  const rate = useGeneratorStore.getState().getAutoBuyRate;
+  afterEach(() => { restore(); useGeneratorStore.setState({ getAutoBuyRate: rate }); useGeneratorStore.getState().reset(); useMoneyStore.setState({ money: new Decimal(0) }); });
+
+  test("pays for nobody there is no bed for", () => {
+    localStorage.clear();
+    // (Whatever an earlier test left: a founder who hires no interns, a town, a pause.)
+    resetAllGameStores();
+    const beds = { intern: 2, vibe_coder: 0, "10x_dev": 0 } as Record<GeneratorId, number>;
+    restore = setHousingReader(() => beds);
+    useGeneratorStore.setState((s) => ({
+      generators: [{ ...(s.generators.find((g) => g.id === "intern") ?? GENERATOR_TYPES[0]), amount: 2 }],
+      getAutoBuyRate: (id: GeneratorId) => (id === "intern" ? 5 : 0),
+      globalLastTick: Date.now() - 10_000,
+    }));
+    useMoneyStore.setState({ money: new Decimal(1e6) });
+
+    useGeneratorStore.getState().tickGenerators();
+
+    expect(useGeneratorStore.getState().generators.find((g) => g.id === "intern")!.amount).toBe(2);
+    expect(useMoneyStore.getState().money.gte(1e6)).toBe(true);
+  });
+});
+
+describe("companies sold", () => {
+  beforeEach(() => useExitsStore.getState().clearAll());
+
+  test("are counted whatever has been spent of the Exits", () => {
+    useExitsStore.getState().recordExit("neet", 1000);
+    useExitsStore.getState().recordExit("hacker", 2000);
+    useExitsStore.getState().recordExit("neet", 3000);
+    expect(exitsMade(0)).toBe(3);
+    // A save from before each sale was recorded keeps what it holds.
+    expect(exitsMade(5)).toBe(5);
+  });
+});

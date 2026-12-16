@@ -242,7 +242,8 @@ export const GENERATOR_TYPES: Generator[] = [
 const GENERATOR_PERSIST_KEY = "generators";
 /** Legacy split save; read once for migration into the persist blob. */
 const EMPLOYEE_MGMT_STORAGE_KEY = "employeeManagement";
-const MAX_CATCH_UP_MS = 7 * 24 * 60 * 60 * 1000;
+/** The most a gap in the clock is made up for, with the game open: as much as with it closed. @see OFFLINE_CAP_MS */
+const MAX_CATCH_UP_MS = 2 * 24 * 60 * 60 * 1000;
 
 /** The scale saved scores are on, saved beside them: before it was saved, ±100. @see TO_MORALE */
 const MORALE_SCALE = SATISFACTION_MAX;
@@ -460,6 +461,8 @@ export const useGeneratorStore = create<GeneratorState>()(
             const cost = getGeneratorCost(gen.id, 1);
             const money = useMoneyStore.getState().money;
             if (money.lt(cost)) break;
+            // Nobody is hired without a bed, and nothing is paid for a hire that is not made. @see roomFor
+            if (roomFor(gen.id as GeneratorId, get().generators.find((g) => g.id === gen.id)?.amount ?? 0) < 1) break;
             useMoneyStore.getState().spendMoney(cost.toNumber());
             get().increaseGenerator(gen.id, 1);
             frac -= 1;

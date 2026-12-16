@@ -27,6 +27,24 @@ describe("clearAllStorageExceptVersion", () => {
     expect(localStorage.getItem("generators")).toBeNull();
   });
 
+  test("the start screen's own are kept, but not what a seal owed the run", () => {
+    localStorage.setItem("home-breaches", "4");
+    localStorage.setItem("home-seal-held", "2");
+    localStorage.setItem("home-horror-off", "1");
+    localStorage.setItem("home-seal-asked", "1");
+    localStorage.setItem("home-seal-offer", "75");
+    localStorage.setItem("money", "1");
+
+    clearAllStorageExceptVersion();
+
+    expect(localStorage.getItem("home-breaches")).toBe("4");
+    expect(localStorage.getItem("home-seal-held")).toBe("2");
+    expect(localStorage.getItem("home-horror-off")).toBe("1");
+    expect(localStorage.getItem("home-seal-asked")).toBeNull();
+    expect(localStorage.getItem("home-seal-offer")).toBeNull();
+    expect(localStorage.getItem("money")).toBeNull();
+  });
+
   test("missing preference keys don't get recreated as null", () => {
     localStorage.setItem("game_version", '{"state":{"version":"0.1.0"}}');
     clearAllStorageExceptVersion();

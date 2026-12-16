@@ -23,6 +23,13 @@ export type ExitsState = {
 
 const EMPTY_RECORD: ExitRecord = { count: 0, totalValuation: 0 };
 
+/**
+ * COMPANIES SOLD, ever, by every founder: what unlocks a founder and what the achievements count. Not the Exits
+ * held, which are spent on respecs and rerolls; `held` is counted in for a save from before each sale was recorded.
+ */
+export const exitsMade = (held = 0, records: Record<string, ExitRecord> = useExitsStore.getState().exits): number =>
+  Math.max(held, Object.values(records).reduce((n, r) => n + (r?.count ?? 0), 0));
+
 export const useExitsStore = create<ExitsState>()(
   persist(
     (set, get) => ({

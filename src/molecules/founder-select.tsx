@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { FOUNDERS } from "../game/founders.catalog";
-import { useExitsStore } from "../state/exits.store";
+import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { usePrestigeStore } from "../state/prestige.store";
 import { Dialog } from "../ui/console";
@@ -70,6 +70,8 @@ export const FounderSelect = () => {
   const equity = usePrestigeStore((s) => s.equity);
   const exits = usePrestigeStore((s) => s.exits);
   const founderExits = useExitsStore((s) => s.exits);
+  // Founders open by companies sold, not by the Exits still held: spending one locks nobody out again.
+  const sold = exitsMade(exits, founderExits);
   const bestExitValuation = useExitsStore((s) => s.bestExitValuation);
 
   const [treeOpen, setTreeOpen] = useState(false);
@@ -83,7 +85,7 @@ export const FounderSelect = () => {
   // A founder fused with the AI is always playable; the Model, from the first Ascension. Run locally, everyone is.
   const roster = FOUNDERS.filter((f) => !asModel || f.id === "model").map((f) => ({
     f, exits: founderExits[f.id]?.count ?? 0,
-    unlocked: import.meta.env.DEV || !f.unlockCondition || f.unlockCondition.check(exits, bestExitValuation) || fusedInto(f.id).length > 0 || (f.id === "model" && generation > 1),
+    unlocked: import.meta.env.DEV || !f.unlockCondition || f.unlockCondition.check(sold, bestExitValuation) || fusedInto(f.id).length > 0 || (f.id === "model" && generation > 1),
   }));
   // (Someone is always chosen: the first who can be.)
   const chosen = roster.find((r) => r.f.id === selected && r.unlocked) ?? roster.find((r) => r.unlocked) ?? null;
