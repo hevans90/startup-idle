@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { STAGES } from "./breach-art";
-import { HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
+import { HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
 
 const store = new Map<string, string>();
 const real = globalThis.window;
@@ -50,12 +50,26 @@ describe("the ten seals", () => {
     expect(sealEffects(0, false)).toEqual(NO_EFFECTS);
     expect(sealEffects(1, false)).toEqual(NO_EFFECTS);
     const two = sealEffects(2, false);
-    expect(two.agentCost).toBeCloseTo(0.9, 5); expect(two.meterRate).toBeCloseTo(1.1, 5);
+    expect(two.agentCost).toBeCloseTo(0.8, 5); expect(two.meterRate).toBeCloseTo(1.2, 5);
     const held = sealEffects(1, true);
-    expect(held.agentCost).toBeCloseTo(1 - 0.1 * HELD_SHARE, 5); expect(held.meterRate).toBe(1);
+    expect(held.agentCost).toBeCloseTo(1 - 0.2 * HELD_SHARE, 5); expect(held.meterRate).toBe(1);
     const all = sealEffects(9, false);
-    expect(all.agentCost).toBeCloseTo(0.9 * 0.85 * 0.8, 5); expect(all.agentWork).toBeCloseTo(1.1 * 1.15 * 1.25, 5); expect(all.weights).toBeCloseTo(1.15 * 1.25, 5);
-    expect(all.meterRate).toBeGreaterThan(1.9); expect(all.saleCarry).toBeLessThan(0.8); expect(all.firewalls).toBe(-1); expect(all.boardSpeed).toBeCloseTo(1.1, 5);
+    expect(all.agentCost).toBeCloseTo(0.8 * 0.7, 5); expect(all.agentWork).toBeCloseTo(1.5, 5); expect(all.weights).toBeCloseTo(1.2 * 1.4, 5);
+    expect(all.money).toBeCloseTo(1.2 * 1.5, 5); expect(all.innovation).toBeCloseTo(1.5, 5); expect(all.hireCost).toBeCloseTo(1.2 * 1.4, 5);
+    expect(all.meterRate).toBeCloseTo(1.2 * 1.2 * 1.5, 5); expect(all.firewalls).toBe(-1); expect(all.boardSpeed).toBeCloseTo(1.15, 5); expect(all.fightTime).toBeCloseTo(0.85, 5);
+  });
+
+  test("what is said of a seal is written from its numbers: whole sentences, the amount in them, and \"another\" where an earlier seal changed the same thing", () => {
+    expect(SEALS[1].benefit).toBe("AI agents cost 20% less."); expect(SEALS[1].cost).toBe("The AI meter fills 20% faster.");
+    expect(SEALS[6].benefit).toBe("AI agents cost another 30% less."); expect(SEALS[6].cost).toBe("When you fight to hold a seal, you have one firewall fewer.");
+    expect(heldGives(2)).toBe("AI agents cost 10% less."); expect(heldGives(9)).toBe("Staff earn 25% more money.");
+    for (const s of SEALS) for (const t of [s.benefit, s.cost]) if (t) expect(t).toMatch(/^[A-Z].*\.$/);
+  });
+
+  test("only what is in play can be read: the broken and the one asked for next, and the last not until it is broken", () => {
+    expect(sealReadable(1, 0)).toBe(false);
+    expect(sealReadable(3, 2)).toBe(true); expect(sealReadable(4, 2)).toBe(false); expect(sealReadable(2, 2)).toBe(true);
+    expect(sealReadable(10, 9)).toBe(false); expect(sealReadable(10, 10)).toBe(true);
   });
 
   test("a diff read to its end is remembered, each its own", () => {

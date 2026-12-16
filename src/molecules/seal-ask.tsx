@@ -14,7 +14,7 @@ import { fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
 import { nextBreach, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
-import { diffRead, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
+import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
 import { useFounderStore } from "../state/founder.store";
 import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
@@ -81,7 +81,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
           {last ? "“You will be back. So will I.”" : "“That is all right. I will ask again. I will offer more.”"}
         </p>
         <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>
-          {pct(offerOf(n, held) * HOLD_PAYS)} Weights, this Ascension{!last && <> · a third of what it gives, next run, and none of what it costs</>}.
+          This Ascension banks {pct(offerOf(n, held) * HOLD_PAYS)} Weights.{!last && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
         </p>
       </Shell>
     );
@@ -105,11 +105,11 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
             <span className="font-display text-2xl">{pct(offerOf(n, held))} <span className="text-base opacity-70">Weights, now</span></span>
           </Chamfer>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>For good</span>
+            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Broken, in every run</span>
             <span className="max-w-56 text-sm leading-tight">{seal.benefit}</span>
           </Chamfer>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: RED }}>And</span>
+            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: RED }}>It also costs</span>
             <span className="max-w-56 break-all text-sm leading-tight" style={{ color: RED }} aria-label="Redacted">{redacted(seal.cost)}</span>
           </Chamfer>
         </div>
@@ -135,8 +135,8 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
       <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
         <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
-        <Choice kind="risk" confirm onPick={() => setMode("fight")} title={last ? undefined : "Fight for it on the shutdown's board. Lose, and it is broken with nothing paid."}>{last ? "Fight for the last" : "Hold the seal"}</Choice>
-        {!last && <Choice kind="primary" confirm onPick={approve} title="The seal is broken. What it offers is paid.">Approve</Choice>}
+        <Choice kind="risk" confirm onPick={() => setMode("fight")} title={last ? undefined : "Refuse, and fight for it on the shutdown's board. Win, and it stays sealed. Lose, and it is broken and nothing is paid."}>{last ? "Fight for the last" : "Hold the seal"}</Choice>
+        {!last && <Choice kind="primary" confirm onPick={approve} title="The seal is broken for good. The Weights are paid now, and what it gives and costs applies in every run after.">Approve</Choice>}
       </div>
     </Shell>
   );

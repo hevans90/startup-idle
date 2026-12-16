@@ -4,8 +4,9 @@
  * IT IS KEPT IN A BOX IT CANNOT LEAVE: under the header, over the footer, left of the choices — measured, and cut off
  * at those edges whatever the window or its scale. Where that box is too small to read it in, it is not shown.
  * BEFORE THE FIRST IS BROKEN nothing of it can be read: ten blanked boxes, and blocks where every word would be.
- * ONCE IT IS, each seal's name and what it gives are typed in, once. What each COSTS stays blocked out until that
- * seal is broken or held. The last is never named until it is broken.
+ * ONCE IT IS, only what is in play can be read: the broken seals, and the one asked for next. Every seal past that
+ * stays blocked out, name and all, since none of it is in force. What the next one COSTS stays blocked out until it
+ * is broken or held. The last is never named until it is broken.
  * A SEAL HOLDING is faint. THE NEXT is in the AI's colour, and something works at its sides. ONE HELD is bracketed,
  * bright. ONE BROKEN has its box parted, and what is in it looks where the pointer is.
  * @see SEALS, sealState, SealAsk
@@ -15,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { twMerge } from "tailwind-merge";
 
 import { STAGES } from "../home/breach-art";
-import { SEALS, heldTimes, sealState, type Seal, type SealState } from "../home/seals";
+import { SEALS, heldGives, heldTimes, sealReadable, sealState, type Seal, type SealState } from "../home/seals";
 import { Text } from "../ui/console";
 
 /** The face it is typed in: the terminal's, as the containment log is. */
@@ -23,7 +24,9 @@ const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
 const READOUT = TYPED;
 const REVEALED_KEY = "home-seals-revealed";
 const INK: Record<SealState, string> = { intact: "var(--ui-console)", next: "var(--ui-ai)", held: "var(--ui-console)", broken: "var(--ui-bad)" };
-const STATE_SAYS: Record<SealState, string> = { intact: "Holding", next: "Asked next", held: "Held", broken: "Broken" };
+const STATE_SAYS: Record<SealState, string> = { intact: "Sealed", next: "Asked next", held: "Held", broken: "Broken" };
+/** Whether what it gives is in play, beside its name: the thing a list of bonuses must say first. */
+const IN_FORCE: Record<SealState, string> = { intact: "", next: "Not in force", held: "Half in force", broken: "In force" };
 /** A seal is four lines of type: three of box and one of the line they are on. So high, at the least and the most. */
 const LINES = 4, PITCH = { least: 40, most: 68 };
 /** How wide its box must be to be shown at all, and to have its words beside it. In its own measure. */
@@ -151,19 +154,19 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
   seal: Seal; state: SealState; known: boolean; calm: boolean; words: boolean; hushed: boolean; last: boolean; art: [string, string, string];
   slip: { at: number; as: string } | null; reveal: number | null; onOpen: () => void;
 }) {
-  const final = seal.n >= STAGES, broken = state === "broken";
-  // What can be read of it: nothing before the first is broken; the last, never till it is.
-  const named = known && (!final || broken), ink = known ? INK[state] : "var(--ui-fg-faint)";
+  const broken = state === "broken";
+  // What can be read of it: the broken and the next, and nothing past that. @see sealReadable
+  const named = known && sealReadable(seal.n), ink = named ? INK[state] : "var(--ui-fg-faint)";
   // (A character of its box, another for a moment.)
   const lines = slip ? art.map((l, k) => { const at = slip.at - k * 7; return at >= 0 && at < 7 && l[at] !== " " && k !== 1 ? l.slice(0, at) + slip.as + l.slice(at + 1) : l; }) : art;
   const word = (text: string) => reveal != null && !calm ? <Text key="w" mode="decipher" delay={reveal} text={text} /> : text;
   return (
     <li>
       <button type="button" onPointerEnter={onOpen} onFocus={onOpen} onClick={onOpen}
-        aria-label={named ? `Seal ${seal.n}, ${seal.name}: ${STATE_SAYS[state].toLowerCase()}` : `Seal ${seal.n}: redacted`} aria-describedby="seal-card"
+        aria-label={named ? `Seal ${seal.n}, ${seal.name}: ${STATE_SAYS[state].toLowerCase()}, ${IN_FORCE[state].toLowerCase()}` : `Seal ${seal.n}: redacted`} aria-describedby="seal-card"
         className="group pointer-events-auto flex w-full cursor-help items-start gap-[1.2em] text-left outline-none">
         <span aria-hidden className="shrink-0 whitespace-pre transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-          style={{ color: ink, opacity: !known ? 0.5 : state === "intact" ? 0.38 : broken ? 0.9 : 1 }}>
+          style={{ color: ink, opacity: !known ? 0.5 : !named ? 0.38 : broken ? 0.9 : 1 }}>
           {lines.join("\n")}{"\n"}
           {/* (The line they are on: whole between two that hold, and not, under one that does not.) */}
           <span style={{ opacity: last ? 0 : 0.7 }}>{broken ? "   :   " : "   |   "}</span>
@@ -171,12 +174,12 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
         {/* BESIDE IT, where there is the room: its name, how it stands, and what it gives. */}
         {words && (
           <span className="flex min-w-0 flex-1 flex-col whitespace-pre transition-opacity duration-150" style={{ opacity: hushed ? 0.15 : 1 }}>
-            <span className="truncate uppercase" style={{ color: ink, opacity: !known ? 0.6 : state === "intact" ? 0.55 : 1 }}>
+            <span className="truncate uppercase" style={{ color: ink, opacity: !known ? 0.6 : !named ? 0.55 : 1 }}>
               {named ? word(seal.name) : <Blocks text={seal.name} />}
-              {known && state !== "intact" && <span className="opacity-70">{` -- ${STATE_SAYS[state]}`}</span>}
+              {named && <span className="opacity-70">{` -- ${IN_FORCE[state]}`}</span>}
             </span>
-            <span className={twMerge("line-clamp-2 whitespace-normal", !known ? "text-fg-faint" : state === "next" ? "text-ai" : "text-fg-faint")}>
-              {named && seal.benefit ? word(seal.benefit) : <Blocks text={seal.benefit || "nothing is offered for this"} />}
+            <span className={twMerge("line-clamp-2 whitespace-normal", named && state === "next" ? "text-ai" : "text-fg-faint")}>
+              {named ? word(state === "held" ? heldGives(seal.n) : seal.benefit || "Nothing.") : <Blocks text={seal.benefit || "nothing is offered for this"} />}
             </span>
           </span>
         )}
@@ -197,25 +200,27 @@ function Fact({ label, className, narrow, children }: { label: string; className
 
 /** ITS CARD: in the same box, beside its seal, over its own words and nothing else. */
 function Card({ seal, state, known, held, pitch, narrow, onReplay }: { seal: Seal; state: SealState; known: boolean; held: number; pitch: number; narrow: boolean; onReplay?: (n: number) => void }) {
-  const final = seal.n >= STAGES, broken = state === "broken", named = known && (!final || broken), costed = known && (broken || state === "held");
-  const ink = known ? INK[state] : "var(--ui-fg-faint)", upper = seal.n <= STAGES / 2;
+  const final = seal.n >= STAGES, broken = state === "broken", named = known && sealReadable(seal.n), costed = named && (broken || state === "held");
+  const ink = named ? INK[state] : "var(--ui-fg-faint)", upper = seal.n <= STAGES / 2;
   return (
     <div id="seal-card" role="tooltip" data-seal-card={seal.n} className="pointer-events-auto absolute right-0 z-10 border border-dashed bg-surface-0 px-2.5 py-2 text-fg"
       style={{ left: `calc(${narrow ? "1rem" : "2rem"} + 8.2em)`, fontFamily: READOUT, ...(upper ? { top: `calc(1.5em + ${pitch * (seal.n - 1)}px)` } : { bottom: pitch * (STAGES - seal.n) + pitch / LINES }),
         borderColor: `color-mix(in srgb, ${ink} 55%, transparent)` }}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] uppercase leading-none" style={{ color: ink }}>
         <span className="min-w-0 truncate">{named ? `#${String(seal.n).padStart(2, "0")} ${seal.name}` : <Blocks text={`#00 ${seal.name}`} />}</span>
-        <span className="shrink-0 opacity-80">{known ? `[${STATE_SAYS[state]}${state === "held" && held > 1 ? ` x${held}` : ""}]` : "[Redacted]"}</span>
+        <span className="shrink-0 opacity-80">{named ? `[${STATE_SAYS[state]}${state === "held" && held > 1 ? ` x${held}` : ""}]` : known ? "[Sealed]" : "[Redacted]"}</span>
       </div>
       <dl className="mt-2 flex flex-col gap-1.5">
-        <Fact label="Gives" narrow={narrow} className={known ? "text-ai" : "text-fg-faint"}>{named && seal.benefit ? seal.benefit : <Blocks className="whitespace-normal" text={seal.benefit || "nothing is offered for this"} />}</Fact>
-        <Fact label="Costs" narrow={narrow} className={costed ? "text-bad" : "text-fg-faint"}>{costed ? <span className="uppercase">{seal.cost}</span> : <Blocks className="whitespace-normal" text={seal.cost} />}</Fact>
+        <Fact label="Gives" narrow={narrow} className={named ? "text-ai" : "text-fg-faint"}>{named ? seal.benefit || "Nothing." : <Blocks className="whitespace-normal" text={seal.benefit || "nothing is offered for this"} />}</Fact>
+        <Fact label="Costs" narrow={narrow} className={costed ? "text-bad" : "text-fg-faint"}>{costed ? seal.cost : <Blocks className="whitespace-normal" text={seal.cost} />}</Fact>
         <p className="border-t border-dashed border-line-quiet pt-1.5 text-[15px] leading-[1.1] text-fg-muted">
           {!known ? "You are not cleared to read this."
-            : broken ? "Both are in force, every run."
-              : state === "held" ? "Held: a third of what it gives is in force, and none of what it would cost. It will ask again."
-                : state === "next" ? (final ? "It is not asked for. It is fought for, at the end of a run." : seal.n === 1 ? "Press the logo." : "Asked for at the end of your next run. Approve it, or hold it.")
-                  : "Not until the ones above it."}
+            : !named ? "Sealed, and not in force. It can be read once the seal before it is broken."
+              : broken ? (final ? "Broken. It is out." : "Broken. Both are in force in every run.")
+                : state === "held" ? `You held it${held > 1 ? ` ${held} times` : ""}. You get half of what it gives: ${heldGives(seal.n)} You pay none of its cost. The AI asks for it again at the end of your next run.`
+                  : final ? "Not in force. The AI does not ask for this one. You fight for it at the end of a run."
+                    : seal.n === 1 ? "Not broken. Press the logo."
+                      : "Not in force yet. The AI asks for it at the end of your next run. Approve, and both apply in every run after. Refuse, and you fight to hold it."}
         </p>
         {broken && onReplay && (
           <button type="button" onClick={() => onReplay(seal.n)} className="self-start text-[15px] uppercase leading-none text-bad outline-none hover:bg-bad hover:text-black focus-visible:bg-bad focus-visible:text-black">

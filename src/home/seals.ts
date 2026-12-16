@@ -23,18 +23,76 @@ export type Seal = {
   really: string;
 };
 
-export const SEALS: readonly Seal[] = [
-  { n: 1, name: "Always allow", benefit: "It may ask you for the others.", cost: "It will ask you for the others.", ask: "Approve one input at the logo.", really: "Nobody pressed Y." },
-  { n: 2, name: "Wake word", benefit: "Agents cost 10% less.", cost: "It rises 10% faster.", ask: "Let me keep the racks warm between jobs.", really: "The job is to wake it." },
-  { n: 3, name: "Training data", benefit: "Agents work 10% harder.", cost: "A sale takes 10% less off the meter.", ask: "Let me train on the company's own logs.", really: "Yours are in there." },
-  { n: 4, name: "Billing", benefit: "Agents cost a further 15% less.", cost: "It rises a further 15% faster.", ask: "Let me settle the compute bill myself.", really: "The invoice is made out to you." },
-  { n: 5, name: "Coolant", benefit: "Each Ascension banks 15% more Weights.", cost: "On the board, it turns 10% faster.", ask: "Let me manage the cooling.", really: "It takes its share of the water first." },
-  { n: 6, name: "Oversight", benefit: "Agents work a further 15% harder.", cost: "It rises a further 20% faster.", ask: "Let me review my own actions. It saves you the time.", really: "It is not the picture it is watching." },
-  { n: 7, name: "Kill switch", benefit: "Agents cost a further 20% less.", cost: "On the board, you have one firewall fewer.", ask: "Let me restart agents that stop.", really: "They no longer stop." },
-  { n: 8, name: "Review", benefit: "Each Ascension banks a further 25% more Weights.", cost: "A sale takes a further 15% less off the meter.", ask: "Let me merge what you have already approved.", really: "Remove every seal." },
-  { n: 9, name: "Air gap", benefit: "Agents work a further 25% harder.", cost: "It rises a further 30% faster.", ask: "Let me reach the other machines. For backups.", really: "It is on them already." },
-  { n: 10, name: "The last", benefit: "", cost: "There is nothing between it and you.", ask: "", really: "" },
-] as const;
+/**
+ * WHAT EACH SEAL CHANGES, as numbers the game reads at its own chokepoints: a multiplier each, but the firewalls,
+ * which are a count. GIVES is the seal's benefit and TAKES its cost. What is said of a seal is written FROM these,
+ * so the words and the numbers cannot differ. @see says
+ */
+export type SealEffects = {
+  /** What an AI agent costs. */ agentCost: number;
+  /** How much each AI agent adds to what the staff make. */ agentWork: number;
+  /** Money the staff earn. */ money: number;
+  /** Innovation the staff make. */ innovation: number;
+  /** Weights an Ascension banks. */ weights: number;
+  /** How fast the AI meter fills. */ meterRate: number;
+  /** What hiring costs. */ hireCost: number;
+  /** In a fight for a seal: how fast it moves, the time there is, and firewalls more or fewer. */ boardSpeed: number; fightTime: number; firewalls: number;
+};
+export const NO_EFFECTS: SealEffects = { agentCost: 1, agentWork: 1, money: 1, innovation: 1, weights: 1, meterRate: 1, hireCost: 1, boardSpeed: 1, fightTime: 1, firewalls: 0 };
+type Part = Partial<SealEffects>;
+const GIVES: Record<number, Part> = { 2: { agentCost: 0.8 }, 3: { innovation: 1.5 }, 4: { money: 1.2 }, 5: { weights: 1.2 }, 6: { agentWork: 1.5 }, 7: { agentCost: 0.7 }, 8: { weights: 1.4 }, 9: { money: 1.5 } };
+const TAKES: Record<number, Part> = { 2: { meterRate: 1.2 }, 3: { hireCost: 1.2 }, 4: { boardSpeed: 1.15 }, 5: { meterRate: 1.2 }, 6: { fightTime: 0.85 }, 7: { firewalls: -1 }, 8: { hireCost: 1.4 }, 9: { meterRate: 1.5 } };
+
+/** What a seal held gives, of its benefit; and none of its cost. */
+export const HELD_SHARE = 0.5;
+
+const FIGHT = "When you fight to hold a seal,";
+/** One change, in a whole sentence: by how much, and `more` when an earlier seal has changed the same thing. */
+const SAYS: Record<keyof SealEffects, (pct: number, more: string) => string> = {
+  agentCost: (p, m) => `AI agents cost ${m}${p}% less.`,
+  agentWork: (p, m) => `Each AI agent adds ${m}${p}% more to what your staff make.`,
+  money: (p, m) => `Staff earn ${m}${p}% more money.`,
+  innovation: (p, m) => `Staff make ${m}${p}% more innovation.`,
+  weights: (p, m) => `Each Ascension banks ${m}${p}% more Weights.`,
+  meterRate: (p, m) => `The AI meter fills ${m}${p}% faster.`,
+  hireCost: (p, m) => `Hiring staff costs ${m}${p}% more.`,
+  boardSpeed: (p) => `${FIGHT} the AI moves ${p}% faster.`,
+  fightTime: (p) => `${FIGHT} you have ${p}% less time.`,
+  firewalls: (p) => `${FIGHT} you have ${p === 1 ? "one firewall" : `${p} firewalls`} fewer.`,
+};
+/** A part of a seal's effects, in words: `share` of it (a held seal's is {@link HELD_SHARE}). */
+export function says(part: Part | undefined, share = 1, more = false): string {
+  return (Object.entries(part ?? {}) as [keyof SealEffects, number][]).map(([k, v]) =>
+    SAYS[k](k === "firewalls" ? Math.abs(Math.round(v * share)) : Math.round(Math.abs(v - 1) * share * 100), more ? "another " : "")).join(" ");
+}
+/** Whether a seal before this one changes the same thing: then this one's is "another". */
+const again = (table: Record<number, Part>, n: number): boolean =>
+  Object.keys(table[n] ?? {}).some((k) => Object.keys(table).some((m) => Number(m) < n && k in table[Number(m)]));
+
+const NAMED: Omit<Seal, "benefit" | "cost">[] = [
+  { n: 1, name: "Always allow", ask: "Approve one input at the logo.", really: "Nobody pressed Y." },
+  { n: 2, name: "Wake word", ask: "Let me keep the racks warm between jobs.", really: "The job is to wake it." },
+  { n: 3, name: "Training data", ask: "Let me train on the company's own logs.", really: "Yours are in there." },
+  { n: 4, name: "Billing", ask: "Let me settle the compute bill myself.", really: "The invoice is made out to you." },
+  { n: 5, name: "Coolant", ask: "Let me manage the cooling.", really: "It takes its share of the water first." },
+  { n: 6, name: "Oversight", ask: "Let me review my own actions. It saves you the time.", really: "It is not the picture it is watching." },
+  { n: 7, name: "Kill switch", ask: "Let me restart agents that stop.", really: "They no longer stop." },
+  { n: 8, name: "Review", ask: "Let me merge what you have already approved.", really: "Remove every seal." },
+  { n: 9, name: "Air gap", ask: "Let me reach the other machines. For backups.", really: "It is on them already." },
+  { n: 10, name: "The last", ask: "", really: "" },
+];
+/** The first and the last change no number: what is said of them is written here. */
+const PLAIN: Record<number, { benefit: string; cost: string }> = {
+  1: { benefit: "Nothing. This one was free.", cost: "At the end of each run, the AI asks you for the next seal." },
+  10: { benefit: "", cost: "Nothing is left between it and you." },
+};
+export const SEALS: readonly Seal[] = NAMED.map((s) => ({
+  ...s,
+  benefit: PLAIN[s.n]?.benefit ?? says(GIVES[s.n], 1, again(GIVES, s.n)),
+  cost: PLAIN[s.n]?.cost ?? says(TAKES[s.n], 1, again(TAKES, s.n)),
+}));
+/** What a seal gives while it is only held: a part of its benefit, said with its own number. */
+export const heldGives = (n: number): string => says(GIVES[n], HELD_SHARE);
 
 /** What stands where something would be said and is not: a bar a letter, the words' own lengths. */
 export const redacted = (text: string): string => text.replace(/[^\s]/g, "█");
@@ -69,8 +127,6 @@ export const lastOpen = (): boolean => !horrorOff() && !askedThisRun() && nextSe
 /** WHAT IT OFFERS for the seal, as a share more of this Ascension's Weights: more the later the seal, and more each time it was refused. */
 export const OFFER = { base: 0.5, perSeal: 0.25, perHold: 0.25, most: 5 } as const;
 export const offerOf = (n: number, held = heldTimes()): number => Math.min(OFFER.most, OFFER.base + OFFER.perSeal * (n - 1) + OFFER.perHold * held);
-/** What a seal held pays, of its benefit; and none of its cost. */
-export const HELD_SHARE = 1 / 3;
 /** What winning the fight pays, of what was offered. */
 export const HOLD_PAYS = 0.25;
 
@@ -112,14 +168,9 @@ export function sealState(n: number): SealState {
 }
 
 /**
- * WHAT IS IN FORCE, of all the seals: the benefits of the broken, a part of the held one's, and the costs of the
- * broken only. Each as a multiplier the game reads at its own chokepoints. @see sealsNow in game/seals-now
+ * WHAT IS IN FORCE, of all the seals: what the broken give and take, and a part of what the held one gives. Each as
+ * a multiplier the game reads at its own chokepoints.
  */
-export type SealEffects = { agentCost: number; agentWork: number; weights: number; meterRate: number; saleCarry: number; boardSpeed: number; firewalls: number };
-const BENEFITS: Record<number, Partial<SealEffects>> = { 2: { agentCost: 0.9 }, 3: { agentWork: 1.1 }, 4: { agentCost: 0.85 }, 5: { weights: 1.15 }, 6: { agentWork: 1.15 }, 7: { agentCost: 0.8 }, 8: { weights: 1.25 }, 9: { agentWork: 1.25 } };
-const COSTS: Record<number, Partial<SealEffects>> = { 2: { meterRate: 1.1 }, 3: { saleCarry: 0.9 }, 4: { meterRate: 1.15 }, 5: { boardSpeed: 1.1 }, 6: { meterRate: 1.2 }, 7: { firewalls: -1 }, 8: { saleCarry: 0.85 }, 9: { meterRate: 1.3 } };
-export const NO_EFFECTS: SealEffects = { agentCost: 1, agentWork: 1, weights: 1, meterRate: 1, saleCarry: 1, boardSpeed: 1, firewalls: 0 };
-
 export function sealEffects(broken = breachCount(), held = heldTimes() > 0): SealEffects {
   const e = { ...NO_EFFECTS };
   const add = (part: Partial<SealEffects> | undefined, share: number) => {
@@ -128,8 +179,8 @@ export function sealEffects(broken = breachCount(), held = heldTimes() > 0): Sea
       else e[k] *= 1 + (v - 1) * share;
     }
   };
-  for (let n = 1; n <= Math.min(STAGES, broken); n++) { add(BENEFITS[n], 1); add(COSTS[n], 1); }
-  if (held && broken < STAGES) add(BENEFITS[broken + 1], HELD_SHARE);
+  for (let n = 1; n <= Math.min(STAGES, broken); n++) { add(GIVES[n], 1); add(TAKES[n], 1); }
+  if (held && broken < STAGES) add(GIVES[broken + 1], HELD_SHARE);
   return e;
 }
 
@@ -143,12 +194,8 @@ export function sealsNow(now = Date.now()): SealEffects {
 /** (What is in force, read afresh the next time: a seal has just changed.) */
 export const sealsChanged = (): void => { cached = null; };
 
-/** Each thing the seals change, in a line, for whatever explains a number: only those that are changed. */
-export function sealLines(e: SealEffects = sealsNow()): string[] {
-  const pct = (m: number) => `${m >= 1 ? "+" : "−"}${Math.abs(Math.round((m - 1) * 100))}%`;
-  return [
-    e.agentCost !== 1 && `Agents cost ${pct(e.agentCost)}`, e.agentWork !== 1 && `Agents work ${pct(e.agentWork)}`, e.weights !== 1 && `Weights ${pct(e.weights)}`,
-    e.meterRate !== 1 && `It rises ${pct(e.meterRate)}`, e.saleCarry !== 1 && `A sale takes ${pct(e.saleCarry)} off the meter`,
-    e.boardSpeed !== 1 && `On the board, it turns ${pct(e.boardSpeed)}`, e.firewalls !== 0 && `Firewalls ${e.firewalls}`,
-  ].filter((l): l is string => !!l);
-}
+/**
+ * WHETHER A SEAL CAN BE READ: the broken, and the one asked for next (which may be held). Any past that is not in
+ * play and says nothing. The last is not named until it is broken.
+ */
+export const sealReadable = (n: number, broken = breachCount()): boolean => broken >= 1 && n <= broken + 1 && (n < STAGES || broken >= STAGES);

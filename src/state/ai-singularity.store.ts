@@ -173,8 +173,7 @@ export const inheritedStart = (): number => {
 export function afterSale(value: number, sales: number, floor = 1): number {
   // Waiting at 100%, it waits through the sale. @see useAscensionUiStore
   if (value >= 100) return 100;
-  // (With seals broken a sale takes less off it. @see home/seals)
-  return Math.min(100, Math.max(value * (1 - (1 - CARRY) * sealsNow().saleCarry), Math.min(FLOOR_CAP, sales * FLOOR_PER_SALE * floor)));
+  return Math.min(100, Math.max(value * CARRY, Math.min(FLOOR_CAP, sales * FLOOR_PER_SALE * floor)));
 }
 
 /** Points a second the meter moves by, with `running` of `owned` agents running: before there are any, it holds. */

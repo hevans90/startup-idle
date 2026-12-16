@@ -1,7 +1,7 @@
 /**
  * THE FIGHT FOR A SEAL: the shutdown's board, with a rule of the seal's own. Held, the seal is kept; lost, it is
- * broken, and nothing is paid for it. What the broken seals cost is here too — it turns the faster, there are
- * fewer firewalls — and each time a seal has been held it is harder to hold. The last has every rule, a part of
+ * broken, and nothing is paid for it. What the broken seals cost is here too — it turns the faster, there is
+ * less time, there are fewer firewalls — and each time a seal has been held it is harder to hold. The last has every rule, a part of
  * them from the start and the rest as its breakers are cut. Pure. @see ShutdownPuzzle, home/seals
  */
 import { NO_EFFECTS, sealOf, type SealEffects } from "../home/seals";
@@ -70,6 +70,8 @@ export function fightOf(seal: number, held = 0, e: SealEffects = NO_EFFECTS): Fi
   if (n === 9) { f.seconds = Math.round(SECONDS * 0.7); f.surge = 4; }
   // THE LAST: all of it, a part at a time.
   if (n === 10) Object.assign(f, { wakes: ON, reads: ON, budget: BUDGET.last, coolant: 35, fog: 1, review: 1, pairs: 2, surge: 3, seconds: Math.round(SECONDS * 1.2) });
+  // (And what the broken seals cost: less time.)
+  f.seconds = Math.round(f.seconds * e.fightTime);
   return f;
 }
 

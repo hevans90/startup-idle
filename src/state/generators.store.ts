@@ -22,6 +22,7 @@ import { sponsorEffects } from "../game/sponsors";
 import { cultureNow } from "../game/culture-now";
 import { useGenerationStore } from "./generation.store";
 import { fusionNow } from "../game/fusion";
+import { sealsNow } from "../home/seals";
 import {
   calcGeneratorIncome,
   calcGeneratorPerSecond,
@@ -573,11 +574,11 @@ export const useGeneratorStore = create<GeneratorState>()(
           // THE DICE: Hallucination's cards, rolled this minute. @see hallucination
           const dice = culture.hallucination(get().employeeManagement.deck, Date.now(), e);
           // AND THE WONDERS standing on the map, its R&D labs, and the AI
-          // agents running in its racks. @see wonderBonus, labBonus, agentBonus
+          // agents running in its racks; and what the broken seals give. @see wonderBonus, labBonus, agentBonus, home/seals
           return {
-            money: e.output * rules.money * dice.money * here * atDesks * atHome * wonderBonus("money") * trainedAgentBonus() * fusionNow().incomeMult * questIncomeMult(),
+            money: e.output * rules.money * dice.money * here * atDesks * atHome * wonderBonus("money") * trainedAgentBonus() * fusionNow().incomeMult * questIncomeMult() * sealsNow().money,
             // And the slop refineries, by how busy they are. @see game/processors
-            innovation: e.innovation * rules.innovation * dice.innovation * here * atDesks * atHome * wonderBonus("innovation") * labBonus() * refineryBonus(),
+            innovation: e.innovation * rules.innovation * dice.innovation * here * atDesks * atHome * wonderBonus("innovation") * labBonus() * refineryBonus() * sealsNow().innovation,
           };
         },
 
