@@ -23,6 +23,12 @@ import { useQuestStore } from "../../state/quest.store";
 import { useSessionStore } from "../../state/session.store";
 import { startFixture, useWorldStore } from "../../state/world.store";
 import { setTownCaps } from "../agents/town";
+import { guardNeed } from "../../game/compute";
+import { DATASETS, MAX_SKILL, type DatasetId } from "../../game/training";
+import { STAGES } from "../../home/breach-art";
+import { breachCount } from "../../home/breaches";
+import { noteDiffRead } from "../../home/seals";
+import { useTrainingStore } from "../../state/training.store";
 
 /** The `bigtown` stress scene's people: enough to fill its houses. @see buildBigTown */
 export const BIGTOWN_STAFF = { intern: 20_000, vibe_coder: 9_000, "10x_dev": 4_000 } as const;
@@ -66,6 +72,17 @@ export const FIXTURE_METER = 45;
  * answered with an apology: Contain on the card, its grievances in the talk.
  * With `&book=2` to `&book=5`, the end of that book instead, the one before
  * closed on `&legacy=`.
+ *
+ * AND THE SEAL IT BREAKS, with the run that breaks it — what it reads and talks of as it goes, and what can be
+ * said back to it. @see breachBeats
+ *   `&seal=N`         the seal asked for is the Nth, 1 to 10: the ones before it broken already.
+ *   `&containment=P`  containment starts at P%, with enough agents on oversight to keep it at least there: it rises to
+ *                     the next level that many hold (a third at a time, with sixteen agents).
+ *   `&guard=P`        P% of the agents on oversight instead, containment left to follow them.
+ *   `&skills=N`       the model has learned N skill levels.
+ *   `&read=1`         the seal's diff has been read to its last line.
+ *   `&shutdowns=N`    as above: it has been switched off.
+ * So `?fixture=ascension&seal=10&containment=80&skills=3&shutdowns=1&read=1` is the last seal with nothing shut to say.
  * @see NegotiationScreen
  */
 function seedAscension(): void {
@@ -125,10 +142,33 @@ function seedAscension(): void {
     useGenerationStore.setState((g) => ({ log: { ...g.log, shutdowns } }));
     useQuestStore.setState((q) => ({ chapters: { ...q.chapters, "cold-start": 0 }, flags: [...q.flags, "dark:apologised"] }));
   }
+  seedSealRun(params);
   useAiSingularityStore.setState({ value: 100 });
   const had = useVapeAchievementsStore.getState().unlockedAchievementIds;
   const met = achievementsNewlyMet(buildAchievementContext(), new Set(had)).map((a) => a.id);
   useVapeAchievementsStore.setState({ unlockedAchievementIds: [...had, ...met] });
+}
+
+/** THE SEAL TO BE BROKEN, and the run that breaks it, as the address says. (All of it in the fixture's own copy of what is kept. @see fixture-sandbox) */
+function seedSealRun(params: URLSearchParams): void {
+  const pct = (name: string) => (params.has(name) ? Math.max(0, Math.min(100, Number(params.get(name)) || 0)) / 100 : null);
+  const seal = params.has("seal") ? Math.max(1, Math.min(STAGES, Math.floor(Number(params.get("seal")) || 1))) : null;
+  if (seal !== null) window.localStorage.setItem("home-breaches", String(seal - 1));
+  if (params.get("read") === "1") noteDiffRead(seal ?? breachCount() + 1);
+  const containment = pct("containment"), guard = pct("guard");
+  if (containment !== null || guard !== null) {
+    // (Oversight to hold it where it is put: as many agents as that takes, and half of one over, for the rounding.)
+    const holds = Math.min(1, (Math.ceil((containment ?? 0) * guardNeed(FIXTURE_AGENTS)) + 0.5) / FIXTURE_AGENTS);
+    useAgentsStore.setState({ containment: containment ?? 0, guard: guard ?? (containment ? holds : 0), train: 0 });
+  }
+  const levels = Math.max(0, Math.floor(Number(params.get("skills")) || 0));
+  if (levels > 0) {
+    // (Its sets filled in their order, each as far as one goes.)
+    let left = levels;
+    const skills: Partial<Record<DatasetId, number>> = {};
+    for (const d of DATASETS) { const n = Math.min(MAX_SKILL, left); if (n <= 0) break; skills[d.id] = n; left -= n; }
+    useTrainingStore.setState({ skills });
+  }
 }
 
 /**
