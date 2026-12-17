@@ -28,6 +28,7 @@ import { TEAR_BEATS } from "../home/breach-manifest";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
 import type { BreachRead } from "../game/breach-talk";
 import { BreachTalk } from "./breach-talk";
+import { holdRender } from "../world/render-hold";
 
 import "@fontsource/vt323/latin-400.css";
 
@@ -252,6 +253,14 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const coming = stage >= STAGES && faceK >= COMES_AT && faceK < 1, looking = stage >= STAGES && phase === "face" && faceK >= 1;
   useEffect(() => { if (coming) breachSfx("approach", 1, (1 - COMES_AT) * face); }, [coming, face]);
   useEffect(() => { if (looking) { hushSwells(); breachSfx("after", 1, lingerSeconds(stage)); } }, [looking, stage]);
+
+  // NOTHING UNDER THE DARK IS DRAWN: behind the black the game is still there — its map, the whole screen, drawn
+  // every frame for nobody — and that, with this over it, is more than a screen can keep up with. While it is
+  // black the map's drawing is held, and let go before it can be seen again. @see holdRender
+  // And the page is not to be scrolled for as long as any of this is up. @see index.css breach-on
+  const blacked = phase === "face" && !back;
+  useEffect(() => { document.body.classList.add("breach-on"); return () => document.body.classList.remove("breach-on"); }, []);
+  useEffect(() => (blacked ? holdRender() : undefined), [blacked]);
 
   const root = useRef<HTMLDivElement>(null);
   const clear = useClear(keep, root);

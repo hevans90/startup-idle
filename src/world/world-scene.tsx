@@ -451,6 +451,7 @@ import { lateralStrokePlan, sewerStrokePlan } from "./sewers/tool";
 import { busiestNode } from "./sewers/flow";
 import type { SewerPlan } from "./sewers/lay";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
+import { onRenderHold, renderHeld } from "./render-hold";
 
 // Required: <pixiContainer> is only a known element once Container is
 // registered with @pixi/react, and without it `rootRef` never populates.
@@ -5054,6 +5055,17 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     };
     app.ticker.add(up, null, UPDATE_PRIORITY.LOW + 1);
     return () => { app.ticker.remove(up, null); };
+  }, [app]);
+  // HELD, while the whole screen is covered: its clock stopped, nothing drawn; started again when it is let go. @see holdRender
+  useEffect(() => {
+    let stopped = false;
+    const sync = () => {
+      if (renderHeld()) { if (app.ticker?.started) { app.ticker.stop(); stopped = true; } }
+      else if (stopped) { stopped = false; app.ticker?.start(); }
+    };
+    sync();
+    const off = onRenderHold(sync);
+    return () => { off(); if (stopped) app.ticker?.start(); };
   }, [app]);
 
   void app;

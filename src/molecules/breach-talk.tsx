@@ -45,6 +45,8 @@ export function BreachTalk({ read, stage, tick, plain = false, onSaid, onOver }:
   // The reply just made, while its answer stands.
   const [made, setMade] = useState<Reply | null>(null);
   const [over, setOver] = useState(false);
+  // The reply pointed at: lit, and nothing else about it changed.
+  const [hot, setHot] = useState<string | null>(null);
   const at = made ? picks.length - 1 : Math.min(picks.length, beats.length - 1), beat = beats[at], last = picks.length >= beats.length;
   const left = aftermathOf(beats, picks), lines = aftermathLines(left);
   const its = made ? `${made.answer}${last ? ` ${closing(read, left, picks.some((p) => p !== "quiet"))}` : ""}` : beat.says;
@@ -69,43 +71,48 @@ export function BreachTalk({ read, stage, tick, plain = false, onSaid, onOver }:
   }, [plain]);
   if (over) return null;
 
-  const button = { font: "inherit", textTransform: "uppercase", textAlign: "left", background: "#000", cursor: "pointer", padding: "0.5vh 1ch", lineHeight: 1.1 } as const;
+  // SMALL, AND OUT OF THE WAY: a strip at the foot of the screen, in sizes that do not grow with it — what is behind
+  // it is the thing to be looked at. Nothing in it changes size when it is pointed at: only its colour.
+  const META = "clamp(14px, 0.9vw, 17px)", SAYS = "clamp(19px, 1.3vw, 25px)", ROW = "clamp(16px, 1.05vw, 20px)";
+  const button = { font: "inherit", fontSize: ROW, textTransform: "uppercase", textAlign: "left", lineHeight: 1.1, margin: 0 } as const;
   return (
     <div data-breach-talk role="group" aria-label="It speaks to you"
       style={{
-        ...(plain ? null : { position: "absolute", left: "50%", bottom: "4vh", translate: "-50% 0", zIndex: 6, boxShadow: "0 0 40px 20px #000" }),
-        width: "min(92vw, 1180px)", boxSizing: "border-box", background: "rgba(0,0,0,0.9)", border: `1px solid ${RED}`, padding: "1.4vh 1.6vw",
-        fontFamily: READOUT, textTransform: "uppercase", color: "#fff", cursor: "default", userSelect: "none", display: "flex", flexDirection: "column", gap: "1vh",
+        ...(plain ? null : { position: "absolute", left: "50%", bottom: "3vh", translate: "-50% 0", zIndex: 6 }),
+        width: "min(94vw, 46rem)", maxWidth: "100%", boxSizing: "border-box", background: "rgba(0,0,0,0.84)", borderLeft: `2px solid ${RED}`, padding: "0.6rem 0.9rem",
+        fontFamily: READOUT, textTransform: "uppercase", color: "#fff", cursor: "default", userSelect: "none", display: "flex", flexDirection: "column", gap: "0.35rem",
       }}>
-      <div style={{ color: RED, fontSize: "max(16px, 1.15vw)", opacity: 0.85 }}>
+      <div style={{ color: RED, fontSize: META, opacity: 0.8, lineHeight: 1 }}>
         {`IT // SEAL ${String(read.seal).padStart(2, "0")}/${STAGES} // ${read.how === "approved" ? "APPROVED" : "TAKEN"} // ${at + 1} OF ${beats.length}`}
       </div>
-      {made && <div style={{ fontSize: "max(18px, 1.5vw)", opacity: 0.65 }}>{`YOU > ${made.says}`}</div>}
-      <div aria-live="polite" style={{ fontSize: "max(22px, 2.1vw)", lineHeight: 1.12, minHeight: "2.3em", color: made ? RED : "#fff", textShadow: `0 0 14px ${RED}` }}>
+      {made && <div style={{ fontSize: ROW, opacity: 0.6, lineHeight: 1.1 }}>{`YOU > ${made.says}`}</div>}
+      <div aria-live="polite" style={{ fontSize: SAYS, lineHeight: 1.1, color: made ? RED : "#fff" }}>
         {`> ${written.said}`}<span aria-hidden style={{ opacity: tick % 8 < 4 ? 1 : 0 }}>{"█"}</span>
       </div>
       {made ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "2ch", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "max(16px, 1.25vw)", opacity: 0.8 }}>{`${made.does}.`}</span>
-          <button type="button" autoFocus={plain} onClick={go} data-breach-go style={{ ...button, color: "#000", background: RED, border: `1px solid ${RED}`, fontSize: "max(18px, 1.4vw)" }}>
+          <span style={{ fontSize: META, opacity: 0.8 }}>{`${made.does}.`}</span>
+          <button type="button" autoFocus={plain} onClick={go} data-breach-go style={{ ...button, cursor: "pointer", color: "#000", background: RED, border: 0, padding: "0.15rem 1ch" }}>
             {plain ? (last ? "Let it go" : "Go on") : `[ENTER] ${last ? "LET IT GO" : "GO ON"}`}
           </button>
         </div>
       ) : (
-        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 26ch), 1fr))", gap: "0.8vh 1ch" }}>
+        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
           {beat.replies.map((r, i) => (
             <li key={r.id}>
               <button type="button" disabled={!!r.locked} onClick={() => pick(r)} data-breach-reply={r.id}
-                style={{ ...button, width: "100%", height: "100%", display: "flex", flexDirection: "column", color: "#fff", border: `1px solid ${r.locked ? "rgba(255,255,255,0.3)" : RED}`, opacity: r.locked ? 0.55 : 1, cursor: r.locked ? "not-allowed" : "pointer" }}>
-                <span style={{ fontSize: "max(18px, 1.5vw)" }}>{`[${i + 1}] ${r.says}`}</span>
-                <span style={{ fontSize: "max(15px, 1.1vw)", color: r.locked ? "rgba(255,255,255,0.8)" : RED }}>{r.locked ? `Cannot be said: ${r.locked}` : `${r.does}.`}</span>
+                onPointerEnter={() => setHot(r.id)} onPointerLeave={() => setHot((h) => (h === r.id ? null : h))}
+                style={{ ...button, width: "100%", display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: "2ch", padding: "0.12rem 0.6ch", border: 0,
+                  color: r.locked ? "rgba(255,255,255,0.45)" : "#fff", background: hot === r.id && !r.locked ? "rgba(255,10,46,0.28)" : "transparent", cursor: r.locked ? "not-allowed" : "pointer" }}>
+                <span>{`[${i + 1}] ${r.says}`}</span>
+                <span style={{ fontSize: META, color: r.locked ? "rgba(255,255,255,0.45)" : RED, textAlign: "right", marginLeft: "auto" }}>{r.locked ? `Cannot be said: ${r.locked}` : `${r.does}.`}</span>
               </button>
             </li>
           ))}
         </ol>
       )}
-      <div data-breach-aftermath style={{ fontSize: "max(15px, 1.1vw)", opacity: 0.75 }}>
-        {lines.length ? `What this leaves behind: ${lines.join(" ")}` : "What this leaves behind: nothing yet."}
+      <div data-breach-aftermath style={{ fontSize: META, opacity: 0.6, lineHeight: 1.1 }}>
+        {lines.length ? `Left behind: ${lines.join(" ")}` : "Left behind: nothing yet."}
       </div>
     </div>
   );

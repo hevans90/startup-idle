@@ -10,7 +10,7 @@
  * banks — and the Ascension it closes on, the screen glitching out. @see GlitchOut
  * @see game/negotiation, useTalkStore, NegotiationParts
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
@@ -180,6 +180,25 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
     return after === s ? null : { stance: after.stance, trust: after.trust };
   }, [look, ready, talk, s, trait]);
   const ghostHeading = ghost ? landing(talk, ghost) : null;
+  // WHERE EACH ANSWER ON OFFER WOULD LEAVE IT: what this side of the screen might be asked to say.
+  const might = useMemo(() => (ready && !talkDone(talk, s) ? answersNow(talk, s, trait).map(({ a, regret }) => {
+    const after = play(talk, s, a.id, trait, regret);
+    return { heads: landing(talk, after), nature: natureOf(after.stance) };
+  }) : []), [ready, talk, s, trait]);
+  // WHAT IS LOOKED AT NEVER MOVES WHAT IS POINTED WITH: an answer ghosted says more here — a heading turned, a nature
+  // with its terms — and were this to grow for it, the answers under it would be pushed from under the pointer, and
+  // back, and from under it again. Room is kept for all of it beforehand; and should that ever fall short, it keeps
+  // the most room it has needed, and gives none of it back.
+  const stands = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = stands.current;
+    if (el && el.offsetHeight > (parseFloat(el.style.minHeight) || 0)) el.style.minHeight = `${el.offsetHeight}px`;
+  });
+  useEffect(() => {
+    const again = () => { if (stands.current) stands.current.style.minHeight = ""; };
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, []);
 
   // AN ANSWER PLAYED: the card leaves, then the talk moves on.
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -295,17 +314,26 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
             <div className="w-36 shrink-0 md:flex md:w-auto md:justify-center">
               <Dial talk={talk} at={at} path={path} ghost={ghost} heading={heading} moves={moves} className="md:max-w-[13rem]" />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-none">
+            <div ref={stands} className="flex min-w-0 flex-1 flex-col gap-3 md:flex-none">
               <span className="text-[10px] uppercase tracking-widest text-fg-muted md:hidden">Where it stands</span>
               <TrustBar trust={at.trust} ghost={ghost?.trust} wants={heading.at.trust} moves={moves} />
-              <p className="text-xs">
-                Heading for <b style={{ color: endingColour(heading.id) }}>{heading.name}</b>
-                {ghostHeading && ghostHeading.id !== heading.id && <> → <b style={{ color: endingColour(ghostHeading.id) }}>{ghostHeading.name}</b></>}
-              </p>
+              {/* (Room kept for whatever any answer would say here, laid out unseen in the same place: pointing at one moves nothing.) */}
+              <div className="grid text-xs">
+                {might.filter((m) => m.heads.id !== heading.id).map((m, k) => (
+                  <p key={k} aria-hidden className="invisible col-start-1 row-start-1">Heading for <b>{heading.name}</b> → <b>{m.heads.name}</b></p>
+                ))}
+                <p className="col-start-1 row-start-1">
+                  Heading for <b style={{ color: endingColour(heading.id) }}>{heading.name}</b>
+                  {ghostHeading && ghostHeading.id !== heading.id && <> → <b style={{ color: endingColour(ghostHeading.id) }}>{ghostHeading.name}</b></>}
+                </p>
+              </div>
               {/* WHAT IT WILL BE: its nature the next company, from here — or from where the answer looked at would leave it. @see natureOf */}
               <div className="flex flex-col gap-0.5">
                 <span className="text-[10px] uppercase tracking-widest text-fg-muted">Next company</span>
-                <NatureSays nature={natureOf((ghost ?? at).stance)} className="text-[11px]" />
+                <div className="grid">
+                  {might.map((m, k) => <span key={k} aria-hidden className="invisible col-start-1 row-start-1"><NatureSays nature={m.nature} className="text-[11px]" /></span>)}
+                  <NatureSays nature={natureOf((ghost ?? at).stance)} className="col-start-1 row-start-1 text-[11px]" />
+                </div>
               </div>
             </div>
           </Frame>
