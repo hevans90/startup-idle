@@ -100,7 +100,7 @@ import { groundMode } from "../world/render/ground-mode";
 import { FARM, claimFields, fell, fellingOf, plant, plantable, type Planting } from "../world/vegetation/tend";
 import { dredgeCells } from "../world/boats/quay";
 import { fitsTier, fitting } from "../world/boats/fittings";
-import { agentsOpen } from "../game/agents";
+import { dataCentreBuilt } from "../game/agents";
 import { planNode, planStormDrain, type LateralPlan } from "../world/sewers/lay";
 import { deleteStretch, sameStretch, stretchAt } from "../world/pipes/stretch";
 import { sewersUnderground } from "../world/sewers/convert";
@@ -1410,7 +1410,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const berths = s && !s.build ? structureDef(s.def)?.port?.berths : undefined;
     const f = fitting(fit);
     if (!s || !berths || berth < 0 || berth >= berths || f.id !== fit || !fitsTier(f, berths)) return;
-    if (f.needs === "datacentre" && !agentsOpen()) return;
+    if (f.needs === "datacentre" && !dataCentreBuilt()) return;
     if (f.needs === "sewers" && !sewersOpen()) return;
     const next = Array.from({ length: berths }, (_, k) => fitting(s.fit?.[k]).id as string);
     next[berth] = f.id;

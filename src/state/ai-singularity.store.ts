@@ -15,7 +15,9 @@ import { create } from "zustand";
 import { questMeterMult } from "../game/quests/effects";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { usePrestigeStore } from "./prestige.store";
-import { runningAgents, useAgentsStore } from "./agents.store";
+import { assignment, containmentNow, runningAgents, useAgentsStore } from "./agents.store";
+import { guardNeed, meterGuard, meterPush } from "../game/compute";
+import { useTrainingStore } from "./training.store";
 import { hasMachine, useGenerationStore } from "./generation.store";
 import { useSessionStore } from "./session.store";
 import { useFounderStore } from "./founder.store";
@@ -40,6 +42,8 @@ export const singularityParts = (): { name: string; mult: number }[] => [
   { name: "Rogue", mult: natureLevel("rogue") ? ROGUE_METER : 1 },
   // THE SEALS BROKEN: less holds it. @see home/seals
   { name: "Broken seals", mult: sealsNow().meterRate },
+  // WATCHED: the agents on oversight hold it back. @see game/compute
+  { name: "Containment", mult: meterGuard(containmentNow()) },
 ].filter((p) => Math.abs(p.mult - 1) > 1e-9);
 
 /** Everything that makes the singularity come faster or slower, multiplied. */
@@ -176,10 +180,17 @@ export function afterSale(value: number, sales: number, floor = 1): number {
   return Math.min(100, Math.max(value * CARRY, Math.min(FLOOR_CAP, sales * FLOOR_PER_SALE * floor)));
 }
 
-/** Points a second the meter moves by, with `running` of `owned` agents running: before there are any, it holds. */
-export function singularityRate(running: number, mult = 1, owned = running): number {
-  return running > 0 ? running * RATE_PER_AGENT * mult : owned > 0 ? -DECAY : 0;
+/**
+ * Points a second the meter moves by, with `pushing` agents' worth of push from
+ * `owned` agents: before there are any, it holds; with none pushing — powered
+ * down, or every one on oversight — it sinks.
+ */
+export function singularityRate(pushing: number, mult = 1, owned = pushing): number {
+  return pushing > 0 ? pushing * RATE_PER_AGENT * mult : owned > 0 ? -DECAY : 0;
 }
+
+/** The agents' worth of push on the meter now: those at work and training, and what It holds, harder. @see meterPush */
+export const pushingAgents = (): number => meterPush(assignment());
 
 /**
  * Points a second the meter is MOVING by now, as the tick moves it: nought
@@ -190,7 +201,7 @@ export function meterRate(): number {
   if (!aiAwake()) return 0;
   const cur = Math.min(100, Math.max(0, useAiSingularityStore.getState().value));
   if (cur >= 100) return 0;
-  const rate = singularityRate(runningAgents(), singularityMult(), useAgentsStore.getState().agents);
+  const rate = singularityRate(pushingAgents(), singularityMult(), useAgentsStore.getState().agents);
   if (rate > 0 && meterCap(cur) <= cur) return 0;
   if (rate < 0 && cur <= 0) return 0;
   return rate;
@@ -223,16 +234,22 @@ export const useAiSingularityStore = create<AiSingularityState>()(
       everCompleted: false,
 
       tick: (seconds) => {
-        // HOW HARD THE AGENTS ARE RUN, for the behaviour log. @see BehaviourLog
+        // WHAT THE AGENTS ARE PUT TO, a step of it: the ones training train, the ones watching contain —
+        // the pilot's too, before any Data Centre. @see game/compute
+        const a = assignment();
+        if (a.train > 0) useTrainingStore.getState().work(a.train * seconds);
+        useAgentsStore.getState().step(seconds);
         // ASLEEP, with no Data Centre: nothing moves it. @see aiAwake
         if (!aiAwake()) return;
         const { agents } = useAgentsStore.getState(), running = runningAgents();
-        // Told to keep its hands off, it is logged as held back — the meter's pace is the agents'. @see handsOff
+        // HOW HARD THE AGENTS ARE RUN, for the behaviour log: held back with some powered down, with
+        // it fully watched, or told to keep its hands off. @see BehaviourLog, handsOff
         const held = useSessionStore.getState().aiFocus === "hands-off" && useFounderStore.getState().selectedFounderId !== "model";
-        if (agents > 0) useGenerationStore.getState().recordRunning(seconds, running < agents || held, running);
+        const watched = a.running > 0 && a.guard >= guardNeed(a.running);
+        if (agents > 0) useGenerationStore.getState().recordRunning(seconds, running < agents || held || watched, running);
         // The skill tree's AI Hype passives and AGI-Pilled bring it on faster.
         // And the Quiet Model module, and the founder's fused tempers. @see QUIET_MODEL, game/fusion
-        const rate = singularityRate(running, singularityMult(), agents);
+        const rate = singularityRate(meterPush(a), singularityMult(), agents);
         const cur = Math.min(100, Math.max(0, get().value));
         // THE AI WAITS at 100%, till you begin. @see useAscensionUiStore
         if (cur >= 100) return;

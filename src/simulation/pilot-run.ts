@@ -36,7 +36,7 @@ import { stepCooling } from "../world/projects/cooling";
 import { stepWater } from "../world/water/field";
 import { slopSpilling } from "../game/slop";
 import { runningAgents, useAgentsStore } from "../state/agents.store";
-import { skillOf, useTrainingStore } from "../state/training.store";
+import { skillOf } from "../state/training.store";
 import { structureDef } from "../world/structures/def";
 import { resetAllGameStores } from "./reset-game-stores";
 import { advanceGameplayOneSecond } from "./run-sim";
@@ -174,7 +174,6 @@ export function playCompany(advanceTimersByTime: (ms: number) => void, o: PilotR
       const flows = t % WATER_EVERY === 0;
       if (field) { stepPlumbing(g, field, 1, true, flows); if (flows) stepWater(field, 1); }
       stepCooling(g, runningAgents(), skillOf("river") >= 3, 1);
-      useTrainingStore.getState().tick();
       if (slopSpilling()) { spillFor++; report.spill.seconds++; report.spill.longest = Math.max(report.spill.longest, spillFor); } else spillFor = 0;
       report.seconds = t + 1;
       // WHAT HAPPENED this second.

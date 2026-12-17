@@ -255,7 +255,7 @@ import { buildCost, setRoadsFree } from "../game/build-cost";
 import { useMoneyStore } from "../state/money.store";
 import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { fusionNow } from "../game/fusion";
-import { skillOf, training, useTrainingStore } from "../state/training.store";
+import { skillOf, training } from "../state/training.store";
 import { useSessionStore } from "../state/session.store";
 import { sitesOf } from "./projects/works";
 import { ownedNow } from "./projects/economy";
@@ -4015,8 +4015,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const burning = st.events.some((e) => (e.kind === "fire" || e.kind === "wildfire") && e.phase === "active");
         // (Half as fast again with the Climate Lab standing. @see CLIMATE_REPAIRS)
         if (st.playing) stepRepairs(st.grid, dt * usePrestigeStore.getState().modifiers.repairMult * (projectReading()?.built.has("climatelab") ? CLIMATE_REPAIRS : 1), !!floodBase.current || burning);
-        // A TRAINING RUN finished: its jump, and the log. @see useTrainingStore
-        if (st.playing) useTrainingStore.getState().tick();
         // THE DRINKERS DRINK: the Data Centre and the AI's own buildings, from their tanks. @see stepCooling
         if (st.playing) stepCooling(st.grid, runningAgents(), skillOf("river") >= 3, dt);
         // AI MODE, on The Model's own runs: the pilot playing the company, its

@@ -54,7 +54,7 @@ import { useAiDriving, useAiModeOpen } from "../../hooks/use-ai-driving";
 import { useTeamLeadersEmployeesStore } from "../../state/team-leaders.store";
 import { hasRiver } from "../boats/river";
 import { LAB_SHARE } from "../projects/labs";
-import { AGENTS_A_RACK, agentsOpen } from "../../game/agents";
+import { AGENTS_A_RACK, dataCentreBuilt } from "../../game/agents";
 import { PUMP_HEAD } from "../../game/cooling";
 import { MainCard } from "./main-card";
 import { SewerCard } from "./sewer-card";
@@ -151,10 +151,8 @@ function sections(hireable: ReadonlySet<string>, river: boolean): Section[] {
     ];
     if (items.length) out.push({ title: KIND_TITLE[who], colour: KIND_COLOUR[who], items });
   }
-  // AI RACKS, once the Data Centre stands. @see game/agents
+  // (AI racks are the AI tab's: added from its Data Centre view. @see AiDataCentre)
   // (A pump is a main's, at its intake now: no pump house to place. @see MainCard)
-  const racks = all.filter((d) => d.def.id === "rack");
-  if (racks.length && agentsOpen() && hireable.has("10x_dev")) out.push({ title: "AI agents", colour: 0x6c7cff, items: racks });
   // Ports once their project has opened them. @see featureGateOpen
   const ports = all.filter((d) => d.def.port).sort((a, b) => a.price - b.price);
   if (ports.length && featureGateOpen("ports")) out.push({ title: "Ports", colour: 0x4a90c8, items: ports });
@@ -379,7 +377,7 @@ export function BuildBar({ className }: { className?: string }) {
   // PIPE once there is a Data Centre to cool; SEWER once the vibe coders
   // make slop. @see game/cooling, game/slop
   // (In the `harbour` fixture, from the first: it is where the works are looked at, and it has no Data Centre to wait for.)
-  const mainsOpen = agentsOpen() || startFixture() === "harbour";
+  const mainsOpen = dataCentreBuilt() || startFixture() === "harbour";
   // THE TOOLS ON OFFER, and their keys: 1 to 5, as shown on each. Not while typing in a field, nor with a modifier.
   // DREDGING opens with the first port big enough for a coaster. @see SHIP_CLASSES
   const dredgeOpen = useWorldStore((s) => { void s.revision; for (const b of s.grid.structures.values()) if ((structureDef(b.def)?.port?.berths ?? 0) >= 2 && !b.build) return true; return false; });

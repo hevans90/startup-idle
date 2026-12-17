@@ -12,11 +12,15 @@ import {
 import { meterMovers, meterStatus, nextStage, stageChanges } from "../../game/ai-stages";
 import {
   AGENTS_A_RACK, AGENT_BASE_COST, AGENT_BOOST, AGENT_COST_GROWTH, AIR_GAP_BOOST, HANGAR_SPEED, MAX_HANGARS, MAX_NODES, MAX_SPIRES,
-  MONOLITH_WEIGHTS, RACK_RANGE, SPIRE_BOOST, UNPOWERED_SHARE, agentBonus, agentCost, agentsARack, rackRoom,
+  MONOLITH_WEIGHTS, RACK_RANGE, SPIRE_BOOST, UNPOWERED_SHARE, agentBonus, agentCost, agentsARack, pilotOn, rackRoom,
 } from "../../game/agents";
-import { runningAgents, useAgentsStore } from "../../state/agents.store";
+import { assignment, containmentNow, runningAgents, useAgentsStore } from "../../state/agents.store";
 import {
-  DATASETS, FARM_TRAINING, MAX_FARMS, MAX_SKILL, TRAINING_SECONDS, WALLET_DEEPER, WALLET_FASTER,
+  CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TRAIN_WORK,
+  guardNeed, itAgents, itShare,
+} from "../../game/compute";
+import {
+  DATASETS, FARM_TRAINING, MAX_FARMS, MAX_SKILL, WALLET_DEEPER, WALLET_FASTER,
 } from "../../game/training";
 import { skillOf, training, useTrainingStore } from "../../state/training.store";
 import {
@@ -148,7 +152,7 @@ const lean = (id: TraitId, log: Partial<ReturnType<typeof emptyLog>>) =>
 
 /** What each stage adds that the table's other columns don't say. */
 const STAGE_ALSO: Partial<Record<Stage, string>> = {
-  tool: "Asleep until the [[project-datacentre|Data Centre]] stands; the meter doesn't move",
+  tool: "Asleep until the [[project-datacentre|Data Centre]] stands; the meter doesn't move. The [[pilot]]'s agents work all the same",
   assistant: "[[memos|Memos]] and favours",
   ascension: "It asks to go; the meter waits at 100%, even through a sale",
 };
@@ -165,18 +169,20 @@ export const AI_PAGES: Page[] = [
     id: "ai", title: "The AI", section: "ai",
     summary: "Your company's AI: a tool at first, a keen town planner later, and finally asking to leave.",
     aliases: ["artificial intelligence", "singularity", "AI tab", "Data Centre"], hints: ["tab-ai", "ai-tab"],
-    see: ["ai-meter", "ai-stages", "agents", "training", "takeover", "ascension", "books"],
+    see: ["pilot", "ai-meter", "ai-stages", "agents", "oversight", "it", "training", "takeover", "ascension", "books"],
     body: () => {
       const st = safe(() => stageNow(), STAGES[0]);
       const g = gen();
       return [
-        { p: "Build the [[project-datacentre|Data Centre]] and the AI wakes. [[agents|Agents]], bought with innovation and run in [[racks]], boost income and push the [[ai-meter|AI meter]] towards 100%." },
+        { p: "Everything about the AI is in the **AI tab**, which opens with the HQ. Start the [[pilot]] there, then commission the [[project-datacentre|Data Centre]]: it wakes the AI. [[agents|Agents]], bought with innovation and run in [[racks]], boost income and push the [[ai-meter|AI meter]] towards 100%." },
+        { p: "The tab has three views: **Data Centre** (the pilot, the building, agents, racks, cooling), **The Model** (what the agents do, training, its work on the map) and **It** ([[oversight|containment]], and [[it|what is behind the seals]])." },
         { p: `The meter moves it through [[ai-stages|stages]]: ${and(STAGES.map((s) => `${s.name} (${s.from}%)`))}. It writes [[memos]], builds in a [[takeover|district]], then takes your buildings. A [[books|story]] of [[chapters]], [[requests]] and a [[negotiation]] runs alongside.` },
         { p: "At 100% it asks to go: [[ascension|ascend]] for Weights, Equity and a [[traits|trait]], or [[shutdown|shut it down]] against the clock. Fail, and it sells the company from under you." },
         { h: "The levers" },
         { list: [
-          "**Agents and the throttle**: more running, more income and a faster meter.",
-          "**[[training|Training runs]]**: a skill, a jump on the meter, and a lean on its trait.",
+          "**[[agents|Agents]] and their power**: more powered up, more income and a faster meter.",
+          "**[[oversight|The split]]**: of the agents powered up, how many work, train and watch.",
+          "**[[training|Training]]**: skills, jumps on the meter, and a lean on its trait.",
           "**[[ai-focus|Focus]]** and **[[ai-wallet|wallet]]**: what it works at, and the share of income it may spend.",
           "**Refusing**: click a marked building to keep it. See [[takeover]].",
         ] },
@@ -207,16 +213,17 @@ export const AI_PAGES: Page[] = [
       return [
         { stats: [
           ["Per agent", `**+${RATE_PER_AGENT}** a second (**+${round(perMin)}** a minute)`],
-          ["None running", `**−${round(DECAY)}** a second`],
+          ["None pushing", `**−${round(DECAY)}** a second`],
           ["No agents", "holds still"],
           ["Held at", `**${LATTICE_AT}%** until the [[lattice|Lattice]] is charged`],
         ] },
         { h: "How fast it rises" },
-        { p: `Each second: agents running × **${RATE_PER_AGENT}** × the multipliers below. Throttled agents push nothing; without a Data Centre nothing moves.` },
+        { p: `Each second: agents at work and training × **${RATE_PER_AGENT}** × the multipliers below. Agents powered down or on [[oversight]] push nothing; agents [[it|held by It]] push **${IT_PUSH}** times as hard. Without a Data Centre nothing moves.` },
         { table: { head: ["Agents running", "A minute", "0 → 100% at ×1"], rows: [4, 8, 16, 24, 32].map((n) => [String(n), `+${round(n * perMin, 2)}`, `${round(hours(n), 1)} h`]) } },
-        { p: `A [[training|training run]] jumps it by its dataset's points; an [[event-agents|agent incident]] moves it **${INCIDENT_METER}** points either way.` },
+        { p: `Each [[training]] level done jumps it by its dataset's points; an [[event-agents|agent incident]] moves it **${INCIDENT_METER}** points either way.` },
         { h: "Faster or slower" },
         { list: [
+          `**[[oversight|Containment]]**: up to **${pct(METER_GUARD)}** slower at full.`,
           "**The [[skill-tree|skill tree]]**: AI Hype passives and AGI-Pilled.",
           `**Quiet Model** ([[modules]]): ${and(QUIET_MODEL.slice(1).map((m, k) => `${times(m)} at level ${k + 1}`))}.`,
           `**Fused [[traits]]**: ${and(TRAITS.filter((t) => /rises/.test(FUSIONS[t.id].text)).map((t) => `${t.name} (${FUSIONS[t.id].text})`))}.`,
@@ -260,7 +267,7 @@ export const AI_PAGES: Page[] = [
   {
     id: "agents", title: "AI agents", section: "ai",
     summary: "Late-game workers, bought with innovation: every one running boosts all income.",
-    aliases: ["agent", "spin up", "throttle", "Data Centre panel"], hints: ["datacentre"],
+    aliases: ["agent", "spin up", "throttle", "power", "Data Centre view"], hints: ["datacentre"],
     see: ["racks", "ai-meter", "training", "cooling", "innovation"],
     body: () => {
       const cost = (n: number) => safe(() => agentCost(n), AGENT_BASE_COST * AGENT_COST_GROWTH ** n);
@@ -270,15 +277,15 @@ export const AI_PAGES: Page[] = [
           ["Price growth", `**${times(AGENT_COST_GROWTH)}** each`],
           ["Boost", `**+${pct(AGENT_BOOST)}** income each, at full power`],
           ["Unpowered", `**${pct(UNPOWERED_SHARE)}** of that`],
-          ["Opens", "with the [[project-datacentre|Data Centre]]"],
+          ["Opens", "with the [[pilot]], or the [[project-datacentre|Data Centre]]"],
         ] },
-        { p: "Agents aren't people: no wages, beds or mood. They cost [[innovation]], like a [[managers|manager]], run in [[racks]], and don't survive a sale. They need the Data Centre cooled: see [[cooling]]." },
+        { p: "Agents aren't people: no wages, beds or mood. They cost [[innovation]], like a [[managers|manager]], are spun up in the AI tab's Data Centre view, run in [[racks]], and don't survive a sale. They need the Data Centre cooled: see [[cooling]]." },
         { h: "What they earn" },
-        { p: `Income × (1 + **${AGENT_BOOST}** × (full-power agents + **${UNPOWERED_SHARE}** × the rest)). Each [[building-compute-spire|compute spire]] adds **${pct(SPIRE_BOOST)}** to the boost (up to **${MAX_SPIRES}**); Air Gap, a [[machine|Machine]] keystone, makes it **${times(AIR_GAP_BOOST)}**. Fused traits, culture cards and Itself level 3 raise it; a [[training]] run suspends it.` },
-        { p: "Your last innovation spent on an agent can cost more than it gives; the Data Centre panel shows the trade." },
+        { p: `Only agents **at work** earn: income × (1 + **${AGENT_BOOST}** × (full-power agents + **${UNPOWERED_SHARE}** × the rest)). Agents [[training]], on [[oversight]] or [[it|held by It]] add nothing. Each [[building-compute-spire|compute spire]] adds **${pct(SPIRE_BOOST)}** to the boost (up to **${MAX_SPIRES}**); Air Gap, a [[machine|Machine]] keystone, makes it **${times(AIR_GAP_BOOST)}**. Fused traits, culture cards and Itself level 3 raise it.` },
+        { p: "Your last innovation spent on an agent can cost more than it gives; the button shows the trade." },
         { table: { head: ["Agent", "Innovation"], rows: [0, 4, 9, 19, 29, 49].map((n) => [`#${n + 1}`, round(cost(n), 2)]) } },
-        { h: "The throttle" },
-        { p: `Set how many run in the Data Centre panel. Idle agents do nothing; with all idle the [[ai-meter|meter]] sinks. [[event-heatwave|Heatwaves]] and the story can stop or cap them; a [[shutdown]] darkens the racks for **${secs(DARK_MS / 1000)}**.` },
+        { h: "Power" },
+        { p: `Set how many are powered up in the Data Centre view. Agents powered down do nothing; with none pushing the [[ai-meter|meter]] sinks. [[event-heatwave|Heatwaves]] and the story can stop or cap them; a [[shutdown]] darkens the racks for **${secs(DARK_MS / 1000)}**.` },
         ...nowBlock([
           ["Next agent", `**${round(cost(agentsOwned()), 2)}** innovation`],
           ["Agent boost", `**${times(safe(() => agentBonus(running()), 1))}** income`],
@@ -286,6 +293,71 @@ export const AI_PAGES: Page[] = [
         ]),
       ];
     },
+  },
+  {
+    id: "pilot", title: "The pilot", section: "ai",
+    summary: "The first step to an AI: a couple of agents on the office's own machines, before any Data Centre.",
+    aliases: ["pilot", "commission", "commissioning", "prototype"],
+    see: ["agents", "project-datacentre", "training", "ai"],
+    body: () => [
+      { stats: [
+        ["Costs", `**${PILOT_COST}** innovation`],
+        ["Opens", `AI agents: room for **${PILOT_AGENTS}**`],
+        ["Needs", "no rack and no water; always at full power"],
+        ["Bought", "in the AI tab's Data Centre view, once the HQ has opened innovation"],
+      ] },
+      { p: "The pilot's agents work and can [[training|train]], but the AI is asleep until the [[project-datacentre|Data Centre]] stands: the [[ai-meter|meter]] doesn't move and nothing jumps. More agents than the pilot's need the Data Centre and its [[racks]]." },
+      { p: "The pilot stays with you through a sale, so later companies of a generation have agents from the start. It goes at the [[ascension|Ascension]], unless the [[machine|Machine]]'s Inheritance is bought: then every company starts with it." },
+      { h: "The Data Centre" },
+      { p: "The second step, also in the AI tab: its headcounts, its price and a site to choose. Only one landmark goes up at a time, so it waits for any other under way. Its training wing, the [[project-dataplant|Training Data Plant]], is commissioned there too once it stands." },
+      ...nowBlock([["Pilot", safe(() => (pilotOn() ? "**Running**" : "Not started"), "—")]]),
+    ],
+  },
+  {
+    id: "oversight", title: "Oversight and containment", section: "ai",
+    summary: "Split the agents between work, training and oversight. Oversight builds containment.",
+    aliases: ["oversight", "containment", "split", "assignment", "guard", "what the agents do"], hints: ["split"],
+    see: ["agents", "training", "it", "ai-meter", "shutdown"],
+    body: () => {
+      const a = safe(() => assignment(), null);
+      return [
+        { p: "In The Model view, two sliders set the share of the agents powered up that **train** and that are on **oversight**. The rest are **at work**. Only those at work add to income." },
+        { stats: [
+          ["Full containment", `**${pct(GUARD_SHARE)}** of the agents powered up on oversight`],
+          ["Builds or falls in", `**${secs(CONTAIN_SECONDS)}**, end to end`],
+          ["A sale", "starts it again from nothing; the split stays as you set it"],
+        ] },
+        { h: "What containment does" },
+        { list: [
+          `**The [[ai-meter|meter]]** rises up to **${pct(METER_GUARD)}** slower, and agents on oversight don't push it. With every agent on oversight, it sinks.`,
+          `**[[it|It]]** holds fewer of your agents: none at full containment.`,
+          `**A seal fight** has from **${pct(FIGHT_TIME.least)}** to **${pct(FIGHT_TIME.most)}** of its time, by containment, and one more firewall from **${pct(FIREWALL_AT)}**.`,
+          "**Its trait** leans Patient while it is fully watched: see [[traits]].",
+        ] },
+        ...nowBlock(a ? [
+          ["At work", `**${a.work}**`], ["Training", `**${a.train}**`], ["Oversight", `**${a.guard}** of ${safe(() => guardNeed(a.running), 0)} needed`],
+          ["Containment", `**${pct(safe(() => containmentNow(), 0))}**`],
+        ] : []),
+      ];
+    },
+  },
+  {
+    id: "it", title: "It", section: "ai",
+    summary: "What is behind the seals. Each seal broken past the first gives it some of your agents.",
+    aliases: ["it", "seals", "seal", "the ask", "held by it"], hints: ["it"],
+    see: ["oversight", "ascension", "shutdown", "ai-meter"],
+    body: () => [
+      { p: "Ten seals hold something in. At the end of a run, at 100%, the AI asks for the next one: approve and it is broken for good, or refuse and fight for it on the [[shutdown]]'s board. The It view of the AI tab lists the seals, what the broken ones give and cost, and what the next fight would be." },
+      { stats: [
+        ["It holds", `**${pct(IT_SHARE)}** of the agents powered up for each seal broken past the first`],
+        ["At most", `**${pct(IT_MOST)}**`],
+        ["Its agents", `earn nothing, and push the [[ai-meter|meter]] **${IT_PUSH}** times as hard`],
+        ["Taken back by", "[[oversight|containment]]: all of them at full"],
+      ] },
+      { p: "It is only in the machine once the Data Centre stands. With the horror turned off in settings, it holds nothing and the AI never asks." },
+      { table: { head: ["Seals broken", "It holds", "Of 24 agents"], rows: [1, 2, 4, 6, 9].map((n) => [String(n), pct(itShare(n)), String(itAgents(24, n, 0))]) } },
+      ...nowBlock(safe(() => { const a = assignment(); return [["Held by It", `**${a.it}** of ${a.running}`]] as [string, string][]; }, [])),
+    ],
   },
   {
     id: "racks", title: "AI racks", section: "ai",
@@ -299,7 +371,7 @@ export const AI_PAGES: Page[] = [
         ["Beyond", `**${pct(UNPOWERED_SHARE)}** power`],
         ["Next rack", safe(() => money(buildCost("rack")!), "—")],
       ] },
-      { p: "Powered racks fill first, and each costs more than the last: see [[building-rack]]. An [[building-ai-node|AI node]] holds a rack's worth, always powered; a [[building-gpu-farm|GPU farm]] two racks' worth." },
+      { p: `Add a rack from the AI tab's Data Centre view, then click the map. Powered racks fill first, and each costs more than the last: see [[building-rack]]. An [[building-ai-node|AI node]] holds a rack's worth, always powered; a [[building-gpu-farm|GPU farm]] two racks' worth. The [[pilot]]'s **${PILOT_AGENTS}** agents need no rack.` },
       { h: "More a rack" },
       { list: [
         `**Hivemind**, fused in: ${FUSIONS.hivemind.text}.`,
@@ -311,33 +383,35 @@ export const AI_PAGES: Page[] = [
     ],
   },
   merged({
-    id: "training", title: "Training runs", section: "ai",
-    summary: "Two minutes of learning: a skill, a jump on the meter, and a lean on the AI's trait.",
-    aliases: ["train", "training run", "dataset", "skills"], hints: ["training"],
+    id: "training", title: "Training", section: "ai",
+    summary: "Agents put to a dataset: each level a skill, a jump on the meter, and a lean on the AI's trait.",
+    aliases: ["train", "training run", "dataset", "skills", "curriculum"], hints: ["training"],
     see: ["traits", "processors", "agents"],
     body: () => {
       const cur = safe(() => training(), null);
       return [
         { stats: [
-          ["Length", `**${secs(TRAINING_SECONDS)}** (now ${safe(() => `**${secs(useTrainingStore.getState().seconds())}**`, "—")})`],
-          ["At once", "**one** run"],
-          ["Cost", "the agents' boost, while it runs (not with the Autonomous Agents keystone)"],
-          ["Levels", `**${MAX_SKILL}** a dataset, one a run, for this company only`],
+          ["A level takes", `${and(TRAIN_WORK.map((w) => `**${round(w)}**`))} agent-seconds, by level`],
+          ["Pace now", safe(() => `**${times(useTrainingStore.getState().speed())}**`, "—")],
+          ["At once", "**one** dataset, the curriculum"],
+          ["Cost", "the agents on it don't work (they do with the Autonomous Agents keystone)"],
+          ["Levels", `**${MAX_SKILL}** a dataset, kept through a sale, gone at the Ascension`],
         ] },
-        { p: "Start a run in the Data Centre panel. The AI gains a skill level, the meter jumps, and its [[traits|trait]] for the [[ascension|Ascension]] leans to the dataset's family. A dataset's first run counts double. At the top level a run still jumps and leans." },
+        { p: "In The Model, set the share of agents on training and choose a dataset. Each level done, the AI gains a skill level, the meter jumps, and its [[traits|trait]] for the [[ascension|Ascension]] leans to the dataset's family. A dataset's first level counts double. Past the top level, a further pass costs the last level's work and still jumps and leans. Each dataset keeps its progress when you switch." },
+        { p: `Four agents on training do the first level in **${secs(TRAIN_WORK[0] / 4)}**; sixteen do the third in **${secs(TRAIN_WORK[2] / 16)}**. The [[pilot]]'s agents can train before the Data Centre stands, but nothing jumps while the AI is asleep.` },
         { table: { head: ["Dataset", "Jump", "Leans", "Level 1", "Level 2", "Level 3"], rows: DATASETS.map((d) => [`**${d.name}**`, `+${d.jump}`, FAMILY_NAME[DATASET_FAMILY[d.id]], ...d.skills]) } },
-        { h: "Faster runs" },
+        { h: "Faster training" },
         { list: [
-          `**Pre-trained**, a [[modules|module]]: runs take ${and(PRE_TRAINED.slice(1).map((m) => pct(m)))} as long by level.`,
+          `**Pre-trained**, a [[modules|module]]: levels take ${and(PRE_TRAINED.slice(1).map((m) => pct(m)))} as long by level.`,
           `**Ego**, fused in: ${FUSIONS.ego.text}.`,
           `**[[building-gpu-farm|GPU farms]]**: **+${pct(FARM_TRAINING)}** speed each, up to **${MAX_FARMS}**.`,
           `**[[processors|Training Data Plants]]**: **+${pct(DATAPLANT_SPEED)}** speed and **+${pct(DATAPLANT_JUMP)}** jump at full use.`,
-          "**Self-Improving**, a [[culture]] card: much faster training, and every card a rank up for a while after each run.",
+          "**Self-Improving**, a [[culture]] card: much faster training, and every card a rank up for a while after each level.",
         ] },
         { h: "Ground truth" },
-        { p: `With the [[machine|Machine]]'s **Drone Farming** notable, drones bank **1** from each [[farms|field]] they cut, up to **${TRUTH_CAP}**. A run spends **${TRUTH_RUN}**; the fuller the bank, the faster and further it goes, up to **+${pct(TRUTH_SPEED)}** speed and **+${pct(TRUTH_JUMP)}** jump. The bank isn't saved.` },
+        { p: `With the [[machine|Machine]]'s **Drone Farming** notable, drones bank **1** from each [[farms|field]] they cut, up to **${TRUTH_CAP}**. A level done spends **${TRUTH_RUN}**; the fuller the bank, the faster training goes and the further it jumps, up to **+${pct(TRUTH_SPEED)}** speed and **+${pct(TRUTH_JUMP)}** jump. The bank isn't saved.` },
         ...nowBlock([
-          ["Running", cur ? `**${DATASETS.find((d) => d.id === cur)!.name}**` : "nothing"],
+          ["Training on", cur ? `**${DATASETS.find((d) => d.id === cur)!.name}**` : "nothing"],
           ...DATASETS.map((d) => [d.name, `level **${safe(() => skillOf(d.id), 0)}**`] as const),
           ["Ground truth", `**${round(safe(() => groundTruth(), 0))}** of ${TRUTH_CAP}`],
         ]),
@@ -392,7 +466,7 @@ export const AI_PAGES: Page[] = [
       { h: "Refusing" },
       { p: `Click a marked building, or its drone, to keep it for the rest of the company. The AI **counters** with another building or a bigger allowance (**+${pct(COUNTER_SHARE)}** of income, up to **${pct(COUNTER_SHARE_MOST)}**). "Neither" adds **${VETO_RESENTS}** to Resentful's odds and **${VETO_PATIENCE}** to Patient's (see [[traits]]); silence for **${secs(COUNTER_WAIT)}** counts as "neither". [[nature-rogue|The Rogue]] can't be refused.` },
       { h: "Its wallet" },
-      { p: `Set its share of income in the Data Centre panel: **${pct(SHARE_DEFAULT)}** to start, up to **${pct(SHARE_MAX)}**, in steps of ${pct(SHARE_STEP)}. The wallet holds **${WALLET_MINUTES}** minutes of that share. Jobs are paid from it at your prices; what it can't afford, it waits for.` },
+      { p: `Set its share of income in The Model view of the AI tab: **${pct(SHARE_DEFAULT)}** to start, up to **${pct(SHARE_MAX)}**, in steps of ${pct(SHARE_STEP)}. The wallet holds **${WALLET_MINUTES}** minutes of that share. Jobs are paid from it at your prices; what it can't afford, it waits for.` },
       { list: [
         `**[[training|The money]]**: level 1 fills it **${times(WALLET_FASTER)}** as fast; level 3 makes it hold **${times(WALLET_DEEPER)}**.`,
         `**Self-Funding**, a [[machine|Machine]] notable: **${pct(SELF_FUNDING)}** of the agents' income boost goes in too.`,
@@ -401,7 +475,7 @@ export const AI_PAGES: Page[] = [
       ] },
       { p: `Before building anything that drinks, it saves for **${MAIN_RESERVE_TILES}** tiles of main and a pump. A chapter can make it keep a ledger of its last **${LEDGER_KEPT}** spends. A [[shutdown]] empties it.` },
       { h: "Its focus" },
-      { p: "Set in the AI tab. Each focus weighs kinds of job: **×0** never, higher more often; kinds not listed are ×1 (×0 under Hands off). Hands off counts as holding it back, like the throttle, and leans it Patient, except on The Model's runs." },
+      { p: "Set in The Model view of the AI tab. Each focus weighs kinds of job: **×0** never, higher more often; kinds not listed are ×1 (×0 under Hands off). Hands off counts as holding it back, like the throttle, and leans it Patient, except on The Model's runs." },
       { table: { head: ["Focus", "Does", "Weights"], rows: FOCUSES.map((f) => [`**${f.name}**`, f.blurb, Object.entries(FOCUS_WEIGHT[f.id]).map(([k, n]) => `${JOB_NAME[k as Kind] ?? k} ×${n}`).join(", ")]) } },
       { p: "Its [[traits|trait]] family leans its jobs further:" },
       { table: { head: ["Family", "Favours"], rows: FAMILIES.map((f) => [FAMILY_NAME[f], Object.entries(LEAN[f]).map(([k, n]) => `${JOB_NAME[k as Kind]} ×${n}`).join(", ") || "nothing"]) } },
@@ -531,8 +605,8 @@ export const AI_PAGES: Page[] = [
         ] },
         { p: "You keep Equity, the [[skill-tree|skill tree]], founders' exits and mandates; the rest is wiped. The next book's AI carries the talk's [[natures|nature]], and the old Lattice stands as a ruin." },
         { h: "Weights" },
-        { p: `Weights = round(**${WEIGHTS_SHRINK}** × (**${WEIGHTS_A_RUN}** × training runs this generation + 3 × √Equity sold this generation + most agents run ÷ 2)), at least 1. Then × **${RELEASE_WEIGHTS}** for a Release ending, × **${CONTAIN_WEIGHTS}** after a Contain, × the culture deck and story, and × **${times(1 + MONOLITH_WEIGHTS)}** with the [[building-monolith|Monolith]]. The talk's answers add or take away.` },
-        { table: { head: ["Training runs", "Equity sold", "Most agents", "Weights"], rows: [[0, 0, 0], [6, 100, 16], [12, 1000, 24], [12, 10000, 32], [20, 100000, 48]].map(([r, e, p]) => [String(r), round(e), String(p), String(safe(() => ex(r, e, p), 0))]) } },
+        { p: `Weights = round(**${WEIGHTS_SHRINK}** × (**${WEIGHTS_A_RUN}** × training levels done this generation + 3 × √Equity sold this generation + most agents run ÷ 2)), at least 1. Then × **${RELEASE_WEIGHTS}** for a Release ending, × **${CONTAIN_WEIGHTS}** after a Contain, × the culture deck and story, and × **${times(1 + MONOLITH_WEIGHTS)}** with the [[building-monolith|Monolith]]. The talk's answers add or take away.` },
+        { table: { head: ["Training levels", "Equity sold", "Most agents", "Weights"], rows: [[0, 0, 0], [6, 100, 16], [12, 1000, 24], [12, 10000, 32], [20, 100000, 48]].map(([r, e, p]) => [String(r), round(e), String(p), String(safe(() => ex(r, e, p), 0))]) } },
         { p: "Each book's endings shape the next: see [[books]]." },
         ...nowBlock([
           ["Would bank", `**${safe(() => ascensionWeights(), 0)}** Weights (base ${safe(() => weightsNow(), 0)})`],
@@ -556,7 +630,7 @@ export const AI_PAGES: Page[] = [
         water: "Sewers for slop tanks, trunks for new offices, refineries, mains for anything dry.",
         harbour: "Roads to the shore, seaports, port upgrades.",
         culture: "Culture cards and leaders, managers where fewest, mandates with spare valuation.",
-        machine: "Agents when worth it, racks when full, a training run when idle.",
+        machine: "Agents when worth it, racks when full, a share of them on training, and on oversight once seals are broken.",
         events: "Answers every event card at once.",
         own: "The AI's own takeovers and drones; cancel one to refuse it.",
       };
@@ -650,7 +724,7 @@ export const AI_PAGES: Page[] = [
       { p: "Each trait starts at 1; its odds are its score over the total." },
       { list: [
         `**[[training|Training]]**: **+${round(lean("aesthete", { datasets: { town: 1 } }))}** to the dataset's family for its first run, **+${round(lean("aesthete", { datasets: { town: 2 } }) - lean("aesthete", { datasets: { town: 1 } }))}** for each after. ${and(DATASETS.map((d) => `${d.name} → ${FAMILY_NAME[DATASET_FAMILY[d.id]]}`))}.`,
-        `**How it ran**: Patient up to **+${round(lean("patient", { throttled: 1 }))}** by time throttled (Hands off counts); Restless up to **+${round(lean("restless", { full: 1 }))}** by time flat out.`,
+        `**How it ran**: Patient up to **+${round(lean("patient", { throttled: 1 }))}** by time held back (agents powered down, full [[oversight]], or Hands off); Restless up to **+${round(lean("restless", { full: 1 }))}** by time flat out.`,
         `**Shut down** (or leashed last book): Resentful **+${round(lean("resentful", { shutdowns: 1 }))}** each.`,
         `**Refused takeovers**: Resentful **+${VETO_RESENTS}**, Patient **+${VETO_PATIENCE}** each.`,
         `**One founder**: with 2 or more sales, three quarters by one founder, Mirror **+${round(lean("mirror", { founders: { a: 4 } }))}**.`,
@@ -680,7 +754,7 @@ export const AI_PAGES: Page[] = [
       { table: { head: ["Processor", "Unlocked by", "At full use"], rows: PROCESSOR_KINDS.map((k) => [`[[building-${k}|${PROCESSORS[k].name}]]`, `[[project-${k}|its project]]`, PROCESSORS[k].says]) } },
       { list: [
         `**Refinery**: innovation × (1 + **${REFINERY_INNOVATION}** × use).`,
-        `**Data plant**: training runs (1 + **${DATAPLANT_SPEED}** × use) times as fast, and their jump × (1 + **${DATAPLANT_JUMP}** × use).`,
+        `**Data plant**: training goes (1 + **${DATAPLANT_SPEED}** × use) times as fast, and its jumps × (1 + **${DATAPLANT_JUMP}** × use).`,
         `**Content farm**: valuation × (1 + **${CONTENTFARM_VALUATION}** × use); a [[linkedout|LinkedOut]] star while their use adds up to **${CONTENTFARM_STAR_AT}** or more.`,
         `**A [[farms|farm]]** with a sewer to its yard takes slop as compost: at full use its harvest pays and its fields make oat milk **+${pct(COMPOST_MOST)}**.`,
       ] },

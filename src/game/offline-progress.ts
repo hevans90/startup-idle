@@ -8,7 +8,6 @@ import { useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
 import { useSessionStore } from "../state/session.store";
 import { useCalendarStore } from "../state/calendar.store";
-import { useTrainingStore } from "../state/training.store";
 import { useValuationStore } from "../state/valuation.store";
 
 /** Hard cap on credited offline time (full credit up to here, nothing beyond). */
@@ -117,7 +116,6 @@ export function computeOfflineProgress(
       useGeneratorStore.getState().tickGenerators();
       useInnovationStore.getState().tickManagers();
     }
-    useTrainingStore.getState().tick(nowMs);
   } finally {
     holdWhileAway(null);
   }

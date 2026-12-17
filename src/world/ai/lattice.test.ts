@@ -48,8 +48,8 @@ describe("the Lattice's hold on the meter", () => {
     useAiSingularityStore.setState({ value: 94 });
     for (let k = 0; k < 600; k++) useAiSingularityStore.getState().tick(1);
     expect(useAiSingularityStore.getState().value).toBe(LATTICE_AT);
-    useTrainingStore.getState().start("itself", 0);
-    useTrainingStore.getState().tick(1e9);
+    useTrainingStore.getState().start("itself");
+    useTrainingStore.getState().work(1e5);
     expect(useAiSingularityStore.getState().value).toBe(LATTICE_AT);
     useAiSingularityStore.setState({ value: 97 });
     useAiSingularityStore.getState().tick(1);

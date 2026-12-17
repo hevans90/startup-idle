@@ -127,17 +127,18 @@ describe("computeOfflineProgress", () => {
       expect(useAiSingularityStore.getState().value).toBeCloseTo(41 + 4 * RATE_PER_AGENT * 3600, 1);
     });
 
-    test("a training run finished meanwhile is held to the step too", () => {
+    test("training done meanwhile is held to the step too", () => {
       startRunningGame(50);
-      useAgentsStore.setState({ agents: 0, running: null });
+      // Every agent training: nothing pushes the meter but the levels learned.
+      useAgentsStore.setState({ agents: 4, running: null, train: 1 });
       useAiSingularityStore.setState({ value: 59.5 });
       const now = Date.now();
       // A jump of two from 59.5 would carry it past the Manager (60).
-      useTrainingStore.setState({ current: { dataset: "town", endsAt: now - HOUR } });
+      useTrainingStore.getState().start("town");
       useSessionStore.setState({ lastSeenAt: now - 2 * HOUR });
       computeOfflineProgress(now);
       expect(useAiSingularityStore.getState().value).toBe(60);
-      expect(useTrainingStore.getState().current).toBeNull();
+      expect(useTrainingStore.getState().skills.town).toBeGreaterThanOrEqual(1);
     });
 
     test("and the summary says which chapter it is waiting at", () => {

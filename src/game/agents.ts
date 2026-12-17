@@ -21,8 +21,11 @@ import { projectReading } from "./projects";
 import { fusionNow } from "./fusion";
 import { moduleLevel } from "./modules";
 import { skillOf } from "../state/training.store";
-import { keystone } from "./machine";
+import { INHERITANCE, keystone } from "./machine";
 import { cultureNow } from "./culture-now";
+import { PILOT_AGENTS } from "./compute";
+import { useAgentsStore } from "../state/agents.store";
+import { hasMachine } from "../state/generation.store";
 
 /** Income each agent at full power adds, as a share. */
 export const AGENT_BOOST = 0.04;
@@ -53,23 +56,38 @@ export const agentCost = (owned: number): number => AGENT_BASE_COST * Math.pow(A
 export const agentsARack = (): number =>
   AGENTS_A_RACK + fusionNow().agentsPerRack + moduleLevel("rack-density") + (skillOf("itself") >= 1 ? 1 : 0) + cultureNow().rackAgents + ENGINE_RACK[natureLevel("engine")];
 
-/** Whether agents can be spun up at all: the Data Centre stands, or there is no map to ask. */
-export function agentsOpen(): boolean {
+/**
+ * THE PILOT running: bought in the AI tab this generation — or, with the
+ * Machine's Inheritance, there from the start of every company. Its agents
+ * run on the office's own machines: no rack, no water, full power.
+ * @see PILOT_AGENTS, useAgentsStore.startPilot
+ */
+export const pilotOn = (): boolean => useAgentsStore.getState().pilot || hasMachine(INHERITANCE);
+/** The agents the pilot has room for: none without it. */
+export const pilotRoom = (): number => (pilotOn() ? PILOT_AGENTS : 0);
+
+/** Whether the Data Centre stands, or there is no map to ask. */
+export function dataCentreBuilt(): boolean {
   const r = projectReading();
   return !r || r.built.has("datacentre");
 }
 
-/** Agents a map's racks can run: all of them with no map. */
-export function rackRoom(): number {
-  const r = projectReading()?.racks;
-  return r ? r.powered + r.unpowered : Infinity;
+/** Whether agents can be spun up at all: the pilot is running, the Data Centre stands, or there is no map to ask. */
+export function agentsOpen(): boolean {
+  return dataCentreBuilt() || pilotOn();
 }
 
-/** How many of `agents` run at full power, and how many at half: the powered racks fill first. */
+/** Agents a map's racks can run, and the pilot's with them: all of them with no map. */
+export function rackRoom(): number {
+  const r = projectReading()?.racks;
+  return r ? r.powered + r.unpowered + pilotRoom() : Infinity;
+}
+
+/** How many of `agents` run at full power, and how many at half: the pilot's and the powered racks fill first. */
 export function agentsAtWork(agents: number): { powered: number; unpowered: number } {
   const r = projectReading()?.racks;
   if (!r) return { powered: agents, unpowered: 0 };
-  const powered = Math.min(agents, r.powered);
+  const powered = Math.min(agents, r.powered + pilotRoom());
   return { powered, unpowered: Math.min(agents - powered, r.unpowered) };
 }
 

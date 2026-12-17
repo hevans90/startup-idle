@@ -1,11 +1,11 @@
 /**
- * TRAINING RUNS, at the Data Centre: two minutes of the company's AI trained
- * on one DATASET. While it runs the agents train instead of working — their
- * boost to income is suspended; that is the price. When it ends the AI has
- * learned a SKILL — how it acts on the map, for the rest of this company, up
- * to three levels a dataset — the singularity jumps, and the behaviour log
- * leans the trait it will have at the Ascension. One run at a time.
- * @see useTrainingStore, skillOf, game/traits, plans/ai-takeover.md
+ * TRAINING: the company's AI trained on one DATASET, its curriculum, by the
+ * agents put to it — who do not work while they train; that is the price.
+ * Each level done, the model has learned a SKILL — how it acts on the map, up
+ * to three levels a dataset, kept through a sale — the singularity jumps, and
+ * the behaviour log leans the trait it will have at the Ascension. A level is
+ * so many agent-seconds: `TRAINING_SECONDS` is what the multipliers on its
+ * pace are measured against. @see useTrainingStore, game/compute, skillOf, game/traits
  */
 
 export type DatasetId = "town" | "money" | "people" | "river" | "itself";
@@ -21,7 +21,7 @@ export type Dataset = {
   jump: number;
 };
 
-/** How long a run lasts, seconds; the most levels a dataset teaches. */
+/** The length every multiplier on training's pace is measured against, seconds; the most levels a dataset teaches. */
 export const TRAINING_SECONDS = 120;
 export const MAX_SKILL = 3;
 /** What each GPU farm adds to a training run's speed, and the most that count. @see farmSpeed */

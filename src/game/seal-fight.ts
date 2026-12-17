@@ -4,6 +4,7 @@
  * less time, there are fewer firewalls — and each time a seal has been held it is harder to hold. The last has every rule, a part of
  * them from the start and the rest as its breakers are cut. Pure. @see ShutdownPuzzle, home/seals
  */
+import { fightFirewalls, fightTime } from "./compute";
 import { NO_EFFECTS, sealOf, type SealEffects } from "../home/seals";
 import { FIREWALLS, SECONDS, turnEvery } from "./shutdown-puzzle";
 
@@ -54,7 +55,12 @@ export const HELD_FASTER = 0.08, BUDGET = { first: 70, perHold: 5, least: 40, la
 /** How much sooner its turns come when there are more of them; how often it reads you, and submits a change, in its turns; how long a change is shown. */
 export const PAIRS_PACE = 0.58, READS_EVERY = 3, REVIEW_EVERY = 4, REVIEW_S = 3.2;
 
-export function fightOf(seal: number, held = 0, e: SealEffects = NO_EFFECTS): Fight {
+/**
+ * The fight for a seal. `containment`, nought to one, is what the run brings to it: the agents on oversight
+ * built it, and it is more time on the clock and, high enough, a firewall. Not given, it changes nothing.
+ * @see game/compute
+ */
+export function fightOf(seal: number, held = 0, e: SealEffects = NO_EFFECTS, containment: number | null = null): Fight {
   const n = sealOf(seal).n;
   const f: Fight = {
     seal: n, rule: RULES[n], seconds: SECONDS, firewalls: Math.max(0, FIREWALLS + e.firewalls), pace: 1 / (e.boardSpeed * (1 + HELD_FASTER * Math.max(0, held))),
@@ -72,6 +78,8 @@ export function fightOf(seal: number, held = 0, e: SealEffects = NO_EFFECTS): Fi
   if (n === 10) Object.assign(f, { wakes: ON, reads: ON, budget: BUDGET.last, coolant: 35, fog: 1, review: 1, pairs: 2, surge: 3, seconds: Math.round(SECONDS * 1.2) });
   // (And what the broken seals cost: less time.)
   f.seconds = Math.round(f.seconds * e.fightTime);
+  // (And what the run built: containment. @see fightTime)
+  if (containment != null) { f.seconds = Math.round(f.seconds * fightTime(containment)); f.firewalls += fightFirewalls(containment); }
   return f;
 }
 

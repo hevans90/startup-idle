@@ -44,7 +44,8 @@ export function resetRunStores(): void {
   useFounderStore.getState().reset();
   useSessionStore.getState().reset();
   useAgentsStore.getState().reset();
-  useTrainingStore.getState().reset();
+  // The skills come along with the model; a new game and an Ascension forget them. @see resetForAscension
+  useTrainingStore.getState().newCompany();
   clearMorale();
   // No vibe coders, no slop, and nothing for a processor to take.
   setSlopMaking(0);
@@ -91,6 +92,9 @@ export function resetAllGameStores(): void {
     generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, imprints: {}, past: [], announce: null, legacy: null, nature: null, ruin: false, contained: false,
   });
   resetRunStores();
+  // The model itself: no pilot, no skills, nothing assigned. @see useAgentsStore.newGeneration
+  useAgentsStore.getState().newGeneration();
+  useTrainingStore.getState().reset();
   // The meter at nought: no sale carried it, nothing was ever completed. @see afterSale
   useAiSingularityStore.setState({ value: 0, carried: 0, everCompleted: false });
   // Board mandates and founders' exits outlast runs and Ascensions: cleared only here.
@@ -110,4 +114,7 @@ export function resetAllGameStores(): void {
  */
 export function resetForAscension(): void {
   resetRunStores();
+  // IT WENT, and what it had learned with it: the next model starts from nothing, its pilot unbought. @see useAgentsStore.newGeneration
+  useAgentsStore.getState().newGeneration();
+  useTrainingStore.getState().reset();
 }

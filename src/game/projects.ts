@@ -163,6 +163,13 @@ export type ProjectDef = {
   rival?: ProjectId;
 };
 
+/**
+ * THE AI TAB'S PROJECTS: the Data Centre and its training wing are commissioned there, not from the map's
+ * landmarks. @see AiDataCentre, LandmarksPanel
+ */
+export const AI_PROJECTS: readonly ProjectId[] = ["datacentre", "dataplant"];
+export const isAiProject = (id: ProjectId): boolean => AI_PROJECTS.includes(id);
+
 /** The Data Centre's gate, kept by name for the Visionary's rule. @see gateNow */
 const DATACENTRE_GATE: Gate = { staff: { intern: 120, vibe_coder: 50, "10x_dev": 3 } };
 
@@ -343,7 +350,7 @@ export const PROJECTS: readonly ProjectDef[] = [
   {
     id: "dataplant",
     name: "Training Data Plant",
-    pitch: "Slop, labelled, is training data. Nobody checks. Opens Data Plants: training runs faster and land harder.",
+    pitch: "Slop, labelled, is training data. Nobody checks. Opens Data Plants: training goes faster and its jumps land harder.",
     structure: "dataplant",
     builders: ["vibe_coder", "10x_dev"],
     work: 6000,

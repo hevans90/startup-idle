@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 
-import { agentsOpen } from "../../game/agents";
+import { dataCentreBuilt } from "../../game/agents";
 import { useTicking } from "../../hooks/use-ticking";
 import { getTraffic, sewersOpen, useWorldStore } from "../../state/world.store";
 import { lands, yardFill } from "../boats/yard";
@@ -35,7 +35,7 @@ export function PortCard() {
   const berths = def.port.berths;
   const hasYard = Array.from({ length: berths }, (_, k) => fitOf(s, k).id).some(lands);
   const fill = yardFill(getTraffic().yards, s.id, berths);
-  const offered = FITTINGS.filter((f) => fitsTier(f, def.port!.berths) && (f.needs !== "datacentre" || agentsOpen()) && (f.needs !== "sewers" || sewersOpen()));
+  const offered = FITTINGS.filter((f) => fitsTier(f, def.port!.berths) && (f.needs !== "datacentre" || dataCentreBuilt()) && (f.needs !== "sewers" || sewersOpen()));
   return (
     <Card onClose={() => setShut(looked.n)} className="w-72" wiki="seaports" title={<span className="capitalize">{def.name}</span>}>
       {Array.from({ length: def.port.berths }, (_, k) => {

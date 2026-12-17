@@ -11,7 +11,11 @@ import { OverseerBackdrop, Tabs, type TabItem } from "../ui/console";
 import { AcquisitionTab } from "./acquisition-tab";
 import { AchievementsTab } from "./achievements-tab";
 import { AiTab } from "./ai-tab";
-import { projectReading } from "../game/projects";
+import { projectDef, projectReading } from "../game/projects";
+import { useGeneratorStore } from "../state/generators.store";
+import { useWorldStore } from "../state/world.store";
+import { useGateUnlocks } from "../world/play/gates";
+import { sitesNow } from "../world/projects/works";
 import { useGenerationStore } from "../state/generation.store";
 import { LeadersPanel } from "./leaders-panel";
 import { MoralePanel, MoraleStrip } from "./morale-panel";
@@ -44,7 +48,18 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
   const acquisitionVisible = anyAccrued || everEarnedEquity;
   // THE AI: once the Data Centre stands, the AI has reached the singularity, or any Ascension has been made.
   const generation = useGenerationStore((s) => s.generation);
-  const aiVisible = useAiSingularityStore((s) => s.everCompleted) || generation > 1 || (projectReading()?.built.has("datacentre") ?? false);
+  // (And from the HQ on: the pilot is bought there, and the Data Centre commissioned. @see AiDataCentre)
+  const everCompleted = useAiSingularityStore((s) => s.everCompleted);
+  const aiVisible = managersOpen || everCompleted || generation > 1 || (projectReading()?.built.has("datacentre") ?? false);
+  // THE DATA CENTRE READY to be sited, and not yet: the tab says so, as the landmarks' panel did. @see AI_PROJECTS
+  const unlocked = useGateUnlocks();
+  const staff = useGeneratorStore((s) => s.generators.map((g) => `${g.id}:${g.amount}`).join(","));
+  const dcReady = (() => {
+    const r = projectReading();
+    if (!r || r.built.has("datacentre")) return false;
+    const owned = Object.fromEntries(staff.split(",").filter(Boolean).map((p) => { const [id, n] = p.split(":"); return [id, Number(n)]; }));
+    return projectDef("datacentre")!.ready(owned, unlocked) && !sitesNow(useWorldStore.getState().grid).has("datacentre");
+  })();
 
   const tabs: TabItem<SidebarTab>[] = [
     { id: "employees", label: "Employees" },
@@ -54,7 +69,7 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
     ...(valuationVisible ? [{ id: "valuation" as SidebarTab, label: "Valuation" }] : []),
     ...(acquisitionVisible ? [{ id: "acquisition" as SidebarTab, label: "Acquisition" }] : []),
     ...(vapeVisible ? [{ id: "achievements" as SidebarTab, label: "Vape shop" }] : []),
-    ...(aiVisible ? [{ id: "ai" as SidebarTab, label: "AI" }] : []),
+    ...(aiVisible ? [{ id: "ai" as SidebarTab, label: "AI", ...(dcReady ? { badge: "!" } : {}) }] : []),
   ];
   // A tab no longer shown — the AI's, after a sale — falls back to the first, and says so. (Not while it drives: the tab you left is there when you take over.)
   const tab = tabs.some((t) => t.id === sidebarTab) ? sidebarTab : tabs[0].id;

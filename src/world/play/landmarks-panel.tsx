@@ -13,7 +13,7 @@ import { memo, useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import {
-  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, gateParts, projectCost, projectDef, type Priority, type ProjectDef,
+  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, gateParts, isAiProject, projectCost, projectDef, type Priority, type ProjectDef,
 } from "../../game/projects";
 import { SLOP_FROM } from "../../game/slop";
 import { useTicking } from "../../hooks/use-ticking";
@@ -89,16 +89,17 @@ export function LandmarksPanel({ className }: { className?: string }) {
   const ready = busy ? [] : next.filter((p) => p.ready(owned, unlocked));
   // WAITING, ONE: the tier nearest to opening (the game's order between equals); not what waits on a building not yet standing, two steps off.
   const waiting = next
-    .filter((p) => !ready.includes(p) && !going.includes(p) && !(p.gate.after && !built.has(p.gate.after)))
+    .filter((p) => !isAiProject(p.id) && !ready.includes(p) && !going.includes(p) && !(p.gate.after && !built.has(p.gate.after)))
     .map((p) => ({ p, near: nearness(p, owned, unlocked) }))
     .sort((a, b) => b.near - a.near || PROJECTS.indexOf(a.p) - PROJECTS.indexOf(b.p))
     .slice(0, 1).map((w) => w.p);
+  // (The Data Centre and its wing are the AI tab's: commissioned and watched there. @see AiDataCentre)
   const shown: { p: ProjectDef; state: "going" | "ready" | "waiting" }[] = [
     ...going.map((p) => ({ p, state: "going" as const })),
     ...ready.map((p) => ({ p, state: "ready" as const })),
     ...waiting.map((p) => ({ p, state: "waiting" as const })),
-  ];
-  const fresh = ready.filter((p) => !seen.includes(p.id));
+  ].filter(({ p }) => !isAiProject(p.id));
+  const fresh = ready.filter((p) => !seen.includes(p.id) && !isAiProject(p.id));
   const slop = (owned.vibe_coder ?? 0) >= SLOP_FROM;
 
   const freshKey = fresh.map((p) => p.id).join(",");
@@ -118,7 +119,8 @@ export function LandmarksPanel({ className }: { className?: string }) {
 
   // UNDER AI MODE the landmarks are the pilot's: in its view, and pinned on the map. @see AiAtWork
   if ((!shown.length || driving) && !slop) return null;
-  const status = busy ? "Building" : ready.length ? `${ready.length} ready` : null;
+  const mine = ready.filter((p) => !isAiProject(p.id)).length;
+  const status = busy ? "Building" : mine ? `${mine} ready` : null;
   return (
     <div className={twMerge("flex max-w-[calc(100vw-1rem)] flex-col items-start gap-2", className)}>
       {slop && <SlopCard />}
@@ -199,7 +201,7 @@ function Foot({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Ready: what it costs and who builds it, and the button — a site to choose, or built where the last tier stands. */
-function ReadyFoot({ p }: { p: ProjectDef }) {
+export function ReadyFoot({ p }: { p: ProjectDef }) {
   // (Its cost follows the company's income.)
   useTicking(1000);
   const grid = useWorldStore((s) => s.grid);
@@ -237,7 +239,7 @@ function ReadyFoot({ p }: { p: ProjectDef }) {
 }
 
 /** Going up: how far, who and what is on site, what is wrong if anything, and how much of the company it takes. */
-function GoingFoot({ p }: { p: ProjectDef }) {
+export function GoingFoot({ p }: { p: ProjectDef }) {
   useTicking(250);
   const grid = useWorldStore((s) => s.grid);
   const setPriority = useWorldStore((s) => s.setProjectPriority);

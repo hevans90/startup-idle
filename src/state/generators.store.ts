@@ -2,8 +2,8 @@ import { yachtValuation } from "../world/boats/trade";
 import { create } from "zustand";
 import { questIncomeMult } from "../game/quests/effects";
 import { agentBonus } from "../game/agents";
-import { runningAgents } from "./agents.store";
-import { skillOf, training } from "./training.store";
+import { workingAgents } from "./agents.store";
+import { skillOf } from "./training.store";
 import { ITSELF_BOOST } from "../game/training";
 
 import {
@@ -19,7 +19,6 @@ import { setDeckReader } from "../game/culture-now";
 import { cultureEffects, emptyDeck, readDeck, workMorale, type CardId, type CultureEffects, type Deck, type Track } from "../game/culture";
 import { conditionEffects } from "../game/conditions";
 import { sponsorEffects } from "../game/sponsors";
-import { cultureNow } from "../game/culture-now";
 import { useGenerationStore } from "./generation.store";
 import { fusionNow } from "../game/fusion";
 import { sealsNow } from "../home/seals";
@@ -60,12 +59,11 @@ import { contentFarmBonus, refineryBonus } from "../game/processors";
 import { useValuationStore } from "./valuation.store";
 
 /**
- * What the agents running add to income: nothing while they train — that is
- * a training run's price — and more for an AI that has studied itself.
- * @see game/training, ITSELF_BOOST
+ * What the agents add to income: those AT WORK only — not the ones training,
+ * on oversight, or held by It — and more for an AI that has studied itself.
+ * @see workingAgents, game/compute, ITSELF_BOOST
  */
-/** The agents' boost: none while they train — but under Autonomous Agents' rule. @see game/culture */
-const trainedAgentBonus = () => training() && !cultureNow().trainWhileWorking ? 1 : 1 + (agentBonus(runningAgents()) - 1) * (skillOf("itself") >= 3 ? ITSELF_BOOST : 1);
+const trainedAgentBonus = () => 1 + (agentBonus(workingAgents()) - 1) * (skillOf("itself") >= 3 ? ITSELF_BOOST : 1);
 
 export type UnlockCondition = {
   requiredId: GeneratorId;

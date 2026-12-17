@@ -12,7 +12,6 @@ import { formatCurrency } from "../utils/money-utils";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
 import { GeneratorBuyButton } from "./generator-buy-button";
-import { AgentsRow } from "./agents-row";
 import { Manual } from "../ui/manual";
 
 
@@ -166,7 +165,6 @@ export const Generators = () => {
           </PopoverContent>
         </Popover>
       ))}
-      <AgentsRow />
     </div>
     </Panel>
   );

@@ -241,7 +241,7 @@ export const META_PAGES: Page[] = [
           "Begins the next generation and book; the Machine reveals another ring.",
         ] },
         { h: "Weights" },
-        { p: `Banked for [[machine|the Machine]]: round(${round(WEIGHTS_SHRINK)} × (${round(WEIGHTS_A_RUN)} × training runs + 3 × √Equity sold this generation + most agents at once ÷ 2)), at least 1. A Release banks **${times(RELEASE_WEIGHTS)}**, the one after a Contain **${times(CONTAIN_WEIGHTS)}**; culture cards and the story change it too.` },
+        { p: `Banked for [[machine|the Machine]]: round(${round(WEIGHTS_SHRINK)} × (${round(WEIGHTS_A_RUN)} × training levels done + 3 × √Equity sold this generation + most agents at once ÷ 2)), at least 1. A Release banks **${times(RELEASE_WEIGHTS)}**, the one after a Contain **${times(CONTAIN_WEIGHTS)}**; culture cards and the story change it too.` },
         { h: "Traits" },
         { p: `A founder can carry several fused traits; [[founder-model|the Model]] carries them all. A Merge ending fuses two. A Mirror adds ${MIRROR_EXITS} exit to its founder's bonus.` },
         { table: { head: ["Trait", "Family", "Fused"], rows: TRAITS.map((t) => [`**${t.name}**`, cap(t.family), FUSIONS[t.id]?.text ?? ""]) } },

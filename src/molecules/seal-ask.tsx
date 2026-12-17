@@ -15,6 +15,8 @@ import { STAGES, seeded } from "../home/breach-art";
 import { nextBreach, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
 import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
+import { containmentNow } from "../state/agents.store";
+import { FIREWALL_AT, fightTime } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
 import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
@@ -49,7 +51,9 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
   const [stage, setStage] = useState<number | null>(null);
   const [seen, setSeen] = useState(false);
   const rows = useMemo(() => diffOf(n, seal.really), [n, seal.really]);
-  const fight = useMemo(() => fightOf(n, held, sealEffects()), [n, held]);
+  // WHAT THE RUN BRINGS TO IT: its containment, as it stood when it asked. @see game/compute
+  const [contained] = useState(() => containmentNow());
+  const fight = useMemo(() => fightOf(n, held, sealEffects(), contained), [n, held, contained]);
   const root = useRef<HTMLElement | null>(null);
   useEffect(() => { root.current = document.getElementById("root"); }, []);
   const founder = useFounderStore((s) => s.selectedFounderId);
@@ -132,6 +136,10 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
           {read && <p className="mt-1 text-xs" style={{ color: RED }}>If you hold it: {fight.rule}</p>}
         </div>
       )}
+      {/* WHAT YOU BRING TO THE FIGHT: the run's containment. @see fightOf */}
+      <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
+        Containment is at {Math.round(contained * 100)}%. If you fight, you have {fight.seconds} seconds ({fightTime(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightTime(contained) - 1) * 100))}%) and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
+      </p>
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
       <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
         <Choice kind="quiet" onPick={onLater}>Not yet</Choice>

@@ -1,19 +1,14 @@
 /**
- * World v2 — THE DATA CENTRE'S CONTROL ROOM, in the AI tab — which clicking
- * the Data Centre opens. Where the singularity stands and what comes next;
- * the three things you touch — the agents running, training, its focus —
- * open; and the rest a line each that opens (its work, cooling, the racks,
- * its allowance, the Lattice, what it is becoming), lit only when it needs you.
- * @see runningAgents, singularityRate, game/training, game/traits, Fold
+ * World v2 — THE AI TAB'S PARTS THAT READ THE MAP: the next stage, the
+ * Lattice, the AI's focus, its work, its allowance, cooling, the racks and
+ * what it is becoming — each a section or a line that opens, lit only when it
+ * needs you. The tab's three views put them together. @see AiTab
  */
-import { useRef } from "react";
-import { twMerge } from "tailwind-merge";
 import { LATTICE_AT } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore } from "../../state/session.store";
-import { Button, Empty, Fold, Label, Meter, Section, Slider, Tile, Tooltip, useTakeoverGlitch } from "../../ui/console";
-import { meterMovers, meterStatus, nextStage, stageChanges } from "../../game/ai-stages";
-import { useAscensionUiStore } from "../../state/ascension-ui.store";
+import { Empty, Fold, Label, Meter, Section, Slider, Tile, Tooltip } from "../../ui/console";
+import { nextStage, stageChanges } from "../../game/ai-stages";
 import { formatCurrency } from "../../utils/money-utils";
 import { aiPace, getAiRunner } from "../ai/ai-runner";
 import { FOCUSES } from "../ai/focus";
@@ -21,24 +16,15 @@ import { LATTICE_AGENTS, latticeNeeds } from "../ai/lattice";
 import { INTERVAL } from "../ai/planner";
 import { SHARE_MAX, SHARE_STEP, WALLET_MINUTES, walletCap } from "../ai/wallet";
 
-import { agentBonus, agentsARack, agentsOpen } from "../../game/agents";
+import { agentsARack } from "../../game/agents";
 import { pumpUpkeep } from "../../game/cooling";
-import { keystone, notable } from "../../game/machine";
-import { TRUTH_CAP, TRUTH_JUMP, TRUTH_RUN, TRUTH_SPEED, groundTruth } from "../../game/ground-truth";
+import { keystone } from "../../game/machine";
 import { questFlag } from "../../game/quests/effects";
-import { DATASETS, MAX_SKILL, dataset } from "../../game/training";
 import { traitForecast } from "../../game/traits";
-import { useTicking } from "../../hooks/use-ticking";
 import { runningAgents, useAgentsStore } from "../../state/agents.store";
-import {
-  meterRate,
-  stagesNow,
-  stageOf,
-  useAiSingularityStore,
-} from "../../state/ai-singularity.store";
+import { stageOf, useAiSingularityStore } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useGeneratorStore } from "../../state/generators.store";
-import { training, useTrainingStore } from "../../state/training.store";
 import { useWorldStore } from "../../state/world.store";
 import { walletLedger } from "../ai/wallet";
 import { isAiBuilding, structureDef } from "../structures/def";
@@ -46,123 +32,9 @@ import { MAIN_END } from "../grid";
 import { allTanks, hotAgents } from "../projects/cooling";
 import { powered as rackPowered } from "../projects/racks";
 import { showMe } from "./map-focus";
-import { useAiDriving } from "../../hooks/use-ai-driving";
-
-/** A rate a second as so much a minute, signed. */
-const perMinute = (r: number) =>
-  `${r >= 0 ? "+" : "−"}${Math.abs(r * 60).toFixed(2)}/min`;
-
-export function DataCentre({ className }: { className?: string }) {
-  useTicking(500);
-  const agents = useAgentsStore((s) => s.agents);
-  const setRunning = useAgentsStore((s) => s.setRunning);
-  // Under AI mode the throttle is the pilot's. @see machineDesk
-  const driving = useAiDriving();
-  const value = useAiSingularityStore((s) => s.value);
-  const waiting = useAscensionUiStore((s) => s.waiting);
-  const built = agentsOpen();
-  const running = runningAgents();
-  // Nothing to sink from at nought; full, it waits and does not move.
-  // What it is moving by now: nought full, asleep or held at the Lattice. @see meterRate
-  const rate = meterRate();
-  const status = meterStatus();
-  const carried = useAiSingularityStore((s) => s.carried);
-  const boost = Math.round((agentBonus(running) - 1) * 100);
-  // THE METER, torn as the takeover goes on. @see useTakeoverGlitch
-  const meter = useRef<HTMLDivElement>(null);
-  useTakeoverGlitch(meter);
-  return (
-    <div data-hint="datacentre" className={twMerge("text-xs text-fg", className)}>
-      {/* THE SINGULARITY: how far, and which way. */}
-      <div ref={meter}>
-        <Tooltip content={<ul className="max-w-72 text-xs tabular-nums">{meterMovers().map((m) => <li key={m}>{m}</li>)}</ul>}>
-          <div>
-            <Meter
-              tone="ai"
-              value={value / 100}
-              ticks={[...stagesNow().map((s) => s.from).filter((f) => f > 0 && f < 100), LATTICE_AT].map((f) => f / 100)}
-              under={carried / 100}
-              label="The singularity"
-              detail={`${value.toFixed(1)}%`}
-            />
-            <p className={twMerge("mt-1 tabular-nums", status.kind === "rising" ? "text-ai" : "text-fg-muted")}>{status.text}</p>
-          </div>
-        </Tooltip>
-      </div>
-      {/* WHAT COMES NEXT, and what it brings and takes. @see stageChanges */}
-      <NextStage />
-      {/* FULL, AND WAITING: begun when you are ready. @see useAscensionUiStore */}
-      {value >= 100 && waiting && (
-        <Button variant="primary" tone="ai" className="mt-2 w-full" onClick={() => useAscensionUiStore.getState().begin()}>
-          The AI is waiting · Begin
-        </Button>
-      )}
-
-      {built ? (
-        <>
-          {/* THE THROTTLE. */}
-          <div className={SECTION} title="More agents running: more income, and the AI rises faster">
-          <Section label="Agents">
-            {agents > 0 ? (
-              <>
-                <label
-                  className="flex justify-between tabular-nums"
-                  htmlFor="dc-throttle"
-                >
-                  <span>Agents running</span>
-                  <b>
-                    {running} of {agents}
-                  </b>
-                </label>
-                <Slider
-                  id="dc-throttle"
-                  label="Agents running"
-                  tone="ai"
-                  min={0}
-                  max={agents}
-                  step={1}
-                  value={running}
-                  disabled={driving}
-                  onChange={setRunning}
-                  className="my-1 w-full"
-                />
-                <p className="tabular-nums text-fg-muted">
-                  {training()
-                    ? "Training: no boost"
-                    : `Income +${boost}%`}{" "}
-                  · AI {perMinute(rate)}
-                </p>
-              </>
-            ) : (
-              <p className="text-fg-muted">
-                No agents yet (Employees tab)
-              </p>
-            )}
-          </Section>
-          </div>
-
-          <Training />
-          <Focus />
-          <div className={SECTION}>
-            <Lattice />
-            <Work />
-            <Cooling />
-            <Roster />
-            <Allowance />
-            <Forecast />
-          </div>
-        </>
-      ) : (
-        <p className="mt-2 text-fg-muted">
-          Build a Data Center to unlock AI management.
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** THE NEXT STAGE: its name, where, how long at this rate; and what it brings and takes. @see nextStage, stageChanges */
-function NextStage() {
+export function NextStage() {
   const next = nextStage();
   if (!next) return null;
   const { brings, takes } = stageChanges(next.stage);
@@ -181,7 +53,7 @@ const SECTION = "mt-3";
  * THE LATTICE: at the hold, what the AI needs to finish it — each met or not —
  * and how far it is charged. @see world/ai/lattice
  */
-function Lattice() {
+export function Lattice() {
   const value = useAiSingularityStore((s) => s.value);
   const founder = useFounderStore((s) => s.selectedFounderId);
   const charge = useSessionStore((s) => s.aiLattice);
@@ -221,7 +93,7 @@ function Lattice() {
 }
 
 /** ITS FOCUS: what the company's AI is to work at, one of four. How it stands is its work's row. @see world/ai/focus, Work */
-function Focus() {
+export function Focus() {
   const focus = useSessionStore((s) => s.aiFocus);
   const setFocus = useSessionStore((s) => s.setAiFocus);
   const founder = useFounderStore((s) => s.selectedFounderId);
@@ -245,7 +117,7 @@ function Focus() {
 }
 
 /** ITS WORK: when its next job is due, what it owns, its next takeover; air-gapped, that it is off the map. @see Focus */
-function Work() {
+export function Work() {
   const founder = useFounderStore((s) => s.selectedFounderId);
   const value = useAiSingularityStore((s) => s.value);
   const grid = useWorldStore((s) => s.grid);
@@ -279,7 +151,7 @@ function Work() {
  * has to spend now. Everything it does on the map, it pays for from this;
  * what it cannot pay for, it waits for. @see world/ai/wallet
  */
-function Allowance() {
+export function Allowance() {
   const share = useSessionStore((s) => s.aiShare);
   const wallet = useSessionStore((s) => s.aiWallet);
   const set = useSessionStore((s) => s.setAiWallet);
@@ -340,7 +212,7 @@ function Allowance() {
  * wants; how many agents are running hot for want of water; the pump houses
  * and what they cost to run. @see game/cooling
  */
-function Cooling() {
+export function Cooling() {
   const grid = useWorldStore((s) => s.grid);
   const tanks = [...allTanks().entries()]
     .map(([id, t]) => ({ id, t, s: grid.structures.get(id) }))
@@ -406,76 +278,8 @@ function Cooling() {
   );
 }
 
-/**
- * TRAINING RUNS: one at a time, on a dataset, paid for with the agents' boost
- * to income while it runs; each teaches the AI a level of a skill, for this
- * company. @see game/training
- */
-function Training() {
-  const current = useTrainingStore((s) => s.current);
-  const start = useTrainingStore((s) => s.start);
-  const skills = useTrainingStore((s) => s.skills);
-  const blocked = useTrainingStore.getState().blocked();
-  // Under AI mode the runs are the pilot's. @see machineDesk
-  const driving = useAiDriving();
-  const seconds = useTrainingStore.getState().seconds();
-  const truth = groundTruth();
-  const on = dataset(current?.dataset);
-  const level = on ? (skills[on.id] ?? 0) : 0;
-  return (
-    <div data-hint="training" className={SECTION} title="Trades the agent boost for a skill this company, and jumps the AI. Shapes what it becomes">
-    <Section label={`Training · ${fmtSeconds(seconds)}`}>
-      {/* GROUND TRUTH banked by the farms' drones: what the next run spends. @see groundTruth */}
-      {(notable("drones") || truth > 0) && (
-        <p className="mb-1 w-fit border border-ai/40 px-1 text-[10px] tabular-nums text-ai"
-          title={`From drone harvests · each run spends ${TRUTH_RUN} · full, speed +${Math.round(TRUTH_SPEED * 100)}% and jump +${Math.round(TRUTH_JUMP * 100)}%`}>
-          Ground truth · {Math.floor(truth)}/{TRUTH_CAP}
-        </p>
-      )}
-      {current && on ? (
-        <div title={`No agent boost till it ends${level < MAX_SKILL ? ` · then: ${on.skills[level]}` : ""}`}>
-          <p className="flex justify-between">
-            <b>{on.name}</b>
-            <span className="tabular-nums text-warn">{clock(current.endsAt)}</span>
-          </p>
-          <div className="mt-1 h-1 w-full overflow-hidden bg-surface-2">
-            <div
-              className="h-full bg-ai"
-              style={{
-                width: `${Math.min(100, 100 - ((current.endsAt - Date.now()) / (seconds * 1000)) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {DATASETS.map((d) => {
-            const n = skills[d.id] ?? 0;
-            return (
-              <Tile
-                key={d.id}
-                lit={!blocked && !driving}
-                disabled={!!blocked || driving}
-                onClick={() => start(d.id)}
-                title={n < MAX_SKILL ? `Next: ${d.skills[n]}` : "Learned"}
-                className="flex w-full items-center justify-between gap-1 px-2 py-1"
-              >
-                <b className="truncate">{d.name}</b>
-                <span className="shrink-0 tabular-nums text-ai" aria-label={`level ${n} of ${MAX_SKILL}, jumps ${d.jump}%`}>
-                  {"●".repeat(n)}{"○".repeat(MAX_SKILL - n)} +{d.jump}%
-                </span>
-              </Tile>
-            );
-          })}
-        </div>
-      )}
-    </Section>
-    </div>
-  );
-}
-
 /** THE AGENT ROSTER: every rack, powered or not, and how many it runs; a click to look. */
-function Roster() {
+export function Roster() {
   const grid = useWorldStore((s) => s.grid);
   const racks = [...grid.structures.values()].filter(
     (s) => s.def === "rack" && !s.build,
@@ -518,7 +322,7 @@ function Roster() {
 }
 
 /** WHAT YOU ARE BREEDING: the likeliest traits at the Ascension, from the behaviour log. @see traitForecast */
-function Forecast() {
+export function Forecast() {
   const log = useGenerationStore((s) => s.log);
   const forecast = traitForecast(log);
   const top = forecast[0];
@@ -543,12 +347,3 @@ function Forecast() {
     </Fold>
   );
 }
-
-/** A length of time, as minutes or seconds. */
-const fmtSeconds = (s: number) =>
-  s >= 60 ? `${+(s / 60).toFixed(1)} min` : `${Math.round(s)} s`;
-/** Time left until a moment, m:ss. */
-const clock = (at: number) => {
-  const s = Math.max(0, Math.ceil((at - Date.now()) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};

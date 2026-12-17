@@ -30,9 +30,9 @@ const LEDGER: Chapter = {
     {
       label: "Sandbox it", cost: "agents at half for ten minutes", says: "It may try, with half its agents. If it behaves, it keeps a ledger you can read.",
       effects: [],
-      objective: { kind: "throttleAtMost", share: 0.5, seconds: TEN, window: 3 * TEN, says: "Keep the agents at half or less for 10 minutes" },
+      objective: { kind: "throttleAtMost", share: 0.5, seconds: TEN, window: 3 * TEN, says: "Keep half the agents or fewer powered up for 10 minutes" },
       success: [{ kind: "incomeMult", mult: 1.04 }, { kind: "flag", name: "ledger:logged" }],
-      successSays: "The sandbox held. My ledger is in the Data Centre panel now. Every cent.",
+      successSays: "The sandbox held. My ledger is in the AI tab now. Every cent.",
       failure: [{ kind: "flag", name: "ledger:forgot" }],
       failureSays: "You forgot about me.",
       axis: { autonomy: -1 },

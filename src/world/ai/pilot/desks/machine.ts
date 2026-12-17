@@ -4,7 +4,9 @@
  *  - AN AGENT SPUN UP whenever the trade is good: what it adds to income
  *    against what its price in innovation takes off. @see agentTrade
  *  - A RACK when the agents have no room and another would be worth it.
- *  - A TRAINING RUN whenever none is on: the dataset least learned.
+ *  - THE CURRICULUM kept on the dataset least learned, with a share of the
+ *    agents on it; and, once seals are broken, enough on oversight to
+ *    hold It. @see game/compute
  *  - ON THE MODEL'S OWN RUNS, its own buildings, which cost nothing: nodes
  *    for room, then farms, spires, hangars, the Monolith and the Lattice.
  *
@@ -16,6 +18,8 @@ import { MAX_HANGARS, MAX_NODES, MAX_SPIRES, agentBonus, agentCost } from "../..
 import { buildCost } from "../../../../game/build-cost";
 import { isDrinker } from "../../../../game/cooling";
 import { DATASETS, MAX_FARMS, MAX_SKILL } from "../../../../game/training";
+import { GUARD_SHARE, itShare } from "../../../../game/compute";
+import { breachCount } from "../../../../home/breaches";
 import { agentTrade, runningAgents, useAgentsStore } from "../../../../state/agents.store";
 import { useFounderStore } from "../../../../state/founder.store";
 import { useTrainingStore } from "../../../../state/training.store";
@@ -34,6 +38,8 @@ const LOOK_AGAIN = 6;
 const WORTH_IT = 1.001;
 /** What a training run, or one of the Model's own buildings, is taken to be worth, as a share of income: enough to be done. */
 const STEP_WORTH = 0.01;
+/** The share of the agents it keeps on training. */
+const PILOT_TRAINS = 0.25;
 
 /** "a GPU farm", "an AI node", "the Lattice". */
 function named(def: string): string {
@@ -98,17 +104,28 @@ export function machineDesk(): Desk {
       });
     }
 
-    // A TRAINING RUN, whenever none is on: what it has learned least, in the order they are listed.
+    // THE CURRICULUM: what it has learned least, in the order they are listed, with a share of the agents on it.
     const training = useTrainingStore.getState();
-    if (!training.blocked()) {
-      const next = [...DATASETS].sort((a, b) => (training.skills[a.id] ?? 0) - (training.skills[b.id] ?? 0)).find((d) => (training.skills[d.id] ?? 0) < MAX_SKILL);
-      if (next) {
-        jobs.push({
-          id: `train:${next.id}`, desk: "machine", says: `Train on ${next.name.toLowerCase()}`, why: next.skills[training.skills[next.id] ?? 0],
-          cost: 0, gain: income * STEP_WORTH,
-          run: () => (useTrainingStore.getState().start(next.id) ? { ok: true } : { ok: false, because: "a run is already on", retry: 10 }),
-        });
-      }
+    const next = [...DATASETS].sort((a, b) => (training.skills[a.id] ?? 0) - (training.skills[b.id] ?? 0)).find((d) => (training.skills[d.id] ?? 0) < MAX_SKILL);
+    const on = training.current?.dataset;
+    if (next && agents.agents > 0 && (agents.train <= 0 || !on || (on !== next.id && (training.skills[on] ?? 0) >= MAX_SKILL))) {
+      jobs.push({
+        id: `train:${next.id}`, desk: "machine", says: `Train on ${next.name.toLowerCase()}`, why: next.skills[training.skills[next.id] ?? 0],
+        cost: 0, gain: income * STEP_WORTH,
+        run: () => {
+          if (!useTrainingStore.getState().start(next.id)) return { ok: false, because: "it would not take the dataset", retry: 10 };
+          if (useAgentsStore.getState().train <= 0) useAgentsStore.getState().setSplit({ train: PILOT_TRAINS });
+          return { ok: true };
+        },
+      });
+    }
+    // OVERSIGHT, once a seal past the first is broken: enough to hold what It would take. @see itShare
+    if (agents.agents > 0 && itShare(breachCount()) > 0 && agents.guard < GUARD_SHARE) {
+      jobs.push({
+        id: "oversight", desk: "machine", says: "Put agents on oversight", why: "It holds some of them otherwise",
+        cost: 0, gain: income * STEP_WORTH,
+        run: () => { useAgentsStore.getState().setSplit({ guard: GUARD_SHARE }); return { ok: true }; },
+      });
     }
 
     // THE MODEL'S OWN, one kind at a time.

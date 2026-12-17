@@ -218,9 +218,9 @@ export const CARDS: readonly Card[] = [
   { id: "pivot", name: "Pivot Weekly", tag: "chaos", ranks: [{ innovation: 2, pivot: true }, { innovation: 3, pivot: true }], keystone: "Pivots bring a card in, in a slot of its own", rule: { pivotIn: true } },
   { id: "openplan", name: "Open Plan", tag: "chaos", ranks: [{ leadAll: true, morale: -6 }, { leadAll: true, leaderXp: 3, morale: -6 }], keystone: "Every leader leads every kind", rule: { leadEvery: true } },
   // AGENTIC: the agents, harder — and the meter with them.
-  { id: "autonomous", name: "Autonomous Agents", tag: "agentic", ranks: [{ agentBoost: 2.5, meter: 1.5 }, { agentBoost: 4, meter: 1.5 }], keystone: "Agents keep working through training", rule: { trainWhileWorking: true } },
+  { id: "autonomous", name: "Autonomous Agents", tag: "agentic", ranks: [{ agentBoost: 2.5, meter: 1.5 }, { agentBoost: 4, meter: 1.5 }], keystone: "Agents on training also work", rule: { trainWhileWorking: true } },
   { id: "swarm", name: "Agent Swarm", tag: "agentic", ranks: [{ rackAgents: 3, meter: 1.25 }, { rackAgents: 6, meter: 1.5 }], keystone: "Every rack at full power, near or far", rule: { fullPower: true } },
-  { id: "selfimprove", name: "Self-Improving", tag: "agentic", ranks: [{ trainingSpeed: 3, meter: 1.5 }, { trainingSpeed: 5, meter: 1.5 }], keystone: "Each training run: every card +1 rank for 5 min", rule: { surge: true } },
+  { id: "selfimprove", name: "Self-Improving", tag: "agentic", ranks: [{ trainingSpeed: 3, meter: 1.5 }, { trainingSpeed: 5, meter: 1.5 }], keystone: "Each training level: every card +1 rank for 5 min", rule: { surge: true } },
   // HALLUCINATION: dice, honestly shown.
   { id: "guess", name: "Confident Guess", tag: "hallucination", ranks: [{ moneyDice: [0.75, 3] }, { moneyDice: [0.75, 4.5] }], keystone: "Rolls under ×1 are rolled again", rule: { rerollLow: true } },
   { id: "phantom", name: "Phantom Revenue", tag: "hallucination", ranks: [{ output: 3, vanish: 0.25 }, { output: 5, vanish: 0.25 }], keystone: "A vanished minute pays innovation ×5", rule: { vanishPays: 5 } },

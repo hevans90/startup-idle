@@ -6,7 +6,6 @@
  */
 import { useCalendarStore } from "../state/calendar.store";
 import { onPause, onResume } from "../state/pause.store";
-import { useTrainingStore } from "../state/training.store";
 import { useWorldStore } from "../state/world.store";
 import { getAiRunner } from "../world/ai/ai-runner";
 import { shiftOfferPremium } from "./acquisition";
@@ -37,8 +36,6 @@ export function shiftClocks(ms: number): void {
     if (e.strikesAt !== null) e.strikesAt += ms;
     if (e.endsAt !== undefined) e.endsAt += ms;
   }
-  const t = useTrainingStore.getState().current;
-  if (t) useTrainingStore.setState({ current: { ...t, endsAt: t.endsAt + ms } });
   for (const p of getAiRunner().pending) p.until += ms;
   shiftOfferPremium(ms);
 }

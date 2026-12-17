@@ -21,14 +21,14 @@ describe("what each stage brings and takes, off the game's own numbers", () => {
   test("the Colleague: its district and its pace, as the planner and district have them", () => {
     const { brings, takes } = stageChanges("colleague");
     expect(brings).toContain(`Its district reaches ${DISTRICT_RADIUS.colleague} tiles`);
-    expect(brings).toContain(`A job every ${INTERVAL.colleague} s at full throttle`);
+    expect(brings).toContain(`A job every ${INTERVAL.colleague} s with every agent powered up`);
     expect(brings).toContain("Zones lots");
     expect(takes).toEqual([]);
   });
 
   test("the Manager takes; the Overseer holds the streets", () => {
     expect(stageChanges("manager").takes).toContain("May take idle houses and offices");
-    expect(stageChanges("manager").brings).toContain(`A job every ${INTERVAL.manager} s at full throttle`);
+    expect(stageChanges("manager").brings).toContain(`A job every ${INTERVAL.manager} s with every agent powered up`);
     expect(stageChanges("overseer").takes).toContain("Its district's streets are its own");
     expect(stageChanges("overseer").takes).not.toContain("May take idle houses and offices");
   });
@@ -72,6 +72,6 @@ describe("the status line", () => {
     const n = nextStage()!;
     expect(n.stage).toBe("manager");
     expect(n.minutes).toBeGreaterThan(0);
-    expect(meterMovers()[0]).toMatch(/^10 agents running/);
+    expect(meterMovers()[0]).toMatch(/^10 agents at work and training/);
   });
 });

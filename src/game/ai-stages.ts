@@ -4,7 +4,8 @@
  * the same constants the game runs on, so it cannot drift from them.
  * @see ai-singularity.store, planner, district, plans/ai-meter-takeover-ascension.md
  */
-import { runningAgents } from "../state/agents.store";
+import { assignment } from "../state/agents.store";
+import { IT_PUSH } from "./compute";
 import {
   LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, meterRate, singularityParts, stagesNow, useAiSingularityStore, type Stage,
 } from "../state/ai-singularity.store";
@@ -28,17 +29,19 @@ export function meterStatus(): MeterStatus {
   if (heldAtLattice()) return { kind: "held", text: `Held at ${LATTICE_AT} · the Lattice` };
   const rate = meterRate();
   if (rate > 0) return { kind: "rising", text: perMinute(rate) };
-  if (rate < 0) return { kind: "sinking", text: "Sinking · throttled" };
-  return { kind: "still", text: "Still · no agents running" };
+  if (rate < 0) return { kind: "sinking", text: "Sinking · no agents pushing" };
+  return { kind: "still", text: "Still · no agents" };
 }
 
 /** What moves it, a row each: the agents, each multiplier in force, the run training, and what a sale would leave. */
 export function meterMovers(): string[] {
-  const running = runningAgents();
-  const rows = [`${running} agent${running === 1 ? "" : "s"} running · ${perMinute(running * RATE_PER_AGENT)}`];
+  const a = assignment(), mine = a.work + a.train;
+  const rows = [`${mine} agent${mine === 1 ? "" : "s"} at work and training · ${perMinute(mine * RATE_PER_AGENT)}`];
+  if (a.guard > 0) rows.push(`${a.guard} on oversight · push nothing`);
+  if (a.it > 0) rows.push(`${a.it} held by It · ${perMinute(IT_PUSH * a.it * RATE_PER_AGENT)}`);
   for (const p of singularityParts()) rows.push(`${p.name} ×${+p.mult.toFixed(2)}`);
   const d = dataset(training());
-  if (d) rows.push(`Training run · +${d.jump} when done`);
+  if (d) rows.push(`Training on ${d.name.toLowerCase()} · +${d.jump} a level`);
   const v = useAiSingularityStore.getState().value;
   if (v < 100) rows.push(`After a sale · ${Math.round(afterSale(v, useGenerationStore.getState().sales + 1))}%`);
   return rows;
@@ -80,7 +83,7 @@ export function stageChanges(stage: Stage): { brings: string[]; takes: string[] 
   const r = districtRadius(stage);
   if (r !== null && r !== districtRadius(prev)) brings.push(Number.isFinite(r) ? `Its district reaches ${Math.round(r)} tiles` : "Its district is the whole map");
   const every = INTERVAL[stage];
-  if (every && every !== INTERVAL[prev]) brings.push(`A job every ${every} s at full throttle`);
+  if (every && every !== INTERVAL[prev]) brings.push(`A job every ${every} s with every agent powered up`);
   const had = new Set(kindsAt(prev) ?? []);
   for (const k of kindsAt(stage) ?? []) if (!had.has(k) && KIND_SAYS[k]) brings.push(KIND_SAYS[k]!);
   if (stage === REQUESTS_FROM) brings.push("Asks things of you between chapters");

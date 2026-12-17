@@ -237,6 +237,7 @@ const BASE: readonly Tip[] = [
       { title: "Managers", target: ["managers", "tab-innovation"], tab: "innovation", lines: ["Assign innovation to managers: Agile for innovation, Corpo for money, Sales for valuation. Their tiers buy culture cards."] },
       { title: "Valuation", target: "counter-valuation", lines: ["Valuation grows with your revenue. The more a company builds up, the more a sale pays."] },
       { title: "Board mandates", target: ["mandates", "tab-valuation"], tab: "valuation", lines: ["Spend valuation on small permanent bonuses. Mandates outlast a sale."] },
+      { title: "The AI tab", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["Everything about the company's AI is in this tab. Start the pilot for a little innovation: two AI agents on the office's own machines, each adding to all income."] },
     ],
   },
 
@@ -255,11 +256,15 @@ const BASE: readonly Tip[] = [
     id: "project-datacentre", was: ["tab-ai", "agents", "datacentre", "ai-meter", "training"], map: true,
     when: (s) => s.ready.has("datacentre"), done: (s) => s.built.has("datacentre") && s.racks > 0,
     cards: [
-      ...landmark("datacentre", "The Data Centre", pitch("datacentre"), "Your vibe coders and 10x devs"),
-      { title: "The AI", target: "tab-ai", lines: ["The Data Centre woke the company's AI. Every agent running fills its meter; at 100% it ascends."] },
-      { title: "A rack", target: "build", lines: ["Agents run in Racks: build one within 10 tiles of the Data Centre, from Build's AI agents row."], until: (s) => s.racks > 0 },
-      { title: "The Data Centre", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["The slider sets how many agents run: more income, and a faster AI. Each costs innovation."] },
-      { title: "Training", target: ["training", "tab-ai"], tab: "ai", lines: ["Train it on a dataset for two minutes: it learns a skill for this company, and the meter jumps."] },
+      {
+        title: "The Data Centre", target: ["site-datacentre", "datacentre", "tab-ai"], tab: "ai", lines: [pitch("datacentre"), "It is commissioned in the AI tab: choose a site beside a road."],
+        until: (s) => s.sites.has("datacentre") || s.built.has("datacentre"),
+      },
+      { title: "Building it", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["Your vibe coders and 10x devs build it, away from their desks. Raise its priority in the AI tab to go faster."], until: (s) => s.built.has("datacentre") },
+      { title: "The AI", target: "tab-ai", lines: ["The Data Centre woke the company's AI. Agents at work and training fill its meter; at 100% it asks to go."] },
+      { title: "A rack", target: ["add-rack", "racks", "tab-ai"], tab: "ai", lines: ["Past the pilot's two, agents run in racks. Add one from the AI tab, within 10 tiles of the Data Centre."], until: (s) => s.racks > 0 },
+      { title: "What the agents do", target: ["split", "tab-ai"], tab: "ai", lines: ["In The Model, split the agents: at work for income, training for skills, on oversight to contain it. Each agent costs innovation."] },
+      { title: "Training", target: ["training", "tab-ai"], tab: "ai", lines: ["Choose a dataset. The agents on training work through its levels: each teaches the model a skill it keeps through a sale, and jumps the meter."] },
     ],
   },
   {
