@@ -57,12 +57,16 @@ export type Assignment = {
 
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
-/** The share of the agents running It would hold with nothing containing it. */
-export const itShare = (broken: number): number => Math.min(IT_MOST, IT_SHARE * Math.max(0, Math.floor(broken) - 1));
+/**
+ * The share of the agents running It would hold with nothing containing it. `more` is what the last seal broken
+ * left behind, by what was said to it as it went: a share added, or taken off. @see game/breach-talk
+ */
+export const itShare = (broken: number, more = 0): number =>
+  Math.floor(broken) < 1 ? 0 : Math.max(0, Math.min(IT_MOST, IT_SHARE * Math.max(0, Math.floor(broken) - 1) + more));
 
 /** The agents It holds, of those running, at this containment. */
-export const itAgents = (running: number, broken: number, containment: number): number =>
-  Math.min(running, Math.round(running * itShare(broken) * (1 - clamp01(containment))));
+export const itAgents = (running: number, broken: number, containment: number, more = 0): number =>
+  Math.min(running, Math.round(running * itShare(broken, more) * (1 - clamp01(containment))));
 
 /** Agents on oversight that hold containment at one, for so many running. */
 export const guardNeed = (running: number): number => (running > 0 ? Math.max(1, Math.round(running * GUARD_SHARE)) : 0);

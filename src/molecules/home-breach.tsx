@@ -7,6 +7,9 @@
  *          which notices, turns, and looks straight out, torn as it is looked at;
  *   snap   a flash, and the menu as if nothing had happened.
  *
+ * IN THE GAME, as a seal goes, it does one thing more: before the scene ends it turns to whoever is there, the
+ * clock of the breach stops, and it TALKS — of the run that broke the seal, to be answered. @see BreachTalk
+ *
  * Before any of it, the omen: what each press of the logo short of the last lays over the menu, a little more a press.
  *
  * Over everything, eating every click — the logo is poked fast, and a poke too many must not end what the last one
@@ -23,6 +26,8 @@ import { CLOSES_AT, Ending, MERGED_AT, Omen } from "./home-breach-ends";
 import { aiParts, aiRunsOn, aiShare } from "../home/home-haunt";
 import { TEAR_BEATS } from "../home/breach-manifest";
 import { SCENE_H, SCENE_W, sceneFrame } from "../home/breach-scenes";
+import type { BreachRead } from "../game/breach-talk";
+import { BreachTalk } from "./breach-talk";
 
 import "@fontsource/vt323/latin-400.css";
 
@@ -51,6 +56,8 @@ const SIGNS_FROM = 3;
 const ADMITS_IT = 7;
 /** The seconds Space is held to skip a time already watched. */
 const SKIP_SECONDS = 0.8;
+/** How far through its time behind the wall it turns and talks: its own lines all but said; the last time, when it has come through and only looks. @see BreachTalk */
+const talksAt = (stage: number) => (stage >= STAGES ? 1 : 0.93);
 /** How far into the menu given back it speaks: the quiet first, and the eyes. */
 const RETURN_SPEAKS = 0.52;
 // One face for all of it, the game's own: every character the same width, so nothing it writes reflows as it changes.
@@ -90,7 +97,11 @@ function useClear(keep: RefObject<HTMLElement | null> | undefined, over: RefObje
   }, [keep, over]);
   return clear;
 }
-export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = null, seen = false, onDone }: {
+export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = null, seen = false, talk = null, onSaid, onDone }: {
+  /** THE RUN that broke the seal: given, it talks of it before the scene ends, and is answered. @see BreachTalk */
+  talk?: BreachRead | null;
+  /** The replies made to it so far, each time one is. */
+  onSaid?: (picks: string[]) => void;
   /** This time has been watched through before, on this machine: it may be skipped, and says how. Escape ends it any time. */
   seen?: boolean;
   /** What is never covered while the screen still shows: the logo. @see useClear */
@@ -116,14 +127,18 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
   const [look, setLook] = useState({ x: 0, y: 0 });
   const done = useRef(onDone);
   useEffect(() => { done.current = onDone; });
+  // THE TALK: not yet, on — the clock stopped on the scene — or over. The time it took is not the scene's. @see BreachTalk
+  const [talking, setTalking] = useState<"before" | "on" | "over">(talk ? "before" : "over");
+  const stopped = useRef<number | null>(null), lost = useRef(0);
+  const clock = () => (stopped.current ?? performance.now()) - (start.current ?? 0) - lost.current;
 
   useEffect(() => {
     start.current = performance.now();
     const whole = (tearFor(stage, warns) + faceSeconds(stage) + lingerSeconds(stage) + BREACH_SEQUENCE.snap) * 1000;
     const id = window.setInterval(() => {
-      if (performance.now() - (start.current ?? 0) >= whole) { window.clearInterval(id); done.current(); return; }
+      if (clock() >= whole) { window.clearInterval(id); done.current(); return; }
       setTick((n) => n + 1);
-      setT((performance.now() - (start.current ?? 0)) / 1000);
+      setT(clock() / 1000);
       setLook(pointer.current);
     }, TICK_MS);
     const move = (e: PointerEvent) => { pointer.current = { x: (e.clientX / window.innerWidth) * 2 - 1, y: (e.clientY / window.innerHeight) * 2 - 1 }; };
@@ -134,7 +149,8 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
       if (e.key === "Escape") done.current();
       if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) return;
       e.stopPropagation(); e.preventDefault();
-      if (seen && e.key === " " && !e.repeat && !held) {
+      // (While it talks, Space is an answer to it, and not a skip.)
+      if (seen && e.key === " " && !e.repeat && !held && stopped.current == null) {
         since = performance.now();
         held = window.setInterval(() => { const f = (performance.now() - since) / (SKIP_SECONDS * 1000); if (f >= 1) { letGo(); done.current(); } else setSkip(f); }, 50);
       }
@@ -194,6 +210,18 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
     if (phase === "snap") { hushSwells(); breachSfx("snap", force, 1, stage); }
   }, [phase, depth, force, shown, stage]);
   const faceK = phase === "face" ? (t - tear) / face : -1;
+  // IT TURNS: its own lines said, the clock stops where it stands, and it talks. Answered, the scene goes on from there.
+  useEffect(() => {
+    if (talking !== "before" || faceK < talksAt(stage)) return;
+    stopped.current = performance.now();
+    hushSwells();
+    setTalking("on");
+  }, [talking, faceK, stage]);
+  const talked = () => {
+    if (stopped.current != null) { lost.current += performance.now() - stopped.current; stopped.current = null; }
+    setTalking("over");
+    if (stage < STAGES) breachSfx("drone", depth, Math.max(1, tear + shown - t), stage);
+  };
   // What it can see of whoever is looking, from where it is: read once, as the wall comes down. @see Known
   const known = useMemo<Known>(() => {
     const mins = Math.floor(performance.now() / 60000);
@@ -240,18 +268,20 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
         </>
       );
     }
-    if (phase === "face") return <Face t={t - tear} of={face} stage={stage} dice={dice} look={look} name={name} tick={tick} heard={warns != null} known={known} />;
+    if (phase === "face") return <Face t={t - tear} of={face} stage={stage} dice={dice} look={look} name={name} tick={tick} heard={warns != null} known={known} quiet={talking === "on"} />;
     return null;
-  }, [phase, tick, t, name, look, stage, face, tear, warns, clear, known, heardFor, kind]);
+  }, [phase, tick, t, name, look, stage, face, tear, warns, clear, known, heardFor, kind, talking]);
 
   // (Laid over the page itself, and not in the screen it is done to: that one is thrown about, dragged off and let
   // fall, and what is laid over it stays where it is.)
   return createPortal(
     <div ref={root} data-breach={phase} data-breach-stage={stage} role="presentation"
-      style={{ position: "fixed", inset: 0, zIndex: 9999, overflow: "hidden", cursor: "none", fontFamily: MONO, userSelect: "none", background: phase === "face" && !back ? "#000" : "transparent" }}>
+      style={{ position: "fixed", inset: 0, zIndex: 9999, overflow: "hidden", cursor: talking === "on" ? "default" : "none", fontFamily: MONO, userSelect: "none", background: phase === "face" && !back ? "#000" : "transparent" }}>
       {layer}
+      {/* IT TALKS, and is answered: the scene held still under it. */}
+      {talk && talking === "on" && <BreachTalk read={talk} stage={stage} tick={tick} onSaid={(picks) => onSaid?.(picks)} onOver={talked} />}
       {/* A TIME WATCHED BEFORE may be skipped: said small, in a corner, and filled as the key is held. */}
-      {seen && phase !== "snap" && (
+      {seen && phase !== "snap" && talking !== "on" && (
         <div data-breach-skip style={{ position: "absolute", right: "1.6vw", bottom: "1.6vh", zIndex: 5, whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(15px, 1.1vw)", color: "#8a8f92", opacity: skip > 0 ? 1 : 0.6 }}>
           {`HOLD SPACE TO SKIP  ${"\u25b0".repeat(Math.round(skip * 6))}${"\u25b1".repeat(6 - Math.round(skip * 6))}`}
         </div>
@@ -409,15 +439,17 @@ function Typed({ full, said, lit }: { full: string; said: string; lit: boolean }
  * of it under it in red; one frame of what is behind it, as it stood near the end, not moving; and what it said, all
  * of it, in order. No clock: it is there until it is closed. @see WallBreach
  */
-export function WallStill({ stage, warns, name = null, onDone }: { stage: number; warns: readonly string[] | null; name?: string | null; onDone: () => void }) {
+export function WallStill({ stage, warns, name = null, talk = null, onSaid, onDone }: { stage: number; warns: readonly string[] | null; name?: string | null;
+  /** The run that broke the seal: given, what it says of it is here too, to be answered. @see BreachTalk */ talk?: BreachRead | null; onSaid?: (picks: string[]) => void; onDone: () => void }) {
   const of = faceSeconds(stage), last = stage >= STAGES;
   const rows = useMemo(() => sceneFrame({ stage, t: of * (last ? 0.6 : 0.9), of, dice: seeded(stage * 7919 + 3) }), [stage, of, last]);
   const says = saysOf(stage, name);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onDone(); } };
+    // (With a talk to be had, Enter is the buttons' own: only Escape closes.)
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" || (e.key === "Enter" && !talk)) { e.preventDefault(); e.stopPropagation(); onDone(); } };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [onDone]);
+  }, [onDone, talk]);
   const head = { fontSize: "max(16px, 1.1vw)", opacity: 0.7, margin: "0 0 0.6vh" } as const;
   return (
     <div data-breach="still" role="dialog" aria-modal aria-label={`Breach ${stage} of ${STAGES}, as text`}
@@ -442,7 +474,8 @@ export function WallStill({ stage, warns, name = null, onDone }: { stage: number
         <p style={head}>It</p>
         {says.map((line, i) => <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(20px, 1.8vw)", lineHeight: 1.25, color: "#fff" }}>{`> ${line}`}</p>)}
       </section>
-      <button type="button" autoFocus onClick={onDone} style={{ alignSelf: "flex-start", font: "inherit", fontSize: "max(18px, 1.4vw)", textTransform: "uppercase", color: RED, background: "transparent", border: `1px solid ${RED}`, padding: "0.4vw 1.4vw", cursor: "pointer" }}>Close</button>
+      {talk && <BreachTalk read={talk} stage={stage} tick={0} plain onSaid={(picks) => onSaid?.(picks)} onOver={() => {}} />}
+      <button type="button" autoFocus={!talk} onClick={onDone} style={{ alignSelf: "flex-start", font: "inherit", fontSize: "max(18px, 1.4vw)", textTransform: "uppercase", color: RED, background: "transparent", border: `1px solid ${RED}`, padding: "0.4vw 1.4vw", cursor: "pointer" }}>Close</button>
     </div>
   );
 }
@@ -472,8 +505,9 @@ function useNatural(ref: RefObject<HTMLElement | null>): { w: number; h: number 
  * that fill the screen — and under it the little it says. Quiet: it comes up out of the dark slowly, nothing in it is
  * thrown about, and nothing flashes. @see sceneFrame
  */
-function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
+function Face({ t, of, stage, dice, look, tick, heard, known, name, quiet = false }: {
   t: number; of: number; stage: number; dice: () => number; look: { x: number; y: number }; name: string | null; tick: number;
+  /** It is talking to whoever is there: its own lines give way to that. @see BreachTalk */ quiet?: boolean;
   /** Whether the company's AI is still there to be heard. */ heard: boolean;
   /** What it can see of whoever is looking. */ known: Known;
 }) {
@@ -501,7 +535,7 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name }: {
   const dark = last && t < DARK_SECONDS, awake = last && k >= NOTICES_AT, come = last ? ease((k - COMES_AT) / (1 - COMES_AT)) : 0, only = last && t >= of;
   const rows = sceneFrame({ stage, t, of, look, dice });
   // WHAT IT SAYS, under it: written out a letter at a time, then left to be read.
-  const line = spokenAt(stage, k, name, known);
+  const line = quiet ? null : spokenAt(stage, k, name, known);
   const said = line ? line.text.slice(0, Math.ceil(line.text.length * Math.min(1, line.into / 0.3))) : "";
   // THE KEEPER, the last time, while there is one: its own colour, small, at the foot of the dark — and gone, mid-word.
   const keeper = last && heard ? keeperAt(k) : null;

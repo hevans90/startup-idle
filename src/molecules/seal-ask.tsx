@@ -4,17 +4,20 @@
  * good. HELD, it is fought for on the shutdown's board with the seal's own rule: won, it is kept and a part is
  * paid; lost, it is broken and nothing is. The diff it attaches can be read: its last line is what it does, and
  * whoever reads that far is told the rule of the fight. The last seal is not asked for. Broken, either way, the
- * breach is played — here, over the game. @see home/seals, fightOf, WallBreach
+ * breach is played — here, over the game — and in it, it talks of the run and is answered: what is said is what the
+ * broken seal leaves behind. @see home/seals, fightOf, WallBreach, BreachTalk
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { sfx } from "../audio/sound";
+import { aftermathOf, breachBeats, type BreachRead } from "../game/breach-talk";
+import { breachReadNow } from "../game/breach-talk-now";
 import { fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
 import { nextBreach, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
-import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
+import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
 import { containmentNow } from "../state/agents.store";
 import { FIREWALL_AT, fightTime } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
@@ -58,12 +61,18 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
   useEffect(() => { root.current = document.getElementById("root"); }, []);
   const founder = useFounderStore((s) => s.selectedFounderId);
 
-  /** BROKEN: the breach is played, and counted. */
-  const breach = () => { setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
-  const approve = () => { sealApproved(n); breach(); };
+  /**
+   * BROKEN: the breach is played, and counted. In it, it talks of the run — read here, before the seal is counted —
+   * and what is answered is the seal's aftermath, kept when the scene is over. @see game/breach-talk
+   */
+  const [talk, setTalk] = useState<BreachRead | null>(null);
+  const said = useRef<string[]>([]);
+  const breach = (how: BreachRead["how"]) => { setTalk(breachReadNow(n, how)); setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
+  const broken = () => { if (talk) sealAftermath(aftermathOf(breachBeats(talk), said.current)); onDone(); };
+  const approve = () => { sealApproved(n); breach("approved"); };
   const fought = (ok: boolean) => {
     if (ok) { sealHeld(n); if (last) noteLastWon(); sfx("confirm"); setMode("won"); return; }
-    sealTaken(); breach();
+    sealTaken(); breach("lost");
   };
   useEffect(() => { if (mode !== "won") return; const id = window.setTimeout(onDone, 5200); return () => window.clearTimeout(id); }, [mode, onDone]);
 
@@ -71,8 +80,8 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
   if (mode === "breach" && stage != null) {
     const warns = aiWarning(stage).tear;
     return createPortal(isCalm()
-      ? <WallStill stage={stage} warns={warns} name={founder} onDone={onDone} />
-      : <WallBreach seen={seen} shake={root} stage={stage} warns={warns} name={founder} onDone={onDone} />, document.body);
+      ? <WallStill stage={stage} warns={warns} name={founder} talk={talk} onSaid={(p) => { said.current = p; }} onDone={broken} />
+      : <WallBreach seen={seen} shake={root} stage={stage} warns={warns} name={founder} talk={talk} onSaid={(p) => { said.current = p; }} onDone={broken} />, document.body);
   }
 
   const rise = (k: number) => ({ animationDelay: `${0.15 + k * 0.16}s` });

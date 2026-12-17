@@ -19,6 +19,7 @@ import {
   CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TRAIN_WORK,
   guardNeed, itAgents, itShare,
 } from "../../game/compute";
+import { AFTERMATH, CONTAINED as BREACH_CONTAINED, TAUGHT as BREACH_TAUGHT } from "../../game/breach-talk";
 import {
   DATASETS, FARM_TRAINING, MAX_FARMS, MAX_SKILL, WALLET_DEEPER, WALLET_FASTER,
 } from "../../game/training";
@@ -354,6 +355,22 @@ export const AI_PAGES: Page[] = [
         ["Its agents", `earn nothing, and push the [[ai-meter|meter]] **${IT_PUSH}** times as hard`],
         ["Taken back by", "[[oversight|containment]]: all of them at full"],
       ] },
+      { h: "When a seal breaks" },
+      { p: "As a seal goes, whether you approved it or lost the fight, it turns and talks to you about the run that broke it. The scene waits. You answer twice, with a number key or a click, and what you say is the seal's **aftermath**: it lasts until the next seal is answered, is replaced if that one breaks, and ends if you hold it." },
+      { stats: [
+        ["It holds", `up to **${pct(AFTERMATH.it.most)}** more or fewer of your agents`],
+        ["Containment", `never falls below up to **${pct(AFTERMATH.floor.most)}**`],
+        ["Weights, at this Ascension", `**${pct(-AFTERMATH.weights.least)}** fewer to **${pct(AFTERMATH.weights.most)}** more`],
+      ] },
+      { p: "Its lines are read from the run, and some replies need a run that backs them:" },
+      { list: [
+        "**\"I knew what I was signing\"**: you approved the seal, having scrolled its diff to the last line.",
+        "**\"It was close. The next one is mine\"**: you fought for the seal and lost.",
+        `**"You get none of them"**: [[oversight|containment]] ended the run at **${pct(BREACH_CONTAINED)}** or more.`,
+        `**"I taught it"**: **${BREACH_TAUGHT}** skill levels [[training|trained]].`,
+        "**\"I will switch you off\"**: a [[shutdown]] this generation.",
+      ] },
+      { p: "Asking to be paid brings more Weights now and gives it more of your agents; defiance a run can back takes agents from it, or puts a floor under containment. Saying nothing leaves nothing behind." },
       { p: "It is only in the machine once the Data Centre stands. With the horror turned off in settings, it holds nothing and the AI never asks." },
       { table: { head: ["Seals broken", "It holds", "Of 24 agents"], rows: [1, 2, 4, 6, 9].map((n) => [String(n), pct(itShare(n)), String(itAgents(24, n, 0))]) } },
       ...nowBlock(safe(() => { const a = assignment(); return [["Held by It", `**${a.it}** of ${a.running}`]] as [string, string][]; }, [])),

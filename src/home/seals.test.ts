@@ -76,6 +76,6 @@ describe("the ten seals", () => {
     expect(diffRead(4)).toBe(false);
     noteDiffRead(4); noteDiffRead(7); noteDiffRead(4);
     expect(diffRead(4)).toBe(true); expect(diffRead(5)).toBe(false); expect(diffsRead()).toBe(2);
-    expect(SEAL_KEYS.length).toBe(5);
+    expect(SEAL_KEYS.length).toBe(7);
   });
 });

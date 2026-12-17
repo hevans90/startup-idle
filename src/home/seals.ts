@@ -105,7 +105,9 @@ const keep = (key: string, n: number) => { try { if (n > 0) window.localStorage.
 // was offered for the one approved this run, in hundredths; and the diffs read to the end, as bits.
 const HELD_KEY = "home-seal-held", HOLDS_KEY = "home-seal-holds", ASKED_KEY = "home-seal-asked", OFFER_KEY = "home-seal-offer", READ_KEY = "home-seal-read";
 /** Everything here that is kept, for putting the wall back and for tests. */
-export const SEAL_KEYS = [HELD_KEY, HOLDS_KEY, ASKED_KEY, OFFER_KEY, READ_KEY] as const;
+/** What the last seal broken left behind: the share of agents (kept a hundred up, so that less is still a count) and the floor under containment. @see aftermathNow */
+const AFTER_IT_KEY = "home-seal-after-it", AFTER_FLOOR_KEY = "home-seal-after-floor";
+export const SEAL_KEYS = [HELD_KEY, HOLDS_KEY, ASKED_KEY, OFFER_KEY, READ_KEY, AFTER_IT_KEY, AFTER_FLOOR_KEY] as const;
 
 /** The seal the next breach breaks, or none when none is left. */
 export const nextSeal = (): number | null => { const b = breachCount(); return b >= STAGES ? null : b + 1; };
@@ -142,6 +144,25 @@ export function sealApproved(n: number): void {
 export function sealHeld(n: number): void {
   sealsChanged();
   keep(OFFER_KEY, Math.round(offerOf(n) * HOLD_PAYS * 100)); keep(ASKED_KEY, 1); keep(HELD_KEY, heldTimes() + 1); keep(HOLDS_KEY, holdsEver() + 1);
+  // (And what the last one broken left behind is over: it was held off.)
+  keep(AFTER_IT_KEY, 0); keep(AFTER_FLOOR_KEY, 0);
+}
+
+/**
+ * THE AFTERMATH of the last seal broken, as what was said to it left it: how much more (or less) of the agents it
+ * holds, and what containment never falls below. In force until the next seal is answered — replaced if that one
+ * breaks, over if it is held. Nothing with the horror off. @see game/breach-talk
+ */
+export function aftermathNow(): { it: number; floor: number } {
+  if (horrorOff()) return { it: 0, floor: 0 };
+  const it = kept(AFTER_IT_KEY);
+  return { it: it > 0 ? (it - 100) / 100 : 0, floor: Math.min(1, kept(AFTER_FLOOR_KEY) / 100) };
+}
+/** A seal broken, and what was said as it went: its aftermath kept, and the Weights it added or took put on what this Ascension is owed. */
+export function sealAftermath(a: { it: number; weights: number; floor: number }): void {
+  keep(AFTER_IT_KEY, a.it !== 0 ? Math.round(a.it * 100) + 100 : 0);
+  keep(AFTER_FLOOR_KEY, Math.round(a.floor * 100));
+  keep(OFFER_KEY, Math.max(0, kept(OFFER_KEY) + Math.round(a.weights * 100)));
 }
 /** TAKEN: fought for and lost. Nothing is paid. The breach itself counts the seal. */
 export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }

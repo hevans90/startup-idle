@@ -10,11 +10,12 @@
  */
 import { twMerge } from "tailwind-merge";
 
+import { aftermathLines } from "../game/breach-talk";
 import { CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, containTarget, guardNeed, itShare } from "../game/compute";
 import { fightOf } from "../game/seal-fight";
 import { STAGES } from "../home/breach-art";
 import { breachCount, useHorrorOff } from "../home/breaches";
-import { SEALS, askedThisRun, heldGives, heldTimes, nextSeal, offerOf, redacted, sealEffects, sealReadable, sealState, type SealState } from "../home/seals";
+import { aftermathNow, SEALS, askedThisRun, heldGives, heldTimes, nextSeal, offerOf, redacted, sealEffects, sealReadable, sealState, type SealState } from "../home/seals";
 import { useTicking } from "../hooks/use-ticking";
 import { assignment, sealsBroken, useAgentsStore } from "../state/agents.store";
 import { useAiTabStore } from "../state/ai-tab.store";
@@ -38,7 +39,8 @@ export function AiIt() {
   const trend = a.running <= 0 ? "No agents are powered up." : target > containment + 1e-6 ? "Rising." : target < containment - 1e-6 ? "Falling." : "Holding.";
   // (Counted as the game counts them: none with the horror off. The start screen's own count is `breachCount`.)
   const broken = sealsBroken(), known = breachCount() >= 1 && !off;
-  const share = itShare(broken);
+  const after = aftermathNow(), share = itShare(broken, after.it);
+  const left = aftermathLines({ ...after, weights: 0 });
   const n = off ? null : nextSeal(), held = heldTimes();
   const fight = n ? fightOf(n, held, sealEffects(), containment) : null;
   return (
@@ -80,6 +82,8 @@ export function AiIt() {
                 None of your agents. Each seal broken after the first gives it {pct(IT_SHARE)} of the agents powered up, unless they are contained.
               </p>
             )}
+            {/* WHAT THE LAST SEAL BROKEN LEFT BEHIND, by what was said to it as it went. @see game/breach-talk */}
+            {left.length > 0 && <p data-it-aftermath className="mt-1">Left behind by the last seal broken, until the next is answered: {left.join(" ")}</p>}
           </Section>
         </div>
       )}
