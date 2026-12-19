@@ -82,7 +82,7 @@ export function rebuildWall(): boolean {
   try {
     window.localStorage.removeItem(BREACHES_KEY); window.localStorage.removeItem(FOLLOWED_KEY);
     // (And what the seals kept of being held and asked for: with none broken there is nothing held. @see SEAL_KEYS)
-    for (const key of ["home-seal-held", "home-seal-asked", "home-seal-offer"]) window.localStorage.removeItem(key);
+    for (const key of ["home-seal-held", "home-seal-asked", "home-seal-offer", "home-seal-by"]) window.localStorage.removeItem(key);
   } catch { /* nothing kept, nothing to forget */ }
   return had;
 }

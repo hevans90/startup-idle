@@ -10,6 +10,11 @@
  * for a new seed — and every setting the generator has behind "All settings",
  * from its own table, so nothing here can drift from what it can do.
  * @see GEN_SLIDERS
+ *
+ * AND WHAT IT HAS READ OF IT, with seals open: the road nearest the middle of
+ * the land, out as far as it reaches at the Ascension, drawn in its red; and
+ * from six seals, the seed the last company was founded on, offered back.
+ * @see spreadOf, lastLand
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -21,6 +26,11 @@ import { FoundingShell } from "../../molecules/founding-shell";
 import { generatePlayableMap, type GenReport } from "../gen/generate-map";
 import { DEFAULT_GEN, GEN_SLIDERS, type GenParams } from "../gen/params";
 import { createGrid, type Grid } from "../grid";
+import { spreadOf } from "../../game/ascension-hold";
+import { SEED_FROM } from "../../game/founding-hold";
+import { lastLand } from "../../home/seals";
+import { ItLine, useSeals } from "../../molecules/founding-its";
+import { InfoPop } from "../../ui/InfoPop";
 
 /** The sizes on offer, in tiles across. */
 const SIZES: [number, string][] = [[48, "Small"], [64, "Medium"], [96, "Large"], [1000, "Huge"]];
@@ -62,8 +72,28 @@ function groundColour(material: number): [number, number, number] {
   return [123, 182, 97];
 }
 
+/** What It has read of a land: the road within `r` of (x, y). */
+type Read = { x: number; y: number; r: number; tiles: number };
+/** THE ROAD IT HAS READ: from the paved cell nearest the middle, out a share of the way to the furthest corner. */
+function readOf(g: Grid, broken: number): Read | null {
+  const share = spreadOf(broken);
+  if (share <= 0) return null;
+  let at = -1, best = Infinity;
+  for (let i = 0; i < g.paved.length; i++) {
+    if (g.paved[i] === 0) continue;
+    const d = Math.hypot((i % g.w) - g.w / 2, Math.floor(i / g.w) - g.h / 2);
+    if (d < best) { best = d; at = i; }
+  }
+  if (at < 0) return null;
+  const x = at % g.w, y = Math.floor(at / g.w);
+  const r = share * Math.max(Math.hypot(x, y), Math.hypot(g.w - x, y), Math.hypot(x, g.h - y), Math.hypot(g.w - x, g.h - y));
+  let tiles = 0;
+  for (let i = 0; i < g.paved.length; i++) if (g.paved[i] !== 0 && Math.hypot((i % g.w) - x, Math.floor(i / g.w) - y) <= r) tiles++;
+  return { x, y, r, tiles };
+}
+
 /** A cell's colour in the preview: its ground lit from the top left, or its road, or its water. */
-function shade(g: Grid, i: number, x: number, y: number): [number, number, number] {
+function shade(g: Grid, i: number, x: number, y: number, read: Read | null = null): [number, number, number] {
   const at = (j: number) => g.height[j];
   let [r, gr, b] = groundColour(g.terrain[i]);
   // Lit from the top left: brighter facing it, darker facing away.
@@ -72,7 +102,9 @@ function shade(g: Grid, i: number, x: number, y: number): [number, number, numbe
   const lift = Math.max(-40, Math.min(40, slope * 9)) + (at(i) - g.minHeight) * 0.8;
   // THE ROAD FIRST: a bridge is a paved cell with water under its deck, and is drawn as the road it is. @see Grid.deck
   if (g.paved[i] !== 0) {
-    [r, gr, b] = [96, 100, 108];
+    // (Read by It: its red, darker toward where it started.)
+    const d = read ? Math.hypot(x - read.x, y - read.y) : Infinity;
+    [r, gr, b] = read && d <= read.r ? [150 + 105 * (d / Math.max(1, read.r)), 10, 46] : [96, 100, 108];
   } else if (g.pool[i] > 0) {
     const deep = Math.min(1, g.pool[i] / 8);
     [r, gr, b] = [70 - 30 * deep, 140 - 40 * deep, 200 - 30 * deep];
@@ -86,7 +118,7 @@ function shade(g: Grid, i: number, x: number, y: number): [number, number, numbe
  * The map from above, as a diamond the way the game draws it, shaded as if
  * lit from the top left so the hills read, with its water and its road.
  */
-function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number): void {
+function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number, read: Read | null): void {
   const w = px, h = px / 2;
   // At the screen's own resolution, so a large preview stays sharp.
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -109,7 +141,7 @@ function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number): void {
         const a = (pxl - 4 * dpr) / kd - g.h;
         const x = Math.floor((a + b) / 2), y = Math.floor((b - a) / 2);
         if (x < 0 || y < 0 || x >= g.w || y >= g.h) continue;
-        const [r, gr, bl] = shade(g, y * g.w + x, x, y);
+        const [r, gr, bl] = shade(g, y * g.w + x, x, y, read);
         const o = (py * W + pxl) * 4;
         img.data[o] = r; img.data[o + 1] = gr; img.data[o + 2] = bl; img.data[o + 3] = 255;
       }
@@ -121,7 +153,7 @@ function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number): void {
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
       const i = y * g.w + x;
-      const [r, gr, b] = shade(g, i, x, y);
+      const [r, gr, b] = shade(g, i, x, y, read);
       ctx.fillStyle = `rgb(${r | 0},${gr | 0},${b | 0})`;
       // The cell's diamond: x runs down to the right, y down to the left.
       const cx = 4 + (x - y + g.h) * k, cy = 4 + (x + y) * (k / 2);
@@ -173,9 +205,12 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
     const id = setTimeout(() => setMap(generate(seed, params)), 120);
     return () => clearTimeout(id);
   }, [seed, params]);
+  const broken = useSeals();
+  const read = useMemo(() => (map ? readOf(map.grid, broken) : null), [map, broken]);
+  const itsSeed = broken >= SEED_FROM ? lastLand() : null;
   useEffect(() => {
-    if (map && canvas.current) drawPreview(canvas.current, map.grid, px);
-  }, [map, px]);
+    if (map && canvas.current) drawPreview(canvas.current, map.grid, px, read);
+  }, [map, px, read]);
 
   const set = (key: keyof GenParams, v: number) => setParams((p) => ({ ...p, [key]: v }));
   const slider = (key: keyof GenParams) => GEN_SLIDERS.find((s) => s.key === key)!;
@@ -206,6 +241,11 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
               <span><b>{stats.plots}</b> building plots by the road</span>
               <span><b>{stats.road}</b> road tiles</span>
               <span><b>{stats.water}</b> tiles of water</span>
+              {read && (
+                <InfoPop title="Read by It" trigger={<ItLine text={`${read.tiles} road tiles read`} size={15} />}>
+                  <span>The road It reaches from the middle of the land at the Ascension, with the seals open now.</span>
+                </InfoPop>
+              )}
             </div>
           )}
           {/* WHAT THIS LAND MEANS: each kind of ground's reason to pick it, and its cost. */}
@@ -232,6 +272,18 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
               onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setSeed(Math.floor(Math.abs(n))); }}
             />
           </div>
+          {itsSeed != null && (
+            <InfoPop className="w-full" title="It has played this one."
+              trigger={
+                <button type="button" onClick={() => setSeed(itsSeed)} className="flex w-full cursor-pointer items-center justify-between border px-2 py-1.5"
+                  style={{ borderColor: "#5c0312", background: "#0d0004" }}>
+                  <ItLine text="Its seed" size={15} />
+                  <ItLine text={String(itsSeed)} size={15} />
+                </button>
+              }>
+              <span>The land your last company was founded on.</span>
+            </InfoPop>
+          )}
 
           <div>
             <p className="mb-1 text-[10px] uppercase tracking-widest text-fg-muted">Size</p>

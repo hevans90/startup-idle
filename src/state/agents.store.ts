@@ -18,6 +18,7 @@ import { cultureNow } from "../game/culture-now";
 import { projectReading } from "../game/projects";
 import { breachCount, horrorOff } from "../home/breaches";
 import { aftermathNow } from "../home/seals";
+import { sponsorAgents } from "../game/sponsors";
 import { useFounderStore } from "./founder.store";
 import { useInnovationStore } from "./innovation.store";
 
@@ -149,7 +150,9 @@ export const sealsBroken = (): number => (horrorOff() ? 0 : breachCount());
 /** Who is doing what, now. @see assign */
 export function assignment(): Assignment {
   const s = useAgentsStore.getState(), running = runningAgents();
-  return assign(running, { train: s.train, guard: s.guard }, itIsIn() ? itAgents(running, sealsBroken(), s.containment, aftermathNow().it) : 0);
+  // (As a founder It holds none: they are its own. As a sponsor it is paid in them. @see IT_FOUNDER, itSponsor)
+  const its = useFounderStore.getState().selectedFounderId === "it";
+  return assign(running, { train: s.train, guard: s.guard }, itIsIn() && !its ? itAgents(running, sealsBroken(), s.containment, aftermathNow().it + (horrorOff() ? 0 : sponsorAgents())) : 0);
 }
 
 /** The agents earning now: those at work — and, under Autonomous Agents' rule, those training too. @see game/culture */

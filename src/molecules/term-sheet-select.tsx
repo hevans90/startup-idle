@@ -4,16 +4,23 @@
  * price, an event of their own, and a goal with a kicker. Pick one and their
  * term sheet is the contract; signing writes both signatures in.
  * @see game/sponsors, game/term-sheets
+ *
+ * AND IT, with seals open: its own sheet beside the funds' from two — a cheque
+ * for agents, not for the sale; its name written in under yours whoever you
+ * sign with; and a line of its own as the company loads. @see itSponsor, HandOff
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { sponsorOf, stakeOffered, type Sponsor } from "../game/sponsors";
-import { TERM_SHEETS, termSheetsFor } from "../game/term-sheets";
+import { COUNTERSIGNS_FROM, handOff } from "../game/founding-hold";
+import { IT_SPONSOR, itOffers, sponsorOf, stakeOffered, type Sponsor } from "../game/sponsors";
+import { termSheet, termSheetsFor } from "../game/term-sheets";
 import { usePrestigeStore } from "../state/prestige.store";
 import { Button, Label, Text, Tile } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { EVENT_DEFS } from "../world/events/defs";
 import { FoundingShell } from "./founding-shell";
+import { HandOff, ItLine, useSeals } from "./founding-its";
+import { IT_RED, TYPED } from "./it-eye";
 import { formatCurrency } from "../utils/money-utils";
 
 type Props = {
@@ -29,7 +36,7 @@ type Props = {
 const SIGN_MS = 2200;
 
 const pct = (k: number) => `${Math.round(k * 100)}%`;
-const goalOf = (id: string) => TERM_SHEETS.find((t) => t.id === id)?.goal ?? "";
+const goalOf = (id: string) => termSheet(id)?.goal ?? "";
 
 export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
   // FOUR SPONSORS, five with Founder Worship; a different draw for each reroll, paid for with an Exit. @see PrestigeModifiers.termSheets
@@ -46,21 +53,28 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
     setRerolls((r) => r + 1);
   };
   const sponsor = sponsorOf(picked)!;
+  // IT OFFERS TOO, from two seals; and as the sheet is signed, it has a line of its own before the company loads.
+  const broken = useSeals(), its = itOffers(broken) ? sponsorOf(IT_SPONSOR) : null;
+  const [leaving, setLeaving] = useState(false);
   const sign = () => {
     if (signing) return;
     setSigning(true);
-    window.setTimeout(() => onSign(picked), calm ? 0 : SIGN_MS);
+    window.setTimeout(() => { if (!calm && handOff(broken)) setLeaving(true); else onSign(picked); }, calm ? 0 : SIGN_MS);
   };
+  const founded = useRef(() => onSign(picked));
+  founded.current = () => onSign(picked);
+  const [gone] = useState(() => () => founded.current());
 
   return (
     <FoundingShell step="terms" title="Choose a sponsor"
       subtitle="Each one changes how the run plays."
       back={signing ? undefined : onBack}
       next={{ label: signing ? "Signing…" : `Sign with ${sponsor.name}`, disabled: signing, onClick: sign }}>
+      {leaving && <HandOff broken={broken} onDone={gone} />}
       <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-4">
         {/* THE SPONSORS, a tile each: who, their way to play, and what meeting their goal pays. */}
         <div className="flex items-center justify-between gap-3">
-          <Label>{sheets.length} sponsors on this land</Label>
+          <Label>{sheets.length} sponsors on this land{its ? " · and It" : ""}</Label>
           <Button size="sm" disabled={signing || exits < 1} onClick={reroll}
             title={exits < 1 ? "No Exits to spend: sell a company to earn one" : "Spend an Exit for other sponsors"}>
             Reroll sponsors · 1 Exit <span className="text-fg-muted">({exits})</span>
@@ -76,15 +90,27 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
                 <span className="text-xs text-good">▲ {s.rule.up}</span>
                 <span className="text-xs text-bad">▼ {s.rule.down}</span>
                 <span className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs text-fg-muted">
-                  <span>{EVENT_DEFS[s.event].warning.title}</span>
+                  <span>{s.event ? EVENT_DEFS[s.event].warning.title : "No event"}</span>
                   <span className="font-display tabular-nums text-good">+{pct(s.kicker)}</span>
                 </span>
               </Tile>
             );
           })}
+          {its && (
+            <Tile role="radio" aria-checked={picked === IT_SPONSOR} selected={picked === IT_SPONSOR} disabled={signing}
+              onClick={() => setPicked(IT_SPONSOR)} className="flex flex-col gap-1 px-3 py-2" style={{ borderColor: IT_RED }}>
+              <span style={{ fontFamily: TYPED, fontSize: 20, lineHeight: 1, color: IT_RED, letterSpacing: "0.12em" }}>IT</span>
+              <span className="text-xs text-good">▲ {its.rule.up}</span>
+              <span className="text-xs text-bad">▼ {its.rule.down}</span>
+              <span className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs text-fg-muted">
+                <span>Paid in agents</span>
+                <span className="font-display tabular-nums text-good">+{pct(its.kicker)}</span>
+              </span>
+            </Tile>
+          )}
         </div>
 
-        <TermDocument sponsor={sponsor} founder={founder} seed={seed} signing={signing} />
+        <TermDocument sponsor={sponsor} founder={founder} seed={seed} signing={signing} broken={broken} />
       </div>
     </FoundingShell>
   );
@@ -94,8 +120,9 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
  * THE CONTRACT: a term sheet as a console would print one — a classification band, the sponsor's letterhead, the money
  * each way, then three numbered sections (their house rule, their event, their goal), and the signatures.
  */
-function TermDocument({ sponsor: s, founder, seed, signing }: { sponsor: Sponsor; founder: string; seed: number; signing: boolean }) {
-  const ev = EVENT_DEFS[s.event];
+function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor: Sponsor; founder: string; seed: number; signing: boolean; broken: number }) {
+  const ev = s.event ? EVENT_DEFS[s.event] : null;
+  const its = s.id === IT_SPONSOR;
   const stake = stakeOffered(s);
   const ref = `TS-${(seed >>> 0).toString(16).toUpperCase().padStart(8, "0").slice(-6)}-${s.id.toUpperCase()}`;
   // SIGNING, the signatures brought into view to be watched writing themselves in.
@@ -114,10 +141,10 @@ function TermDocument({ sponsor: s, founder, seed, signing }: { sponsor: Sponsor
     },
     {
       title: "Their event",
-      body: <>
+      body: ev ? <>
         <p className="font-display uppercase tracking-widest text-fg">{ev.warning.title}</p>
         <Text key={`${s.id}:event`} mode="sequence" as="p" text={ev.choices.map((c) => c.label).join(" · ")} className="text-fg-muted" />
-      </>,
+      </> : <Text key={`${s.id}:event`} mode="sequence" as="p" text="None. It is in the racks already." className="text-fg-muted" />,
     },
     {
       title: "Goal",
@@ -151,6 +178,7 @@ function TermDocument({ sponsor: s, founder, seed, signing }: { sponsor: Sponsor
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-y border-line-quiet bg-surface-2/40 px-3 py-2 font-display text-sm uppercase tracking-widest">
           <span>Cheque <span className="tabular-nums text-money">{formatCurrency(s.cash)}</span></span>
           <span>Stake <span className="tabular-nums text-warn">{pct(stake)}</span> <span className="text-fg-muted">of the sale</span></span>
+          {s.agents != null && <span>Paid <span className="tabular-nums text-bad">{pct(s.agents)}</span> <span className="text-fg-muted">of your agents, all run</span></span>}
         </div>
 
         <ol className="flex flex-col divide-y divide-line-quiet">
@@ -173,6 +201,13 @@ function TermDocument({ sponsor: s, founder, seed, signing }: { sponsor: Sponsor
               <span className="truncate text-[10px] uppercase tracking-widest text-fg-faint">For {x.for} · {x.who}</span>
             </div>
           ))}
+          {/* ITS OWN NAME, under both: whoever was signed with, from the first seal. */}
+          {signing && !its && broken >= COUNTERSIGNS_FROM && (
+            <div className="flex flex-col gap-0.5 sm:col-span-2">
+              <div className="flex h-7 items-end border-b" style={{ borderColor: "#5c0312" }}><ItLine text="It" size={22} typed delay={1.1} /></div>
+              <span className="truncate text-[10px] uppercase tracking-widest text-fg-faint">Witnessed · from behind {broken >= 10 ? "no seal" : `${10 - broken} of 10 seals`}</span>
+            </div>
+          )}
           {signing && (
             <span className="ui-tab-in absolute -top-3 right-0 rotate-[-6deg] border-2 border-good px-3 py-1 font-display text-sm uppercase tracking-[0.3em] text-good">
               Executed

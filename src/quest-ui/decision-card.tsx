@@ -10,7 +10,7 @@ import { aiBuildsHere, axisRows, effectRows, within } from "../game/quests/descr
 import { AXIS_MOST, type Disposition, type Option } from "../game/quests/types";
 import { DispositionChart } from "./disposition-chart";
 import { markRows, marksOf } from "../game/imprints";
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { useFounderStore } from "../state/founder.store";
 import { Frame } from "../ui/console";
 
@@ -35,7 +35,7 @@ export function DecisionCard({ option, at, armed, chosen, preferred, onPick, big
   const rows = [...effectRows(option.effects), ...axisRows(at, to, aiBuildsHere())];
   // WHAT IT BINDS TO YOUR FOUNDER at the Ascension. @see game/imprints
   const founderId = useFounderStore((s) => s.selectedFounderId);
-  const founder = FOUNDERS.find((f) => f.id === founderId)?.name ?? "Your founder";
+  const founder = founderOf(founderId)?.name ?? "Your founder";
   const marks = markRows(marksOf(option.axis));
   return (
     <button type="button" onClick={onPick} aria-pressed={armed}

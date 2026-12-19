@@ -8,7 +8,7 @@ import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useTrainingStore } from "../state/training.store";
 import type { BreachRead } from "./breach-talk";
-import { FOUNDERS } from "./founders.catalog";
+import { founderOf } from "./founders.catalog";
 import type { DatasetId } from "./training";
 
 export function breachReadNow(seal: number, how: BreachRead["how"]): BreachRead {
@@ -19,6 +19,6 @@ export function breachReadNow(seal: number, how: BreachRead["how"]): BreachRead 
     seal, how, read: diffRead(seal), containment: containmentNow(), running: a.running, it: a.it, guard: a.guard,
     skills: learned.reduce((n, [, k]) => n + k, 0), taught: learned[0]?.[0] ?? null,
     shutdowns: useGenerationStore.getState().log.shutdowns,
-    founder: FOUNDERS.find((f) => f.id === id)?.name ?? "founder",
+    founder: founderOf(id)?.name ?? "founder",
   };
 }

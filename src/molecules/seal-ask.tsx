@@ -17,10 +17,11 @@ import { fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
 import { nextBreach, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
-import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, offerOf, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
+import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
 import { containmentNow } from "../state/agents.store";
 import { FIREWALL_AT, fightTime } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
+import { useGenerationStore } from "../state/generation.store";
 import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { Chamfer, Choice } from "./ascension-card";
@@ -67,7 +68,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
    */
   const [talk, setTalk] = useState<BreachRead | null>(null);
   const said = useRef<string[]>([]);
-  const breach = (how: BreachRead["how"]) => { setTalk(breachReadNow(n, how)); setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
+  const breach = (how: BreachRead["how"]) => { noteSealBy(n, founder, useGenerationStore.getState().generation); setTalk(breachReadNow(n, how)); setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
   const broken = () => { if (talk) sealAftermath(aftermathOf(breachBeats(talk), said.current)); onDone(); };
   const approve = () => { sealApproved(n); breach("approved"); };
   const fought = (ok: boolean) => {

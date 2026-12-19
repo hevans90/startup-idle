@@ -8,7 +8,7 @@ import { book as bookOf } from "../game/quests/books";
 import { endingOf } from "../game/quests/endings";
 import { FORM_NAMES } from "../game/quests/finale";
 import { trait as traitOf } from "../game/traits";
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { Dialog } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
 
@@ -44,7 +44,7 @@ export function Lineage({ onClose }: { onClose: () => void }) {
               <div className="my-1 flex items-center gap-2 max-sm:col-start-2 max-sm:my-0 max-sm:mb-1">
                 <span aria-hidden className="h-px w-6 bg-ai-line max-sm:hidden" />
                 <span className="border border-ai-line bg-ai-soft px-2 py-1 text-xs">
-                  <span className="text-fg-muted">fused into </span><b>{FOUNDERS.find((f) => f.id === p.founder)?.name ?? p.founder}</b>
+                  <span className="text-fg-muted">fused into </span><b>{founderOf(p.founder)?.name ?? p.founder}</b>
                 </span>
               </div>
             </li>

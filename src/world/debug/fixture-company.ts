@@ -15,6 +15,7 @@ import { useVapeAchievementsStore } from "../../state/vape-achievements.store";
 import { useAgentsStore } from "../../state/agents.store";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
+import { useExitsStore } from "../../state/exits.store";
 import type { AscendingEnding } from "../../game/quests/endings";
 import { useGenerationStore } from "../../state/generation.store";
 import { GENERATOR_TYPES, useGeneratorStore } from "../../state/generators.store";
@@ -84,6 +85,10 @@ export const FIXTURE_METER = 45;
  *   `&asked=1`        the seal has been answered already this run: the film goes straight to the choice.
  *   `&shutdowns=N`    as above: it has been switched off.
  * So `?fixture=ascension&seal=10&containment=80&skills=3&shutdowns=1&read=1` is the last seal with nothing shut to say.
+ *
+ * AND THE FOUNDING AFTER IT, with `&founding=1`: no founder chosen, so the game opens on the founders — with `&seals=N`
+ * seals open, a few companies sold, a seal marked against the Hustler and a land already founded on, so everything It
+ * does to the founding at N seals can be seen. `?fixture=ascension&founding=1&seals=7`. @see founding-hold
  * @see NegotiationScreen
  */
 function seedAscension(): void {
@@ -144,10 +149,22 @@ function seedAscension(): void {
     useQuestStore.setState((q) => ({ chapters: { ...q.chapters, "cold-start": 0 }, flags: [...q.flags, "dark:apologised"] }));
   }
   seedSealRun(params);
+  if (params.get("founding") === "1") { seedFounding(params); return; }
   useAiSingularityStore.setState({ value: 100 });
   const had = useVapeAchievementsStore.getState().unlockedAchievementIds;
   const met = achievementsNewlyMet(buildAchievementContext(), new Set(had)).map((a) => a.id);
   useVapeAchievementsStore.setState({ unlockedAchievementIds: [...had, ...met] });
+}
+
+/** THE FOUNDING, at so many seals: nobody founding yet, and what It reads back of the companies before. */
+function seedFounding(params: URLSearchParams): void {
+  const seals = Math.max(0, Math.min(STAGES, Math.floor(Number(params.get("seals")) || 0)));
+  window.localStorage.setItem("home-breaches", String(seals));
+  if (seals >= 3) window.localStorage.setItem("home-seal-by", JSON.stringify({ [Math.min(seals, 4)]: { founder: "hustler", generation: 1 } }));
+  window.localStorage.setItem("home-seal-land", "20241");
+  useExitsStore.setState({ exits: { neet: { count: 3, totalValuation: 9_000 }, hustler: { count: 2, totalValuation: 120_000 } }, bestExitValuation: 80_000 });
+  useAgentsStore.setState({ agents: 0, running: null });
+  useFounderStore.setState({ selectedFounderId: null });
 }
 
 /** THE SEAL TO BE BROKEN, and the run that breaks it, as the address says. (All of it in the fixture's own copy of what is kept. @see fixture-sandbox) */

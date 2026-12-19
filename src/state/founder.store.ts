@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { FOUNDERS, type FounderModifiers } from "../game/founders.catalog";
+import { founderOf, type FounderModifiers } from "../game/founders.catalog";
 import { useExitsStore } from "./exits.store";
 import { useGenerationStore } from "./generation.store";
 import { useMoneyStore } from "./money.store";
@@ -31,7 +31,7 @@ type FounderState = Required<FounderModifiers> & {
 };
 
 function deriveModifiers(founderId: string): Required<FounderModifiers> {
-  const def = FOUNDERS.find((f) => f.id === founderId);
+  const def = founderOf(founderId);
   if (!def) return NEUTRAL;
   const record = useExitsStore.getState().getExitsForFounder(founderId);
   // A Mirror fused into the founder counts exits it has not made. @see game/fusion
@@ -49,7 +49,7 @@ export const useFounderStore = create<FounderState>()(
       ...NEUTRAL,
 
       chooseFounder: (id: string) => {
-        const def = FOUNDERS.find((f) => f.id === id);
+        const def = founderOf(id);
         if (!def) return;
         const mods = deriveModifiers(id);
         set({ selectedFounderId: id, ...mods });

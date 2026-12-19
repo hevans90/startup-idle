@@ -5,7 +5,7 @@
  * resentful. Its choices reveal the Machine's second ring early, at half
  * price. @see plans/ascension-overhaul.md, BOOK2_TALK
  */
-import { FOUNDERS } from "../founders.catalog";
+import { founderOf } from "../founders.catalog";
 import { useExitsStore } from "../../state/exits.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useQuestStore } from "../../state/quest.store";
@@ -41,7 +41,7 @@ function portrait(): string {
   const exits = Object.entries(useExitsStore.getState().exits);
   const sold = exits.reduce((n, [, e]) => n + e.count, 0);
   const most = exits.sort((a, b) => b[1].count - a[1].count)[0];
-  const name = most ? FOUNDERS.find((f) => f.id === most[0])?.name ?? most[0] : null;
+  const name = most ? founderOf(most[0])?.name ?? most[0] : null;
   return sold ? `${sold} companies sold. Most of them as ${name}.` : "No companies sold. You are a blank page.";
 }
 

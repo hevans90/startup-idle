@@ -169,6 +169,29 @@ export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASK
 /** THE RUN OVER: the next may have its own seal, and what was owed for this one has been paid. */
 export function runOver(): void { keep(ASKED_KEY, 0); keep(OFFER_KEY, 0); }
 
+/**
+ * WHO WAS FOUNDING when each seal broke, by seal: the founder's id and the generation. Kept from when this was first
+ * counted — a seal broken before then has none. And THE LAND the last company was founded on: its seed. Both are
+ * what It reads back at the next founding. @see founderNote, MapSetup
+ */
+const BY_KEY = "home-seal-by", LAND_KEY = "home-seal-land";
+export type SealBy = { founder: string; generation: number };
+export function sealsBy(): Record<number, SealBy> {
+  if (horrorOff()) return {};
+  try { const v = JSON.parse(window.localStorage.getItem(BY_KEY) ?? "{}") as Record<number, SealBy>; return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+export function noteSealBy(n: number, founder: string | null, generation: number): void {
+  if (!founder) return;
+  try { window.localStorage.setItem(BY_KEY, JSON.stringify({ ...sealsBy(), [n]: { founder, generation } })); } catch { /* nothing kept */ }
+}
+/** The last seal that broke under a founder, if any did. */
+export const sealUnder = (founder: string, by = sealsBy(), broken = breachCount()): number | undefined => {
+  const ns = Object.entries(by).filter(([n, v]) => v?.founder === founder && Number(n) <= broken).map(([n]) => Number(n));
+  return ns.length ? Math.max(...ns) : undefined;
+};
+export const lastLand = (): number | null => { const n = kept(LAND_KEY); return !horrorOff() && n > 0 ? n : null; };
+export const noteLand = (seed: number): void => keep(LAND_KEY, Math.max(0, Math.floor(seed)));
+
 /** THE LAST, FOUGHT FOR AND KEPT: how often. */
 const LAST_WON_KEY = "home-seal-last-won";
 export const lastWon = (): number => kept(LAST_WON_KEY);

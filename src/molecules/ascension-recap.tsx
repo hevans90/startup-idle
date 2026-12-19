@@ -11,7 +11,7 @@ import { endingOf } from "../game/quests/endings";
 import { FORM_NAMES } from "../game/quests/finale";
 import { ringRevealed } from "../game/machine";
 import { trait as traitOf } from "../game/traits";
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { anyMarks, imprintRows } from "../game/imprints";
 import { Backdrop, Button, CountUp, Frame, Text } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
@@ -31,7 +31,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
     .map(([id, i]) => ({ c: chapterOf(id, b), i }))
     .filter((x) => x.c);
   const ring = ringRevealed(gone.generation);
-  const founder = FOUNDERS.find((f) => f.id === gone.founder)?.name ?? gone.founder;
+  const founder = founderOf(gone.founder)?.name ?? gone.founder;
   return (
     <div role="dialog" aria-label="The generation just gone" data-hint="recap" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg">
       <Backdrop />
@@ -82,7 +82,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
             <h3 className="text-[10px] uppercase tracking-widest text-fg-muted">Bound to your founders, for good</h3>
             {Object.entries(gone.bound ?? {}).filter(([, m]) => anyMarks(m)).map(([who, m]) => (
               <p key={who} className="border-l-2 border-ai bg-ai-soft px-3 py-2 text-sm text-ai">
-                <b>{FOUNDERS.find((f) => f.id === who)?.name ?? who}</b>: {imprintRows(m).join(" · ")}
+                <b>{founderOf(who)?.name ?? who}</b>: {imprintRows(m).join(" · ")}
               </p>
             ))}
           </section>

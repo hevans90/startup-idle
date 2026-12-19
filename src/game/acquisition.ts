@@ -1,5 +1,5 @@
 import Decimal from "break_infinity.js";
-import { FOUNDERS } from "./founders.catalog";
+import { founderOf } from "./founders.catalog";
 import { useMoneyStore } from "../state/money.store";
 import { useAgentsStore } from "../state/agents.store";
 import { ROGUE_FROM } from "./natures";
@@ -132,7 +132,7 @@ export function fireSaleNow(): FireSale {
   const worth = pendingEquity();
   const id = useFounderStore.getState().selectedFounderId;
   return {
-    founder: FOUNDERS.find((f) => f.id === id)?.name ?? "",
+    founder: founderOf(id)?.name ?? "",
     valuation: useValuationStore.getState().accruedThisRun,
     money: useMoneyStore.getState().money,
     agents: useAgentsStore.getState().agents,

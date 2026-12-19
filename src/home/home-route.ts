@@ -9,7 +9,7 @@
  */
 import type Decimal from "break_infinity.js";
 
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useMoneyStore } from "../state/money.store";
@@ -89,7 +89,7 @@ export function savedGame(): SavedGame | null {
   const exits = Math.max(usePrestigeStore.getState().exits, sales);
   if (founderId == null && exits < 1 && generation <= 1 && past.length === 0) return null;
   return {
-    founder: founderId == null ? null : FOUNDERS.find((f) => f.id === founderId)?.name ?? null,
+    founder: founderId == null ? null : founderOf(founderId)?.name ?? null,
     money: useMoneyStore.getState().money,
     generation,
     exits,

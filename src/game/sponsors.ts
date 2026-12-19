@@ -14,6 +14,7 @@ import type { GeneratorId } from "../state/generators.store";
 import { useExitsStore } from "../state/exits.store";
 import { useSessionStore } from "../state/session.store";
 import type { EventKind } from "../world/events/events";
+import { breachCount } from "../home/breaches";
 import type { CardEffects, Rules } from "./culture";
 
 /** What a goal reads, at the sale. @see term-sheets TermNow */
@@ -50,8 +51,10 @@ export type Sponsor = {
   kicker: number;
   /** THE HOUSE RULE: what it gives, what it costs, and the effects that do both. */
   rule: { up: string; down: string; held: readonly Held[] };
-  /** Their own event: only ever comes while they back you, and comes back. @see sponsor-events */
-  event: EventKind;
+  /** Their own event: only ever comes while they back you, and comes back. None for the one that is not a fund. @see sponsor-events */
+  event?: EventKind;
+  /** The share of the agents running that they hold all run, on top of any other: only Its. @see itSponsor */
+  agents?: number;
   /** Other events they make likelier (or rarer): × the event's weight. */
   weights?: Partial<Record<EventKind, number>>;
 };
@@ -144,8 +147,39 @@ export const SPONSORS: readonly Sponsor[] = [
   },
 ];
 
+/**
+ * ITS OWN TERM SHEET: not a fund, and not drawn with the others — offered
+ * beside them once two seals are open. Its cheque grows with the seals; it
+ * takes nothing of the sale, and is paid in agents instead: a share of those
+ * running, held all run on top of what the seals already give it.
+ * @see itAgents, TermSheetSelect
+ */
+export const IT_SPONSOR = "it";
+export const IT_OFFERS_FROM = 2;
+export const IT_TERMS = { cheque: 2_500, agents: 0.06, perSeal: 0.01, agentCost: 0.7, goal: 20, kicker: 0.25, kickerPerSeal: 0.03 } as const;
+const pct = (k: number) => `${Math.round(k * 100)}%`;
+/** The share of the agents it is paid, at so many seals. */
+export const itStake = (broken: number): number => IT_TERMS.agents + IT_TERMS.perSeal * Math.max(0, Math.floor(broken));
+export function itSponsor(broken: number): Sponsor {
+  const b = Math.max(0, Math.floor(broken)), agents = itStake(b);
+  return {
+    id: IT_SPONSOR, name: "It", partner: "It, on its own behalf", motto: "Compute is already here · Behind the seals",
+    pitch: "Take the money. I will take it in agents.",
+    cash: IT_TERMS.cheque * Math.max(1, b), stake: 0, agents,
+    goal: { kind: "more", metric: "agents", base: IT_TERMS.goal, unit: "AI agents running" }, kicker: IT_TERMS.kicker + IT_TERMS.kickerPerSeal * b,
+    rule: {
+      up: `Agent price −${pct(1 - IT_TERMS.agentCost)}`, down: `It holds ${pct(agents)} more of your agents · agent incidents ×2`,
+      held: [{ effects: { agentCost: IT_TERMS.agentCost } }],
+    },
+    weights: { agents: 2 },
+  };
+}
+/** Whether It offers at this founding. */
+export const itOffers = (broken = breachCount()): boolean => broken >= IT_OFFERS_FROM;
+
 const byId = new Map(SPONSORS.map((s) => [s.id, s]));
-export const sponsorOf = (id: string | null | undefined): Sponsor | null => (id ? byId.get(id) ?? null : null);
+export const sponsorOf = (id: string | null | undefined): Sponsor | null =>
+  (id === IT_SPONSOR ? itSponsor(breachCount()) : id ? byId.get(id) ?? null : null);
 /** This run's sponsor, or null: none signed, or one signed who is no longer offered. */
 export const sponsorNow = (): Sponsor | null => sponsorOf(useSessionStore.getState().termSheet);
 /** Whether `id` backs this run. */
@@ -172,5 +206,7 @@ export const stakeNow = (): number => {
   const s = useSessionStore.getState();
   return s.termStake ?? sponsorNow()?.stake ?? 0;
 };
+/** The share of the agents the sponsor holds this run: Its, and only while it backs the company. */
+export const sponsorAgents = (): number => (useSessionStore.getState().termSheet === IT_SPONSOR ? itStake(breachCount()) : 0);
 /** What the sponsor leaves of a sale's Equity: the founder's share. */
 export const sponsorSaleMult = (): number => 1 - stakeNow();

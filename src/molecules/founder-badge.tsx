@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { termStatus } from "../game/term-sheets";
 import { sponsorNow } from "../game/sponsors";
 import { FusedTraits } from "./fused-traits";
@@ -17,7 +17,7 @@ import { PopCard, PopGroup, PopRow, POPOVER_BARE, useGlitch } from "../ui/consol
 export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
   const founderId = useFounderStore((s) => s.selectedFounderId);
   const exitCount = useExitsStore((s) => s.exits[founderId ?? ""]?.count ?? 0);
-  const founder = FOUNDERS.find((f) => f.id === founderId);
+  const founder = founderOf(founderId);
   // Ticking, so the term sheet's clock moves while the popover is open.
   useTicking(1000);
   const term = termStatus();

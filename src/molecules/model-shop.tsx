@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { twMerge } from "tailwind-merge";
 
-import { FOUNDERS } from "../game/founders.catalog";
+import { founderOf } from "../game/founders.catalog";
 import { FUSIONS } from "../game/fusion";
 import { buyMachine, INHERITANCE, machineBlocked, machineCost, machineGraph, type MachineNode } from "../game/machine";
 import { trait } from "../game/traits";
@@ -106,7 +106,7 @@ export function ModelShop() {
   const [chosen, setChosen] = useState(INHERITANCE);
   // Under the pointer, previewed; chosen by a click, kept.
   const [hover, setHover] = useState<string | null>(null);
-  const founderName = (id: string) => FOUNDERS.find((f) => f.id === id)?.name ?? id;
+  const founderName = (id: string) => founderOf(id)?.name ?? id;
   const fused = Object.entries(g.fused);
   return (
     <div data-hint="machine" className="flex flex-col gap-4 text-xs text-fg">

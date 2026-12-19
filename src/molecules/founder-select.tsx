@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { FOUNDERS } from "../game/founders.catalog";
+import { FOUNDERS, IT_FOUNDER, founderOf } from "../game/founders.catalog";
+import { founderNote, itOnRoster } from "../game/founding-hold";
+import { noteLand, sealsBy, sealUnder } from "../home/seals";
+import { useSeals } from "./founding-its";
 import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { usePrestigeStore } from "../state/prestige.store";
@@ -83,10 +86,17 @@ export const FounderSelect = () => {
   // (Enough for the tree's next node: a dot by its button.)
   const hasPoints = usePrestigeStore((s) => s.equity.gte(s.getNextCost()));
   // A founder fused with the AI is always playable; the Model, from the first Ascension. Run locally, everyone is.
-  const roster = FOUNDERS.filter((f) => !asModel || f.id === "model").map((f) => ({
+  // IT, after them: on the roster from four seals, unreadable; chosen only with every seal open — run locally too. @see itOnRoster
+  const broken = useSeals(), its = itOnRoster(broken), marks = sealsBy();
+  const seven = FOUNDERS.filter((f) => !asModel || f.id === "model").map((f) => ({
     f, exits: founderExits[f.id]?.count ?? 0,
     unlocked: import.meta.env.DEV || !f.unlockCondition || f.unlockCondition.check(sold, bestExitValuation) || fusedInto(f.id).length > 0 || (f.id === "model" && generation > 1),
   }));
+  const roster = (asModel || its === "hidden" ? seven : [...seven, { f: IT_FOUNDER, exits: founderExits.it?.count ?? 0, unlocked: its === "open" }])
+    .map((r) => {
+      const seal = sealUnder(r.f.id, marks, broken);
+      return { ...r, seal, note: founderNote({ id: r.f.id, seal }, broken) };
+    });
   // (Someone is always chosen: the first who can be.)
   const chosen = roster.find((r) => r.f.id === selected && r.unlocked) ?? roster.find((r) => r.unlocked) ?? null;
   const pick = chosen?.f.id ?? null;
@@ -95,7 +105,7 @@ export const FounderSelect = () => {
     return (
       <Suspense fallback={<div className="h-full w-full bg-surface-1" />}>
         <MapSetup
-          founder={FOUNDERS.find((f) => f.id === pick)?.name ?? "you"}
+          founder={founderOf(pick)?.name ?? "you"}
           onBack={() => setStep("founder")}
           onFound={(choice) => { setLand({ seed: choice.seed, params: { ...choice.params } }); setStep("terms"); }}
         />
@@ -104,11 +114,13 @@ export const FounderSelect = () => {
   }
   if (step === "terms" && pick && land) {
     return (
-      <TermSheetSelect seed={land.seed} founder={FOUNDERS.find((f) => f.id === pick)?.name ?? "The founder"} onBack={() => setStep("land")}
+      <TermSheetSelect seed={land.seed} founder={founderOf(pick)?.name ?? "The founder"} onBack={() => setStep("land")}
         onSign={(id) => {
           const sponsor = sponsorOf(id)!;
           // The land first, so the company's map is made from it when it mounts.
           setMapChoice(land);
+          // (And kept, for It to name at the next founding. @see lastLand)
+          noteLand(land.seed);
           setTermSheet(id);
           // Their stake as offered: a sweetener halves it. @see stakeOffered
           setTermStake(stakeOffered(sponsor));
@@ -162,11 +174,11 @@ export const FounderSelect = () => {
       <div className="my-auto grid w-full min-w-0 items-center gap-8 pb-[6vh] lg:grid-cols-[17rem_1fr_22rem] xl:grid-cols-[19rem_1fr_26rem]">
         <ul role="listbox" aria-label="Founders" className="flex flex-col gap-2 max-lg:-mx-4 max-lg:snap-x max-lg:flex-row max-lg:overflow-x-auto max-lg:px-4 max-lg:pb-2 max-lg:[&>li]:w-56 max-lg:[&>li]:shrink-0 max-lg:[&>li]:snap-start">
           {roster.map((r, i) => (
-            <FounderTile key={r.f.id} founder={r.f} index={i} exits={r.exits} unlocked={r.unlocked} selected={r.f.id === pick} onSelect={() => setSelected(r.f.id)} />
+            <FounderTile key={r.f.id} founder={r.f} index={i} exits={r.exits} unlocked={r.unlocked} selected={r.f.id === pick} onSelect={() => setSelected(r.f.id)} broken={broken} note={r.note} seal={r.seal} />
           ))}
         </ul>
-        {chosen && <FounderHero key={`h-${chosen.f.id}`} founder={chosen.f} exits={chosen.exits} />}
-        {chosen && <FounderProfile key={`p-${chosen.f.id}`} founder={chosen.f} exits={chosen.exits} />}
+        {chosen && <FounderHero key={`h-${chosen.f.id}`} founder={chosen.f} exits={chosen.exits} broken={broken} />}
+        {chosen && <FounderProfile key={`p-${chosen.f.id}`} founder={chosen.f} exits={chosen.exits} broken={broken} seal={chosen.seal} />}
       </div>
     </FoundingShell>
   );

@@ -15,7 +15,7 @@ import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
 import { useUpgradeStore } from "../state/upgrades.store";
 import { useValuationStore } from "../state/valuation.store";
 import { formatCurrency } from "../utils/money-utils";
-import { SPONSORS, sponsorNow, type GoalSpec, type Metric, type Sponsor } from "./sponsors";
+import { IT_SPONSOR, SPONSORS, sponsorNow, sponsorOf, type GoalSpec, type Metric, type Sponsor } from "./sponsors";
 
 /** What the map says, for the goals that are about it. @see setTermReader */
 export type TermReading = { houses: number; wonders: number; projects?: number };
@@ -114,7 +114,9 @@ const sheetOf = (s: Sponsor): TermSheet => {
 
 export const TERM_SHEETS: readonly TermSheet[] = SPONSORS.map(sheetOf);
 
-export const termSheet = (id: string | null | undefined): TermSheet | null => TERM_SHEETS.find((t) => t.id === id) ?? null;
+/** A sheet by its sponsor: one of the funds', or Its, which is not among them. @see itSponsor */
+export const termSheet = (id: string | null | undefined): TermSheet | null =>
+  (id === IT_SPONSOR ? sheetOf(sponsorOf(id)!) : TERM_SHEETS.find((t) => t.id === id) ?? null);
 
 /**
  * The `n` offered for a seed and a reroll: the same land and the same reroll,

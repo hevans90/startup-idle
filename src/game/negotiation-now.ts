@@ -13,7 +13,7 @@ import { useGeneratorStore } from "../state/generators.store";
 import { useQuestStore } from "../state/quest.store";
 import { AXIS_MOST } from "./quests/types";
 import { bookNow } from "./quests/books";
-import { FOUNDERS } from "./founders.catalog";
+import { founderOf } from "./founders.catalog";
 import { useFounderStore } from "../state/founder.store";
 import { remember, type Memory } from "./quests/memory";
 
@@ -27,8 +27,8 @@ export function memoryNow(): Memory {
   const records = q.record.map((r) => ({ book: typeof r.book === "number" ? r.book : 0, flags: new Set(r.flags), ending: r.ending ?? null }));
   const kept = bookNow().talk?.voice ? { before: records, stranger: false } : remember(records);
   const id = useFounderStore.getState().selectedFounderId;
-  return { now: new Set(q.flags), ...kept, all: records, founder: FOUNDERS.find((f) => f.id === id)?.name ?? "you", sales: g.sales,
-    founders: g.past.map((p) => FOUNDERS.find((f) => f.id === p.founder)?.name ?? p.founder) };
+  return { now: new Set(q.flags), ...kept, all: records, founder: founderOf(id)?.name ?? "you", sales: g.sales,
+    founders: g.past.map((p) => founderOf(p.founder)?.name ?? p.founder) };
 }
 
 /** The morale, on average, that makes "the people here are happy" true. */

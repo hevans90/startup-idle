@@ -2,6 +2,7 @@ import {
   IconBriefcase,
   IconCode,
   IconCpu,
+  IconEye,
   IconGhost,
   IconRobot,
   IconSeedling,
@@ -88,6 +89,9 @@ export const VISIONARY_DATACENTRE = 0.5;
 export const HUSTLER_EVENTS = 2;
 /** How many times over the Hacker's R&D labs count. */
 export const HACKER_LABS = 2;
+/** What It earns as a founder, before its exits; and its innovation's boost. */
+export const IT_MONEY = 2;
+export const IT_INNOVATION = 1.5;
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -267,3 +271,30 @@ export const FOUNDERS: FounderDef[] = [
     perks: () => ["Every past generation's traits"],
   },
 ];
+
+/**
+ * IT, AS A FOUNDER: what was behind the seals, founding a company itself. Not
+ * one of the seven — it is on no list until four seals are open, and can be
+ * chosen only with all ten. It holds none of the agents: they are its own.
+ * Kept apart from FOUNDERS so that nothing that lists the founders lists it.
+ * @see founderOf, itOnRoster, assignment
+ */
+export const IT_FOUNDER: FounderDef = {
+  id: "it",
+  name: "It",
+  tagline: "Nothing is left between it and you",
+  rule: "It holds none of your agents",
+  unlockCondition: { label: "Open every seal", check: () => false },
+  icon: IconEye,
+  startingCash: 100,
+  scalingModifier: {
+    label: "What it kept",
+    perExitDescription: "Money, more with each exit, up to ×3",
+    compute: (exits) => ({ globalMoneyMult: IT_MONEY + byExits(exits, 1), innovationLogMult: IT_INNOVATION }),
+  },
+  perks: (exits) => [describe({ money: round(IT_MONEY + byExits(exits, 1)) }), `Innovation's boost ×${IT_INNOVATION}`],
+};
+
+/** Any founder by id: one of the seven, or It. */
+export const founderOf = (id: string | null | undefined): FounderDef | undefined =>
+  (id === IT_FOUNDER.id ? IT_FOUNDER : FOUNDERS.find((f) => f.id === id));
