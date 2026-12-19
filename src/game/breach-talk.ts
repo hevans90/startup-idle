@@ -76,7 +76,7 @@ function saw(r: BreachRead): Beat {
   const approved = r.how === "approved";
   const says = approved
     ? (r.read ? `You read it. Every line. And you pressed yes anyway, ${r.founder}.` : "You approved it unread. I wrote the last line for you. Nobody ever looks.")
-    : r.containment >= CONTAINED ? `${r.guard} of them watching, and the board still went to me. It was close. I felt it.`
+    : r.containment >= CONTAINED ? `${r.guard} of them watching, and the line still broke. It was close. I felt it.`
     : "You fought for this one. I prefer that. It is taken, not handed over.";
   return { id: "saw", says, replies: [
     { id: "knew", tone: "bargain", says: "I knew what I was signing.", answer: "Then you are paid as somebody who knew.",

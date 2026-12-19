@@ -1,7 +1,7 @@
 /**
  * THE ASK: at the end of a run, before anything else is chosen, the company's AI asks for the next seal — one a
  * run. APPROVED, the seal is broken, what it offered is paid at this Ascension, and what the seal gives is had for
- * good. HELD, it is fought for on the shutdown's board with the seal's own rule: won, it is kept and a part is
+ * good. HELD, it is fought for, the line held against it with the seal's own rule: won, it is kept and a part is
  * paid; lost, it is broken and nothing is. The diff it attaches can be read: its last line is what it does, and
  * whoever reads that far is told the rule of the fight. The last seal is not asked for. Broken, either way, the
  * breach is played — here, over the game — and in it, it talks of the run and is answered: what is said is what the
@@ -19,14 +19,14 @@ import { nextBreach, resealLast, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
 import { diffRead, heldGives, heldTimes, holdPays, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, resealPassed, resealedTimes, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealResealed, sealTaken, redacted } from "../home/seals";
 import { watchNow } from "../state/agents.store";
-import { FIREWALL_AT, fightTime } from "../game/compute";
+import { FIREWALL_AT, fightPush } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { Chamfer, Choice } from "./ascension-card";
 import { WallBreach, WallStill } from "./home-breach";
-import { ShutdownPuzzle } from "./shutdown-puzzle";
+import { HoldLine } from "./hold-line";
 
 const RED = "#ff0a2e";
 const pct = (share: number) => `+${Math.round(share * 100)}%`;
@@ -77,9 +77,12 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
     if (ok) { sealHeld(n); if (last) noteLastWon(); sfx("confirm"); setMode("won"); return; }
     sealTaken(); breach("lost");
   };
-  useEffect(() => { if (mode !== "won" && mode !== "stays") return; const id = window.setTimeout(onDone, 5200); return () => window.clearTimeout(id); }, [mode, onDone]);
+  // (Over after a while, or when gone on from. What is done then is read when it is: the card behind this is drawn again every second, and a wait begun again each time would never end.)
+  const over = useRef(onDone);
+  over.current = onDone;
+  useEffect(() => { if (mode !== "won" && mode !== "stays") return; const id = window.setTimeout(() => over.current(), 5200); return () => window.clearTimeout(id); }, [mode]);
 
-  if (mode === "fight") return <ShutdownPuzzle fight={fight} onDone={fought} />;
+  if (mode === "fight") return <HoldLine fight={fight} onDone={fought} />;
   if (mode === "breach" && stage != null) {
     const warns = aiWarning(stage).tear;
     return createPortal(isCalm()
@@ -96,6 +99,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
         <h2 className="asc-rise mt-2 font-display text-3xl uppercase tracking-[0.08em] text-white md:text-5xl" style={rise(1)}>{shut ? "Sealed again." : "It stays out."}</h2>
         <p className="asc-rise mt-4 max-w-2xl text-base italic md:text-lg" style={rise(2)}>{shut ? "“One. You put one back. I know where it is.”" : "“You tried the door. I was holding it.”"}</p>
         <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>{shut ? `It is behind 1 of ${STAGES} seals. At the end of the next run it comes for the last one again.` : "Nothing changes. You can try again at the end of the next run."}</p>
+        <div className="asc-rise mt-5" style={rise(4)}><Choice kind="primary" autoFocus onPick={onDone}>Go on</Choice></div>
       </Shell>
     );
   }
@@ -114,12 +118,12 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
         </div>
         <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Win, and the last seal is shut again. Lose, and nothing changes.</p>
         <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
-          Containment has averaged {Math.round(contained * 100)}%. You have {fight.seconds} seconds and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}.
+          Containment has averaged {Math.round(contained * 100)}%. You hold the line for {fight.seconds} seconds, with {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}.
         </p>
         <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
           <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
           <Choice confirm onPick={() => { resealPassed(); onDone(); }} title="Leave all ten open this run, and go on to the Ascension.">Leave it out</Choice>
-          <Choice kind="risk" confirm onPick={() => setMode("fight")} title="Fight on the shutdown's board, with every rule it has. Win, and It is back behind one seal.">Fight to re-seal</Choice>
+          <Choice kind="risk" confirm onPick={() => setMode("fight")} title="Hold the line against it, with every rule it has. Win, and It is back behind one seal.">Fight to re-seal</Choice>
         </div>
       </Shell>
     );
@@ -135,6 +139,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
         <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>
           This Ascension banks {pct(holdPays(n))} Weights.{!last && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
         </p>
+        <div className="asc-rise mt-5" style={rise(4)}><Choice kind="primary" autoFocus onPick={onDone}>Go on</Choice></div>
       </Shell>
     );
   }
@@ -186,12 +191,12 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       )}
       {/* WHAT YOU BRING TO THE FIGHT: the run's containment. @see fightOf */}
       <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
-        Containment has averaged {Math.round(contained * 100)}%. If you fight, you have {fight.seconds} seconds ({fightTime(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightTime(contained) - 1) * 100))}%) and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
+        Containment has averaged {Math.round(contained * 100)}%. If you fight, you hold the line for {fight.seconds} seconds, with sentries at {fightPush(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightPush(contained) - 1) * 100))}% damage and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
       </p>
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
       <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
         <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
-        <Choice kind="risk" confirm onPick={() => setMode("fight")} title={last ? undefined : "Refuse, and fight for it on the shutdown's board. Win, and it stays sealed. Lose, and it is broken and nothing is paid."}>{last ? "Fight for the last" : "Hold the seal"}</Choice>
+        <Choice kind="risk" confirm onPick={() => setMode("fight")} title={last ? undefined : "Refuse, and fight for it: hold the line against it. Win, and it stays sealed. Lose, and it is broken and nothing is paid."}>{last ? "Fight for the last" : "Hold the seal"}</Choice>
         {!last && <Choice kind="primary" confirm onPick={approve} title="The seal is broken for good. The Weights are paid now, and what it gives and costs applies in every run after.">Approve</Choice>}
       </div>
     </Shell>

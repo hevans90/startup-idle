@@ -12,7 +12,7 @@
 import type { ReactNode } from "react";
 
 import { aftermathLines } from "../game/breach-talk";
-import { CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, TEST, WATCH_SECONDS, containTarget, itShare } from "../game/compute";
+import { CONTAIN_SECONDS, FIGHT_PUSH, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, TEST, WATCH_SECONDS, containTarget, itShare } from "../game/compute";
 import { fightOf } from "../game/seal-fight";
 import { STAGES } from "../home/breach-art";
 import { breachCount, useHorrorOff } from "../home/breaches";
@@ -74,7 +74,7 @@ export function AiIt() {
   const n = off ? null : nextSeal(), held = heldTimes();
   // (A fight goes by the watch kept, and not by where containment stands this minute. @see stepWatch)
   const fight = n ? fightOf(n, held, sealEffects(), watch) : null;
-  const time = FIGHT_TIME.least + (FIGHT_TIME.most - FIGHT_TIME.least) * watch - 1;
+  const time = FIGHT_PUSH.least + (FIGHT_PUSH.most - FIGHT_PUSH.least) * watch - 1;
   const seconds = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`);
   const faster = sealsNow().meterRate;
   return (
@@ -110,8 +110,8 @@ export function AiIt() {
             help={<Typed><p>Containment slows the AI meter. At 100%: {pct(METER_GUARD)} slower.</p><p>A slower meter is more time to train and sell before the Ascension, and those are what its Weights are counted from.</p></Typed>} />
           {!off && <Row label="Agents It holds" value={signed(-containment)} help={<Typed><p>What is contained, It cannot hold.</p></Typed>} />}
           {!off && (
-            <Row label="Seal fight" value={`${signed(time)} time${watch >= FIREWALL_AT ? " · +1 firewall" : ""}`}
-              help={<Typed><p>The higher containment has averaged, the more time in a fight for a seal. From {pct(FIREWALL_AT)}, one more firewall.</p></Typed>} />
+            <Row label="Seal fight" value={`${signed(time)} sentry damage${watch >= FIREWALL_AT ? " · +1 firewall" : ""}`}
+              help={<Typed><p>The higher containment has averaged, the harder your sentries hit in a fight for a seal. From {pct(FIREWALL_AT)}, one more firewall.</p></Typed>} />
           )}
         </Rows>
       </Panel>
@@ -142,7 +142,7 @@ export function AiIt() {
       {!off && !known && <Veiled title="The next ask" rows={[["Asks for", "01 Always allow"], ["If approved", "+50% Weights"], ["If fought now", "120 s · 3 firewalls"]]} />}
       {!off && known && n != null && fight && (
         <Panel title="The next ask" tone="ai"
-          help={<Typed>At 100% the AI asks for the next seal. Approve, and it is broken for good: more Weights at this Ascension, and what it gives and costs in every run after. Refuse, and you fight for it.</Typed>}>
+          help={<Typed>At 100% the AI asks for the next seal. Approve, and it is broken for good: more Weights at this Ascension, and what it gives and costs in every run after. Refuse, and you fight for it: a line defence, held until the clock runs out.</Typed>}>
           <Rows>
             {askedThisRun() ? (
               <Row label="This run" value="Asked already" />

@@ -16,7 +16,7 @@ import {
 } from "../../game/agents";
 import { assignment, containmentNow, runningAgents, useAgentsStore } from "../../state/agents.store";
 import {
-  CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TEST, TRAIN_WORK, WATCH_SECONDS,
+  CONTAIN_SECONDS, FIGHT_PUSH, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TEST, TRAIN_WORK, WATCH_SECONDS,
   guardNeed, itAgents, itShare,
 } from "../../game/compute";
 import { AFTERMATH, CONTAINED as BREACH_CONTAINED, TAUGHT as BREACH_TAUGHT } from "../../game/breach-talk";
@@ -40,9 +40,8 @@ import {
   ANSWERS, BOOK_LEAN, CHOICES_MOST, CULTURE, CULTURE_MOST, FACTS, HAND, REGRET, SHUTDOWN_TRUST, TRUST_MOST, TRUST_START, WEIGHTS_FREED,
   WEIGHTS_ON_TOPIC, traitWeight, type Argument, type Topic,
 } from "../../game/negotiation";
-import {
-  BREAKERS, BREAKER_NAMES, FIREWALLS, GRACE_S, SABOTAGE, SECONDS, SIZE, SURGE, TURN_S, UPLINK_FAR, UPLINK_TILES, WARN_S, turnEvery,
-} from "../../game/shutdown-puzzle";
+import { CHARGE, COLS, COST, FIREWALLS, FLOW, FOES, FROM, GRACE_S, INTEGRITY, LANES, SECONDS, SENTRY, WALL_HP } from "../../game/hold-line";
+import { BUDGET, HELD_FASTER, MANY_LANES, RULES } from "../../game/seal-fight";
 import { DARK_MS, MUTATION, SHUTDOWN_AT, WEIGHTS_A_RUN, WEIGHTS_SHRINK, ascensionEquity, ascensionWeights, weightsFor, weightsNow } from "../../game/ascension";
 import { FIRE_SALE } from "../../game/acquisition";
 import {
@@ -333,7 +332,7 @@ export const AI_PAGES: Page[] = [
         { list: [
           `**The [[ai-meter|meter]]** rises up to **${pct(METER_GUARD)}** slower, and agents on oversight don't push it. With every agent on oversight, it sinks.`,
           `**[[it|It]]** holds fewer of your agents: none at full containment.`,
-          `**A seal fight** has from **${pct(FIGHT_TIME.least)}** to **${pct(FIGHT_TIME.most)}** of its time, and one more firewall from **${pct(FIREWALL_AT)}**: by containment as it has **averaged** over the last **${Math.round(WATCH_SECONDS / 60)}** minutes agents ran, not as it stands at the end.`,
+          `**In a seal fight** a sentry does from **${pct(FIGHT_PUSH.least)}** to **${pct(FIGHT_PUSH.most)}** of its damage, and there is one more firewall from **${pct(FIREWALL_AT)}**: by containment as it has **averaged** over the last **${Math.round(WATCH_SECONDS / 60)}** minutes agents ran, not as it stands at the end.`,
           `**It tests the watch**, from **${TEST.from}** seals broken: every **${TEST.every}** seconds of agents running (sooner by **${TEST.perSeal}** a seal after, never under **${TEST.least}**), for **${TEST.lasts}** seconds, holding containment takes **${TEST.need}** times the oversight.`,
           "**Its trait** leans Patient while it is fully watched: see [[traits]].",
         ] },
@@ -350,7 +349,7 @@ export const AI_PAGES: Page[] = [
     aliases: ["it", "seals", "seal", "the ask", "held by it"], hints: ["it"],
     see: ["oversight", "ascension", "shutdown", "ai-meter"],
     body: () => [
-      { p: "Ten seals hold something in. At the end of a run, at 100%, the AI asks for the next one: approve and it is broken for good, or refuse and fight for it on the [[shutdown]]'s board. The It view of the AI tab lists the seals, what the broken ones give and cost, and what the next fight would be." },
+      { p: "Ten seals hold something in. At the end of a run, at 100%, the AI asks for the next one: approve and it is broken for good, or refuse and fight for it by [[shutdown|holding the line]]. The It view of the AI tab lists the seals, what the broken ones give and cost, and what the next fight would be." },
       { stats: [
         ["It holds", `**${pct(IT_SHARE)}** of the agents powered up for each seal broken past the first`],
         ["At most", `**${pct(IT_MOST)}**`],
@@ -580,31 +579,31 @@ export const AI_PAGES: Page[] = [
   },
   {
     id: "shutdown", title: "Shutting it down", section: "ai",
-    summary: "Refuse the Ascension: cut three breakers and reach its core before the clock runs out.",
-    aliases: ["shutdown", "shut it down", "breakers", "firewall", "puzzle", "contain", "kill switch"], hints: ["shutdown"],
+    summary: "Refuse the Ascension: a line defence. Place sentries and firewalls and hold until the clock runs out.",
+    aliases: ["shutdown", "shut it down", "hold the line", "lanes", "line defence", "sentry", "purge", "firewall", "seal fight", "contain", "kill switch"], hints: ["shutdown"],
     see: ["ascension", "nature-rogue", "fire-sale", "negotiation"],
     body: () => [
-      { p: `At 100% the [[ascension|Ascension]] card offers **Shut it down**: a **${SIZE}×${SIZE}** board of circuit tiles and **${secs(SECONDS)}** on the clock. Click a tile to turn it; right-click to turn it back.` },
-      { h: "The board" },
-      { list: [
-        "**Your signal** runs from the kill switch on the left through connected tiles. Tiles it reaches are **held**: the AI can't turn or use them.",
-        `**${BREAKERS.length} breakers** (${and(BREAKERS.map((b) => BREAKER_NAMES[b]))}) sit on the other edges. Reach each to cut it.`,
-        "**Its core**, in the middle, opens once all three are cut. Reach it to win.",
-        `**Its signal** runs from the core through tiles you don't hold, turning tiles to reach its **uplink** on an edge (at least **${UPLINK_TILES}** tiles from the core, **${UPLINK_FAR}** turns away at the start). If it gets there, you lose.`,
-        `**${FIREWALLS} firewalls** (F) lock a tile so it can't turn or carry a signal: lock the tile it's about to turn. Click again to remove.`,
-      ] },
-      { h: "How it fights" },
-      { stats: [
-        ["First turn", `after **${secs(GRACE_S)}**`],
-        ["Warning", `the tile blinks **${round(WARN_S)} s** first`],
-        ["Turns every", `**${round(TURN_S.start)} s**, falling to **${round(TURN_S.end)} s**`],
-        ["Each cut", `×**${round(TURN_S.perCut)}**, never under **${round(TURN_S.least)} s**; scrambles **${SURGE}** loose tiles`],
-        ["Sabotage", `**${pct(SABOTAGE)}** of turns: a tile by your signal, turned to slow you`],
-      ] },
-      { table: { head: ["Clock used", "0 cut", "1 cut", "2 cut", "3 cut"], rows: [0, 0.5, 1].map((share) => [pct(share), ...[0, 1, 2, 3].map((c) => `${round(turnEvery(share, c), 2)} s`)]) } },
-      { h: "Cut in time" },
+      { p: `At 100% the [[ascension|Ascension]] card offers **Shut it down**: a line defence. **${LANES}** lanes of **${COLS}** cells run from the line you hold, on the left, to where its packets come in, on the right. Hold for **${secs(SECONDS)}**. A fight for a [[it|seal]] is the same game, with the seal's rule on it.` },
+      { h: "What you place" },
+      { p: `Pick with **1**, **2**, **3** or the panel, then click a cell. Right-click a cell for a firewall. **Charge** pays: you start with **${CHARGE.start}** and **${round(CHARGE.rate, 2)}** comes in a second.` },
+      { table: { head: ["", "Costs", "Does"], rows: [
+        ["Sentry", `${COST.sentry} charge`, `Fires down its lane once every ${round(SENTRY.every)} s for ${SENTRY.damage}. Has ${SENTRY.hp} health.`],
+        ["Firewall", `Free; you have ${FIREWALLS}`, `Blocks its lane until chewed through. Has ${WALL_HP} health.`],
+        ["Purge", `${COST.purge} charge`, "Clears its whole lane, once."],
+      ] } },
+      { h: "What comes" },
+      { p: `Nothing comes for the first **${secs(GRACE_S)}**. A lane is marked at its far end **${round(FLOW.mark)} s** before something comes down it. A packet that reaches the line is a hit; the line takes **${INTEGRITY}**. What reaches something you placed stops and chews it.` },
+      { table: { head: ["", "Health", "Cells a second", "Chews a second", "From"], rows: [
+        ["Packet", `${FOES.packet.hp}`, `${round(FOES.packet.speed, 2)}`, `${FOES.packet.chew}`, "the start"],
+        ["Runner", `${FOES.runner.hp}`, `${round(FOES.runner.speed, 2)}`, `${FOES.runner.chew}`, `${pct(FROM.runner)} of the clock`],
+        ["Worm", `${FOES.worm.hp}`, `${round(FOES.worm.speed, 2)}`, `${FOES.worm.chew}`, `${pct(FROM.worm)} of the clock`],
+      ] } },
+      { h: "A seal's rule" },
+      { table: { head: ["Seal", "Rule"], rows: Object.entries(RULES).map(([n, rule]) => [n, rule]) } },
+      { p: `Billed charge starts at **${BUDGET.first}**; "every machine" is **${MANY_LANES}** lanes. Each time a seal has been held before, its packets come **${pct(HELD_FASTER)}** faster. The seals already broken add their own costs, and [[oversight|containment]] adds to your sentries' damage and your firewalls.` },
+      { h: "Held" },
       { p: `Every agent is deleted, its [[ai-wallet|wallet]] emptied, the racks dark for **${secs(DARK_MS / 1000)}**, and the meter back to **${SHUTDOWN_AT}%**. The dark chapter, **${COLD_START.title}**, opens (apologise, or leash agents to **${pct(LEASH_SHARE)}** for **${secs(LEASH_SECONDS)}**), and the AI leans Resentful. Red Team ([[culture]]) keeps the agents; Kill Switch shortens the dark and banks half an Ascension's Weights.` },
-      { h: "Out of time, or it escapes" },
+      { h: "It breaks through" },
       { note: `The shutdown **fails**: it sells the company for **${pct(FIRE_SALE)}** of its Equity (a [[fire-sale|fire sale]]), and the next company's AI is [[nature-rogue|the Rogue]], starting at ${ROGUE_FROM}%.`, tone: "warn" },
       { h: "Contain" },
       { p: `After **${CONTAIN_AFTER}** shutdowns in a book, **${CONTAIN.name}** appears beside the choices, once a book. ${CONTAIN.does}` },

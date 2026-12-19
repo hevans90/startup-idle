@@ -80,7 +80,7 @@ describe("the ten seals", () => {
     const all = sealEffects(9, false);
     expect(all.agentCost).toBeCloseTo(0.8 * 0.7, 5); expect(all.agentWork).toBeCloseTo(1.5, 5); expect(all.weights).toBeCloseTo(1.2 * 1.4, 5);
     expect(all.money).toBeCloseTo(1.2 * 1.5, 5); expect(all.innovation).toBeCloseTo(1.5, 5); expect(all.hireCost).toBeCloseTo(1.2 * 1.4, 5);
-    expect(all.meterRate).toBeCloseTo(1.2 * 1.2 * 1.5, 5); expect(all.firewalls).toBe(-1); expect(all.boardSpeed).toBeCloseTo(1.15, 5); expect(all.fightTime).toBeCloseTo(0.85, 5);
+    expect(all.meterRate).toBeCloseTo(1.2 * 1.2 * 1.5, 5); expect(all.firewalls).toBe(-1); expect(all.boardSpeed).toBeCloseTo(1.15, 5); expect(all.fightPush).toBeCloseTo(0.85, 5);
   });
 
   test("what is said of a seal is written from its numbers: whole sentences, the amount in them, and \"another\" where an earlier seal changed the same thing", () => {

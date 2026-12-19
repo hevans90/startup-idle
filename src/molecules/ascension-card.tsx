@@ -31,7 +31,8 @@ import { choiceCamera } from "../world/play/map-focus";
 import { formatCurrency } from "../utils/money-utils";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { FIRE_SALE, failShutdown } from "../game/acquisition";
-import { ShutdownPuzzle } from "./shutdown-puzzle";
+import { SHUTDOWN } from "../game/hold-line";
+import { HoldLine } from "./hold-line";
 import { askOpen, lastOpen, resealOpen } from "../home/seals";
 import { watchNow } from "../state/agents.store";
 import { SealAsk } from "./seal-ask";
@@ -59,7 +60,7 @@ export function AscensionCard() {
   const kick = useRef<Kick | null>(null);
   kick.current = glitch;
   const going = useRef(false);
-  // SHUT IT DOWN, played: its breakers cut in time, it is shut down; not, it sells the company. @see ShutdownPuzzle, failShutdown
+  // SHUT IT DOWN, played: the line held till its breakers have cut, it is shut down; not, it sells the company. @see HoldLine, failShutdown
   const [cutting, setCutting] = useState(false);
   const shut = () => {
     if (going.current) return;
@@ -91,7 +92,7 @@ export function AscensionCard() {
   const sealing = useRef(false);
   const [, sealed] = useState(0);
   const horrorOff = useHorrorOff();
-  if (cutting) return <ShutdownPuzzle onDone={ended} />;
+  if (cutting) return <HoldLine onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
   // A CLICK ANYWHERE skips it. @see skipSequence
@@ -154,12 +155,12 @@ export function AscensionCard() {
           <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
             <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>
           </Tooltip>
-          {/* A RISK: its own look, and a warning on hover. @see ShutdownPuzzle, failShutdown */}
+          {/* A RISK: its own look, and a warning on hover. @see HoldLine, failShutdown */}
           <Tooltip content={
             <div className="flex max-w-80 flex-col gap-1.5 border-l-2 pl-2 text-xs" style={{ borderColor: RISK }}>
               <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size={14} /> Risk</b>
-              <p>Cut three breakers against the clock while it fights you.</p>
-              <p><b>Cut:</b> agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%.</p>
+              <p>A line defence: place sentries and firewalls, and hold for {SHUTDOWN.seconds} seconds. It may reach the line {SHUTDOWN.integrity - 1} times.</p>
+              <p><b>Held:</b> agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%.</p>
               <p style={{ color: RISK }}><b>Fail:</b> it sells the company for {Math.round(FIRE_SALE * 100)}% of its Equity, and your next AI goes rogue.</p>
             </div>
           }>

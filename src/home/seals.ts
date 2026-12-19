@@ -2,7 +2,7 @@
  * THE TEN SEALS, and what each is worth: what holds it in is ten of them, broken in order, one a run at the most.
  * The first is the menu's — the logo, pressed. The rest are asked for in the game, at the end of a run, by the
  * company's AI: approved, the seal is broken and what was offered is paid; held, it is fought for on the
- * shutdown's board, and kept if that is won. A broken seal has a BENEFIT, which the AI will tell you, and a COST,
+ * line held against it, and kept if that is won. A broken seal has a BENEFIT, which the AI will tell you, and a COST,
  * which it will not: that is said only once the seal is broken, and not by the AI. Kept on this machine, with the
  * count. Nothing here needs the game loaded. @see breaches, SealColumn, AskCard
  */
@@ -36,12 +36,12 @@ export type SealEffects = {
   /** Weights an Ascension banks. */ weights: number;
   /** How fast the AI meter fills. */ meterRate: number;
   /** What hiring costs. */ hireCost: number;
-  /** In a fight for a seal: how fast it moves, the time there is, and firewalls more or fewer. */ boardSpeed: number; fightTime: number; firewalls: number;
+  /** In a fight for a seal: how fast it comes, how hard a sentry hits, and firewalls more or fewer. */ boardSpeed: number; fightPush: number; firewalls: number;
 };
-export const NO_EFFECTS: SealEffects = { agentCost: 1, agentWork: 1, money: 1, innovation: 1, weights: 1, meterRate: 1, hireCost: 1, boardSpeed: 1, fightTime: 1, firewalls: 0 };
+export const NO_EFFECTS: SealEffects = { agentCost: 1, agentWork: 1, money: 1, innovation: 1, weights: 1, meterRate: 1, hireCost: 1, boardSpeed: 1, fightPush: 1, firewalls: 0 };
 type Part = Partial<SealEffects>;
 const GIVES: Record<number, Part> = { 2: { agentCost: 0.8 }, 3: { innovation: 1.5 }, 4: { money: 1.2 }, 5: { weights: 1.2 }, 6: { agentWork: 1.5 }, 7: { agentCost: 0.7 }, 8: { weights: 1.4 }, 9: { money: 1.5 } };
-const TAKES: Record<number, Part> = { 2: { meterRate: 1.2 }, 3: { hireCost: 1.2 }, 4: { boardSpeed: 1.15 }, 5: { meterRate: 1.2 }, 6: { fightTime: 0.85 }, 7: { firewalls: -1 }, 8: { hireCost: 1.4 }, 9: { meterRate: 1.5 } };
+const TAKES: Record<number, Part> = { 2: { meterRate: 1.2 }, 3: { hireCost: 1.2 }, 4: { boardSpeed: 1.15 }, 5: { meterRate: 1.2 }, 6: { fightPush: 0.85 }, 7: { firewalls: -1 }, 8: { hireCost: 1.4 }, 9: { meterRate: 1.5 } };
 
 /** What a seal held gives, of its benefit; and none of its cost. */
 export const HELD_SHARE = 0.5;
@@ -56,8 +56,8 @@ const SAYS: Record<keyof SealEffects, (pct: number, more: string) => string> = {
   weights: (p, m) => `Each Ascension banks ${m}${p}% more Weights.`,
   meterRate: (p, m) => `The AI meter fills ${m}${p}% faster: less time to train and sell before each Ascension.`,
   hireCost: (p, m) => `Hiring staff costs ${m}${p}% more.`,
-  boardSpeed: (p) => `${FIGHT} the AI moves ${p}% faster.`,
-  fightTime: (p) => `${FIGHT} you have ${p}% less time.`,
+  boardSpeed: (p) => `${FIGHT} its signal comes ${p}% faster.`,
+  fightPush: (p) => `${FIGHT} your sentries do ${p}% less damage.`,
   firewalls: (p) => `${FIGHT} you have ${p === 1 ? "one firewall" : `${p} firewalls`} fewer.`,
 };
 /** A part of a seal's effects, in words: `share` of it (a held seal's is {@link HELD_SHARE}). */

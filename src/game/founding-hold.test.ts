@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { brandOf, emblemEye, forceRows, founderNote, handOff, itOnRoster, modelAside, motesOf, railStep, titleOf } from "./founding-hold";
 
-const NONE = { agentCost: 1, agentWork: 1, money: 1, innovation: 1, weights: 1, meterRate: 1, hireCost: 1, boardSpeed: 1, fightTime: 1, firewalls: 0 };
+const NONE = { agentCost: 1, agentWork: 1, money: 1, innovation: 1, weights: 1, meterRate: 1, hireCost: 1, boardSpeed: 1, fightPush: 1, firewalls: 0 };
 
 describe("the founding, by the seals broken", () => {
   test("with none broken, nothing of it is Its", () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { fightOf } from "./seal-fight";
-import { SECONDS, FIREWALLS } from "./shutdown-puzzle";
+import { FIREWALLS } from "./hold-line";
 import { resetAllGameStores, resetForAscension, resetRunStores } from "../simulation/reset-game-stores";
 import { assignment, runningAgents, useAgentsStore, workingAgents } from "../state/agents.store";
 import { RATE_PER_AGENT, DECAY, meterRate, pushingAgents, singularityMult, useAiSingularityStore } from "../state/ai-singularity.store";
@@ -9,8 +9,8 @@ import { useGenerationStore } from "../state/generation.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { agentsOpen, rackRoom, agentsAtWork } from "./agents";
 import {
-  CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST,
-  TEST, WATCH_SECONDS, assign, containTarget, fightFirewalls, fightTime, guardNeed, itAgents, itShare, meterGuard, meterPush, stepContainment, stepWatch, testOf, testPeriod,
+  CONTAIN_SECONDS, FIGHT_PUSH, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST,
+  TEST, WATCH_SECONDS, assign, containTarget, fightFirewalls, fightPush, guardNeed, itAgents, itShare, meterGuard, meterPush, stepContainment, stepWatch, testOf, testPeriod,
 } from "./compute";
 import { INHERITANCE } from "./machine";
 import { sealsChanged } from "../home/seals";
@@ -150,17 +150,16 @@ describe("containment", () => {
     expect(meterRate()).toBe(-DECAY);
   });
 
-  test("is what the run brings to a seal fight: time, and a firewall", () => {
-    expect(fightTime(0)).toBe(FIGHT_TIME.least);
-    expect(fightTime(1)).toBe(FIGHT_TIME.most);
+  test("is what the run brings to a seal fight: a harder pulse, and a firewall", () => {
+    expect(fightPush(0)).toBe(FIGHT_PUSH.least);
+    expect(fightPush(1)).toBe(FIGHT_PUSH.most);
     expect(fightFirewalls(FIREWALL_AT - 0.01)).toBe(0);
     expect(fightFirewalls(FIREWALL_AT)).toBe(1);
     // Not given, it changes nothing.
-    expect(fightOf(3).seconds).toBe(SECONDS);
-    expect(fightOf(3, 0, undefined, 0).seconds).toBe(Math.round(SECONDS * FIGHT_TIME.least));
-    expect(fightOf(3, 0, undefined, 1).seconds).toBe(Math.round(SECONDS * FIGHT_TIME.most));
+    expect(fightOf(3).push).toBe(1);
+    expect(fightOf(3, 0, undefined, 0).push).toBe(FIGHT_PUSH.least);
+    expect(fightOf(3, 0, undefined, 1).push).toBe(FIGHT_PUSH.most);
     expect(fightOf(3, 0, undefined, 1).firewalls).toBe(FIREWALLS + 1);
-    expect(fightOf(3, 0, undefined, 0.5).seconds).toBe(SECONDS);
   });
 });
 

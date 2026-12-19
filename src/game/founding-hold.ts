@@ -95,11 +95,11 @@ export const modelAside = (broken: number): { tagline: string; perk: string } | 
 
 /** A figure the seals have changed: what, by how much, and whether that is good for the company. */
 export type ForceRow = { key: string; label: string; value: string; good: boolean };
-type Force = { agentCost: number; agentWork: number; money: number; innovation: number; weights: number; meterRate: number; hireCost: number; boardSpeed: number; fightTime: number; firewalls: number };
+type Force = { agentCost: number; agentWork: number; money: number; innovation: number; weights: number; meterRate: number; hireCost: number; boardSpeed: number; fightPush: number; firewalls: number };
 const FORCE: [keyof Force, string, "more" | "less"][] = [
   ["money", "Money", "more"], ["innovation", "Innovation", "more"], ["weights", "Weights", "more"], ["agentWork", "Agent work", "more"],
   ["agentCost", "Agent price", "less"], ["hireCost", "Hire price", "less"], ["meterRate", "AI meter speed", "less"],
-  ["boardSpeed", "Its speed in a fight", "less"], ["fightTime", "Time in a fight", "more"],
+  ["boardSpeed", "Its speed in a fight", "less"], ["fightPush", "Sentry damage in a fight", "more"],
 ];
 /** THE SEALS' EFFECTS, as rows of figures: only what they have changed. @see home/seals sealEffects */
 export function forceRows(e: Force): ForceRow[] {

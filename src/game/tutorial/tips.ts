@@ -295,11 +295,12 @@ const BASE: readonly Tip[] = [
     (s) => s.stage === "manager", { was: ["takeover", "stage-overseer"], target: "ai-meter" }),
   note("ascension", "The Ascension", "It has reached 100%. Talk it through and it ascends, banking Weights; shut it down at a risk; or make it wait.", has("ascension"), { target: "ascension" }),
   note("negotiation", "The talk", "Answer with arguments from your hand, standing by or regretting each. Where its stance and trust land picks the ending.", has("negotiation"), { target: "negotiation" }),
-  note("shutdown", "Shut it down", "Turn tiles to carry your signal to its three breakers, then its core. If its signal reaches the uplink, it sells the company.", has("shutdown"), {
+  note("shutdown", "Shut it down", "Its packets come down the lanes toward your line. Pick a sentry, a firewall or a purge, and click a cell to place it. Hold until the clock runs out, or it sells the company.", has("shutdown"), {
     target: "shutdown",
     demo: [
-      { do: "move", to: { sel: '[aria-label="Tile 2, 4"]' } }, { do: "click" }, { do: "click", button: "right" },
-      { do: "keys", keys: ["F"], ms: 500 }, { do: "move", to: { sel: '[aria-label="Tile 4, 2"]' } }, { do: "click" },
+      { do: "move", to: { sel: '[data-tool="sentry"]' } }, { do: "click" },
+      { do: "move", to: { sel: "[data-board]" } }, { do: "click" },
+      { do: "move", to: { sel: '[data-tool="wall"]' } }, { do: "click" },
     ],
   }),
   note("ai-mode", "AI mode", "Hand the company to the AI: it hires, builds and plays. Turn it off to take back over.", has("ai-mode"), { map: true, target: "ai-mode" }),

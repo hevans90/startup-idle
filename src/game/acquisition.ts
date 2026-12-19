@@ -145,7 +145,7 @@ export function fireSaleNow(): FireSale {
 /**
  * A SHUTDOWN FAILED: the AI sells the company out from under you, for a
  * quarter of what it would fetch, whatever it would fetch — and the next
- * company's AI is the Rogue. @see ShutdownPuzzle, game/natures
+ * company's AI is the Rogue. @see HoldLine, game/natures
  */
 export function failShutdown(): Decimal {
   useAiSingularityStore.setState({ value: ROGUE_FROM });

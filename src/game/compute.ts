@@ -9,7 +9,7 @@
  *  - OVERSIGHT builds CONTAINMENT, nought to one: enough agents watching
  *    (`GUARD_SHARE` of those running) holds it at one. Containment slows the
  *    meter and takes back what It holds. What it has AVERAGED, lately, is
- *    what you carry into the fight for a seal: more time, and a firewall.
+ *    what you carry into the fight for a seal: sentries that hit harder, and a firewall.
  *    From three seals broken It TESTS THE WATCH: for a while it takes twice
  *    the oversight to hold.
  *  - IT holds `IT_SHARE` of the agents running for every seal broken past the
@@ -34,8 +34,8 @@ export const IT_SHARE = 0.04;
 export const IT_MOST = 0.4;
 export const IT_PUSH = 2;
 
-/** What containment makes of a seal fight's clock, from none to full; and from where it adds a firewall. */
-export const FIGHT_TIME = { least: 0.8, most: 1.2 } as const;
+/** What containment makes of a sentry's shot in a seal fight — what it does — from none to full; and from where it adds a firewall. */
+export const FIGHT_PUSH = { least: 0.9, most: 1.2 } as const;
 export const FIREWALL_AT = 0.75;
 
 /** Agent-seconds of training each level of a dataset's skill takes; past the last level, each further pass takes the last's. */
@@ -126,8 +126,8 @@ export const meterPush = (a: Assignment): number => a.work + a.train + IT_PUSH *
 /** What containment multiplies the meter's rise by. */
 export const meterGuard = (containment: number): number => 1 - METER_GUARD * clamp01(containment);
 
-/** What containment makes of a seal fight: its clock, and firewalls added. */
-export const fightTime = (containment: number): number => FIGHT_TIME.least + (FIGHT_TIME.most - FIGHT_TIME.least) * clamp01(containment);
+/** What containment makes of a seal fight: what a sentry's shot does, and firewalls added. */
+export const fightPush = (containment: number): number => FIGHT_PUSH.least + (FIGHT_PUSH.most - FIGHT_PUSH.least) * clamp01(containment);
 export const fightFirewalls = (containment: number): number => (clamp01(containment) >= FIREWALL_AT ? 1 : 0);
 
 /** Agent-seconds the next level takes, with `level` learned already. */
