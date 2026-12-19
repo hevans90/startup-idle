@@ -44,6 +44,7 @@ import { STAGE_COLOUR, aiPalette, createAiLayer, type AiLayer } from "./ai/ai-la
 import { rgbOf, type Hue } from "../game/ai-colour";
 import { aiHue, aiLight } from "../game/ai-colour-now";
 import { inherited } from "./ai/planner";
+import { holdOnMap } from "../game/ascension-hold-now";
 import { CUTS, SEQUENCE_MS, aiFixturePreview, beatsAt, FLASH_AT, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ai/ascension-sequence";
 import { answerCounter, catchUpAi, droneAt, getAiRunner, refuseTakeover, takenBoxes, restorePending, savedPending, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
 import { buildDronesOn, dronePort } from "./drones/build-drones";
@@ -4757,6 +4758,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         ai.draw(useWorldStore.getState().grid, scale, {
           stage: stageOf(v).stage, value: v, running: preview ? 1 : runningAgents(), training: preview?.training ?? training() !== null,
           night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, sky: app.screen.height, skyW: app.screen.width, hue: aiHue(),
+          // WHAT OF IT IS ITS, while the sequence plays. @see holdOnMap
+          it: (preview?.ascension ?? ascension) > 0 ? holdOnMap() : undefined,
           drones: getAiRunner().jobs.map(droneAt),
           // The Machine's Coolant Loop and Holo-Concierges, where bought. @see game/machine
           coolant: !modelRun && notable("coolant"),

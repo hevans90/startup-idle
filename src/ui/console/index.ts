@@ -13,5 +13,6 @@ export { Tabs, type TabItem } from "./tabs";
 export { PopCard, PopGroup, PopRow, POPOVER_BARE } from "./popcard";
 export { ErrorScreen } from "./error-screen";
 export { Glitch, takeoverGlitch, useGlitch, useTakeoverGlitch, type GlitchOptions, type Kick } from "./glitch";
+export { EntityGlitch, entityGlitch, useEntityGlitch, type EntityGlitchOptions } from "./entity-glitch";
 export { WikiBook } from "./wiki-book";
 export { registerWiki } from "./wiki-hooks";

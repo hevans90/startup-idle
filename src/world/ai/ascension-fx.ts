@@ -20,6 +20,10 @@
  *    column and breaks through the wall, out of sight;
  *  - THE FLASH as it goes: rays, tears of red and cyan across the screen;
  *  - AFTER: the wall in pieces, embers falling, the column thinning, the sigil cooling.
+ *  - AND WHAT IS ITS, by the seals broken (`it`): its red running out down the
+ *    streets from the Data Centre, as far as the seals let it; a bar over each
+ *    building it has taken, which gives up no light; and the agents it holds,
+ *    red, coming in along the streets' lines and not the AI's arcs.
  * Lights on an additive Graphics (`add`), the dark on the layer's own; both
  * batched and redrawn each frame; no arcs (a bare arc leaves a NaN vertex),
  * only points worked out here. Heights in the sky are a share of the screen,
@@ -56,6 +60,15 @@ const tint = (hue: Hue) => {
 tint(stanceHue({ autonomy: 3, machine: 3 }));
 const BLACK = 0x030006;
 const TAU = Math.PI * 2;
+/** Its own: its red whatever the AI's colour, the dark it leaves on the ground, and its bars. */
+const IT = 0xff0a2e;
+const IT_DARK = 0x2a0006;
+const IT_BAR = 0x0d0004;
+/** Agents of its shown coming in, at most. */
+const RUNNERS = 24;
+
+/** A street tile its red has reached: where, and how far from the Data Centre. */
+export type Creep = { u: number; v: number; z: number; d: number };
 
 /** A spot on the map, by tile and height. */
 type Spot = { u: number; v: number; z: number };
@@ -81,6 +94,11 @@ export type AscensionScene = {
   wide: number;
   /** The AI's colour where it stands: what it breaks out as. @see game/ai-colour */
   hue?: Hue;
+  /**
+   * What of it is Its: the seals broken; the share of the agents it holds; how far its red reaches, in tiles, and
+   * the street tiles within that, nearest first; and the buildings it has taken. @see game/ascension-hold
+   */
+  it?: { broken: number; held: number; reach: number; creep: readonly Creep[]; taken: readonly Spot[] };
 };
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -274,6 +292,48 @@ export function drawAscension(s: AscensionScene): void {
         add.lineTo(x, y);
       }
       add.stroke({ color: k % 3 ? light : RED, width: px(2.5), alpha: 0.7 * glow * flick });
+    }
+  }
+
+  if (s.it) {
+    const it = s.it;
+    /** Its own stutter: held a sixth of a second. */
+    const held = Math.floor(t * 6);
+    const fade = b.dim * (1 - 0.4 * b.after);
+    // ITS RED, RUNNING OUT down the streets from the Data Centre: a bright front, dark behind it, and it stays.
+    const front = it.reach * clamp(0.12 + b.links * 1.1);
+    for (const [k, c] of it.creep.entries()) {
+      if (c.d > front) break;
+      if (hash(k * 7 + held) > 0.94) continue;
+      const pts = [...s.P(c.u - 0.5, c.v - 0.5, c.z), ...s.P(c.u + 0.5, c.v - 0.5, c.z), ...s.P(c.u + 0.5, c.v + 0.5, c.z), ...s.P(c.u - 0.5, c.v + 0.5, c.z)];
+      const edge = front - c.d < 1.5 && b.links < 1;
+      gfx.poly(pts).fill({ color: IT_DARK, alpha: 0.6 * fade });
+      add.poly(pts).fill({ color: IT, alpha: (edge ? 0.75 : 0.1 + 0.12 * hash(k + held * 3)) * fade });
+    }
+    // WHAT IT HAS TAKEN: a bar over each, as over a word struck out; its red under it.
+    for (const [k, o] of it.taken.entries()) {
+      if (hash(k * 5 + held) > 0.95) continue;
+      const [bx, by] = s.P(o.u, o.v, o.z);
+      const w = gp(54, 16) * (0.7 + 0.6 * hash(k + 2)), h = gp(10, 4);
+      gfx.rect(bx - w / 2, by - h / 2, w, h).fill({ color: IT_BAR, alpha: 0.92 * b.dim });
+      add.rect(bx - w / 2, by + h / 2, w, Math.max(1, 1.2 * sc)).fill({ color: IT, alpha: 0.7 * fade });
+    }
+    // THE AGENTS IT HOLDS: red, square, coming in to the Data Centre along the streets' lines — one way, then the other.
+    const n = it.held > 0 ? Math.max(1, Math.round(it.held * RUNNERS)) : 0;
+    for (let k = 0; k < n; k++) {
+      const a = hash(k + 11) * TAU, r0 = big + 3 + hash(k + 3) * 10;
+      const dx = Math.round(Math.cos(a) * r0), dy = Math.round(Math.sin(a) * r0);
+      const total = Math.abs(dx) + Math.abs(dy);
+      if (total <= 0) continue;
+      const f = (t * (0.08 + 0.06 * hash(k)) + hash(k + 7)) % 1;
+      for (let j = 0; j < 4; j++) {
+        const at = Math.max(0, f * total - j * 0.4);
+        const u = dc.u + dx - Math.sign(dx) * Math.min(Math.abs(dx), at);
+        const v = dc.v + dy - Math.sign(dy) * Math.max(0, at - Math.abs(dx));
+        const [rx, ry] = s.P(u, v, dc.base + 0.1);
+        const w = gp(6, 3) * (1 - j * 0.15);
+        add.rect(rx - w / 2, ry - w / 2, w, w).fill({ color: IT, alpha: 0.95 * (1 - j / 4) * Math.min(1, f * 6) * fade });
+      }
     }
   }
 

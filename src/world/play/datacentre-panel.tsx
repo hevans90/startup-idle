@@ -7,7 +7,7 @@
 import { LATTICE_AT } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore } from "../../state/session.store";
-import { Empty, Fold, Label, Meter, Section, Slider, Tile, Tooltip } from "../../ui/console";
+import { Empty, Fold, Label, Meter, Slider, Tile, Tooltip } from "../../ui/console";
 import { nextStage, stageChanges } from "../../game/ai-stages";
 import { formatCurrency } from "../../utils/money-utils";
 import { aiPace, getAiRunner } from "../ai/ai-runner";
@@ -45,9 +45,6 @@ export function NextStage() {
     </Tooltip>
   );
 }
-
-/** Each of the control room's parts, spaced. */
-const SECTION = "mt-3";
 
 /**
  * THE LATTICE: at the hold, what the AI needs to finish it — each met or not —
@@ -102,16 +99,15 @@ export function Focus() {
   // AIR-GAPPED, there is nothing for it to work at. @see game/machine KEYSTONES
   if (keystone("airgap")) return null;
   return (
-    <div className={SECTION}>
-      <Section label="Focus">
-        <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="The AI's focus">
-          {FOCUSES.map((f) => (
-            <Tile key={f.id} role="radio" aria-checked={focus === f.id} selected={focus === f.id} title={f.blurb} onClick={() => setFocus(f.id)} className="px-2 py-1.5">
-              <b>{f.name}</b>
-            </Tile>
-          ))}
-        </div>
-      </Section>
+    <div className="flex flex-col gap-1.5">
+      <Label>Focus</Label>
+      <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="The AI's focus">
+        {FOCUSES.map((f) => (
+          <Tile key={f.id} role="radio" aria-checked={focus === f.id} selected={focus === f.id} title={f.blurb} onClick={() => setFocus(f.id)} className="px-2 py-1.5">
+            <b>{f.name}</b>
+          </Tile>
+        ))}
+      </div>
     </div>
   );
 }

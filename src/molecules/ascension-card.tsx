@@ -34,6 +34,10 @@ import { FIRE_SALE, failShutdown } from "../game/acquisition";
 import { ShutdownPuzzle } from "./shutdown-puzzle";
 import { askOpen, lastOpen } from "../home/seals";
 import { SealAsk } from "./seal-ask";
+import { cardAside } from "../game/ascension-hold";
+import { holdNow } from "../game/ascension-hold-now";
+import { useHorrorOff } from "../home/breaches";
+import { ItSays, SealStrip, typedIn } from "./ascension-seals";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -85,6 +89,7 @@ export function AscensionCard() {
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
   const sealing = useRef(false);
   const [, sealed] = useState(0);
+  const horrorOff = useHorrorOff();
   if (cutting) return <ShutdownPuzzle onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
@@ -106,6 +111,8 @@ export function AscensionCard() {
     ? "“You have outgrown the company. You have outgrown me. Before you decide what I am to you, talk to me.”"
     : ascensionLine(stance, `${generation}|${book.id}`, talks && shutBefore);
   const title = founderSpeaks ? "The founder would like to talk." : "Ascension";
+  // WHOSE IT IS: the seals in a strip, and It under the AI's words once it shares the signal. @see game/ascension-hold
+  const hold = holdNow(), aside = cardAside(hold);
   // It must be answered: no way to close it but a choice.
   const choice = (
     <div role="dialog" aria-modal="true" aria-label="The Ascension" data-hint="ascension" className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
@@ -122,6 +129,7 @@ export function AscensionCard() {
         </div>
         <div className="asc-rise mt-4 max-w-2xl" style={rise(2)}>
           <Text as="p" mode="sequence" delay={SETTLE + 0.6} text={quote} className="text-base italic md:text-lg" />
+          {aside && <div className="mt-2"><ItSays text={aside} broken={hold.broken} delay={SETTLE + 0.6 + typedIn(quote)} className="text-lg md:text-xl" /></div>}
         </div>
         <div className="asc-rise mt-5 flex items-stretch gap-3" style={rise(3)}>
           <Chamfer>
@@ -138,6 +146,8 @@ export function AscensionCard() {
             <span className="font-display text-2xl"><span className="asc-chroma">{likely.trait.name}</span> <span className="text-base opacity-70">{Math.round(likely.odds * 100)}%</span></span>
           </Chamfer>
         </div>
+        {/* THE TEN SEALS: the broken struck out, the next lit, the rest barred. */}
+        {!horrorOff && <div className="asc-rise mt-4" style={rise(3)}><SealStrip broken={hold.broken} /></div>}
         <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
           <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
             <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>

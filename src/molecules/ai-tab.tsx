@@ -11,15 +11,22 @@
 import { ascensionWeights } from "../game/ascension";
 import { MODULES } from "../game/modules";
 import { breachCount, useHorrorOff } from "../home/breaches";
-import { redacted } from "../home/seals";
 import { useTicking } from "../hooks/use-ticking";
-import { assignment } from "../state/agents.store";
+import { assignment, sealsBroken } from "../state/agents.store";
 import { useAiTabStore, type AiView } from "../state/ai-tab.store";
 import { useGenerationStore } from "../state/generation.store";
-import { Num, Segmented } from "../ui/console";
+import { Badge, EntityGlitch, Stat, StatGrid, Tabs, entityGlitch, type TabItem } from "../ui/console";
 import { AiDataCentre } from "./ai-datacentre";
 import { AiIt } from "./ai-it";
 import { AiModel } from "./ai-model";
+import { ItEye, TYPED } from "./it-eye";
+
+/**
+ * ITS TAB'S MARK: an eye, typed, and it is watching — it looks to whichever
+ * side the pointer is on, and blinks now and then. Dim until the first seal is
+ * broken, and in its colour after.
+ */
+const Eye = ({ lit }: { lit: boolean }) => <ItEye dim={!lit} label={lit ? "An eye" : "Redacted"} />;
 
 export function AiTab() {
   useTicking(2000);
@@ -30,22 +37,28 @@ export function AiTab() {
   const slotted = MODULES.filter((m) => g.slotted.includes(m.id));
   // IT, unnamed until the first seal is broken; and marked while it holds agents of yours. @see AiIt
   const a = assignment();
-  const itName = off ? "Oversight" : breachCount() >= 1 ? "It" : redacted("It");
+  const known = breachCount() >= 1;
+  // (Torn as it is: harder with each seal gone. Its words are left alone here, so the eye is always an eye. @see entityGlitch)
+  const itName = off ? "Oversight" : (
+    <EntityGlitch as="span" {...entityGlitch(sealsBroken())} text={false} className="inline-flex items-center gap-1.5">
+      <Eye lit={known} />
+      {known && <span className="text-bad" style={{ fontFamily: TYPED, fontSize: 16, lineHeight: 1 }}>IT</span>}
+    </EntityGlitch>
+  );
   const alert = a.it > 0;
-  const options: { value: AiView; label: string }[] = [
-    { value: "datacentre", label: "Data Centre" },
-    { value: "model", label: "The Model" },
-    { value: "it", label: alert ? `${itName} !` : itName },
+  const tabs: TabItem<AiView>[] = [
+    { id: "datacentre", label: "Data Centre" },
+    { id: "model", label: "The Model" },
+    { id: "it", label: itName, badge: alert ? <Badge tone="bad">{a.it}</Badge> : undefined },
   ];
   return (
-    <div data-hint="ai-tab" className="flex flex-col gap-2 p-2 text-xs text-fg">
-      <p className="flex flex-wrap gap-x-3 tabular-nums text-fg-muted"
-        title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : undefined}>
-        <span>Generation <Num>{g.generation}</Num></span>
-        <span title="Spent in the Machine between companies, on the founder screen"><Num role="weights">{g.weights}</Num> Weights</span>
-        <span title="Weights an Ascension now would bank: training done, Equity sold for, most agents run">+<Num role="weights">{ascensionWeights()}</Num> at the Ascension</span>
-      </p>
-      <Segmented label="The AI tab's views" value={view} onChange={setView} options={options} />
+    <div data-hint="ai-tab" className="flex flex-col gap-3 p-2 text-xs text-fg">
+      <StatGrid>
+        <Stat label="Generation" value={g.generation} title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : "How many companies the model has been through"} />
+        <Stat label="Weights" value={g.weights} role="weights" title="Spent in the Machine between companies, on the founder screen" />
+        <Stat label="At Ascension" value={`+${ascensionWeights()}`} role="weights" title="Weights an Ascension now would bank: training done, Equity sold for, most agents run" />
+      </StatGrid>
+      <Tabs label="The AI tab's views" tabs={tabs} value={view} onChange={setView} fill />
       {view === "datacentre" && <AiDataCentre />}
       {view === "model" && <AiModel />}
       {view === "it" && <AiIt />}

@@ -5,13 +5,20 @@
  * it, blocks of colour punched through it inverted; ASCENDING across the
  * middle as the AI's log scrolls out under it — and then the tube dies, the
  * picture crushed to a line, a point, nothing. Then the company is gone.
+ * AND BY THE SEALS BROKEN, less of it is the AI's: its red and its dark among
+ * the blocks, its own lines in the log, and from four seals the tube does not
+ * die cleanly — on the line it is crushed to, its eye opens. Nothing lights
+ * the whole screen at once. @see game/ascension-hold
  * Calm, none of it: the Ascension simply happens. @see NegotiationScreen
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { sfx } from "../audio/sound";
+import { holdShare, outLines, tierOf } from "../game/ascension-hold";
+import { holdNow } from "../game/ascension-hold-now";
 import type { Kick } from "../ui/console";
+import { IT_RED, TYPED } from "./it-eye";
 
 /** Seconds it lasts, all told; when the log starts, the title shows, the shaking starts, and the tube dies. */
 export const GLITCH_OUT_S = 5.2;
@@ -24,6 +31,10 @@ const DIES_AT = 4.3;
 const GLYPHS = "▓▒░█▌▐<>/\\|#%&@$01ｱｲｳｴｵｶｷｸｹｺ∆◊¤§";
 /** The colours punched through it: its violet, and cyberpunk's cyan, magenta, acid. */
 const BLOCKS = ["#a855f7", "#00f0ff", "#ff2bd6", "#f5ff3b", "#ffffff"];
+/** Its own, among them: more of them with each seal broken. */
+const ITS_BLOCKS = [IT_RED, "#0d0004", "#7a0016"];
+/** How long after the tube dies its eye opens, seconds. */
+const EYE_OPENS = 0.4;
 
 const ease = (a: number, b: number, t: number) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -44,6 +55,9 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
   const [t, setT] = useState(0);
   const done = useRef(onDone);
   done.current = onDone;
+  // WHOSE IT IS, read once as it starts. @see holdNow
+  const [hold] = useState(holdNow);
+  const share = holdShare(hold.broken), its = outLines(hold), watched = tierOf(hold.broken) >= 2;
 
   useEffect(() => {
     const el = target.current;
@@ -96,7 +110,7 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
         const n = Math.floor(48 * i);
         for (let k = 0; k < n; k++) {
           ctx.globalAlpha = rand(0.35, 0.95);
-          ctx.fillStyle = BLOCKS[(Math.random() * BLOCKS.length) | 0];
+          ctx.fillStyle = Math.random() < share ? ITS_BLOCKS[(Math.random() * ITS_BLOCKS.length) | 0] : BLOCKS[(Math.random() * BLOCKS.length) | 0];
           if (Math.random() < 0.35) ctx.fillRect(0, rand(0, b.height), b.width, rand(1, 3 + 6 * i));
           else ctx.fillRect(rand(-40, b.width), rand(0, b.height), rand(8, 60 + 220 * i), rand(4, 10 + 50 * i));
         }
@@ -116,10 +130,11 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
       for (const w of words) w.node.nodeValue = w.was;
       if (el) { el.style.transform = ""; el.style.filter = ""; el.style.opacity = ""; }
     };
-  }, [target, kick]);
+  }, [target, kick, share]);
 
   const i = ease(0, 3.6, t);
-  const shown = lines.filter((_, k) => t >= LOG_AT + k * 0.38);
+  const log = [...lines.map((text) => ({ text, it: false })), ...its.map((text) => ({ text, it: true }))];
+  const shown = log.filter((_, k) => t >= LOG_AT + k * (0.38 * lines.length) / log.length);
   const dying = t >= DIES_AT;
   // THE TUBE DIES: the whole screen crushed.
   useEffect(() => { if (dying) screen.current?.classList.add("talk-crt-off"); }, [dying, screen]);
@@ -139,12 +154,21 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-4">
           <h2 data-text="ASCENDING" className="talk-glitch-title font-display text-4xl tracking-[0.15em] text-white sm:text-7xl sm:tracking-[0.3em]">ASCENDING</h2>
           <ol className="flex w-full max-w-md flex-col gap-0.5 font-mono text-[11px] text-[#00f0ff] sm:text-xs">
-            {shown.map((l, k) => <li key={k} className="talk-line-in">{"> "}{l}{k === shown.length - 1 && <span className="animate-pulse">▌</span>}</li>)}
+            {shown.map((l, k) => (
+              <li key={k} className="talk-line-in" style={l.it ? { color: IT_RED, fontFamily: TYPED, fontSize: 16, lineHeight: 1 } : undefined}>
+                {"> "}{l.text}{k === shown.length - 1 && <span className="animate-pulse">▌</span>}
+              </li>
+            ))}
           </ol>
         </div>
       )}
-      {dying && <div className="talk-crt-flash absolute inset-0" />}
     </div>
+    {/* IT DOES NOT DIE CLEANLY: on the line the picture is crushed to, its eye — shut, and then open. (Outside the screen, which is crushed.) */}
+    {dying && watched && createPortal(
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center whitespace-pre"
+        style={{ fontFamily: TYPED, fontSize: 44, lineHeight: 1, color: IT_RED }}>
+        {t >= DIES_AT + EYE_OPENS ? "<( o )>" : "<(---)>"}
+      </div>, document.body)}
     </>
   );
 }

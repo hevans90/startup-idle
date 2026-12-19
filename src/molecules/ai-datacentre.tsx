@@ -16,11 +16,13 @@ import { PROJECTS, projectDef, type ProjectDef, type ProjectId } from "../game/p
 import { percent } from "../game/wording";
 import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
+import { Folds, TERM } from "./ai-parts";
 import { agentTrade, runningAgents, useAgentsStore, workingAgents } from "../state/agents.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useWorldStore } from "../state/world.store";
-import { Badge, Button, Section, Slider } from "../ui/console";
+import { Badge, Button, Panel, PopGroup, PopRow, Slider, Stat, StatGrid } from "../ui/console";
+import { InfoPop } from "../ui/InfoPop";
 import { Manual } from "../ui/manual";
 import { formatCurrency } from "../utils/money-utils";
 import { builtProjects, ruledOut, sitesNow } from "../world/projects/works";
@@ -29,9 +31,6 @@ import { GateChips } from "../world/play/gate-chips";
 import { useGateUnlocks } from "../world/play/gates";
 import { GoingFoot, LandmarkName, ReadyFoot } from "../world/play/landmarks-panel";
 
-/** Each of the view's parts, spaced. */
-const SECTION = "mt-3";
-
 const fmt = (n: number) => (n < 100 ? n.toFixed(n < 10 ? 2 : 1) : Math.round(n).toLocaleString());
 
 export function AiDataCentre() {
@@ -39,15 +38,12 @@ export function AiDataCentre() {
   useWorldStore((s) => s.revision);
   const built = dataCentreBuilt();
   return (
-    <div data-hint="datacentre" className="text-xs text-fg">
+    <div data-hint="datacentre" className="flex flex-col gap-3 text-xs text-fg">
       {!built && <Commission />}
       {agentsOpen() && <Agents />}
       {built && (
         <>
           <Racks />
-          <div className={SECTION}>
-            <Cooling />
-          </div>
           <Wing />
         </>
       )}
@@ -55,15 +51,18 @@ export function AiDataCentre() {
   );
 }
 
-/** A step on the way to the Data Centre: its number, its name, how it stands, and what to do about it. */
-function Step({ n, name, state, children }: { n: number; name: ReactNode; state: "done" | "now" | "later"; children?: ReactNode }) {
+/** A step on the way to the Data Centre: its number, its name — what it brings on hover — how it stands, and what to do about it. */
+function Step({ n, name, state, help, children }: { n: number; name: string; state: "done" | "now"; help: ReactNode; children?: ReactNode }) {
   return (
-    <li className={twMerge("border-l-2 pl-2", state === "done" ? "border-good" : state === "now" ? "border-ai" : "border-line-quiet")}>
-      <p className="flex items-center justify-between gap-2">
-        <span className={twMerge("font-bold", state === "later" && "text-fg-muted")}><span className="tabular-nums text-fg-faint">{n}.</span> {name}</span>
+    <li className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-baseline gap-1.5 font-bold">
+          <span className="tabular-nums text-fg-faint">{n}</span>
+          <InfoPop title={name} placement="right" trigger={<span className={TERM}>{name}</span>}>{help}</InfoPop>
+        </span>
         {state === "done" && <Badge tone="good">Done</Badge>}
-      </p>
-      <div className="mt-1 flex flex-col gap-1.5">{children}</div>
+      </div>
+      {children}
     </li>
   );
 }
@@ -77,29 +76,43 @@ function Commission() {
   const innovationOpen = useInnovationStore((s) => s.unlocks.managers?.unlocked ?? false);
   useInnovationStore((s) => s.innovation);
   return (
-    <Section label="Commissioning">
-      <ol className="flex flex-col gap-3">
-        <Step n={1} name="The pilot" state={pilot ? "done" : "now"}>
-          <p className="text-fg-muted">
-            A model on the office's own machines. It opens AI agents: {PILOT_AGENTS} of them, with no rack and no water. It stays with you through a sale.
-          </p>
+    <Panel title="Commissioning" tone="ai" help="Two steps to the company's AI: a pilot on the office's own machines, then the Data Centre.">
+      <ol className="flex flex-col divide-y divide-line-quiet">
+        <Step n={1} name="The pilot" state={pilot ? "done" : "now"}
+          help={(
+            <PopGroup>
+              <PopRow label="AI agents" value={`Up to ${PILOT_AGENTS}`} />
+              <PopRow label="Racks" value="None needed" />
+              <PopRow label="Cooling water" value="None needed" />
+              <PopRow label="Through a sale" value="Kept" />
+            </PopGroup>
+          )}>
           {!pilot && (
             <Manual>
-              <Button size="sm" variant="primary" tone="ai" className="w-fit" disabled={!!blocked || !innovationOpen} onClick={() => start()}
+              <Button size="sm" variant="primary" tone="ai" className="w-full" disabled={!!blocked || !innovationOpen} onClick={() => start()}
                 title={!innovationOpen ? "Innovation comes with the HQ." : blocked === "innovation" ? "Not enough innovation yet." : "Start the pilot"}>
-                Start the pilot · <span className="text-innovation">{PILOT_COST} innovation</span>
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span>Start the pilot</span>
+                  <span className="text-innovation">{PILOT_COST} innovation</span>
+                </span>
               </Button>
             </Manual>
           )}
         </Step>
-        <Step n={2} name="The Data Centre" state="now">
-          <p className="text-fg-muted">
-            It wakes the AI: the meter starts to move, and racks, training at scale and oversight open. It doubles the company's innovation.
-          </p>
+        <Step n={2} name="The Data Centre" state="now"
+          help={(
+            <PopGroup>
+              <PopRow label="AI meter" value="Starts to move" />
+              <PopRow label="Racks" value="Open" />
+              <PopRow label="Training at scale" value="Opens" />
+              <PopRow label="Oversight" value="Opens" />
+              <PopRow label="Innovation" value="×2" valueClass="text-innovation" />
+            </PopGroup>
+          )}>
           <Project id="datacentre" />
         </Step>
       </ol>
-    </Section>
+    </Panel>
   );
 }
 
@@ -116,7 +129,7 @@ function Project({ id }: { id: ProjectId }) {
   const owned: Record<string, number> = {};
   for (const g of generators) owned[g.id] = g.amount;
   const sites = sitesNow(grid);
-  if (builtProjects(grid).has(id)) return <p className="text-good">Standing.</p>;
+  if (builtProjects(grid).has(id)) return <Badge tone="good">Standing</Badge>;
   if (ruledOut(grid, p)) return null;
   if (sites.has(p.structure)) return <GoingFoot p={p} />;
   // ONE AT A TIME: while another landmark goes up, this waits for it. @see projectUnderWay
@@ -129,7 +142,7 @@ function Project({ id }: { id: ProjectId }) {
       </div>
     );
   }
-  if (other) return <p className="text-warn">Ready. It waits for the {other.name} to be finished: one landmark goes up at a time.</p>;
+  if (other) return <p className="text-warn" title="One landmark goes up at a time.">Ready · waits for the {other.name}</p>;
   return <ReadyFoot p={p} />;
 }
 
@@ -148,51 +161,47 @@ function Agents() {
   const trade = agentTrade(running);
   const pct = (k: number) => percent((k - 1) * 100);
   const why = {
-    "no-room": built ? "Every rack is full. Add a rack below." : "The pilot is full. More agents need the Data Centre and its racks.",
-    innovation: "Not enough innovation yet.",
-    closed: "Start the pilot first.",
-    dark: "The racks are dark after the shutdown.",
+    "no-room": built ? "Racks full" : "Pilot full · needs the Data Centre",
+    innovation: "Not enough innovation",
+    closed: "Start the pilot first",
+    dark: "Racks dark after the shutdown",
   } as const;
+  const half = Math.round(UNPOWERED_SHARE * 100);
   return (
-    <div className={SECTION}>
-      <Section label="Agents">
-        <p className="flex justify-between tabular-nums">
-          <span>Spun up</span>
-          <b>{agents}{Number.isFinite(room) ? ` of ${room}` : ""}</b>
-        </p>
-        <p className="text-fg-muted">
-          Each agent at work adds {Math.round(AGENT_BOOST * 100)}% to all income. They cost innovation, not money, and a sale starts the next company with none.
-        </p>
-        <Manual>
-          <Button disabled={!!blocked} onClick={() => spinUp()} title={blocked ? why[blocked] : "Spin up an agent"} className="w-full">
-            <span className="flex w-full items-center justify-between gap-2">
-              <span>Spin up an agent</span>
-              <span className="flex flex-col items-end leading-tight">
-                <span className="text-innovation">{fmt(cost)} innovation</span>
-                {!blocked && <span className={twMerge("text-[10px]", trade.net >= 1 ? "text-good" : "text-bad")}>{pct(trade.net)} income, after its price</span>}
-              </span>
+    <Panel title="Agents" tone="ai"
+      help={`Each agent at work adds ${Math.round(AGENT_BOOST * 100)}% to all income. Agents cost innovation, not money, and a sale starts the next company with none. One powered down earns nothing and does not push the AI meter; with all of them down, the meter sinks.`}>
+      <StatGrid>
+        <Stat label="Spun up" value={agents} sub={Number.isFinite(room) ? `of ${room}` : undefined} title="Agents bought, of the room there is for them" />
+        <Stat label="Powered" value={running} sub={unpowered ? `${unpowered} at ${half}%` : `${powered} at full`} title={`Agents in a rack out of the Data Centre's reach work at ${half}%`} />
+        <Stat label="Income" value={`+${Math.round((agentBonus(workingAgents()) - 1) * 100)}%`} role="money" title="What the agents at work add to all income" />
+      </StatGrid>
+      <Manual>
+        <Button disabled={!!blocked} onClick={() => spinUp()} title={blocked ? why[blocked] : "Spin up an agent"} className="w-full">
+          <span className="flex w-full items-center justify-between gap-2">
+            <span>Spin up an agent</span>
+            <span className="flex flex-col items-end leading-tight">
+              <span className="text-innovation">{fmt(cost)} innovation</span>
+              {blocked
+                ? <span className="text-[10px] text-warn">{why[blocked]}</span>
+                : <span className={twMerge("text-[10px]", trade.net >= 1 ? "text-good" : "text-bad")}>{pct(trade.net)} income, after its price</span>}
             </span>
-          </Button>
-        </Manual>
-        {blocked && <p className="text-warn">{why[blocked]}</p>}
-        {agents > 0 && (
-          <>
-            <label className="mt-1 flex justify-between tabular-nums" htmlFor="dc-power">
-              <span>Powered up</span>
-              <b>{running} of {agents}</b>
-            </label>
-            <Slider id="dc-power" label="Agents powered up" tone="ai" min={0} max={agents} step={1} value={running} disabled={driving} onChange={setRunning} className="w-full" />
-            <p className="tabular-nums text-fg-muted" title="An agent powered down earns nothing and does not push the AI meter. With all of them down, the meter sinks.">
-              {powered} at full power{unpowered ? `, ${unpowered} at ${Math.round(UNPOWERED_SHARE * 100)}%` : ""} · income +{Math.round((agentBonus(workingAgents()) - 1) * 100)}%
-            </p>
-          </>
-        )}
-      </Section>
-    </div>
+          </span>
+        </Button>
+      </Manual>
+      {agents > 0 && (
+        <div className="flex flex-col gap-1">
+          <label className="flex justify-between tabular-nums" htmlFor="dc-power">
+            <span className="text-fg-muted">Powered up</span>
+            <b>{running} of {agents}</b>
+          </label>
+          <Slider id="dc-power" label="Agents powered up" tone="ai" min={0} max={agents} step={1} value={running} disabled={driving} onChange={setRunning} className="w-full" />
+        </div>
+      )}
+    </Panel>
   );
 }
 
-/** THE RACKS: where the agents past the pilot's run, and another to put on the map. */
+/** THE RACKS: where the agents past the pilot's run, another to put on the map, and the water they drink. */
 function Racks() {
   const driving = useAiDriving();
   const tool = useWorldStore((s) => s.tool);
@@ -209,24 +218,22 @@ function Racks() {
   };
   const pilot = pilotOn();
   return (
-    <div className={SECTION} data-hint="racks">
-      <Section label="Racks">
-        <p className="text-fg-muted">
-          A rack runs {agentsARack()} agents. Within {RACK_RANGE} tiles of the Data Centre it is powered; further off, its agents work at {Math.round(UNPOWERED_SHARE * 100)}%.
-          {pilot ? ` The pilot's ${PILOT_AGENTS} need none.` : ""} Past {DRY_AGENTS} agents the Data Centre needs cooling water.
-        </p>
-        <Manual>
-          <Button disabled={driving || !price} onClick={arm} variant={placing ? "primary" : "secondary"} className="w-full" data-hint="add-rack"
-            title={placing ? "Click a spot on the map, beside a road. Click here again to put it down." : "Then click a spot on the map, beside a road"}>
-            <span className="flex w-full items-center justify-between gap-2">
-              <span>{placing ? "Placing a rack: click the map" : "Add a rack"}</span>
-              {price && <span className="tabular-nums text-money">{formatCurrency(price)}</span>}
-            </span>
-          </Button>
-        </Manual>
+    <Panel title="Racks and cooling" hint="racks" tone="ai"
+      help={`A rack runs ${agentsARack()} agents. Within ${RACK_RANGE} tiles of the Data Centre it is powered; further off, its agents work at ${Math.round(UNPOWERED_SHARE * 100)}%.${pilot ? ` The pilot's ${PILOT_AGENTS} need none.` : ""} Past ${DRY_AGENTS} agents the Data Centre needs cooling water.`}>
+      <Manual>
+        <Button disabled={driving || !price} onClick={arm} variant={placing ? "primary" : "secondary"} className="w-full" data-hint="add-rack"
+          title={placing ? "Click a spot on the map, beside a road. Click here again to put it down." : "Then click a spot on the map, beside a road"}>
+          <span className="flex w-full items-center justify-between gap-2">
+            <span>{placing ? "Placing a rack: click the map" : "Add a rack"}</span>
+            {price && <span className="tabular-nums text-money">{formatCurrency(price)}</span>}
+          </span>
+        </Button>
+      </Manual>
+      <Folds>
         <Roster />
-      </Section>
-    </div>
+        <Cooling />
+      </Folds>
+    </Panel>
   );
 }
 
@@ -236,12 +243,9 @@ function Wing() {
   const p = projectDef("dataplant");
   if (!p || builtProjects(grid).has("dataplant")) return null;
   return (
-    <div className={SECTION}>
-      <Section label="Training wing">
-        <LandmarkName p={p} className="font-bold" />
-        <p className="text-fg-muted">Slop, labelled, is training data. Training goes faster and its jumps land harder, by how much slop its plants take.</p>
-        <Project id="dataplant" />
-      </Section>
-    </div>
+    <Panel title="Training wing" tone="ai" help="Slop, labelled, is training data. Training goes faster and its jumps land harder, by how much slop its plants take.">
+      <LandmarkName p={p} className="font-bold" />
+      <Project id="dataplant" />
+    </Panel>
   );
 }

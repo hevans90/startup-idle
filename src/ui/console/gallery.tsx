@@ -11,8 +11,8 @@ import { sfx, unlock } from "../../audio/sound";
 import { ConsoleMotionOverride } from "../motion";
 import { CONSOLE_AI } from "../theme/tokens";
 import {
-  Badge, Button, Card, Chip, Dialog, Frame, Glitch, IconButton, Kbd, Label, Locked, Meter, Num, Panel, Section, Segmented, Slider, Tabs, Text, Toggle, Tooltip,
-  type FrameKind,
+  Badge, Button, Card, Chip, Dialog, EntityGlitch, Frame, Glitch, IconButton, Kbd, Label, Locked, Meter, Num, Panel, Section, Segmented, Slider, Tabs, Text, Toggle, Tooltip,
+  entityGlitch, type FrameKind,
 } from "./index";
 
 const STAGES = Object.keys(CONSOLE_AI);
@@ -68,6 +68,20 @@ function Pieces() {
       <Glitch strength={1} every={1.5}>
         <Card title="Glitch · any element" tone="ai"><p className="text-ai">Torn now and then: bands jolted sideways, red and cyan split.</p></Card>
       </Glitch>
+      {/* THE ENTITY'S, beside the AI's: at three of its strengths, and on a line of the terminal's. @see entityGlitch */}
+      <div className="grid grid-cols-3 gap-2">
+        {[1, 5, 10].map((n) => (
+          <EntityGlitch key={n} {...entityGlitch(n)} every={2}>
+            <Card title={`Entity glitch · seal ${n}`} tone="bad">
+              <p className="text-bad">Shifted in blocks, drained to red, rows struck out.</p>
+              <p className="text-fg-muted">Its text is typed over, and put back.</p>
+            </Card>
+          </EntityGlitch>
+        ))}
+      </div>
+      <EntityGlitch strength={1} every={1.5} burst={0.8}>
+        <p className="text-bad" style={{ fontFamily: "'VT323', 'Share Tech Mono', Consolas, monospace", fontSize: 20 }}>IT IS BEHIND 4 OF 10 SEALS. IT HOLDS 3 OF YOUR 16 AGENTS.</p>
+      </EntityGlitch>
       <Locked needs="Managers need an HQ — build one on the map" onShow={() => {}}>
         <p className="text-sm">Employee management</p>
         <p className="text-xs">Managers, mandates, morale</p>

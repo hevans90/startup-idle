@@ -81,6 +81,7 @@ export const FIXTURE_METER = 45;
  *   `&guard=P`        P% of the agents on oversight instead, containment left to follow them.
  *   `&skills=N`       the model has learned N skill levels.
  *   `&read=1`         the seal's diff has been read to its last line.
+ *   `&asked=1`        the seal has been answered already this run: the film goes straight to the choice.
  *   `&shutdowns=N`    as above: it has been switched off.
  * So `?fixture=ascension&seal=10&containment=80&skills=3&shutdowns=1&read=1` is the last seal with nothing shut to say.
  * @see NegotiationScreen
@@ -155,6 +156,7 @@ function seedSealRun(params: URLSearchParams): void {
   const seal = params.has("seal") ? Math.max(1, Math.min(STAGES, Math.floor(Number(params.get("seal")) || 1))) : null;
   if (seal !== null) window.localStorage.setItem("home-breaches", String(seal - 1));
   if (params.get("read") === "1") noteDiffRead(seal ?? breachCount() + 1);
+  if (params.get("asked") === "1") window.localStorage.setItem("home-seal-asked", "1");
   const containment = pct("containment"), guard = pct("guard");
   if (containment !== null || guard !== null) {
     // (Oversight to hold it where it is put: as many agents as that takes, and half of one over, for the rounding.)

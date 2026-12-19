@@ -30,7 +30,8 @@ import type { District } from "./district";
 import { isDrinker } from "../../game/cooling";
 import { RESERVOIR } from "./reservoir";
 import type { Beats } from "./ascension-sequence";
-import { drawAscension } from "./ascension-fx";
+import { drawAscension, type Creep } from "./ascension-fx";
+import { spreadOf } from "../../game/ascension-hold";
 import { NEUTRAL, rgbOf, type Hue } from "../../game/ai-colour";
 
 /** Each stage's colour at its middle stance: green, through amber, to violet. The tool's green is also the player's own. */
@@ -79,6 +80,8 @@ export type AiView = {
   hue?: Hue;
   /** Where the Ascension sequence is, beat by beat, while it plays. @see beatsAt, drawAscension */
   beats?: Beats;
+  /** The seals broken, and the share of the agents It holds: what of the Ascension is its. @see holdOnMap */
+  it?: { broken: number; held: number };
   /** The screen's height and width, for the Ascension's sky. @see drawAscension */
   sky?: number;
   skyW?: number;
@@ -167,6 +170,8 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
   (above ?? overlay).addChild(add);
   let holos: Hologram[] = [];
   let dcTop: { def: string; z: number } | null = null;
+  /** The streets its red has reached, kept while the seals, the town and the Data Centre stand as they did. */
+  let crept: { key: string; cells: Creep[] } | null = null;
 
   const ground = (g: Grid, x: number, y: number) => (inBounds(g, x, y) ? g.height[idx(g, x, y)] : 0);
   const P = (sc: number, u: number, v: number, z: number): [number, number] =>
@@ -457,7 +462,28 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
       if (asc > 0 && view.beats) {
         const owned = ["rack", "gpu-farm", "ai-node", "compute-spire", "lattice", "monolith"];
         const spot = (s: Structure, dz: number) => ({ u: s.x - 0.5 + s.w / 2, v: s.y - 0.5 + s.h / 2, z: ground(g, s.x, s.y) + dz });
-        const others = structures.filter((s) => !s.build && s !== dc && !owned.includes(s.def));
+        const all = structures.filter((s) => !s.build && s !== dc && !owned.includes(s.def));
+        // WHAT IS ITS: the streets its red has run down from the Data Centre, as far as the seals broken let it; and
+        // the buildings it has taken, by what each broken seal was — the rest by lot. @see spreadOf, TAKES
+        const its = view.it && view.it.broken > 0 ? view.it : null;
+        const mine = (s: Structure) => !!its && (TAKES.some(([n, re]) => its.broken >= n && re.test(s.def)) || lot(s.x * 31 + s.y * 17) < its.broken * 0.06);
+        const others = its ? all.filter((s) => !mine(s)) : all;
+        const reach = its ? spreadOf(its.broken) * Math.hypot(Math.max(cu, g.w - cu), Math.max(cv, g.h - cv)) : 0;
+        if (its) {
+          const key = `${its.broken}|${structures.length}|${dc.x},${dc.y}`;
+          if (crept?.key !== key) {
+            const cells: Creep[] = [];
+            const R = Math.ceil(reach);
+            for (let y = Math.max(0, Math.floor(cv - R)); y <= Math.min(g.h - 1, Math.ceil(cv + R)); y++) {
+              for (let x = Math.max(0, Math.floor(cu - R)); x <= Math.min(g.w - 1, Math.ceil(cu + R)); x++) {
+                const d = Math.hypot(x - cu, y - cv);
+                if (d <= reach && isPaved(g, x, y)) cells.push({ u: x, v: y, z: ground(g, x, y) + 0.05, d });
+              }
+            }
+            const skip = Math.max(1, Math.ceil(cells.length / CREEP_MOST));
+            crept = { key, cells: cells.filter((_, k) => k % skip === 0).sort((a, b) => a.d - b.d) };
+          }
+        }
         const every = Math.max(1, Math.ceil(others.length / 140));
         const zoomed = Math.max(1e-3, onScreen ? Math.hypot(onScreen.c, onScreen.d) : 1);
         drawAscension({
@@ -466,6 +492,7 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
           dc: { u: cu, v: cv, base, roof, w: dc.w, h: dc.h },
           racks: racks.map((r) => spot(r, 2.2)).sort((a, b) => Math.hypot(a.u - cu, a.v - cv) - Math.hypot(b.u - cu, b.v - cv)),
           owned: structures.filter((s) => !s.build && s !== dc && owned.includes(s.def)).map((s) => spot(s, 1)),
+          it: its ? { broken: its.broken, held: its.held, reach, creep: crept?.cells ?? [], taken: all.filter(mine).slice(0, TAKEN_MOST).map((s) => spot(s, 2.5)) } : undefined,
         });
       } else if (asc > 0) {
         const [x, y] = P(sc, cu, cv, roof);
@@ -604,6 +631,19 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
     destroy: () => { gfx.parent?.removeChild(gfx); gfx.destroy(); add.parent?.removeChild(add); add.destroy(); },
   };
 }
+
+/** Street tiles its red is drawn on at most, and buildings barred at most. */
+const CREEP_MOST = 500;
+const TAKEN_MOST = 90;
+/** What a broken seal takes on the map, by the building's kind: the data, the billing, the coolant, the switch. */
+const TAKES: readonly (readonly [number, RegExp])[] = [
+  [3, /office|studio|lab|library|school/],
+  [4, /bank|shop|store|market|mall/],
+  [5, /cool|water|reservoir|tower|pump/],
+  [7, /power|plant|solar|substation|generator|turbine/],
+];
+/** A steady lot from a seed, 0–1. */
+const lot = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 /** The road tile nearest a building, by a search out from it. */
 function nearestRoad(g: Grid, s: Structure): { x: number; y: number } | null {
