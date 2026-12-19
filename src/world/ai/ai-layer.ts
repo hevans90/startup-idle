@@ -31,6 +31,7 @@ import { isDrinker } from "../../game/cooling";
 import { RESERVOIR } from "./reservoir";
 import type { Beats } from "./ascension-sequence";
 import { drawAscension, type Creep } from "./ascension-fx";
+import { makeLights } from "./ascension-lights";
 import { spreadOf } from "../../game/ascension-hold";
 import { NEUTRAL, rgbOf, type Hue } from "../../game/ai-colour";
 
@@ -85,6 +86,9 @@ export type AiView = {
   /** The screen's height and width, for the Ascension's sky. @see drawAscension */
   sky?: number;
   skyW?: number;
+  /** Whether the map's own light carries the Ascension's; and whether a point is behind something built. @see drawAscension */
+  lit?: boolean;
+  hidden?: (u: number, v: number, z: number) => boolean;
   /** The AI's drones aloft, and whether each is scanning its spot. @see stepAi */
   drones?: readonly { x: number; y: number; scanning: boolean }[];
   /** A masterplan, to show as a ghost of the town to come: the editor's preview. */
@@ -168,6 +172,8 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
   add.blendMode = "add";
   add.zIndex = above ? 1e9 + 0.6 : 997;
   (above ?? overlay).addChild(add);
+  // AND ITS SOFT LIGHT, under the lines: glows, shockwaves, the column. @see makeLights
+  const lights = makeLights(above ?? overlay, add.zIndex - 0.1);
   let holos: Hologram[] = [];
   let dcTop: { def: string; z: number } | null = null;
   /** The streets its red has reached, kept while the seals, the town and the Data Centre stand as they did. */
@@ -245,6 +251,7 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
       // (From the parents as they stand, not `worldTransform`: that is the last render's, and wrong on lone frames — it flickered.)
       const onScreen = above ? overlay.getGlobalTransform(placed, false) : null;
       if (onScreen) add.setFromMatrix(onScreen);
+      lights.begin(onScreen);
       const structures = [...g.structures.values()];
       // ITS DISTRICT, a faint ring on the ground in its stage's colour: where it takes over. @see aiDistrict
       if (view.district && Number.isFinite(view.district.r)) {
@@ -487,7 +494,7 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
         const every = Math.max(1, Math.ceil(others.length / 140));
         const zoomed = Math.max(1e-3, onScreen ? Math.hypot(onScreen.c, onScreen.d) : 1);
         drawAscension({
-          gfx, add, sc, t, beats: view.beats, hue: view.hue, sky: (view.sky ?? 700) / zoomed, wide: (view.skyW ?? 1200) / zoomed, P: (u, v, z) => P(sc, u, v, z),
+          gfx, add, lights, lit: view.lit, hidden: view.hidden, sc, t, beats: view.beats, hue: view.hue, sky: (view.sky ?? 700) / zoomed, wide: (view.skyW ?? 1200) / zoomed, P: (u, v, z) => P(sc, u, v, z),
           town: others.filter((_, k) => k % every === 0).map((s) => spot(s, 1.5)),
           dc: { u: cu, v: cv, base, roof, w: dc.w, h: dc.h },
           racks: racks.map((r) => spot(r, 2.2)).sort((a, b) => Math.hypot(a.u - cu, a.v - cv) - Math.hypot(b.u - cu, b.v - cv)),
@@ -627,8 +634,8 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
         gfx.fill({ color: C.holo, alpha: 0.18 });
       }
     },
-    clear: () => { gfx.clear(); add.clear(); holos = []; },
-    destroy: () => { gfx.parent?.removeChild(gfx); gfx.destroy(); add.parent?.removeChild(add); add.destroy(); },
+    clear: () => { gfx.clear(); add.clear(); lights.clear(); holos = []; },
+    destroy: () => { gfx.parent?.removeChild(gfx); gfx.destroy(); add.parent?.removeChild(add); add.destroy(); lights.destroy(); },
   };
 }
 

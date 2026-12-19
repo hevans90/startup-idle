@@ -203,6 +203,8 @@ const SOLVER_WAIT = 10;
 const GI_LAMP = 13, GI_SIGN = 1.6, GI_WINDOW = 0.05, GI_SPILL = 0.6;
 /** How strong each of the lights along a club's beam is. @see clubBeams */
 const GI_BEAM = 18;
+/** The Ascension's lights, as strong as a lamp is 13: the heartbeat's, the gathering's, the sigil's ring and its rim, a rack's, the column's, and the flash's. */
+const ASC_LIGHT = { heart: 1.4, gather: 2.2, sigil: 4, rim: 1.5, rack: 2.2, beam: 9, flash: 10 };
 /** A boat's headlight and a lighthouse's sweep, as so many times a car's headlamp beam. @see gi BEAM_WGSL */
 const BOAT_BEAM = 3, LIGHTHOUSE_BEAM = 5;
 /** How long a frame spends on a map's new lanes, ms. @see pumpLanes */
@@ -760,6 +762,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const carGlowRef = useRef<CarGlow | null>(null);
   /** The night's light worked out on the map, where it is asked for; the lights that stand still, as last listed; and the night's grade this frame. @see render/gi */
   const giRef = useRef<{ gi: Gi; w: number; h: number } | null>(null);
+  /** Whether the map's own light carried the Ascension's last frame: its dark is then deeper. */
+  const ascLitRef = useRef(false);
   // THE CLOUDS over the map. @see render/clouds/clouds
   const cloudsRef = useRef<{ clouds: Clouds; w: number; h: number } | null>(null);
   // WHAT THE WATER MIRRORS, day and night: for the water layer it was made for. @see render/mirror
@@ -4334,14 +4338,17 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // THE SKY TURNS as the AI rises: a violet cast from the Manager on, and at the Ascension.
         // By the stage, so Hard Takeoff's early Overseer brings it with it. @see stagesNow
         const skyStage = stageOf(meter).stage;
-        const tint = (skyStage === "overseer" || skyStage === "ascension" ? 0.08 : skyStage === "manager" ? 0.04 : 0) + 0.75 * (ascension > 0 ? beats.dim : 0);
+        // (Where the map's own light carries the Ascension's, a deeper dark: there is light to lift it, round the Data Centre. @see ASC_LIGHT)
+        const deepDark = ascLitRef.current && ascension > 0;
+        const tint = (skyStage === "overseer" || skyStage === "ascension" ? 0.08 : skyStage === "manager" ? 0.04 : 0) + (deepDark ? 0.9 : 0.75) * (ascension > 0 ? beats.dim : 0);
         // A HEATWAVE OR A DROUGHT: the map graded warm, half while it is coming.
         const dry = playing ? useWorldStore.getState().events.find((e) => (e.kind === "heatwave" || e.kind === "drought") && e.phase !== "over") : undefined;
         const warm = dry ? (dry.phase === "active" ? 1 : 0.5) : 0;
         // (Turning red as the Ascension breaks out. @see Beats.breach)
         // (Deep, not bright: multiplied in, a bright violet hardly darkens a day, and the breach must read as night.)
         const hue = aiHue();
-        const cast = ascension > 0 ? mixColour(FILM_GRADE, breachGrade(hue), beats.breach) : aiPalette(hue).stage.overseer;
+        const castLit = ascension > 0 ? mixColour(FILM_GRADE, breachGrade(hue), beats.breach) : aiPalette(hue).stage.overseer;
+        const cast = deepDark ? mixColour(castLit, 0x0a0616, 0.5) : castLit;
         const colour = mixColour(multiplyColour(mixColour(0xffffff, HEAT_GRADE, warm), light.grade), cast, tint);
         gradeRef.current = colour;
         setWaterGrade(colour);
@@ -4562,6 +4569,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // headlight, and the night's grade laid through it — the flat sheet and, unless asked for, the glows put by.
       // A spike. @see render/gi
       let glowNight = nightNow;
+      // THE ASCENSION'S DARK IS A NIGHT, and its light the map's own: worked out with the lamps', stopped by what is
+      // built, lying on the ground and up the walls. @see render/gi, drawAscension
+      const ascDark = ascension > 0 ? beats.dim : 0, darkNow = Math.max(nightNow, 0.92 * ascDark);
+      let ascLit = false;
       // WHAT THE WATER MIRRORS, worked out on the map for this frame: day and night alike. @see render/mirror
       {
         const gm = tlRef.current?.ground, gpu = gpuRef.current, world = overlayRoot.current?.parent, g = useWorldStore.getState().grid;
@@ -4587,7 +4598,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       {
         const o = giOptions(), gm = tlRef.current?.ground, st = useWorldStore.getState();
         let laid = false;
-        if (o.on && gm && blNow && nightNow > 0.02) {
+        if (o.on && gm && blNow && darkNow > 0.02) {
           if (giRef.current && (giRef.current.w !== st.grid.w || giRef.current.h !== st.grid.h)) { giRef.current.gi.destroy(); giRef.current = null; }
           // (In the map's own container, over everything in it: they move with the map, in the frame it moves.)
           const world = overlayRoot.current?.parent;
@@ -4633,6 +4644,29 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
                 // (Up it, for the walls at its height; and what it scatters down, a wide pool on the street under it.)
                 for (const f of [0.1, 0.35, 0.6]) lights.push({ x: (at(f, 0) + 0.5) * 4, y: (at(f, 1) + 0.5) * 4, hx: 1.6, hy: 1.6, ...rgb(b.colour, GI_BEAM), solid: 0, z: at(f, 2) });
                 lights.push({ x: (at(0.5, 0) + 0.5) * 4, y: (at(0.5, 1) + 0.5) * 4, hx: 4, hy: 4, ...rgb(b.colour, GI_BEAM * 0.5), solid: 0, z: 0.5 });
+              }
+            }
+            // THE ASCENSION'S LIGHTS: the sigil round the Data Centre a ring of light on the ground, each rack a light as
+            // it catches, and the column light at every height up it. (Before the headlights: the last of the list are theirs.)
+            if (ascDark > 0) {
+              const dc = [...st.grid.structures.values()].find((s) => s.def === "datacentre" && !s.build);
+              if (dc) {
+                if (lights === giStill.current.lights) lights = lights.slice();
+                const b = beats, ts = now / 1000;
+                const tone = mixColour(0xb44aff, rgbOf(aiHue(), 56), b.breach);
+                const cx = (dc.x + dc.w / 2) * 4, cy = (dc.y + dc.h / 2) * 4, R = (Math.max(dc.w, dc.h) / 2 + 1.8) * 4;
+                const beat = 1 - ((ts * (1 + 1.5 * b.p)) % 1), calm = 1 - 0.6 * b.after;
+                const ringK = (ASC_LIGHT.heart * b.dim * (0.5 + 0.5 * beat) + ASC_LIGHT.gather * b.gather + ASC_LIGHT.sigil * b.sigil * (0.85 + 0.15 * Math.sin(ts * 3)) + ASC_LIGHT.flash * b.flash) * calm;
+                for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + ts * 0.2; lights.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, hx: 2.4, hy: 2.4, ...rgb(tone, ringK), solid: 0, z: 0.5 }); }
+                if (b.sigil > 0) for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2 - ts * 0.12; lights.push({ x: cx + Math.cos(a) * R * 2.1, y: cy + Math.sin(a) * R * 2.1, hx: 2, hy: 2, ...rgb(tone, ASC_LIGHT.rim * b.sigil * calm), solid: 0, z: 0.5 }); }
+                if (b.beam > 0) for (const z of [6, 12, 20, 30]) lights.push({ x: cx, y: cy, hx: 2.5, hy: 2.5, ...rgb(mixColour(tone, 0xffffff, 0.35), ASC_LIGHT.beam * b.beam * (1 + 1.5 * b.flash) * (1 - 0.75 * b.after)), solid: 0, z });
+                if (b.links > 0) {
+                  const racks = [...st.grid.structures.values()].filter((s) => s.def === "rack" && !s.build).sort((p, q) => Math.hypot(p.x - dc.x, p.y - dc.y) - Math.hypot(q.x - dc.x, q.y - dc.y)).slice(0, 48);
+                  for (const [k, r] of racks.entries()) {
+                    const caught = Math.max(0, Math.min(1, (b.links - (k / racks.length) * 0.85) / 0.15));
+                    if (caught > 0) lights.push({ x: (r.x + r.w / 2) * 4, y: (r.y + r.h / 2) * 4, hx: 1.4, hy: 1.4, ...rgb(tone, ASC_LIGHT.rack * caught * calm), solid: 0, z: 5 });
+                  }
+                }
               }
             }
             if (o.headlights) {
@@ -4697,12 +4731,15 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               // (And its face, as the water's mirror has it: the light lies on the water, not on its bed.)
               face: mirrorRef.current ? gpuRef.current?.mirror.hit : undefined,
               decks: { on: st.grid.deck, z: st.grid.deckZ },
-              grade: gradeRef.current, night: nightNow, clock: litClock, share: litNow,
+              grade: gradeRef.current, night: darkNow, clock: litClock, share: litNow,
             });
+            ascLit = laid && ascDark > 0;
+            ascLitRef.current = ascLit;
             eNight();
           }
         } else if (giRef.current) giRef.current.gi.rest();
         if (night.current) night.current.visible = !laid;
+        if (!laid) ascLitRef.current = false;
         // THE CLOUDS, by the weather, under the night's sheet (`__sky` holds a sky to look at).
         {
           const world = overlayRoot.current?.parent;
@@ -4757,7 +4794,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const v = preview?.value ?? meter;
         ai.draw(useWorldStore.getState().grid, scale, {
           stage: stageOf(v).stage, value: v, running: preview ? 1 : runningAgents(), training: preview?.training ?? training() !== null,
-          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, sky: app.screen.height, skyW: app.screen.width, hue: aiHue(),
+          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, sky: app.screen.height, skyW: app.screen.width, hue: aiHue(), lit: ascLit, hidden: tlRef.current?.ground ? ((gm) => (u: number, v: number, z: number) => hiddenAt(gm, u, v, z, 0, 0.3))(tlRef.current.ground) : undefined,
           // WHAT OF IT IS ITS, while the sequence plays. @see holdOnMap
           it: (preview?.ascension ?? ascension) > 0 ? holdOnMap() : undefined,
           drones: getAiRunner().jobs.map(droneAt),

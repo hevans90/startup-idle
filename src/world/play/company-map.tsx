@@ -41,6 +41,7 @@ import { PerfHud } from "../debug/perf-hud";
 import { Anchored } from "./anchored";
 import { MainInfo, TrunkInfo } from "./main-card";
 import { QuestArcChapter, QuestArcMarkers } from "../../quest-ui/arc";
+import { useMapDown } from "./map-still";
 
 /** The frame meter over the play view, with `?perf`: what each part of a frame costs. @see PerfHud */
 const SHOW_PERF = typeof location !== "undefined" && new URLSearchParams(location.search).has("perf");
@@ -83,6 +84,15 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
     if (p?.id === "agency") useLinkedOutStore.getState().setOpen(true);
   }), []);
   const phone = isPhone();
+  // PUT AWAY FOR THE ASCENSION: its film played, the map is a picture till the choice is made. @see useMapDown
+  const { down, picture } = useMapDown(!hidden);
+  if (down) return (
+    <div ref={setRef} data-film="map" data-map-still className="absolute inset-0 min-h-0 bg-[#101418]">
+      {picture && <img src={picture} alt="" draggable={false} data-map-picture className="absolute inset-0 h-full w-full select-none object-cover" />}
+      {/* (A chapter's film is not the map's: still to be answered.) */}
+      <QuestArcChapter />
+    </div>
+  );
   return (
     <div ref={setRef} data-film="map" data-hint="map" className="@container absolute inset-0 min-h-0 bg-surface-0">
       <WorldCanvas wrapperRef={wrapperRef} size={size} />

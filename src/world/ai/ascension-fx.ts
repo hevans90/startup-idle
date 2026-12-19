@@ -18,20 +18,28 @@
  *  - THE WALL: a black band of noise across the sky, the thing it must get through;
  *  - THE AI FORMS above the roof, a sun with its orbits, and RISES up the
  *    column and breaks through the wall, out of sight;
- *  - THE FLASH as it goes: rays, tears of red and cyan across the screen;
+ *  - THE FLASH as it goes: one swell of light over the town, and rays — nothing struck across the whole screen;
  *  - AFTER: the wall in pieces, embers falling, the column thinning, the sigil cooling.
  *  - AND WHAT IS ITS, by the seals broken (`it`): its red running out down the
  *    streets from the Data Centre, as far as the seals let it; a bar over each
  *    building it has taken, which gives up no light; and the agents it holds,
  *    red, coming in along the streets' lines and not the AI's arcs.
- * Lights on an additive Graphics (`add`), the dark on the layer's own; both
- * batched and redrawn each frame; no arcs (a bare arc leaves a NaN vertex),
+ * IN THE MAP, NOT OVER IT. Its light on the ground and the walls is the map's
+ * own (@see world-scene, the Ascension's lights; render/gi): what is built stops
+ * it and stands in its shadow. And what is drawn here on the ground — a ring, a
+ * lattice, a crack, its red on a street — is not drawn where a building stands
+ * in front of it (`hidden`). Where the map's light is laid (`lit`), the pools
+ * of glow that stood in for it are left out.
+ * Lines of light on an additive Graphics (`add`), the dark on the layer's own;
+ * what is soft — a glow, a shockwave's body, the column — on sprites under the
+ * lines (`lights`). All redrawn each frame; the Graphics batched; no arcs (a bare arc leaves a NaN vertex),
  * only points worked out here. Heights in the sky are a share of the screen,
  * so the sky reads the same at any zoom. @see per-frame Graphics
  */
 import type { Graphics } from "pixi.js";
 
 import { HH, HW } from "../iso";
+import type { Lights } from "./ascension-lights";
 import type { Beats } from "./ascension-sequence";
 import { NEUTRAL, rgbOf, splitOf, stanceHue, type Hue } from "../../game/ai-colour";
 
@@ -75,8 +83,14 @@ type Spot = { u: number; v: number; z: number };
 
 export type AscensionScene = {
   gfx: Graphics;
-  /** Additive: everything that is light. */
+  /** Additive: every line of light. */
   add: Graphics;
+  /** What is soft: glows, shockwaves, the column. None: rings of flat colour stand in. @see makeLights */
+  lights?: Lights;
+  /** Whether the map's own light carries the Ascension's: its dark and its glow on the ground are then the map's. */
+  lit?: boolean;
+  /** Whether a point on the map is behind something built, from the eye. @see hiddenAt */
+  hidden?: (u: number, v: number, z: number) => boolean;
   /** The map's scale, and the time, seconds. */
   sc: number;
   t: number;
@@ -118,11 +132,17 @@ const onGround = (s: AscensionScene, u: number, v: number, z: number, r: number,
 function ring(s: AscensionScene, g: Graphics, u: number, v: number, z: number, r: number, width: number, colour: number, alpha: number, from = 0, to = TAU, n = 64, dx = 0) {
   if (alpha <= 0.002 || r <= 0 || to <= from) return;
   const steps = Math.max(3, Math.round((n * (to - from)) / TAU));
+  // (Broken where a building stands in front of it: the ring lies on the ground, behind what is built on it.)
+  let pen = false, any = false;
   for (let k = 0; k <= steps; k++) {
-    const [x, y] = onGround(s, u, v, z, r, from + ((to - from) * k) / steps);
-    if (k === 0) g.moveTo(x + dx, y); else g.lineTo(x + dx, y);
+    const a = from + ((to - from) * k) / steps;
+    const pu = u + Math.cos(a) * r, pv = v + Math.sin(a) * r;
+    if (s.hidden?.(pu, pv, z)) { pen = false; continue; }
+    const [x, y] = s.P(pu, pv, z);
+    if (pen) { g.lineTo(x + dx, y); any = true; } else g.moveTo(x + dx, y);
+    pen = true;
   }
-  g.stroke({ color: colour, width, alpha: Math.min(1, alpha) });
+  if (any) g.stroke({ color: colour, width, alpha: Math.min(1, alpha) });
 }
 
 /** A ring split: a red copy one way, a cyan the other, the thing itself between. */
@@ -145,9 +165,15 @@ function oval(g: Graphics, x: number, y: number, rx: number, ry: number, width: 
   g.stroke({ color: colour, width, alpha: Math.min(1, alpha) });
 }
 
-/** A soft round light: rings of fill, faint wide to bright small. */
+/** The frame's soft lights, while it is drawn. @see drawAscension */
+let soft: Lights | undefined;
+/** On the ground, a circle is this much flatter than it is wide. */
+const FLAT = HH / HW;
+
+/** A soft round light. (With no sprites to draw it: rings of fill, faint wide to bright small.) */
 function bloom(g: Graphics, x: number, y: number, r: number, colour: number, alpha: number) {
   if (alpha <= 0.002 || r <= 0.5) return;
+  if (soft) { soft.glow(x, y, r * 1.25, colour, alpha * 0.62); soft.glow(x, y, r * 0.45, colour, alpha * 0.4); return; }
   for (const [f, a] of [[1, 0.06], [0.7, 0.09], [0.45, 0.15], [0.25, 0.3]] as const) g.circle(x, y, r * f).fill({ color: colour, alpha: Math.min(1, a * alpha) });
 }
 
@@ -180,6 +206,7 @@ function bolt(g: Graphics, a: [number, number], b: [number, number], seed: numbe
 
 export function drawAscension(s: AscensionScene): void {
   const { gfx, add, sc, t, beats: b, dc } = s;
+  soft = s.lights;
   tint(s.hue ?? NEUTRAL);
   const px = (n: number) => Math.max(1, n * sc);
   /** Pixels on the ground: so many map pixels, but never less than a floor of screen pixels. */
@@ -193,6 +220,22 @@ export function drawAscension(s: AscensionScene): void {
   const light = mixC(LIGHT, ROSE, b.breach), body = mixC(VIOLET, RED, b.breach), deep = mixC(DEEP, CRIMSON, b.breach);
   /** How far its lines split into red and cyan: a little always, a lot at a cut. */
   const split = (1.2 + 2.5 * b.breach + 14 * b.cut) * k1;
+  const hid = (u: number, v: number, z: number) => s.hidden?.(u, v, z) ?? false;
+  /** A straight line on the ground, tile to tile, left out where a building stands in front of it. */
+  const laid = (u0: number, v0: number, u1: number, v1: number, z: number, parts: number, style: { color: number; width: number; alpha: number }) => {
+    if (style.alpha <= 0.002) return;
+    let pen = false, any = false;
+    for (let q = 0; q <= parts; q++) {
+      const pu = u0 + ((u1 - u0) * q) / parts, pv = v0 + ((v1 - v0) * q) / parts;
+      if (hid(pu, pv, z)) { pen = false; continue; }
+      const [x, y] = s.P(pu, pv, z);
+      if (pen) { add.lineTo(x, y); any = true; } else add.moveTo(x, y);
+      pen = true;
+    }
+    if (any) add.stroke(style);
+  };
+  /** The pools of glow that stand in for the map's own light, where it is not laid. */
+  const pool = s.lit ? undefined : soft;
   /** The picture, broken: a new pattern every few frames. */
   const tick = Math.floor(t * 14);
 
@@ -200,6 +243,9 @@ export function drawAscension(s: AscensionScene): void {
   if (b.dim > 0 && b.after < 1) {
     const beat = (t * (1 + 1.5 * b.p)) % 1;
     ring(s, add, dc.u, dc.v, dc.base, R * (0.6 + beat * 0.8), px(3 * (1 - beat)), light, 0.5 * (1 - beat) * b.dim * (1 - b.after));
+    pool?.ring(foot[0], foot[1], R * (0.6 + beat * 0.8) * Math.SQRT2 * HW * sc, body, 0.55 * (1 - beat) * b.dim * (1 - b.after), FLAT);
+    // (And its light pooled on the ground round it, breathing with the beat.)
+    pool?.glow(foot[0], foot[1], R * 3.4 * HW * sc * (1 + 0.08 * (1 - beat)), deep, (0.5 + 0.25 * (1 - beat)) * b.dim * (1 - 0.6 * b.after), FLAT);
   }
 
   // THE GATHERING: light pulled out of every building, in arcs, to the roof — warm as it leaves, its colour as it arrives.
@@ -215,6 +261,7 @@ export function drawAscension(s: AscensionScene): void {
         const [x0, y0] = arcAt(from, roof, lift, Math.max(0, e - 0.06 - 0.06 * f));
         add.moveTo(x0, y0).lineTo(x, y).stroke({ color: mixC(WARM, light, f), width: Math.max(1.2, 2.4 * sc), alpha: 0.75 * b.gather * Math.sin(f * Math.PI) });
         add.circle(x, y, Math.max(1.2, 2.2 * sc)).fill({ color: WHITE, alpha: 0.9 * b.gather * Math.sin(f * Math.PI) });
+        soft?.glow(x, y, Math.max(5, 9 * sc), mixC(WARM, light, f), 0.7 * b.gather * Math.sin(f * Math.PI));
       }
     }
     bloom(add, roof[0], roof[1], gp(220, 40) * (0.6 + 0.4 * b.gather), light, b.gather);
@@ -239,9 +286,8 @@ export function drawAscension(s: AscensionScene): void {
           const lit = Math.max(0, 1 - Math.abs(d - wave) / 1.6) * 0.8 + 0.12;
           const flick = hash(i * 31 + q * 7 + along * 3 + tick) > 0.9 ? 0 : 1;
           const fade = 1 - d / reach;
-          const [x0, y0] = along ? s.P(dc.u + i, dc.v + a0, dc.base) : s.P(dc.u + a0, dc.v + i, dc.base);
-          const [x1, y1] = along ? s.P(dc.u + i, dc.v + a1, dc.base) : s.P(dc.u + a1, dc.v + i, dc.base);
-          add.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: lit > 0.5 ? WHITE : body, width: px(1.2), alpha: lit * fade * flick * 0.55 * b.sigil });
+          const style = { color: lit > 0.5 ? WHITE : body, width: px(1.2), alpha: lit * fade * flick * 0.55 * b.sigil };
+          if (along) laid(dc.u + i, dc.v + a0, dc.u + i, dc.v + a1, dc.base, 4, style); else laid(dc.u + a0, dc.v + i, dc.u + a1, dc.v + i, dc.base, 4, style);
         }
       }
     }
@@ -250,11 +296,16 @@ export function drawAscension(s: AscensionScene): void {
   // THE SIGIL, burnt into the ground: drawn on as it rises, turning, a six-point star in it.
   if (b.sigil > 0) {
     const on = b.sigil, glow = (0.75 + 0.25 * Math.sin(t * 3)) * on;
-    {
+    // (Its dark, where the map's own light does not make it: a disc over the ground, and over what stands on it.)
+    if (!s.lit) {
       const pts: number[] = [];
       for (let k = 0; k < 48; k++) pts.push(...onGround(s, dc.u, dc.v, dc.base, big * 1.05, (k / 48) * TAU));
       gfx.poly(pts).fill({ color: BLACK, alpha: 0.55 * on });
     }
+    // (Lit from within: its colour pooled under the lines, brightest at the rim.)
+    pool?.glow(foot[0], foot[1], big * 1.9 * HW * sc, body, 0.5 * glow, FLAT);
+    pool?.ring(foot[0], foot[1], big * Math.SQRT2 * HW * sc, light, 0.6 * glow * clamp(on * 1.4), FLAT);
+    pool?.ring(foot[0], foot[1], R * Math.SQRT2 * HW * sc, light, 0.45 * glow * clamp(on * 1.4), FLAT);
     const draw = TAU * clamp(on * 1.4);
     ring(s, add, dc.u, dc.v, dc.base, R, px(5), body, 0.5 * glow, t * 0.2, t * 0.2 + draw);
     splitRing(s, split, dc.u, dc.v, dc.base, R, px(1.6), WHITE, 0.9 * glow, t * 0.2, t * 0.2 + draw);
@@ -263,9 +314,8 @@ export function drawAscension(s: AscensionScene): void {
     ring(s, add, dc.u, dc.v, dc.base, big + 0.5, px(1), light, 0.5 * glow, 0, draw, 96);
     for (let tri = 0; tri < 2; tri++) {
       const a0 = t * 0.15 + (tri * Math.PI) / 3;
-      const corners = [0, 1, 2, 3].map((k) => onGround(s, dc.u, dc.v, dc.base, big, a0 + (k * TAU) / 3));
-      corners.forEach(([x, y], k) => (k === 0 ? add.moveTo(x, y) : add.lineTo(x, y)));
-      add.stroke({ color: light, width: px(2), alpha: 0.6 * glow * clamp(on * 2 - 0.6) });
+      const at = (k: number) => [dc.u + Math.cos(a0 + (k * TAU) / 3) * big, dc.v + Math.sin(a0 + (k * TAU) / 3) * big] as const;
+      for (let k = 0; k < 3; k++) laid(...at(k), ...at(k + 1), dc.base, 16, { color: light, width: px(2), alpha: 0.6 * glow * clamp(on * 2 - 0.6) });
     }
     // Its marks: blocks of code round it, some missing, turning.
     for (let k = 0; k < 48; k++) {
@@ -275,8 +325,7 @@ export function drawAscension(s: AscensionScene): void {
     }
     for (let k = 0; k < 18; k++) {
       const a = -t * 0.5 + (k * TAU) / 18;
-      const [x0, y0] = onGround(s, dc.u, dc.v, dc.base, R + 0.3, a), [x1, y1] = onGround(s, dc.u, dc.v, dc.base, R + 0.9, a);
-      add.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: light, width: px(1.5), alpha: 0.6 * glow });
+      laid(dc.u + Math.cos(a) * (R + 0.3), dc.v + Math.sin(a) * (R + 0.3), dc.u + Math.cos(a) * (R + 0.9), dc.v + Math.sin(a) * (R + 0.9), dc.base, 1, { color: light, width: px(1.5), alpha: 0.6 * glow });
     }
     // CRACKS of light out along the ground, jagged, flickering.
     for (let k = 0; k < 14; k++) {
@@ -284,14 +333,16 @@ export function drawAscension(s: AscensionScene): void {
       const len = (big + 1 + hash(k + 3) * 9) * clamp(on * 1.3 - 0.2);
       if (len <= big) continue;
       const flick = 0.6 + 0.4 * Math.sin(t * (9 + k) + k);
-      let [x, y] = onGround(s, dc.u, dc.v, dc.base, big, a);
-      add.moveTo(x, y);
-      for (let q = 1; q <= 6; q++) {
-        const r = big + ((len - big) * q) / 6;
-        [x, y] = onGround(s, dc.u, dc.v, dc.base, r, a + (hash(k * 10 + q) - 0.5) * 0.12);
-        add.lineTo(x, y);
+      let pen = false, any = false;
+      for (let q = 0; q <= 6; q++) {
+        const r = big + ((len - big) * q) / 6, at = q === 0 ? a : a + (hash(k * 10 + q) - 0.5) * 0.12;
+        const pu = dc.u + Math.cos(at) * r, pv = dc.v + Math.sin(at) * r;
+        if (hid(pu, pv, dc.base)) { pen = false; continue; }
+        const [x, y] = s.P(pu, pv, dc.base);
+        if (pen) { add.lineTo(x, y); any = true; } else add.moveTo(x, y);
+        pen = true;
       }
-      add.stroke({ color: k % 3 ? light : RED, width: px(2.5), alpha: 0.7 * glow * flick });
+      if (any) add.stroke({ color: k % 3 ? light : RED, width: px(2.5), alpha: 0.7 * glow * flick });
     }
   }
 
@@ -304,7 +355,7 @@ export function drawAscension(s: AscensionScene): void {
     const front = it.reach * clamp(0.12 + b.links * 1.1);
     for (const [k, c] of it.creep.entries()) {
       if (c.d > front) break;
-      if (hash(k * 7 + held) > 0.94) continue;
+      if (hash(k * 7 + held) > 0.94 || hid(c.u, c.v, c.z)) continue;
       const pts = [...s.P(c.u - 0.5, c.v - 0.5, c.z), ...s.P(c.u + 0.5, c.v - 0.5, c.z), ...s.P(c.u + 0.5, c.v + 0.5, c.z), ...s.P(c.u - 0.5, c.v + 0.5, c.z)];
       const edge = front - c.d < 1.5 && b.links < 1;
       gfx.poly(pts).fill({ color: IT_DARK, alpha: 0.6 * fade });
@@ -330,6 +381,7 @@ export function drawAscension(s: AscensionScene): void {
         const at = Math.max(0, f * total - j * 0.4);
         const u = dc.u + dx - Math.sign(dx) * Math.min(Math.abs(dx), at);
         const v = dc.v + dy - Math.sign(dy) * Math.max(0, at - Math.abs(dx));
+        if (hid(u, v, dc.base + 0.1)) continue;
         const [rx, ry] = s.P(u, v, dc.base + 0.1);
         const w = gp(6, 3) * (1 - j * 0.15);
         add.rect(rx - w / 2, ry - w / 2, w, w).fill({ color: IT, alpha: 0.95 * (1 - j / 4) * Math.min(1, f * 6) * fade });
@@ -386,6 +438,7 @@ export function drawAscension(s: AscensionScene): void {
       const fade = (1 - age) * (1 - age);
       ring(s, add, dc.u, dc.v, dc.base, R + age * 30, px(2 + 8 * (1 - age)), body, 0.35 * fade * b.rings, 0, TAU, 96);
       splitRing(s, split, dc.u, dc.v, dc.base, R + age * 30, px(1 + 2 * (1 - age)), WHITE, 0.6 * fade * b.rings, 0, TAU, 96);
+      pool?.ring(foot[0], foot[1], (R + age * 30) * Math.SQRT2 * HW * sc, light, 0.7 * fade * b.rings, FLAT);
     }
   }
 
@@ -397,6 +450,7 @@ export function drawAscension(s: AscensionScene): void {
         const [x, y] = s.P(o.u + Math.sin(k * 3.1 + m) * 0.3, o.v + Math.cos(k * 1.7 + m) * 0.3, o.z + 0.5 + h * 8);
         const w = gp(2.6, 1.6) * (1 + 1.5 * hash(k + m));
         add.rect(x - w / 2, y - w / 2, w, w).fill({ color: hash(k * 3 + m) < 0.15 ? CYAN : light, alpha: (1 - h) * b.links * (1 - b.after) });
+        soft?.glow(x, y, w * 3, light, 0.45 * (1 - h) * b.links * (1 - b.after));
       }
     }
   }
@@ -407,16 +461,16 @@ export function drawAscension(s: AscensionScene): void {
   // CORRUPTION: blocks of broken picture round it — black holes in the image and bars of hard colour — thicker as it breaches, a storm at a cut.
   {
     const level = 0.15 * b.links + 0.6 * b.breach * (1 - b.after) + 1.5 * b.cut + 0.8 * b.flash;
-    const count = Math.floor(level * 26);
+    const count = Math.floor(level * 16);
     for (let k = 0; k < count; k++) {
       const sd = tick * 97 + k * 13;
       const bx = x + (hash(sd) - 0.5) * s.wide * (0.4 + 0.6 * b.cut);
       const by = y - (hash(sd + 1) - 0.3) * s.sky * 0.9;
-      const w = (20 + hash(sd + 2) * 160) * k1, h = (2 + hash(sd + 3) * 14) * k1;
+      const w = (14 + hash(sd + 2) * 90) * k1, h = (1.5 + hash(sd + 3) * 7) * k1;
       const kind = hash(sd + 4);
-      if (kind < 0.35) gfx.rect(bx, by, w, h).fill({ color: BLACK, alpha: 0.85 });
-      else if (kind < 0.7) add.rect(bx, by, w, h).fill({ color: RED, alpha: 0.35 + 0.3 * hash(sd + 5) });
-      else if (kind < 0.85) add.rect(bx, by, w, h * 0.4).fill({ color: CYAN, alpha: 0.4 });
+      if (kind < 0.35) gfx.rect(bx, by, w, h).fill({ color: BLACK, alpha: 0.7 });
+      else if (kind < 0.7) add.rect(bx, by, w, h).fill({ color: RED, alpha: 0.2 + 0.2 * hash(sd + 5) });
+      else if (kind < 0.85) add.rect(bx, by, w, h * 0.4).fill({ color: CYAN, alpha: 0.28 });
       else {
         // A line of code: short bars, gapped.
         let cx = bx;
@@ -436,8 +490,18 @@ export function drawAscension(s: AscensionScene): void {
     const pulse = (1 + 0.08 * Math.sin(t * 7) + 0.8 * b.flash) * thin;
     // At a cut, the column jumps sideways for a frame or two.
     const jx = b.cut > 0 ? (hash(tick) - 0.5) * 30 * k1 * b.cut : 0;
-    for (const [w0, alpha, colour] of [[120, 0.08, deep], [60, 0.14, body], [30, 0.25, light], [12, 0.6, WHITE], [5, 1, WHITE]] as const) {
-      const w = Math.max(w0 * 0.25, w0 * sc * 2.2) * (0.4 + 0.6 * b.beam) * pulse;
+    const girth = (w0: number) => Math.max(w0 * 0.25, w0 * sc * 2.2) * (0.4 + 0.6 * b.beam) * pulse;
+    if (soft) {
+      // Soft to its edges: a wide haze, its body, a hot middle — and a hard white thread up the heart of it.
+      const shimmer = 1 + 0.06 * Math.sin(t * 11) + 0.04 * Math.sin(t * 23.7);
+      for (const [w0, alpha, colour] of [[620, 0.3, deep], [300, 0.5, body], [130, 0.75, light], [48, 1, WHITE]] as const) soft.beam(x + jx, y, girth(w0) * shimmer, H, colour, alpha * (0.5 + 0.5 * b.beam));
+      const w = girth(4);
+      add.poly([x + jx - w / 2, y, x + jx + w / 2, y, x + jx + w * 0.3, y - H, x + jx - w * 0.3, y - H]).fill({ color: WHITE, alpha: 0.95 });
+      // Where it leaves the roof: a hot foot, and its light thrown wide on the ground under it.
+      soft.glow(x, y, girth(90), WHITE, 0.55 * b.beam);
+      pool?.glow(foot[0], foot[1], girth(900), body, 0.42 * b.beam * thin, FLAT);
+    } else for (const [w0, alpha, colour] of [[120, 0.08, deep], [60, 0.14, body], [30, 0.25, light], [12, 0.6, WHITE], [5, 1, WHITE]] as const) {
+      const w = girth(w0);
       add.poly([x + jx - w / 2, y, x + jx + w / 2, y, x + jx + w * 0.35, y - H, x + jx - w * 0.35, y - H]).fill({ color: colour, alpha });
     }
     if (split > 2) {
@@ -445,7 +509,7 @@ export function drawAscension(s: AscensionScene): void {
       add.rect(x + jx - w / 2 - split, y - H, 1.5, H).fill({ color: RED, alpha: 0.7 * b.beam });
       add.rect(x + jx + w / 2 + split, y - H, 1.5, H).fill({ color: CYAN, alpha: 0.6 * b.beam });
     }
-    bloom(add, x, y, Math.max(70, 260 * sc) * pulse, light, 1.4 * b.beam);
+    bloom(add, x, y, Math.max(70, 260 * sc) * pulse, light, (soft ? 0.8 : 1.4) * b.beam);
     oval(add, x, y, Math.max(26, 90 * sc) * pulse, Math.max(10, 34 * sc) * pulse, 2, WHITE, 0.7 * b.beam);
     for (let m = 0; m < 6; m++) {
       const h = (t * 0.5 + m / 6) % 1;
@@ -540,10 +604,19 @@ export function drawAscension(s: AscensionScene): void {
     bloom(add, ox, oy, r * 7 * flick, deep, 1.2 * b.form);
     bloom(add, ox, oy, r * 3.5 * flick, light, 1.6 * b.form);
     // Split, red one way and cyan the other.
-    add.circle(ox - split, oy, r * flick).fill({ color: RED, alpha: 0.45 * b.form });
-    add.circle(ox + split, oy, r * flick).fill({ color: CYAN, alpha: 0.35 * b.form });
-    add.circle(ox, oy, r * flick).fill({ color: light, alpha: b.form });
-    add.circle(ox, oy, r * 0.65 * flick).fill({ color: WHITE, alpha: b.form });
+    if (soft) {
+      // A sun, not a disc: soft to its edge, split red one way and cyan the other, a small hard heart.
+      soft.glow(ox - split * 1.5, oy, r * 2.1 * flick, RED, 0.55 * b.form);
+      soft.glow(ox + split * 1.5, oy, r * 2.1 * flick, CYAN, 0.4 * b.form);
+      soft.glow(ox, oy, r * 2.4 * flick, light, b.form);
+      soft.glow(ox, oy, r * 1.5 * flick, WHITE, b.form);
+      add.circle(ox, oy, r * 0.42 * flick).fill({ color: WHITE, alpha: b.form });
+    } else {
+      add.circle(ox - split, oy, r * flick).fill({ color: RED, alpha: 0.45 * b.form });
+      add.circle(ox + split, oy, r * flick).fill({ color: CYAN, alpha: 0.35 * b.form });
+      add.circle(ox, oy, r * flick).fill({ color: light, alpha: b.form });
+      add.circle(ox, oy, r * 0.65 * flick).fill({ color: WHITE, alpha: b.form });
+    }
     for (let o = 0; o < 3; o++) {
       const tilt = (o / 3) * Math.PI;
       const rx = r * (2.2 + o * 0.5), ry = rx * 0.32;
@@ -570,7 +643,13 @@ export function drawAscension(s: AscensionScene): void {
   // THE FLASH: light thrown over the town in soft layers, rays out from where it broke through, tears across the screen.
   if (b.flash > 0) {
     const out = 1 - b.flash;
-    for (let k = 0; k < 6; k++) {
+    if (soft) {
+      // One swell of light over the ground, out from its foot, and a soft front running ahead of it.
+      const r = (10 + out * 60) * HW * sc;
+      pool?.glow(foot[0], foot[1], r * 1.6, light, 0.55 * b.flash, FLAT);
+      pool?.glow(foot[0], foot[1], r * 0.7, WHITE, 0.5 * b.flash, FLAT);
+      pool?.ring(foot[0], foot[1], (6 + out * 50) * Math.SQRT2 * HW * sc, light, 0.9 * b.flash, FLAT);
+    } else for (let k = 0; k < 6; k++) {
       const f = (k + 1) / 6;
       const r = (4 + out * 46) * f * HW * sc, rv = (4 + out * 46) * f * HH * sc;
       add.ellipse(foot[0], foot[1], r, rv).fill({ color: k < 2 ? WHITE : light, alpha: 0.12 * b.flash });
@@ -584,12 +663,7 @@ export function drawAscension(s: AscensionScene): void {
       add.poly([x, gy, x + Math.cos(a - w) * L, gy + Math.sin(a - w) * L, x + Math.cos(a + w) * L, gy + Math.sin(a + w) * L])
         .fill({ color: k % 3 === 0 ? WHITE : k % 3 === 1 ? light : RED, alpha: (0.12 + 0.2 * hash(k + 11)) * b.flash });
     }
-    // Tears: whole-screen bands of red and cyan.
-    for (let k = 0; k < 9; k++) {
-      const sd = tick * 17 + k;
-      const ty = y - s.sky * (hash(sd) * 1.1 - 0.2);
-      add.rect(x - s.wide, ty, s.wide * 2, (2 + hash(sd + 1) * 18) * k1).fill({ color: hash(sd + 2) < 0.6 ? RED : CYAN, alpha: 0.5 * b.flash });
-    }
+    // (No bands struck across the whole screen: nothing flickers over all of it.)
     bloom(add, x, gy, s.sky * 0.6 * (0.5 + out), light, 1.2 * b.flash);
     bloom(add, x, gy, s.sky * 0.16, WHITE, 1.6 * b.flash);
   }
@@ -601,7 +675,9 @@ export function drawAscension(s: AscensionScene): void {
       const ex = x + (hash(m + 2) - 0.5) * 1300 * k1 + Math.sin(t + m) * 12;
       const ey = y - s.sky * 0.7 + f * s.sky;
       const w = (2 + 3 * hash(m + 3)) * k1;
-      add.rect(ex - w / 2, ey - w / 2, w, w).fill({ color: hash(m + 4) > 0.6 ? WHITE : hash(m + 4) > 0.25 ? light : RED, alpha: b.after * Math.sin(f * Math.PI) * (0.5 + 0.5 * Math.sin(t * 5 + m)) });
+      const glint = b.after * Math.sin(f * Math.PI) * (0.5 + 0.5 * Math.sin(t * 5 + m));
+      add.rect(ex - w / 2, ey - w / 2, w, w).fill({ color: hash(m + 4) > 0.6 ? WHITE : hash(m + 4) > 0.25 ? light : RED, alpha: glint });
+      soft?.glow(ex, ey, w * 3.5, hash(m + 4) > 0.25 ? light : RED, 0.5 * glint);
     }
   }
 }

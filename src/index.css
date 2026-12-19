@@ -435,9 +435,11 @@ body.asc-film #root { visibility: hidden; }
 /* (The map is shaken and pushed about past the screen's edge: the page is not to grow bars to scroll it by.) */
 html:has(> body.asc-film), html:has(> body.breach-on), body.asc-film, body.breach-on { overflow: hidden; }
 /* (Forced: text that types itself sets its own visibility.) */
-body.asc-film #root *:not([data-film="map"] canvas):not([data-film="screen"]):not([data-film="screen"] *) { visibility: hidden !important; }
+body.asc-film #root *:not([data-film="map"] canvas):not([data-film="map"] [data-map-picture]):not([data-film="screen"]):not([data-film="screen"] *) { visibility: hidden !important; }
 body.asc-film [data-film="map"] { position: fixed; inset: 0; z-index: 30; }
 body.asc-film [data-film="map"] canvas,
+/* (Or its picture, once the map is put away. @see map-still) */
+body.asc-film [data-film="map"] [data-map-picture],
 body.asc-film [data-film="screen"] { visibility: visible; }
 
 /*

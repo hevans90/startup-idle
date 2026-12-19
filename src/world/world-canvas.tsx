@@ -29,6 +29,7 @@ import { loadSaved, setSaveSlot, type SaveSlot } from "./io/world-save";
 import { detailMisfit } from "./water/field";
 import { hasWebGl, rendererAsked, usePixiGpu } from "./render/use-gpu";
 import { WorldScene } from "./world-scene";
+import { StillTaker } from "./play/map-still";
 import { bedsReading, foundPlayedProjects, held, projectReader, termReading, townMoodReading } from "./play-wiring";
 import { WorldViewport } from "./world-viewport";
 import { usePrestigeStore } from "../state/prestige.store";
@@ -237,6 +238,8 @@ export function WorldCanvas({
       <WorldViewport screenSize={size}>
         <WorldScene screenSize={size} />
       </WorldViewport>
+      {/* A FRAME KEPT, when the map is to be put away. @see map-still */}
+      <StillTaker />
     </Application>
     <MapLoading />
     </>
