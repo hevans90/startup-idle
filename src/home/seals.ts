@@ -54,7 +54,7 @@ const SAYS: Record<keyof SealEffects, (pct: number, more: string) => string> = {
   money: (p, m) => `Staff earn ${m}${p}% more money.`,
   innovation: (p, m) => `Staff make ${m}${p}% more innovation.`,
   weights: (p, m) => `Each Ascension banks ${m}${p}% more Weights.`,
-  meterRate: (p, m) => `The AI meter fills ${m}${p}% faster.`,
+  meterRate: (p, m) => `The AI meter fills ${m}${p}% faster: less time to train and sell before each Ascension.`,
   hireCost: (p, m) => `Hiring staff costs ${m}${p}% more.`,
   boardSpeed: (p) => `${FIGHT} the AI moves ${p}% faster.`,
   fightTime: (p) => `${FIGHT} you have ${p}% less time.`,
@@ -107,7 +107,11 @@ const HELD_KEY = "home-seal-held", HOLDS_KEY = "home-seal-holds", ASKED_KEY = "h
 /** Everything here that is kept, for putting the wall back and for tests. */
 /** What the last seal broken left behind: the share of agents (kept a hundred up, so that less is still a count) and the floor under containment. @see aftermathNow */
 const AFTER_IT_KEY = "home-seal-after-it", AFTER_FLOOR_KEY = "home-seal-after-floor";
-export const SEAL_KEYS = [HELD_KEY, HOLDS_KEY, ASKED_KEY, OFFER_KEY, READ_KEY, AFTER_IT_KEY, AFTER_FLOOR_KEY] as const;
+/** What it has yet to say of the seal broken this run: said in the negotiation, where it cuts in. @see game/breach-talk-now */
+export const TALK_KEY = "home-seal-talk";
+/** How often the last has been shut again, once all ten were open. @see sealResealed */
+const RESEALED_KEY = "home-seal-resealed";
+export const SEAL_KEYS = [HELD_KEY, HOLDS_KEY, ASKED_KEY, OFFER_KEY, READ_KEY, AFTER_IT_KEY, AFTER_FLOOR_KEY, TALK_KEY, RESEALED_KEY] as const;
 
 /** The seal the next breach breaks, or none when none is left. */
 export const nextSeal = (): number | null => { const b = breachCount(); return b >= STAGES ? null : b + 1; };
@@ -129,8 +133,9 @@ export const lastOpen = (): boolean => !horrorOff() && !askedThisRun() && nextSe
 /** WHAT IT OFFERS for the seal, as a share more of this Ascension's Weights: more the later the seal, and more each time it was refused. */
 export const OFFER = { base: 0.5, perSeal: 0.25, perHold: 0.25, most: 5 } as const;
 export const offerOf = (n: number, held = heldTimes()): number => Math.min(OFFER.most, OFFER.base + OFFER.perSeal * (n - 1) + OFFER.perHold * held);
-/** What winning the fight pays, of what was offered. */
+/** What winning the fight pays, of what was first offered: refusing raises what it offers, and not what holding pays. */
 export const HOLD_PAYS = 0.25;
+export const holdPays = (n: number): number => offerOf(n, 0) * HOLD_PAYS;
 
 /** The share more this Ascension banks, for the seal answered this run. Spent by the Ascension. @see runOver */
 export const offerNow = (): number => kept(OFFER_KEY) / 100;
@@ -143,7 +148,7 @@ export function sealApproved(n: number): void {
 /** HELD: fought for and kept. A part of what was offered is paid, and it will ask again, for more. */
 export function sealHeld(n: number): void {
   sealsChanged();
-  keep(OFFER_KEY, Math.round(offerOf(n) * HOLD_PAYS * 100)); keep(ASKED_KEY, 1); keep(HELD_KEY, heldTimes() + 1); keep(HOLDS_KEY, holdsEver() + 1);
+  keep(OFFER_KEY, Math.round(holdPays(n) * 100)); keep(ASKED_KEY, 1); keep(HELD_KEY, heldTimes() + 1); keep(HOLDS_KEY, holdsEver() + 1);
   // (And what the last one broken left behind is over: it was held off.)
   keep(AFTER_IT_KEY, 0); keep(AFTER_FLOOR_KEY, 0);
 }
@@ -167,7 +172,22 @@ export function sealAftermath(a: { it: number; weights: number; floor: number })
 /** TAKEN: fought for and lost. Nothing is paid. The breach itself counts the seal. */
 export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }
 /** THE RUN OVER: the next may have its own seal, and what was owed for this one has been paid. */
-export function runOver(): void { keep(ASKED_KEY, 0); keep(OFFER_KEY, 0); }
+export function runOver(): void { keep(ASKED_KEY, 0); keep(OFFER_KEY, 0); try { window.localStorage.removeItem(TALK_KEY); } catch { /* nothing kept */ } }
+
+/**
+ * THE LAST, SHUT AGAIN: with all ten open nothing is asked for — but a run that kept its watch may fight to put the
+ * last one back. Won, it is behind one seal again, and comes for it at the end of the next run; lost, or left,
+ * nothing changes. Once a run, as with any seal; and never by It as founder, which would be shutting itself in.
+ * @see resealLast, SealAsk
+ */
+export const RESEAL_AT = 0.75;
+export const allOpen = (): boolean => !horrorOff() && breachCount() >= STAGES;
+export const resealOpen = (watch: number, founder: string | null): boolean => allOpen() && !askedThisRun() && founder !== "it" && watch >= RESEAL_AT;
+export const resealedTimes = (): number => kept(RESEALED_KEY);
+/** Shut again: the run has had its seal, and what the last one left behind is over. (The count itself is the wall's. @see resealLast) */
+export function sealResealed(): void { sealsChanged(); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); keep(RESEALED_KEY, resealedTimes() + 1); keep(AFTER_IT_KEY, 0); keep(AFTER_FLOOR_KEY, 0); }
+/** Fought for and not shut, or left open: the run has had its seal. */
+export function resealPassed(): void { keep(ASKED_KEY, 1); }
 
 /**
  * WHO WAS FOUNDING when each seal broke, by seal: the founder's id and the generation. Kept from when this was first

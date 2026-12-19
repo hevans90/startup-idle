@@ -32,7 +32,8 @@ import { formatCurrency } from "../utils/money-utils";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { FIRE_SALE, failShutdown } from "../game/acquisition";
 import { ShutdownPuzzle } from "./shutdown-puzzle";
-import { askOpen, lastOpen } from "../home/seals";
+import { askOpen, lastOpen, resealOpen } from "../home/seals";
+import { watchNow } from "../state/agents.store";
 import { SealAsk } from "./seal-ask";
 import { cardAside } from "../game/ascension-hold";
 import { holdNow } from "../game/ascension-hold-now";
@@ -97,7 +98,8 @@ export function AscensionCard() {
   const onMap = useWorldStore.getState().playing;
   if (onMap && !sequenceDone(Date.now()))
     return sequenceProgress(Date.now()) <= 0 ? null : <Cinematic done={false} founderSpeaks={founderSpeaks} onSkip={() => { skipSequence(Date.now()); hushSwells(); }} />;
-  if (askOpen() || lastOpen()) sealing.current = true;
+  // (Or, with all ten open, by a run that kept its watch: the last, to be shut again. @see resealOpen)
+  if (askOpen() || lastOpen() || resealOpen(watchNow(), founder)) sealing.current = true;
   if (sealing.current)
     return <Cinematic done founderSpeaks={founderSpeaks}><SealAsk onLater={() => useAscensionUiStore.getState().later()} onDone={() => { sealing.current = false; sealed((k) => k + 1); }} /></Cinematic>;
   const likely = traitForecast(log, 1)[0];

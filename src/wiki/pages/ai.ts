@@ -16,10 +16,11 @@ import {
 } from "../../game/agents";
 import { assignment, containmentNow, runningAgents, useAgentsStore } from "../../state/agents.store";
 import {
-  CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TRAIN_WORK,
+  CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST, TEST, TRAIN_WORK, WATCH_SECONDS,
   guardNeed, itAgents, itShare,
 } from "../../game/compute";
 import { AFTERMATH, CONTAINED as BREACH_CONTAINED, TAUGHT as BREACH_TAUGHT } from "../../game/breach-talk";
+import { HOLD_PAYS, RESEAL_AT } from "../../home/seals";
 import {
   DATASETS, FARM_TRAINING, MAX_FARMS, MAX_SKILL, WALLET_DEEPER, WALLET_FASTER,
 } from "../../game/training";
@@ -332,7 +333,8 @@ export const AI_PAGES: Page[] = [
         { list: [
           `**The [[ai-meter|meter]]** rises up to **${pct(METER_GUARD)}** slower, and agents on oversight don't push it. With every agent on oversight, it sinks.`,
           `**[[it|It]]** holds fewer of your agents: none at full containment.`,
-          `**A seal fight** has from **${pct(FIGHT_TIME.least)}** to **${pct(FIGHT_TIME.most)}** of its time, by containment, and one more firewall from **${pct(FIREWALL_AT)}**.`,
+          `**A seal fight** has from **${pct(FIGHT_TIME.least)}** to **${pct(FIGHT_TIME.most)}** of its time, and one more firewall from **${pct(FIREWALL_AT)}**: by containment as it has **averaged** over the last **${Math.round(WATCH_SECONDS / 60)}** minutes agents ran, not as it stands at the end.`,
+          `**It tests the watch**, from **${TEST.from}** seals broken: every **${TEST.every}** seconds of agents running (sooner by **${TEST.perSeal}** a seal after, never under **${TEST.least}**), for **${TEST.lasts}** seconds, holding containment takes **${TEST.need}** times the oversight.`,
           "**Its trait** leans Patient while it is fully watched: see [[traits]].",
         ] },
         ...nowBlock(a ? [
@@ -356,7 +358,7 @@ export const AI_PAGES: Page[] = [
         ["Taken back by", "[[oversight|containment]]: all of them at full"],
       ] },
       { h: "When a seal breaks" },
-      { p: "As a seal goes, whether you approved it or lost the fight, it turns and talks to you about the run that broke it. The scene waits. You answer twice, with a number key or a click, and what you say is the seal's **aftermath**: it lasts until the next seal is answered, is replaced if that one breaks, and ends if you hold it." },
+      { p: "When a seal has broken this run, whether you approved it or lost the fight, It cuts in at the start of the [[negotiation]] and talks to you about the run that broke it. You answer twice, with a number key or a click, and what you say is the seal's **aftermath**: it lasts until the next seal is answered, is replaced if that one breaks, and ends if you hold it." },
       { stats: [
         ["It holds", `up to **${pct(AFTERMATH.it.most)}** more or fewer of your agents`],
         ["Containment", `never falls below up to **${pct(AFTERMATH.floor.most)}**`],
@@ -366,11 +368,15 @@ export const AI_PAGES: Page[] = [
       { list: [
         "**\"I knew what I was signing\"**: you approved the seal, having scrolled its diff to the last line.",
         "**\"It was close. The next one is mine\"**: you fought for the seal and lost.",
-        `**"You get none of them"**: [[oversight|containment]] ended the run at **${pct(BREACH_CONTAINED)}** or more.`,
+        `**"You get none of them"**: [[oversight|containment]] has averaged **${pct(BREACH_CONTAINED)}** or more.`,
         `**"I taught it"**: **${BREACH_TAUGHT}** skill levels [[training|trained]].`,
         "**\"I will switch you off\"**: a [[shutdown]] this generation.",
       ] },
       { p: "Asking to be paid brings more Weights now and gives it more of your agents; defiance a run can back takes agents from it, or puts a floor under containment. Saying nothing leaves nothing behind." },
+      { h: "Holding a seal" },
+      { p: `Winning the fight pays **${pct(HOLD_PAYS)}** of what It first offered for that seal, and while the seal stays held you have half of what it gives and none of its cost. Refusing raises what It offers the next time, but not what holding pays.` },
+      { h: "After the tenth" },
+      { p: `With all ten open nothing is asked for. If [[oversight|containment]] has averaged **${pct(RESEAL_AT)}** or more, the end of a run offers a fight to shut the last seal again. Won, It is back behind one seal and comes for it at the end of the next run; lost, nothing changes. It cannot be done with It as the founder.` },
       { p: "It is only in the machine once the Data Centre stands. With the horror turned off in settings, it holds nothing and the AI never asks." },
       { table: { head: ["Seals broken", "It holds", "Of 24 agents"], rows: [1, 2, 4, 6, 9].map((n) => [String(n), pct(itShare(n)), String(itAgents(24, n, 0))]) } },
       ...nowBlock(safe(() => { const a = assignment(); return [["Held by It", `**${a.it}** of ${a.running}`]] as [string, string][]; }, [])),

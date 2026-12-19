@@ -172,13 +172,15 @@ function seedSealRun(params: URLSearchParams): void {
   const pct = (name: string) => (params.has(name) ? Math.max(0, Math.min(100, Number(params.get(name)) || 0)) / 100 : null);
   const seal = params.has("seal") ? Math.max(1, Math.min(STAGES, Math.floor(Number(params.get("seal")) || 1))) : null;
   if (seal !== null) window.localStorage.setItem("home-breaches", String(seal - 1));
+  // (All ten open, and the last to be shut again: `reseal=1`, with `containment` for the watch kept.)
+  if (params.get("reseal") === "1") window.localStorage.setItem("home-breaches", String(STAGES));
   if (params.get("read") === "1") noteDiffRead(seal ?? breachCount() + 1);
   if (params.get("asked") === "1") window.localStorage.setItem("home-seal-asked", "1");
   const containment = pct("containment"), guard = pct("guard");
   if (containment !== null || guard !== null) {
     // (Oversight to hold it where it is put: as many agents as that takes, and half of one over, for the rounding.)
     const holds = Math.min(1, (Math.ceil((containment ?? 0) * guardNeed(FIXTURE_AGENTS)) + 0.5) / FIXTURE_AGENTS);
-    useAgentsStore.setState({ containment: containment ?? 0, guard: guard ?? (containment ? holds : 0), train: 0 });
+    useAgentsStore.setState({ containment: containment ?? 0, watch: containment ?? 0, guard: guard ?? (containment ? holds : 0), train: 0 });
   }
   const levels = Math.max(0, Math.floor(Number(params.get("skills")) || 0));
   if (levels > 0) {

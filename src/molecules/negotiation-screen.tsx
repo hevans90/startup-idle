@@ -27,7 +27,11 @@ import { useGenerationStore } from "../state/generation.store";
 import { useTalkStore } from "../state/talk.store";
 import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
+import { aftermathOf, breachBeats } from "../game/breach-talk";
+import { talkOwed, talkSettled } from "../game/breach-talk-now";
+import { sealAftermath } from "../home/seals";
 import { GlitchOut } from "./ascension-glitch-out";
+import { ItCutsIn } from "./it-cuts-in";
 import { AnswerRow, Dial, NatureSays, TrustBar, WeightsChange, endingColour, type Point } from "./negotiation-parts";
 
 /** The endings an Ascension closes on; any other a talk names ascends plainly. @see ascend */
@@ -148,7 +152,14 @@ const sameNature = (a: Nature | null, b: Nature | null) => a?.id === b?.id && a?
 export function NegotiationScreen() {
   const { state: s, from, trait, open } = useTalkStore();
   const talk = bookNow().talk;
+  // A SEAL BROKE THIS RUN: what came through it speaks first, and is answered; then the talk is the AI's. @see ItCutsIn
+  const [, settled] = useState(0);
+  const owed = open ? talkOwed() : null;
   if (!open || !s || !from || !trait || !talk) return null;
+  if (owed) {
+    return <ItCutsIn read={owed} onLater={() => { useTalkStore.getState().close(); useAscensionUiStore.getState().later(); }}
+      onDone={(picks) => { sealAftermath(aftermathOf(breachBeats(owed), picks)); talkSettled(); settled((k) => k + 1); }} />;
+  }
   return <Talking talk={talk} s={s} from={from} trait={trait} />;
 }
 

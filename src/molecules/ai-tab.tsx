@@ -12,7 +12,7 @@ import { ascensionWeights } from "../game/ascension";
 import { MODULES } from "../game/modules";
 import { breachCount, useHorrorOff } from "../home/breaches";
 import { useTicking } from "../hooks/use-ticking";
-import { assignment, sealsBroken } from "../state/agents.store";
+import { assignment, sealsBroken, testingNow } from "../state/agents.store";
 import { useAiTabStore, type AiView } from "../state/ai-tab.store";
 import { useGenerationStore } from "../state/generation.store";
 import { Badge, EntityGlitch, Stat, StatGrid, Tabs, entityGlitch, type TabItem } from "../ui/console";
@@ -46,10 +46,12 @@ export function AiTab() {
     </EntityGlitch>
   );
   const alert = a.it > 0;
+  // (And while it tests the watch, with agents running: said on its tab, wherever you are looking.)
+  const testing = !off && a.running > 0 && testingNow().on;
   const tabs: TabItem<AiView>[] = [
     { id: "datacentre", label: "Data Centre" },
     { id: "model", label: "The Model" },
-    { id: "it", label: itName, badge: alert ? <Badge tone="bad">{a.it}</Badge> : undefined },
+    { id: "it", label: itName, badge: testing ? <Badge tone="bad">Test</Badge> : alert ? <Badge tone="bad">{a.it}</Badge> : undefined },
   ];
   return (
     <div data-hint="ai-tab" className="flex flex-col gap-3 p-2 text-xs text-fg">

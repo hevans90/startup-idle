@@ -10,7 +10,7 @@ import { useInnovationStore } from "../state/innovation.store";
 import { agentsOpen, rackRoom, agentsAtWork } from "./agents";
 import {
   CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_MOST, IT_PUSH, IT_SHARE, METER_GUARD, PILOT_AGENTS, PILOT_COST,
-  assign, containTarget, fightFirewalls, fightTime, guardNeed, itAgents, itShare, meterGuard, meterPush, stepContainment,
+  TEST, WATCH_SECONDS, assign, containTarget, fightFirewalls, fightTime, guardNeed, itAgents, itShare, meterGuard, meterPush, stepContainment, stepWatch, testOf, testPeriod,
 } from "./compute";
 import { INHERITANCE } from "./machine";
 import { sealsChanged } from "../home/seals";
@@ -60,6 +60,49 @@ describe("what the agents are put to", () => {
     useAgentsStore.setState({ agents: 20, running: null, train: 0.25, guard: 0.25 });
     expect(runningAgents()).toBe(20);
     expect(workingAgents()).toBe(10);
+  });
+});
+
+describe("the watch kept, and its tests", () => {
+  test("the watch follows containment slowly: a minute at full is little, an hour is nearly all", () => {
+    expect(stepWatch(0, 1, 90)).toBeLessThan(0.1);
+    expect(stepWatch(0, 1, WATCH_SECONDS)).toBeCloseTo(1 - Math.exp(-1), 9);
+    expect(stepWatch(0, 1, 3600)).toBeGreaterThan(0.98);
+    expect(stepWatch(0.6, 0.6, 500)).toBeCloseTo(0.6, 9);
+    expect(stepWatch(1, 0, WATCH_SECONDS)).toBeCloseTo(Math.exp(-1), 9);
+  });
+
+  test("it tests the watch from three seals, for a while at the end of each period, sooner with more seals", () => {
+    expect(testOf(10_000, TEST.from - 1)).toEqual({ on: false, left: Infinity });
+    const p = testPeriod(TEST.from);
+    expect(p).toBe(TEST.every);
+    expect(testOf(0, TEST.from)).toEqual({ on: false, left: p - TEST.lasts });
+    expect(testOf(p - TEST.lasts, TEST.from)).toEqual({ on: true, left: TEST.lasts });
+    expect(testOf(p - 1, TEST.from)).toEqual({ on: true, left: 1 });
+    expect(testOf(p, TEST.from).on).toBe(false);
+    expect(testPeriod(10)).toBeLessThan(p);
+    expect(testPeriod(99)).toBe(TEST.least);
+  });
+
+  test("tested, holding it takes twice the oversight, and never more agents than there are", () => {
+    expect(guardNeed(20, true)).toBe(guardNeed(20) * TEST.need);
+    expect(guardNeed(2, true)).toBeLessThanOrEqual(2);
+    expect(containTarget(4, 20, true)).toBe(0.5);
+    expect(containTarget(4, 20)).toBe(1);
+  });
+
+  test("the store keeps both, while agents run: the watch rises with containment, and a test pulls it down", () => {
+    map(["datacentre"], 2);
+    breaches(4);
+    useAgentsStore.setState({ agents: 20, running: null, train: 0, guard: 0.2, containment: 1, watch: 0, testClock: 0 });
+    useAgentsStore.getState().step(60);
+    const { watch, testClock } = useAgentsStore.getState();
+    expect(watch).toBeGreaterThan(0); expect(watch).toBeLessThan(0.1);
+    expect(testClock).toBe(60);
+    // (Into a test: the same four agents are no longer enough, and containment falls.)
+    useAgentsStore.setState({ testClock: testPeriod(4) - TEST.lasts });
+    useAgentsStore.getState().step(30);
+    expect(useAgentsStore.getState().containment).toBeLessThan(1);
   });
 });
 

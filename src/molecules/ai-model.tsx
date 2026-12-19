@@ -11,7 +11,7 @@ import { twMerge } from "tailwind-merge";
 
 import { agentBonus, agentsOpen, dataCentreBuilt } from "../game/agents";
 import { meterMovers, meterStatus, perMinute } from "../game/ai-stages";
-import { GUARD_SHARE, IT_PUSH, SHARE_STEP, guardNeed, itShare } from "../game/compute";
+import { GUARD_SHARE, IT_PUSH, SHARE_STEP, itShare } from "../game/compute";
 import { TRUTH_CAP, TRUTH_JUMP, TRUTH_RUN, TRUTH_SPEED, groundTruth } from "../game/ground-truth";
 import { notable } from "../game/machine";
 import { natureName, natureNow } from "../game/natures";
@@ -20,7 +20,7 @@ import { DATASETS, MAX_SKILL } from "../game/training";
 import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
 import { QuestDossier } from "../quest-ui/arc";
-import { assignment, sealsBroken, useAgentsStore, workingAgents } from "../state/agents.store";
+import { assignment, guardNeedNow, sealsBroken, useAgentsStore, workingAgents } from "../state/agents.store";
 import { LATTICE_AT, meterRate, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useAiTabStore } from "../state/ai-tab.store";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
@@ -141,8 +141,10 @@ function Split() {
   const driving = useAiDriving();
   const setView = useAiTabStore((s) => s.setView);
   const a = assignment();
-  const need = guardNeed(a.running);
+  const need = guardNeedNow();
   const rate = meterRate();
+  // (Before the Data Centre there is nothing to watch: no meter moving, and It not in the machine.)
+  const watching = dataCentreBuilt();
   const boost = Math.round((agentBonus(workingAgents()) - 1) * 100);
   const pct = (n: number) => `${Math.round(n * 100)}%`;
   const help = "Of the agents powered up: some train, some watch, and the rest work. What It holds comes off the top.";
@@ -164,8 +166,10 @@ function Split() {
           help={<p>Agents at work add to all income. Every agent not training, watching or held by It works.</p>} />
         <Row label="Training" labelClass={PARTS[1].text} value={<><b>{a.train}</b>{a.train > 0 && !curriculum ? " · no dataset" : ""}</>}
           help={<p>Training agents work through the dataset chosen in the curriculum below.</p>} />
-        <Row label="Oversight" labelClass={PARTS[2].text} value={<><b>{a.guard}</b> of {need} · contained {pct(containment)}</>}
-          help={<p>Containment holds at 100% with {pct(GUARD_SHARE)} of the agents powered up on oversight. It slows the AI meter by up to half.</p>} />
+        {watching && (
+          <Row label="Oversight" labelClass={PARTS[2].text} value={<><b>{a.guard}</b> of {need} · contained {pct(containment)}</>}
+            help={<><p>Containment holds at 100% with {pct(GUARD_SHARE)} of the agents powered up on oversight. It slows the AI meter by up to half.</p><p>Time spent fully contained counts as time held back: it leans what the AI becomes toward Patient.</p></>} />
+        )}
         {(a.it > 0 || itShare(sealsBroken()) > 0) && (
           <Row label="Held by It" labelClass={PARTS[3].text} valueClass={a.it > 0 ? "text-bad" : undefined} value={<b>{a.it}</b>}
             help={(
@@ -184,11 +188,15 @@ function Split() {
           <b>{pct(train)}</b>
         </label>
         <Slider id="split-train" label="Share of agents on training" tone="ai" min={0} max={1} step={SHARE_STEP} value={train} disabled={driving} onChange={(v) => setSplit({ train: v })} className="w-full" />
-        <label className="flex justify-between tabular-nums" htmlFor="split-guard">
-          <span className="text-fg-muted">Share on oversight</span>
-          <b>{pct(guard)}</b>
-        </label>
-        <Slider id="split-guard" label="Share of agents on oversight" tone="ai" min={0} max={1} step={SHARE_STEP} value={guard} disabled={driving} onChange={(v) => setSplit({ guard: v })} className="w-full" />
+        {watching && (
+          <>
+            <label className="flex justify-between tabular-nums" htmlFor="split-guard">
+              <span className="text-fg-muted">Share on oversight</span>
+              <b>{pct(guard)}</b>
+            </label>
+            <Slider id="split-guard" label="Share of agents on oversight" tone="ai" min={0} max={1} step={SHARE_STEP} value={guard} disabled={driving} onChange={(v) => setSplit({ guard: v })} className="w-full" />
+          </>
+        )}
       </div>
     </Panel>
   );

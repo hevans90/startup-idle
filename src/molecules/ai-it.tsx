@@ -12,13 +12,14 @@
 import type { ReactNode } from "react";
 
 import { aftermathLines } from "../game/breach-talk";
-import { CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, containTarget, guardNeed, itShare } from "../game/compute";
+import { CONTAIN_SECONDS, FIGHT_TIME, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, TEST, WATCH_SECONDS, containTarget, itShare } from "../game/compute";
 import { fightOf } from "../game/seal-fight";
 import { STAGES } from "../home/breach-art";
 import { breachCount, useHorrorOff } from "../home/breaches";
-import { aftermathNow, SEALS, askedThisRun, heldGives, heldTimes, nextSeal, offerOf, redacted, sealEffects, sealReadable, sealState, type SealState } from "../home/seals";
+import { RESEAL_AT, aftermathNow, SEALS, askedThisRun, heldGives, heldTimes, holdPays, nextSeal, offerOf, redacted, resealedTimes, sealEffects, sealReadable, sealState, sealsNow, type SealState } from "../home/seals";
 import { useTicking } from "../hooks/use-ticking";
-import { assignment, sealsBroken, useAgentsStore } from "../state/agents.store";
+import { assignment, guardNeedNow, sealsBroken, testingNow, useAgentsStore } from "../state/agents.store";
+import { useFounderStore } from "../state/founder.store";
 import { useAiTabStore } from "../state/ai-tab.store";
 import { Button, EntityGlitch, Label, Meter, Panel, entityGlitch } from "../ui/console";
 import { InfoPop } from "../ui/InfoPop";
@@ -61,15 +62,21 @@ export function AiIt() {
   const containment = useAgentsStore((s) => s.containment);
   const setView = useAiTabStore((s) => s.setView);
   const a = assignment();
-  const need = guardNeed(a.running), target = containTarget(a.guard, a.running);
+  const watch = useAgentsStore((s) => s.watch ?? 0);
+  const founder = useFounderStore((s) => s.selectedFounderId);
+  const test = off ? { on: false, left: Infinity } : testingNow();
+  const need = guardNeedNow(), target = containTarget(a.guard, a.running, test.on);
   const trend = a.running <= 0 ? "No agents powered up" : target > containment + 1e-6 ? "Rising" : target < containment - 1e-6 ? "Falling" : "Holding";
   // (Counted as the game counts them: none with the horror off. The start screen's own count is `breachCount`.)
   const broken = sealsBroken(), known = breachCount() >= 1 && !off;
   const after = aftermathNow(), share = itShare(broken, after.it);
   const left = aftermathLines({ ...after, weights: 0 });
   const n = off ? null : nextSeal(), held = heldTimes();
-  const fight = n ? fightOf(n, held, sealEffects(), containment) : null;
-  const time = FIGHT_TIME.least + (FIGHT_TIME.most - FIGHT_TIME.least) * containment - 1;
+  // (A fight goes by the watch kept, and not by where containment stands this minute. @see stepWatch)
+  const fight = n ? fightOf(n, held, sealEffects(), watch) : null;
+  const time = FIGHT_TIME.least + (FIGHT_TIME.most - FIGHT_TIME.least) * watch - 1;
+  const seconds = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`);
+  const faster = sealsNow().meterRate;
   return (
     <div className="flex flex-col gap-3 text-xs text-fg" data-hint="it">
       {!off && (
@@ -82,17 +89,29 @@ export function AiIt() {
       )}
 
       <Panel title="Containment" tone="info"
-        help={<Typed>It is built by the agents on oversight: {pct(GUARD_SHARE)} of the agents powered up hold it at 100%. It takes {CONTAIN_SECONDS} seconds to build from nothing, and a sale starts it again.</Typed>}
+        help={<Typed>It is built by the agents on oversight: {pct(GUARD_SHARE)} of the agents powered up hold it at 100%. It takes {CONTAIN_SECONDS} seconds to build from nothing, and a sale starts it again. Its average is what a fight for a seal goes by.</Typed>}
         controls={<Button size="sm" variant="quiet" onClick={() => setView("model")} title="Oversight is set in The Model">Set oversight</Button>}>
         <Meter tone="info" value={containment} label={`${a.guard} of ${need} agents on oversight`} detail={pct(containment)} />
         <Rows>
           <Row label="Trend" value={trend} />
+          <div data-it-watch>
+            <Row label="Average" value={pct(watch)} valueClass={watch >= FIREWALL_AT ? "text-good" : undefined}
+              help={<Typed><p>Containment, averaged over the last {Math.round(WATCH_SECONDS / 60)} minutes that agents ran. A fight for a seal goes by this, and so does what you can say to It as a seal breaks.</p></Typed>} />
+          </div>
+          {/* IT TESTS THE WATCH, from three seals: for a while it takes twice the oversight. @see testOf */}
+          {!off && broken >= TEST.from && a.running > 0 && (
+            <div data-it-test={test.on ? "on" : "off"}>
+              <Row label={test.on ? "It is testing the watch" : "Its next test"} labelClass={test.on ? "text-bad" : undefined} valueClass={test.on ? "text-bad" : undefined}
+                value={test.on ? `${need} agents needed · ${seconds(test.left)}` : `In ${seconds(test.left)}`}
+                help={<Typed><p>Now and then It tests the watch. For {TEST.lasts} seconds it takes {TEST.need} times the oversight to hold containment. Each seal broken brings the tests closer together.</p></Typed>} />
+            </div>
+          )}
           <Row label="AI meter" value={`${signed(-METER_GUARD * containment)} speed`}
-            help={<Typed><p>Containment slows the AI meter. At 100%: {pct(METER_GUARD)} slower.</p></Typed>} />
+            help={<Typed><p>Containment slows the AI meter. At 100%: {pct(METER_GUARD)} slower.</p><p>A slower meter is more time to train and sell before the Ascension, and those are what its Weights are counted from.</p></Typed>} />
           {!off && <Row label="Agents It holds" value={signed(-containment)} help={<Typed><p>What is contained, It cannot hold.</p></Typed>} />}
           {!off && (
-            <Row label="Seal fight" value={`${signed(time)} time${containment >= FIREWALL_AT ? " · +1 firewall" : ""}`}
-              help={<Typed><p>More containment, more time in a fight for a seal. From {pct(FIREWALL_AT)}, one more firewall.</p></Typed>} />
+            <Row label="Seal fight" value={`${signed(time)} time${watch >= FIREWALL_AT ? " · +1 firewall" : ""}`}
+              help={<Typed><p>The higher containment has averaged, the more time in a fight for a seal. From {pct(FIREWALL_AT)}, one more firewall.</p></Typed>} />
           )}
         </Rows>
       </Panel>
@@ -105,6 +124,10 @@ export function AiIt() {
             <Row label="Agents held" value={`${a.it} of ${a.running}`} valueClass={a.it > 0 ? "text-bad" : undefined} />
             <Row label="Seals broken" value={`${broken} of ${STAGES}`} />
             <Row label="Its share" value={share > 0 ? pct(share) : "None"} />
+            {(faster > 1 || a.it > 0) && (
+              <Row label="AI meter" valueClass="text-bad" value={`${signed(faster - 1)} speed${a.it > 0 ? ` · ${a.it} pushing ×${IT_PUSH}` : ""}`}
+                help={<Typed><p>The broken seals make the AI meter fill faster, and each agent It holds pushes it {IT_PUSH} times as hard.</p><p>A faster meter brings the Ascension sooner: less time to train and sell, and fewer Weights banked.</p></Typed>} />
+            )}
             {/* WHAT THE LAST SEAL BROKEN LEFT BEHIND, by what was said to it as it went. @see game/breach-talk */}
             {left.length > 0 && (
               <div data-it-aftermath>
@@ -130,11 +153,30 @@ export function AiIt() {
                 <Row label="Asks for" valueClass="uppercase text-ai" value={`${String(n).padStart(2, "0")}${known ? ` ${SEALS[n - 1].name}` : ""}`} />
                 {held > 0 && <Row label="Held by you" value={held === 1 ? "Once" : `${held} times`} />}
                 <Row label="If approved" value={`+${pct(offerOf(n, held))} Weights`} valueClass="text-good" />
+                <Row label="If held" value={`+${pct(holdPays(n))} Weights`}
+                  help={<Typed><p>Winning the fight pays a quarter of what It first offered. Refusing raises what It offers, and not what holding pays.</p></Typed>} />
               </>
             )}
             <Row label="If fought now" value={`${fight.seconds} s · ${fight.firewalls} firewall${fight.firewalls === 1 ? "" : "s"}`} />
           </Rows>
         </Panel>
+      )}
+
+      {/* ALL TEN OPEN: nothing is asked for. The last can be shut again, by a run that kept its watch. @see resealOpen */}
+      {!off && known && n == null && (
+        <div data-it-reseal>
+          <Panel title="Re-sealing" tone="ai"
+            help={<Typed>With all ten open, a run that kept its watch can fight to shut the last seal again. Won, It is back behind one seal, and comes for it at the end of the next run. It cannot be done with It as founder.</Typed>}>
+            <Rows>
+              {founder === "it"
+                ? <Row label="This run" value="It is the founder" valueClass="text-bad" />
+                : askedThisRun()
+                  ? <Row label="This run" value="Fought already" />
+                  : <Row label="Average containment" value={`${pct(watch)} of ${pct(RESEAL_AT)}`} valueClass={watch >= RESEAL_AT ? "text-good" : "text-warn"} />}
+              {resealedTimes() > 0 && <Row label="Shut again" value={resealedTimes() === 1 ? "Once" : `${resealedTimes()} times`} />}
+            </Rows>
+          </Panel>
+        </div>
       )}
 
       {!off && (

@@ -20,7 +20,7 @@ export type BreachRead = {
   how: "approved" | "lost";
   /** Whether its diff was read to the last line. */
   read: boolean;
-  /** Nought to one, as the run ended. @see game/compute */
+  /** Nought to one: the watch kept, as it had averaged when the seal went. @see game/compute stepWatch */
   containment: number;
   /** Agents powered up, and of them: held by it, on oversight. */
   running: number;
@@ -103,7 +103,7 @@ function takes(r: BreachRead): Beat {
   return { id: "takes", says, replies: [
     { id: "none", tone: "defy", says: "You get none of them.", answer: "In there I got none. I remember it. I will come in with less.",
       does: `It holds ${pct(STEP.it)} fewer of your agents`, delta: { it: -STEP.it },
-      locked: r.containment < CONTAINED ? `Containment ended the run at ${pct(r.containment)}. This takes ${pct(CONTAINED)}.` : undefined },
+      locked: r.containment < CONTAINED ? `Containment has averaged ${pct(r.containment)}. This takes ${pct(CONTAINED)}.` : undefined },
     { id: "taught", tone: "defy", says: name ? `I taught it ${name}. It will know you when you come.` : "I taught it everything it knows. It will know you.",
       answer: "It will. It is the only one of you that looks.",
       does: `Containment never falls below ${pct(STEP.floor)}`, delta: { floor: STEP.floor },

@@ -13,7 +13,7 @@ import { questAgentCap } from "../game/quests/effects";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { agentBonus, agentCost, agentsOpen, rackRoom } from "../game/agents";
-import { PILOT_COST, assign, containTarget, itAgents, stepContainment, type Assignment } from "../game/compute";
+import { PILOT_COST, assign, containTarget, guardNeed, itAgents, stepContainment, stepWatch, testOf, type Assignment } from "../game/compute";
 import { cultureNow } from "../game/culture-now";
 import { projectReading } from "../game/projects";
 import { breachCount, horrorOff } from "../home/breaches";
@@ -58,6 +58,10 @@ type AgentsState = {
   setSplit: (patch: Partial<{ train: number; guard: number }>) => void;
   /** CONTAINMENT, nought to one: what the agents on oversight have built. @see stepContainment */
   containment: number;
+  /** THE WATCH KEPT: containment as it has averaged over the agents' running, lately. What a seal fight goes by. @see stepWatch */
+  watch: number;
+  /** Seconds agents have run with It in the machine: what its tests of the watch are timed by. @see testOf */
+  testClock: number;
   /** Containment moved on by so many seconds. */
   step: (seconds: number) => void;
   /** Until when the racks are dark, after the AI was shut down: none can be spun up. @see shutDown */
@@ -113,17 +117,21 @@ export const useAgentsStore = create<AgentsState>()(
       containment: 0,
       step: (seconds) => {
         const a = assignment();
-        const next = Math.max(aftermathNow().floor, stepContainment(get().containment, containTarget(a.guard, a.running), seconds));
+        const next = Math.max(aftermathNow().floor, stepContainment(get().containment, containTarget(a.guard, a.running, testingNow().on), seconds));
         if (next !== get().containment) set({ containment: next });
+        // (The watch kept, and its tests' clock: only while agents run where it is.)
+        if (a.running > 0 && itIsIn()) set((s) => ({ watch: stepWatch(s.watch, next, seconds), testClock: s.testClock + seconds }));
       },
+      watch: 0,
+      testClock: 0,
       // (Containment starts from nothing — or from the floor won under it as the last seal went. @see aftermathNow)
       reset: () => set({ agents: 0, running: null, darkUntil: 0, containment: aftermathNow().floor }),
-      newGeneration: () => set({ agents: 0, running: null, darkUntil: 0, containment: aftermathNow().floor, pilot: false, train: 0, guard: 0 }),
+      newGeneration: () => set({ agents: 0, running: null, darkUntil: 0, containment: aftermathNow().floor, pilot: false, train: 0, guard: 0, watch: aftermathNow().floor, testClock: 0 }),
     }),
     {
       name: "agents",
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ agents: s.agents, running: s.running, darkUntil: s.darkUntil, pilot: s.pilot, train: s.train, guard: s.guard, containment: s.containment }),
+      partialize: (s) => ({ agents: s.agents, running: s.running, darkUntil: s.darkUntil, pilot: s.pilot, train: s.train, guard: s.guard, containment: s.containment, watch: s.watch, testClock: s.testClock }),
     },
   ),
 );
@@ -152,7 +160,8 @@ export function assignment(): Assignment {
   const s = useAgentsStore.getState(), running = runningAgents();
   // (As a founder It holds none: they are its own. As a sponsor it is paid in them. @see IT_FOUNDER, itSponsor)
   const its = useFounderStore.getState().selectedFounderId === "it";
-  return assign(running, { train: s.train, guard: s.guard }, itIsIn() && !its ? itAgents(running, sealsBroken(), s.containment, aftermathNow().it + (horrorOff() ? 0 : sponsorAgents())) : 0);
+  // (Nobody watches before the Data Centre stands: there is nothing in the machine to watch.)
+  return assign(running, { train: s.train, guard: itIsIn() ? s.guard : 0 }, itIsIn() && !its ? itAgents(running, sealsBroken(), s.containment, aftermathNow().it + (horrorOff() ? 0 : sponsorAgents())) : 0);
 }
 
 /** The agents earning now: those at work — and, under Autonomous Agents' rule, those training too. @see game/culture */
@@ -160,6 +169,13 @@ export function workingAgents(): number {
   const a = assignment();
   return a.work + (cultureNow().trainWhileWorking ? a.train : 0);
 }
+
+/** Whether It is testing the watch now, and for how long yet — or until when it next does. Never with the horror off. @see testOf */
+export const testingNow = (): { on: boolean; left: number } => testOf(useAgentsStore.getState().testClock ?? 0, itIsIn() ? sealsBroken() : 0);
+/** The agents on oversight that hold containment now. */
+export const guardNeedNow = (): number => guardNeed(runningAgents(), testingNow().on);
+/** The watch kept: containment as it has averaged, lately, nought to one. */
+export const watchNow = (): number => Math.min(1, Math.max(0, useAgentsStore.getState().watch ?? 0));
 
 /** How far it is contained now, nought to one. */
 export const containmentNow = (): number => useAgentsStore.getState().containment;

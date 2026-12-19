@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { STAGES } from "./breach-art";
-import { HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
+import { HOLD_PAYS, RESEAL_AT, allOpen, holdPays, resealOpen, resealPassed, resealedTimes, sealResealed, HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
 
 const store = new Map<string, string>();
 const real = globalThis.window;
@@ -46,6 +46,30 @@ describe("the ten seals", () => {
     expect(offerOf(9, 99)).toBe(OFFER.most);
   });
 
+  test("holding pays a part of what was first offered, however often it has been refused", () => {
+    broken(3);
+    const first = offerOf(4, 0);
+    for (let k = 0; k < 6; k++) { sealHeld(4); expect(offerNow()).toBeCloseTo(first * HOLD_PAYS, 2); runOver(); }
+    expect(offerOf(4)).toBeGreaterThan(first);
+    expect(holdPays(4)).toBe(first * HOLD_PAYS);
+  });
+
+  test("all ten open: the last can be shut again by a run that kept its watch, once a run, and never by It as founder", () => {
+    broken(STAGES - 1);
+    expect(allOpen()).toBe(false); expect(resealOpen(1, "hustler")).toBe(false);
+    broken(STAGES);
+    expect(allOpen()).toBe(true);
+    expect(resealOpen(RESEAL_AT - 0.01, "hustler")).toBe(false);
+    expect(resealOpen(RESEAL_AT, "it")).toBe(false);
+    expect(resealOpen(RESEAL_AT, "hustler")).toBe(true);
+    resealPassed();
+    expect(resealOpen(1, "hustler")).toBe(false);
+    runOver();
+    expect(resealOpen(1, "hustler")).toBe(true);
+    sealResealed();
+    expect(resealedTimes()).toBe(1); expect(askedThisRun()).toBe(true);
+  });
+
   test("what is in force: nothing with none broken; each broken seal's benefit and its cost; a held one's benefit in part and none of its cost", () => {
     expect(sealEffects(0, false)).toEqual(NO_EFFECTS);
     expect(sealEffects(1, false)).toEqual(NO_EFFECTS);
@@ -60,7 +84,7 @@ describe("the ten seals", () => {
   });
 
   test("what is said of a seal is written from its numbers: whole sentences, the amount in them, and \"another\" where an earlier seal changed the same thing", () => {
-    expect(SEALS[1].benefit).toBe("AI agents cost 20% less."); expect(SEALS[1].cost).toBe("The AI meter fills 20% faster.");
+    expect(SEALS[1].benefit).toBe("AI agents cost 20% less."); expect(SEALS[1].cost).toBe("The AI meter fills 20% faster: less time to train and sell before each Ascension.");
     expect(SEALS[6].benefit).toBe("AI agents cost another 30% less."); expect(SEALS[6].cost).toBe("When you fight to hold a seal, you have one firewall fewer.");
     expect(heldGives(2)).toBe("AI agents cost 10% less."); expect(heldGives(9)).toBe("Staff earn 25% more money.");
     for (const s of SEALS) for (const t of [s.benefit, s.cost]) if (t) expect(t).toMatch(/^[A-Z].*\.$/);
@@ -76,6 +100,6 @@ describe("the ten seals", () => {
     expect(diffRead(4)).toBe(false);
     noteDiffRead(4); noteDiffRead(7); noteDiffRead(4);
     expect(diffRead(4)).toBe(true); expect(diffRead(5)).toBe(false); expect(diffsRead()).toBe(2);
-    expect(SEAL_KEYS.length).toBe(7);
+    expect(SEAL_KEYS.length).toBe(9);
   });
 });

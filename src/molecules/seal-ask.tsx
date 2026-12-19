@@ -11,14 +11,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { sfx } from "../audio/sound";
-import { aftermathOf, breachBeats, type BreachRead } from "../game/breach-talk";
-import { breachReadNow } from "../game/breach-talk-now";
+import { NO_AFTERMATH } from "../game/breach-talk";
+import { breachReadNow, oweTalk } from "../game/breach-talk-now";
 import { fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
-import { nextBreach, wallRecord } from "../home/breaches";
+import { nextBreach, resealLast, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
-import { diffRead, heldGives, heldTimes, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealTaken, HOLD_PAYS, redacted } from "../home/seals";
-import { containmentNow } from "../state/agents.store";
+import { diffRead, heldGives, heldTimes, holdPays, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, resealPassed, resealedTimes, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealResealed, sealTaken, redacted } from "../home/seals";
+import { watchNow } from "../state/agents.store";
 import { FIREWALL_AT, fightTime } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
@@ -49,14 +49,16 @@ function diffOf(n: number, really: string): { text: string; kind: "add" | "del" 
 export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Ascension does. */ onLater: () => void; /** Answered, and whatever followed is over. */ onDone: () => void }) {
   // WHICH SEAL, fixed when it asks: breaking it moves the count on, and this is still that seal's.
   const [n] = useState(() => nextSeal() ?? STAGES);
-  const seal = sealOf(n), last = n >= STAGES, held = heldTimes();
-  const [mode, setMode] = useState<"ask" | "fight" | "breach" | "won">("ask");
+  // ALL TEN OPEN: nothing is asked for. The last is fought for the other way — to shut it again. @see resealOpen
+  const [reseal] = useState(() => nextSeal() == null);
+  const seal = sealOf(n), last = n >= STAGES, held = reseal ? resealedTimes() : heldTimes();
+  const [mode, setMode] = useState<"ask" | "fight" | "breach" | "won" | "stays">("ask");
   const [read, setRead] = useState(() => diffRead(n));
   const [stage, setStage] = useState<number | null>(null);
   const [seen, setSeen] = useState(false);
   const rows = useMemo(() => diffOf(n, seal.really), [n, seal.really]);
-  // WHAT THE RUN BRINGS TO IT: its containment, as it stood when it asked. @see game/compute
-  const [contained] = useState(() => containmentNow());
+  // WHAT THE RUN BRINGS TO IT: the watch it kept — containment as it has averaged, and not as it stands this minute. @see stepWatch
+  const [contained] = useState(() => watchNow());
   const fight = useMemo(() => fightOf(n, held, sealEffects(), contained), [n, held, contained]);
   const root = useRef<HTMLElement | null>(null);
   useEffect(() => { root.current = document.getElementById("root"); }, []);
@@ -66,26 +68,62 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
    * BROKEN: the breach is played, and counted. In it, it talks of the run — read here, before the seal is counted —
    * and what is answered is the seal's aftermath, kept when the scene is over. @see game/breach-talk
    */
-  const [talk, setTalk] = useState<BreachRead | null>(null);
-  const said = useRef<string[]>([]);
-  const breach = (how: BreachRead["how"]) => { noteSealBy(n, founder, useGenerationStore.getState().generation); setTalk(breachReadNow(n, how)); setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
-  const broken = () => { if (talk) sealAftermath(aftermathOf(breachBeats(talk), said.current)); onDone(); };
+  // (What it has to say of the run is kept, and said in the negotiation: one talk, and not two. What the seal before left behind is over.)
+  const breach = (how: "approved" | "lost") => { noteSealBy(n, founder, useGenerationStore.getState().generation); oweTalk(breachReadNow(n, how)); sealAftermath(NO_AFTERMATH); setSeen(wallRecord().most >= n); setStage(nextBreach()); setMode("breach"); };
   const approve = () => { sealApproved(n); breach("approved"); };
   const fought = (ok: boolean) => {
+    // SHUT AGAIN, or not: nothing breaks either way.
+    if (reseal) { if (ok) { resealLast(); sealResealed(); sfx("confirm"); setMode("won"); } else { resealPassed(); setMode("stays"); } return; }
     if (ok) { sealHeld(n); if (last) noteLastWon(); sfx("confirm"); setMode("won"); return; }
     sealTaken(); breach("lost");
   };
-  useEffect(() => { if (mode !== "won") return; const id = window.setTimeout(onDone, 5200); return () => window.clearTimeout(id); }, [mode, onDone]);
+  useEffect(() => { if (mode !== "won" && mode !== "stays") return; const id = window.setTimeout(onDone, 5200); return () => window.clearTimeout(id); }, [mode, onDone]);
 
   if (mode === "fight") return <ShutdownPuzzle fight={fight} onDone={fought} />;
   if (mode === "breach" && stage != null) {
     const warns = aiWarning(stage).tear;
     return createPortal(isCalm()
-      ? <WallStill stage={stage} warns={warns} name={founder} talk={talk} onSaid={(p) => { said.current = p; }} onDone={broken} />
-      : <WallBreach seen={seen} shake={root} stage={stage} warns={warns} name={founder} talk={talk} onSaid={(p) => { said.current = p; }} onDone={broken} />, document.body);
+      ? <WallStill stage={stage} warns={warns} name={founder} onDone={onDone} />
+      : <WallBreach seen={seen} shake={root} stage={stage} warns={warns} name={founder} onDone={onDone} />, document.body);
   }
 
   const rise = (k: number) => ({ animationDelay: `${0.15 + k * 0.16}s` });
+  if (reseal && (mode === "won" || mode === "stays")) {
+    const shut = mode === "won";
+    return (
+      <Shell>
+        <p className="asc-rise font-display text-xs uppercase tracking-[0.3em]" style={{ ...rise(0), color: "var(--asc-hot)" }}>Seal {String(n).padStart(2, "0")} · {seal.name}</p>
+        <h2 className="asc-rise mt-2 font-display text-3xl uppercase tracking-[0.08em] text-white md:text-5xl" style={rise(1)}>{shut ? "Sealed again." : "It stays out."}</h2>
+        <p className="asc-rise mt-4 max-w-2xl text-base italic md:text-lg" style={rise(2)}>{shut ? "“One. You put one back. I know where it is.”" : "“You tried the door. I was holding it.”"}</p>
+        <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>{shut ? `It is behind 1 of ${STAGES} seals. At the end of the next run it comes for the last one again.` : "Nothing changes. You can try again at the end of the next run."}</p>
+      </Shell>
+    );
+  }
+  if (reseal) {
+    return (
+      <Shell>
+        <p className="asc-rise flex items-center gap-2 font-display text-xs uppercase tracking-[0.3em]" style={{ ...rise(0), color: "var(--asc-hot)" }}>
+          <span aria-hidden className="asc-blink inline-block h-3 w-2" style={{ background: "var(--asc-hot)" }} />
+          All {STAGES} seals are open{held > 0 && ` · shut again ${held === 1 ? "once" : `${held} times`}`}
+        </p>
+        <div className="asc-rise asc-chroma mt-2 text-white" style={rise(1)}>
+          <Text as="h2" mode="decipher" delay={SETTLE} text="You kept your watch." className="font-display text-3xl uppercase tracking-[0.08em] md:text-5xl" />
+        </div>
+        <div className="asc-rise mt-3 max-w-2xl" style={rise(2)}>
+          <Text as="p" mode="sequence" delay={SETTLE + 0.5} text="“There is a door behind me. You have been looking at it all run.”" className="text-base italic md:text-lg" />
+        </div>
+        <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Win, and the last seal is shut again. Lose, and nothing changes.</p>
+        <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
+          Containment has averaged {Math.round(contained * 100)}%. You have {fight.seconds} seconds and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}.
+        </p>
+        <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
+          <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
+          <Choice confirm onPick={() => { resealPassed(); onDone(); }} title="Leave all ten open this run, and go on to the Ascension.">Leave it out</Choice>
+          <Choice kind="risk" confirm onPick={() => setMode("fight")} title="Fight on the shutdown's board, with every rule it has. Win, and It is back behind one seal.">Fight to re-seal</Choice>
+        </div>
+      </Shell>
+    );
+  }
   if (mode === "won") {
     return (
       <Shell>
@@ -95,7 +133,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
           {last ? "“You will be back. So will I.”" : "“That is all right. I will ask again. I will offer more.”"}
         </p>
         <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>
-          This Ascension banks {pct(offerOf(n, held) * HOLD_PAYS)} Weights.{!last && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
+          This Ascension banks {pct(holdPays(n))} Weights.{!last && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
         </p>
       </Shell>
     );
@@ -148,7 +186,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       )}
       {/* WHAT YOU BRING TO THE FIGHT: the run's containment. @see fightOf */}
       <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
-        Containment is at {Math.round(contained * 100)}%. If you fight, you have {fight.seconds} seconds ({fightTime(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightTime(contained) - 1) * 100))}%) and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
+        Containment has averaged {Math.round(contained * 100)}%. If you fight, you have {fight.seconds} seconds ({fightTime(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightTime(contained) - 1) * 100))}%) and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
       </p>
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
       <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
