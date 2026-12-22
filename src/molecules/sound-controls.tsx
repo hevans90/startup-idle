@@ -6,7 +6,8 @@ import { Field, Slider, Toggle } from "../ui/console";
 /**
  * The game's sound — on or off and how loud, then each part's share: the
  * game's effects, the interface, the town's ambience (dimmed while it is off);
- * and whether the interface ticks under the pointer. @see audio/sound
+ * the music, and whether it plays; and whether the interface ticks under the
+ * pointer. @see audio/sound, audio/music
  */
 export const SoundControls = () => {
   const g = useGlobalSettingsStore();
@@ -27,6 +28,12 @@ export const SoundControls = () => {
       {bus("effects", "Effects", () => sfx("build"))}
       {bus("interface", "Interface", () => sfx("confirm"))}
       {bus("ambience", "Ambience")}
+      <Field label="Music" className={twMerge("pl-3", g.muted && "opacity-50")}>
+        <span className="flex items-center gap-3">
+          <Slider label="Music volume" value={g.music} disabled={g.muted || !g.musicOn} onChange={(v) => set({ music: v })} />
+          <Toggle label="Music" on={g.musicOn} disabled={g.muted} onChange={(on) => set({ musicOn: on })} />
+        </span>
+      </Field>
       {/* A part of the sound, indented and dimmed with the parts above. */}
       <Field label="Tick on hover" className={twMerge("pl-3", g.muted && "opacity-50")}>
         <Toggle label="Tick when the pointer reaches something clickable" on={g.ticks} onChange={(on) => set({ ticks: on })} />

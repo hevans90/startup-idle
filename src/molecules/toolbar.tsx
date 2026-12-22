@@ -7,6 +7,7 @@ import { CompanyTimer } from "./company-timer";
 import { FounderBadge } from "./founder-badge";
 import { ToolbarInnovationCounter } from "./innovation-counter";
 import { MoneySummary } from "./money-summary";
+import { MusicPlayer } from "./music-player";
 import { SettingsPopover } from "./settings-popover";
 import { WikiButton } from "../ui/wiki/wiki-button";
 import { ToolbarValuationCounter } from "./valuation-counter";
@@ -56,6 +57,7 @@ export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
       <div className="relative flex h-full min-w-0 flex-wrap content-start items-stretch overflow-hidden">
         <SettingsPopover className="h-full w-12 shrink-0 border-0 border-r border-line-quiet" />
         <WikiButton className="h-full w-12 shrink-0 border-r border-line-quiet" />
+        <MusicPlayer className="h-full w-12 shrink-0 border-r border-line-quiet" />
         <FounderBadge className="shrink-0 border-r border-line-quiet px-3" />
         <CompanyTimer className="hidden shrink-0 justify-center border-r border-line-quiet px-3 @3xl:flex" />
 

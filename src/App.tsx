@@ -22,6 +22,7 @@ import { onFixture } from "./fixture-sandbox";
 import { SellTransitionProvider } from "./molecules/sell-transition";
 /** The company's map, in its own chunk. @see CompanyMap */
 import { CompanyMap } from "./world/play/company-map-loader";
+import { MusicPlayer } from "./molecules/music-player";
 import { SettingsPopover } from "./molecules/settings-popover";
 import { Sidebar } from "./molecules/sidebar";
 import { Toolbar } from "./molecules/toolbar";
@@ -225,6 +226,7 @@ function App() {
             <header className="relative flex items-center gap-2 border-b border-line-quiet bg-surface-1 px-2 py-1">
               <SettingsPopover className="h-9 w-9 border-none p-1" />
               <WikiButton className="h-9 w-9" />
+              <MusicPlayer className="h-9 w-9" />
               <PhoneCounts />
               <span className="flex-1" />
               <Segmented label="Show" value={phoneTab} onChange={setPhoneTab}

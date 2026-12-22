@@ -18,6 +18,9 @@ installTheme()
 // …and the AI's colour over them, kept to where it stands. @see installAiColour
 import { installAiColour } from './ui/theme/install-ai'
 installAiColour()
+// The music, from the first gesture, on every route. @see installMusic
+import { installMusic } from './audio/music'
+installMusic()
 import { useFounderStore } from './state/founder.store'
 import { loadCompanyMap } from './world/play/company-map-loader'
 import { ErrorScreen } from './ui/console/error-screen'

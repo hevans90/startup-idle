@@ -1,6 +1,7 @@
 /**
- * SOUND: every sound the game makes, made here in Web Audio — no files, so
- * nothing to license or load. Three buses under a master, each at its own
+ * SOUND: every sound the game makes but its music, made here in Web Audio — no
+ * files, so nothing to load; the music is files, and its own. @see audio/music
+ * Three buses under a master, each at its own
  * level: the game's effects, the interface's, and the town's ambience.
  *
  *  - EFFECTS (`sfx`): a click for a button, a thud for a building going up, a

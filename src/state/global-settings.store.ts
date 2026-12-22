@@ -26,7 +26,10 @@ type GlobalSettingsStore = {
   interface: number;
   ambience: number;
   ticks: boolean;
-  setSound: (s: Partial<Pick<GlobalSettingsStore, "volume" | "muted" | "effects" | "interface" | "ambience" | "ticks">>) => void;
+  /** The music's share of the level, 0–1, and whether it plays at all. @see audio/music */
+  music: number;
+  musicOn: boolean;
+  setSound: (s: Partial<Pick<GlobalSettingsStore, "volume" | "muted" | "effects" | "interface" | "ambience" | "ticks" | "music" | "musicOn">>) => void;
   /** How much the console moves: in full, or calm — frames simply there, text whole, nothing behind. @see ui/motion */
   motion: "full" | "calm";
   setMotion: (motion: "full" | "calm") => void;
@@ -52,6 +55,9 @@ export const useGlobalSettingsStore = create<GlobalSettingsStore>()(
       interface: 0.5,
       ambience: 1,
       ticks: false,
+      // The music under everything else, and on till it is paused.
+      music: 0.5,
+      musicOn: true,
       setSound: (s) => set(s),
       motion: "full",
       setMotion: (motion) => set({ motion }),
