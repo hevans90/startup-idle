@@ -15,7 +15,7 @@ import { NO_AFTERMATH } from "../game/breach-talk";
 import { breachReadNow, oweTalk } from "../game/breach-talk-now";
 import { fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
-import { nextBreach, resealLast, wallRecord } from "../home/breaches";
+import { breachCount, nextBreach, resealLast, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
 import { diffRead, heldGives, heldTimes, holdPays, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, resealPassed, resealedTimes, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealResealed, sealTaken, redacted } from "../home/seals";
 import { watchNow } from "../state/agents.store";
@@ -26,6 +26,7 @@ import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { Chamfer, Choice } from "./ascension-card";
 import { WallBreach, WallStill } from "./home-breach";
+import { SealRow } from "./seal-glyph";
 import { HoldLine } from "./hold-line";
 
 const RED = "#ff0a2e";
@@ -208,7 +209,11 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div role="dialog" aria-modal="true" aria-label="The Ask" data-seal-ask className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
       style={{ background: "linear-gradient(to top, #000 0%, #000 55%, color-mix(in oklab, #08000a 70%, transparent) 80%, transparent 100%)" }}>
-      <div className="flex w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>{children}</div>
+      <div className="flex w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
+        {/* THE TEN, as they stand: typed as they are everywhere. @see SealRow */}
+        <SealRow broken={breachCount()} size={12} className="mb-4" />
+        {children}
+      </div>
     </div>
   );
 }

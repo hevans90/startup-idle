@@ -25,9 +25,8 @@ export const SECONDS = 75;
 export const FIREWALLS = 3;
 export const INTEGRITY = 3;
 
-/** Seconds before anything comes: the lanes yours to set. And how long before the end the last of them is sent. */
+/** Seconds before anything comes: the lanes yours to set. */
 export const GRACE_S = 5;
-export const LULL_S = 6;
 
 /** CHARGE: what you start with, and what comes in a second. */
 export const CHARGE = { start: 10, rate: 0.55 } as const;
@@ -50,7 +49,13 @@ export const FOES: Record<FoeKind, { hp: number; speed: number; chew: number; th
 /** HOW MUCH COMES: threat a second at the start of the clock and at its end; how long a lane is marked first. */
 export const FLOW = { start: 0.42, end: 1.1, mark: 1.6 } as const;
 /** From what share of the clock runners come, and worms. */
-export const FROM = { runner: 0.18, worm: 0.38 } as const;
+export const FROM = { runner: 0.18, worm: 0.25 } as const;
+/**
+ * THE LAST OF THE CLOCK: nothing is sent that could not reach the line before it runs out — so what is on the lanes
+ * at the end is all still a threat. The slow ones stop coming first; the last sent are runners, and fewer: this
+ * share of what would come. @see reaches
+ */
+export const RUSH = 0.6;
 /** Asleep, how much comes at the start of the clock and at the end, of what would. @see Fight.wakes */
 export const WAKE = { asleep: 0.35, awake: 1.3 } as const;
 /** The lanes where the dark begins: what is past it is not shown. @see Fight.fog */
@@ -104,8 +109,9 @@ export type Line = {
   charge: number;
   integrity: number;
   firewalls: number;
-  /** Threat saved up to send; the ids given out; hits taken; packets stopped; lanes purged, and when. */
+  /** Threat saved up to send, and what it is saved for: chosen once, and kept till it is sent. The ids given out; hits taken; packets stopped; lanes purged, and when. */
   threat: number;
+  next: FoeKind | null;
   ids: number;
   hits: number;
   stopped: number;
@@ -119,7 +125,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, Math
 export function startLine(f: Fight): Line {
   return {
     units: [], foes: [], bolts: [], marks: [], t: 0, charge: f.budget ?? CHARGE.start, integrity: f.integrity, firewalls: f.firewalls,
-    threat: 0, ids: 0, hits: 0, stopped: 0, purged: [], over: null,
+    threat: 0, next: null, ids: 0, hits: 0, stopped: 0, purged: [], over: null,
   };
 }
 
@@ -135,12 +141,18 @@ export const chargeRate = (f: Fight): number => (f.budget != null ? 0 : CHARGE.r
 
 export const unitAt = (s: Line, lane: number, col: number): Unit | undefined => s.units.find((u) => u.lane === lane && u.col === col);
 
-/** What it sends next: plain at first, then runners, then worms among them. */
-function nextKind(share: number, rand: () => number): FoeKind {
-  const r = rand();
-  if (share >= FROM.worm && r < 0.2) return "worm";
-  if (share >= FROM.runner && r < 0.5) return "runner";
-  return "packet";
+/** Seconds from a lane's marking to a packet of a kind at the line, nothing in its way. */
+export const crossing = (f: Fight, kind: FoeKind): number => FLOW.mark + COLS / (FOES[kind].speed * f.pace);
+/** Whether one of a kind, sent now, could reach the line before the clock runs out. */
+export const reaches = (f: Fight, t: number, kind: FoeKind): boolean => t + crossing(f, kind) < f.seconds;
+
+/** What it sends next: plain at first, then runners, then worms among them — and nothing that could not reach the line. None: nothing could. */
+function nextKind(f: Fight, t: number, rand: () => number): FoeKind | null {
+  const share = t / f.seconds, r = rand();
+  const want: FoeKind = share >= FROM.worm && r < 0.2 ? "worm" : share >= FROM.runner && r < 0.5 ? "runner" : "packet";
+  if (reaches(f, t, want)) return want;
+  if (want === "worm" && reaches(f, t, "packet")) return "packet";
+  return reaches(f, t, "runner") ? "runner" : null;
 }
 
 /** The lanes it comes down next: the least defended, if it has read you; else any. Two, when there are more of them. */
@@ -167,14 +179,19 @@ export function stepLine(s: Line, f: Fight, dt: number, rand: () => number = Mat
   const share = s.t / f.seconds;
 
   // WHAT IT SENDS: threat saved up, spent on a lane marked first.
-  if (s.t >= GRACE_S && s.t < f.seconds - LULL_S) {
-    s.threat += flowOf(f, share) * dt;
-    const kind = nextKind(share, rand);
-    if (s.threat >= FOES[kind].threat) {
+  if (s.t >= GRACE_S) {
+    // (What it saves for is chosen once and kept: chosen afresh each step, the rare and dear were never sent, and what came went by the frame rate.)
+    if (s.next && !reaches(f, s.t, s.next)) s.next = null;
+    s.next ??= nextKind(f, s.t, rand);
+    // (The last it can send are runners alone: fewer of them.)
+    if (s.next) s.threat += flowOf(f, share) * (reaches(f, s.t, "packet") ? 1 : RUSH) * dt;
+    if (s.next && s.threat >= FOES[s.next].threat) {
       const feint = rand() < f.feints, lanes = comeDown(s, f, share, rand);
-      // (Two at once are each lighter: what comes is the same, spread.)
+      // (Two at once are never worms, and each is lighter: what comes is the same, spread.)
+      const kind: FoeKind = lanes.length > 1 && s.next === "worm" ? "packet" : s.next;
       s.threat -= FOES[kind].threat * (feint ? 0.25 : lanes.length > 1 ? 1.6 : 1);
-      for (const lane of lanes) s.marks.push({ lane, at: s.t + FLOW.mark, kind: lanes.length > 1 && kind === "worm" ? "packet" : kind, feint });
+      for (const lane of lanes) s.marks.push({ lane, at: s.t + FLOW.mark, kind, feint });
+      s.next = null;
     }
   }
   s.marks = s.marks.filter((m) => {
@@ -198,7 +215,8 @@ export function stepLine(s: Line, f: Fight, dt: number, rand: () => number = Mat
     if (u.kind !== "sentry") continue;
     u.cool -= dt;
     if (u.cool > 0 || !s.foes.some((x) => x.lane === u.lane && x.x >= u.col)) continue;
-    s.bolts.push({ lane: u.lane, x: u.col + 0.8 });
+    // (From its own cell: what is chewing it, in that cell, is hit too.)
+    s.bolts.push({ lane: u.lane, x: u.col });
     u.cool = SENTRY.every;
   }
   s.bolts = s.bolts.filter((b) => {
@@ -221,11 +239,13 @@ export function stepLine(s: Line, f: Fight, dt: number, rand: () => number = Mat
 }
 
 /** Why a thing cannot be placed in a cell now; none, if it can. */
-export function cannotPlace(s: Line, f: Fight, kind: UnitKind, lane: number, col: number): "over" | "taken" | "charge" | "none-left" | "off" | null {
+export function cannotPlace(s: Line, f: Fight, kind: UnitKind, lane: number, col: number): "over" | "taken" | "charge" | "none-left" | "off" | "empty" | null {
   if (s.over) return "over";
   if (lane < 0 || lane >= f.lanes || col < 0 || col >= COLS) return "off";
   if (kind === "wall" ? s.firewalls <= 0 : s.charge < COST[kind]) return kind === "wall" ? "none-left" : "charge";
   if (kind !== "purge" && unitAt(s, lane, col)) return "taken";
+  // (A purge of a lane with nothing in it is charge thrown away: not taken.)
+  if (kind === "purge" && !s.foes.some((x) => x.lane === lane)) return "empty";
   return null;
 }
 

@@ -39,7 +39,7 @@ import { SealAsk } from "./seal-ask";
 import { cardAside } from "../game/ascension-hold";
 import { holdNow } from "../game/ascension-hold-now";
 import { useHorrorOff } from "../home/breaches";
-import { ItSays, SealStrip, typedIn } from "./ascension-seals";
+import { ItSays, typedIn } from "./ascension-seals";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -91,7 +91,7 @@ export function AscensionCard() {
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
   const sealing = useRef(false);
   const [, sealed] = useState(0);
-  const horrorOff = useHorrorOff();
+  useHorrorOff();
   if (cutting) return <HoldLine onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
@@ -149,8 +149,7 @@ export function AscensionCard() {
             <span className="font-display text-2xl"><span className="asc-chroma">{likely.trait.name}</span> <span className="text-base opacity-70">{Math.round(likely.odds * 100)}%</span></span>
           </Chamfer>
         </div>
-        {/* THE TEN SEALS: the broken struck out, the next lit, the rest barred. */}
-        {!horrorOff && <div className="asc-rise mt-4" style={rise(3)}><SealStrip broken={hold.broken} /></div>}
+        {/* (The ten seals are at the head of the screen, over the film's meter. @see Cinematic) */}
         <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
           <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
             <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>

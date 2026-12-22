@@ -61,13 +61,16 @@ export function ItCutsIn({ read, onDone, onLater }: {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const k = keys.current;
+      // (Its keys are its own, while it is up: none reaches the map or the build bar under it.)
+      if (e.key === "Tab" || /^F\d+$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.stopImmediatePropagation();
       if (e.key === "Escape") return k.onLater();
       if (k.made) { if (e.key === "Enter") k.go(); return; }
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= k.beat.replies.length) k.pick(k.beat.replies[n - 1]);
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   }, []);
 
   const scroll = useRef<HTMLOListElement>(null);

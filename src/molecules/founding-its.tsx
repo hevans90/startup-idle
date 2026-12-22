@@ -91,10 +91,14 @@ export function ForceRows({ broken, veiled = 2 }: { broken: number; veiled?: num
 export function HudSeals({ broken }: { broken: number }) {
   if (broken < 1) return null;
   return (
-    <InfoPop placement="bottom" title={`${broken} of ${STAGES} seals open`}
-      trigger={<span style={{ "--asc-hot": "var(--ui-warn)", zoom: 0.8 } as CSSProperties}><SealStrip broken={broken} /></span>}>
-      <ForceRows broken={broken} />
-    </InfoPop>
+    <span className="flex items-center gap-2">
+      {/* (Each seal says what it is, under the pointer; the count beside them, what all of them have in force.) */}
+      <SealStrip broken={broken} size={11} placement="bottom" />
+      <InfoPop placement="bottom" title={`${broken} of ${STAGES} seals open`}
+        trigger={<span className="text-bad" style={{ fontFamily: TYPED, fontSize: 16 }}>{broken}/{STAGES}</span>}>
+        <ForceRows broken={broken} />
+      </InfoPop>
+    </span>
   );
 }
 

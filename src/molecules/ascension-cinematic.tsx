@@ -33,7 +33,9 @@ import { STAGES } from "../home/breach-art";
 import { useHorrorOff } from "../home/breaches";
 import { beatsAt, sequenceProgress } from "../world/ai/ascension-sequence";
 import { EntityGlitch, TALK_CPS, Text, entityGlitch } from "../ui/console";
-import { ItCode, ItSays, typedIn } from "./ascension-seals";
+import { ItSays, typedIn } from "./ascension-seals";
+import { SealGlyph, SealPop, stateWith, useSealTick } from "./seal-glyph";
+import { sealReadable } from "../home/seals";
 import { IT_RED, ItEye } from "./it-eye";
 import { isCalm } from "../ui/motion";
 import { CodeLine } from "./code-line";
@@ -94,6 +96,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
   const own = owns(broken), eyes = eyesOf(broken);
   const its = useRef(broken);
   its.current = broken;
+  const sealTick = useSealTick(broken, !isCalm());
   // THE MAP, THE WHOLE SCREEN: everything else hidden while the film is on, the canvas resized to it. @see index.css asc-film
   useEffect(() => {
     document.body.classList.add("asc-film");
@@ -217,23 +220,24 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
       <div ref={top} aria-hidden className="absolute inset-x-0 top-0 overflow-hidden" style={{ background: "#000" }}>
         <div className="absolute inset-x-0 bottom-0 h-px" style={edge1(own.top)} />
         <div className="absolute inset-x-0 bottom-1 h-px opacity-40" style={edge1(own.top)} />
-        {/* Its code running past, two lines, opposite ways; the meter beside them. */}
-        <div className="absolute inset-y-0 left-6 right-[38%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
-          {/* (Its words where the code ran, the first line and then the second. @see owns) */}
-          {own.code ? <ItCode broken={broken} className="asc-code opacity-90" /> : <CodeLine groups={code[0]} className="asc-code opacity-70" />}
-          {own.code2 ? <ItCode broken={broken} className="asc-code-back opacity-50" /> : <CodeLine groups={code[1]} className="asc-code-back opacity-40" />}
+        {/* The AI's code running past, two lines, opposite ways; the seals beside them. */}
+        <div className="absolute inset-y-0 left-6 right-[55%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
+          {/* (Fainter as it becomes Its: the seals say whose it is, and nothing else here does. @see owns) */}
+          <CodeLine groups={code[0]} className={own.code ? "asc-code opacity-30" : "asc-code opacity-70"} />
+          <CodeLine groups={code[1]} className={own.code2 ? "asc-code-back opacity-15" : "asc-code-back opacity-40"} />
         </div>
         {/* ITS EYE, between the code and the meter: shut until a seal is broken. */}
         {!off && (
-          <div className="absolute inset-y-0 left-[62%] flex w-[8%] items-center justify-center">
+          <div className="absolute inset-y-0 left-[45%] flex w-[8%] items-center justify-center">
             <ItEye look={eyes.look} size={22} colour={IT_RED} dim={eyes.look === "shut"} />
           </div>
         )}
-        <div className="absolute inset-y-0 right-6 flex w-[28%] items-center gap-1">
+        {/* THE TEN SEALS, at the head of the screen: each typed as it is everywhere, over its part of the film's meter. @see SealGlyph */}
+        <div data-film-seals={broken} className="pointer-events-auto absolute inset-y-0 right-6 flex w-[44%] items-center justify-end gap-1 overflow-hidden">
           {Array.from({ length: SEGMENTS }, (_, k) => (
-            <div key={k} ref={(el) => { segs.current[k] = el; }} className="relative h-2.5 flex-1" style={{ background: "var(--asc-hot)", opacity: 0.15, transform: "skewX(-20deg)" }}>
-              {/* (A broken seal's, struck through.) */}
-              {k < broken && <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-black" />}
+            <div key={k} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+              {!off && <SealPop n={k + 1} broken={broken} placement="bottom"><SealGlyph n={k + 1} state={stateWith(k + 1, broken)} known={broken >= 1} named={broken >= 1 && sealReadable(k + 1, broken)} tick={sealTick} size={13} /></SealPop>}
+              <div ref={(el) => { segs.current[k] = el; }} className={off ? "h-2.5 w-full" : "h-0.5 w-full"} style={{ background: "var(--asc-hot)", opacity: 0.15, transform: off ? "skewX(-20deg)" : undefined }} />
             </div>
           ))}
         </div>

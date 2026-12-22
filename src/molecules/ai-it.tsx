@@ -16,12 +16,14 @@ import { CONTAIN_SECONDS, FIGHT_PUSH, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHAR
 import { fightOf } from "../game/seal-fight";
 import { STAGES } from "../home/breach-art";
 import { breachCount, useHorrorOff } from "../home/breaches";
-import { RESEAL_AT, aftermathNow, SEALS, askedThisRun, heldGives, heldTimes, holdPays, nextSeal, offerOf, redacted, resealedTimes, sealEffects, sealReadable, sealState, sealsNow, type SealState } from "../home/seals";
+import { isCalm } from "../ui/motion";
+import { SealFacts, SealGlyph, useSealTick } from "./seal-glyph";
+import { RESEAL_AT, aftermathNow, SEALS, askedThisRun, heldTimes, holdPays, nextSeal, offerOf, redacted, resealedTimes, sealEffects, sealReadable, sealState, sealsNow, type SealState } from "../home/seals";
 import { useTicking } from "../hooks/use-ticking";
 import { assignment, guardNeedNow, sealsBroken, testingNow, useAgentsStore } from "../state/agents.store";
 import { useFounderStore } from "../state/founder.store";
 import { useAiTabStore } from "../state/ai-tab.store";
-import { Button, EntityGlitch, Label, Meter, Panel, entityGlitch } from "../ui/console";
+import { Button, EntityGlitch, Meter, Panel, entityGlitch } from "../ui/console";
 import { InfoPop } from "../ui/InfoPop";
 import { Row, Rows } from "./ai-parts";
 
@@ -31,7 +33,6 @@ const FACE = { fontFamily: TYPED, fontSize: 16, lineHeight: 1.15 } as const;
 /** What a "?" or a row's popover says: the company's own words, in the UI's face. */
 const Typed = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-1.5">{children}</div>;
 /** What a seal's popover says, in its face: it is drawn outside the list, so it is told. */
-const Said = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-1.5" style={FACE}>{children}</div>;
 
 const IN_FORCE: Record<SealState, string> = { intact: "Sealed", next: "Not in force", held: "Half in force", broken: "In force" };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -77,6 +78,7 @@ export function AiIt() {
   const time = FIGHT_PUSH.least + (FIGHT_PUSH.most - FIGHT_PUSH.least) * watch - 1;
   const seconds = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`);
   const faster = sealsNow().meterRate;
+  const sealTick = useSealTick(known ? broken : 0, !isCalm());
   return (
     <div className="flex flex-col gap-3 text-xs text-fg" data-hint="it">
       {!off && (
@@ -190,8 +192,8 @@ export function AiIt() {
                 return (
                   <li key={seal.n} className="py-1 opacity-50" aria-label={`Seal ${seal.n}: redacted`}>
                     {/* (Showing through, each in its own time: the nearer the seals broken have come to it, the harder.) */}
-                    <EntityGlitch {...entityGlitch(broken, STAGES)} every={4 + ((seal.n * 7) % 9)} className="flex gap-2">
-                      <span className="tabular-nums" style={{ color: ink }}>{no}</span>
+                    <EntityGlitch {...entityGlitch(broken, STAGES)} every={4 + ((seal.n * 7) % 9)} className="flex items-center gap-2">
+                      <SealGlyph n={seal.n} state={state} known={known} named={false} size={9} />
                       <span aria-hidden className="truncate">{redacted(seal.name)}</span>
                     </EntityGlitch>
                   </li>
@@ -202,28 +204,14 @@ export function AiIt() {
                   <InfoPop title={<span style={{ fontFamily: TYPED, fontSize: 15 }}>{no} {seal.name}</span>} placement="right" className="w-full justify-between gap-2"
                     trigger={(
                       <>
-                        <span className="flex min-w-0 gap-2">
-                          <span className="tabular-nums" style={{ color: ink }}>{no}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <SealGlyph n={seal.n} state={state} tick={sealTick} size={9} />
                           <span className="truncate uppercase" style={{ color: ink }}>{seal.name}</span>
                         </span>
                         <span className="shrink-0 opacity-70" style={{ color: ink }}>{IN_FORCE[state]}</span>
                       </>
                     )}>
-                    <Said>
-                      <div className="flex flex-col">
-                        <Label>Gives</Label>
-                        <span className="text-fg">{state === "held" ? heldGives(seal.n) : seal.benefit || "Nothing."}</span>
-                      </div>
-                      {/* ITS COST: said once it is broken; barred while it is only asked for; not in force while held. */}
-                      {seal.cost && state !== "held" && state !== "intact" && (
-                        <div className="flex flex-col">
-                          <Label>Costs</Label>
-                          {state === "broken"
-                            ? <span className="text-bad">{seal.cost}</span>
-                            : <span role="img" aria-label="Its cost: redacted" className="break-all text-bad opacity-60">{redacted(seal.cost)}</span>}
-                        </div>
-                      )}
-                    </Said>
+                    <SealFacts n={seal.n} broken={broken} />
                   </InfoPop>
                 </li>
               );

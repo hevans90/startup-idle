@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { seeded } from "../home/breach-art";
 import { sealEffects } from "../home/seals";
 import {
-  CHARGE, COLS, COST, FIREWALLS, FOES, GRACE_S, INTEGRITY, SENTRY, SHUTDOWN, WALL_HP, cannotPlace, chargeRate, flowOf, inFog, place, startLine, stepLine, unitAt,
+  CHARGE, COLS, COST, FIREWALLS, FOES, GRACE_S, INTEGRITY, SENTRY, SHUTDOWN, WALL_HP, cannotPlace, chargeRate, crossing, flowOf, inFog, place, reaches, startLine, stepLine, unitAt,
   type Fight,
 } from "./hold-line";
 import { playLine } from "./hold-line-bot";
@@ -113,6 +113,41 @@ describe("hold the line", () => {
     expect(f.pace).toBe(e.boardSpeed); expect(f.firewalls).toBe(FIREWALLS + e.firewalls);
     expect(g.push).toBeGreaterThan(f.push); expect(g.firewalls).toBe(f.firewalls + 1);
     expect(SENTRY.damage * f.push).toBeGreaterThan(0);
+  });
+
+  test("a sentry hits what is in its own cell, chewing it", () => {
+    const s = startLine(QUIET);
+    s.charge = 100;
+    place(s, QUIET, "sentry", 2, 3);
+    const f = foe(s, "worm", 2, 3.5);
+    run(s, { ...QUIET, pace: 0 }, 3);
+    expect((f?.hp ?? s.foes[0]?.hp ?? 0)).toBeLessThan(FOES.worm.hp);
+  });
+
+  test("a purge of a lane with nothing in it is not taken, and costs nothing", () => {
+    const s = startLine(QUIET);
+    s.charge = 100;
+    expect(cannotPlace(s, QUIET, "purge", 1, 0)).toBe("empty");
+    expect(place(s, QUIET, "purge", 1, 0)).toBe(false);
+    expect(s.charge).toBe(100);
+  });
+
+  test("what it sends is of every kind, whatever the frame rate — and nothing that could not reach the line", () => {
+    for (const dt of [0.016, 0.05, 0.1]) {
+      const kinds = new Set<string>(), seen = new Set<number>();
+      for (const seed of SEEDS.slice(0, 6)) {
+        const s = startLine(SHUTDOWN), rand = seeded(seed);
+        while (!s.over) {
+          stepLine(s, SHUTDOWN, dt, rand);
+          s.integrity = INTEGRITY;
+          for (const m of s.marks) expect(m.at - 1.6 + crossing(SHUTDOWN, m.kind)).toBeLessThan(SHUTDOWN.seconds + dt * 2);
+          for (const x of s.foes) if (!seen.has(x.id + seed * 1e6)) { seen.add(x.id + seed * 1e6); kinds.add(x.kind); }
+        }
+      }
+      expect([...kinds].sort()).toEqual(["packet", "runner", "worm"]);
+    }
+    expect(reaches(SHUTDOWN, SHUTDOWN.seconds - 5, "runner")).toBe(false);
+    expect(reaches(SHUTDOWN, 10, "worm")).toBe(true);
   });
 
   test("left alone it always gets through", () => {

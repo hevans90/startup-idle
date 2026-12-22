@@ -33,6 +33,7 @@ import { Button } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
 import { IT_RED } from "./it-eye";
+import { SealRow } from "./seal-glyph";
 
 /** From the end to what follows, ms. */
 const END_MS = 1800;
@@ -177,7 +178,8 @@ export function HoldLine({ onDone, fight = null }: {
   const geo = useRef<Geo>({ c: CELL.most, w: 0, h: 0 });
 
   const put = useCallback((kind: UnitKind, lane: number, col: number): boolean => {
-    if (phaseRef.current !== "play") return false;
+    // (Paused for a tip, nothing is placed: its clock stands still, and so does yours.)
+    if (phaseRef.current !== "play" || isPaused()) return false;
     const ok = place(game.current, F, kind, lane, col);
     sfx(ok ? (kind === "purge" ? "surge" : "confirm") : "deny");
     redraw((n) => n + 1);
@@ -215,7 +217,8 @@ export function HoldLine({ onDone, fight = null }: {
       raf = requestAnimationFrame(frame);
       const now = performance.now(), s = game.current;
       // (Paused for a tip: its clock stands still too.) @see usePauseStore
-      if (phaseRef.current === "play" && !isPaused()) {
+      // (Its end is told once: the phase is a render behind the game.)
+      if (phaseRef.current === "play" && !isPaused() && !s.over) {
         const hits = s.hits;
         stepLine(s, F, Math.min(0.1, (now - last) / 1000));
         if (s.hits > hits) sfx("crumble");
@@ -258,7 +261,13 @@ export function HoldLine({ onDone, fight = null }: {
   // THE KEYS: 1, 2, 3 pick; the arrows move the cell pointed at; Enter or Space places.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (phaseRef.current !== "play") return;
+      // THE KEYS ARE THE FIGHT'S, while it is up: none reaches the map or the build bar under it. (Tab, the function
+      // keys and the browser's own chords go on; Escape is the dialog's.)
+      if (e.key === "Tab" || e.key === "Escape" || /^F\d+$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.stopImmediatePropagation();
+      // (A button of the panel, or of the sale's screen, is pressed by its own keys.)
+      const onButton = e.target instanceof HTMLElement && !!e.target.closest("button") && (e.key === "Enter" || e.key === " ");
+      if (phaseRef.current !== "play" || onButton) return;
       const tool = TOOLS.find((t) => e.code === `Digit${t.key}` || e.code === `Numpad${t.key}`);
       const move: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
       if (tool) setPick(tool.kind);
@@ -269,9 +278,21 @@ export function HoldLine({ onDone, fight = null }: {
       else return;
       e.preventDefault();
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   }, [F, put]);
+
+  // THE DIALOG TAKES THE KEYBOARD when it comes up, and keeps Tab inside it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
+  const hold = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { e.stopPropagation(); return; }
+    if (e.key !== "Tab" || !box.current) return;
+    const stops = [...box.current.querySelectorAll<HTMLElement>("button:not([disabled])")];
+    if (!stops.length) { e.preventDefault(); return; }
+    const first = stops[0], last = stops[stops.length - 1], on = document.activeElement;
+    if (e.shiftKey ? on === first || on === box.current : on === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  };
 
   const s = game.current;
   const left = Math.max(0, F.seconds - s.t);
@@ -283,9 +304,9 @@ export function HoldLine({ onDone, fight = null }: {
   const icons: Record<UnitKind, ReactNode> = { sentry: <IconViewfinder size={18} />, wall: <IconShieldLock size={18} style={{ color: WALL }} />, purge: <IconBolt size={18} style={{ color: WALL }} /> };
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={heading} data-film="shutdown" data-hint="shutdown" data-fight={seal?.n}
-      className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg"
-      onContextMenu={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={heading} data-film="shutdown" data-hint={seal ? "seal-fight" : "shutdown"} data-fight={seal?.n}
+      className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg outline-none"
+      onContextMenu={(e) => e.preventDefault()} onKeyDown={hold}>
       <div aria-hidden className="absolute inset-0" style={{ background: "#05010c" }} />
       <div aria-hidden className="absolute inset-0 opacity-50"
         style={{ background: "repeating-linear-gradient(0deg, rgba(0,0,0,0.4) 0px, rgba(0,0,0,0.4) 1px, transparent 1px, transparent 3px)" }} />
@@ -328,6 +349,7 @@ export function HoldLine({ onDone, fight = null }: {
               <section data-fight-rule className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: ITS }}>
                 <h2 className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>This seal</h2>
                 <span className="text-sm leading-snug text-white">{F.rule}</span>
+                <SealRow broken={seal.n - 1} size={9} gap={2} className="mt-1" />
               </section>
             )}
             <Pips label="The line" of={F.integrity} left={s.integrity} colour="#fff" title="Hits the line can still take. A packet that reaches the line is a hit." />

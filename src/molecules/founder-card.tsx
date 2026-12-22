@@ -23,6 +23,7 @@ import { RainbowText } from "../utils/vibe-utils";
 import { FusedTraits } from "./fused-traits";
 import { ForceRows, ItLine } from "./founding-its";
 import { IT_RED, ItEye, TYPED } from "./it-eye";
+import { SealGlyph, SealPop } from "./seal-glyph";
 
 const SPLIT_RE = /(vibe coders?|10x devs?)/gi;
 
@@ -91,8 +92,7 @@ export function FounderTile({ founder: f, index, exits, unlocked, selected, onSe
             <ItLine text={note} size={14} className="truncate" />
           </span>
           {seal != null && (
-            <span title={`Seal ${two(seal)} opened while this founder ran the company.`} className="shrink-0 border px-1 leading-none"
-              style={{ fontFamily: TYPED, fontSize: 15, color: IT_RED, borderColor: IT_RED }}><s>{two(seal)}</s></span>
+            <SealPop n={seal} broken={Math.max(broken, seal)} placement="right" className="shrink-0"><SealGlyph n={seal} state="broken" size={10} /></SealPop>
           )}
         </Frame>
       </button>
