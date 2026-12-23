@@ -523,6 +523,25 @@ export function surfaceOf(grid: Grid): { data: Float32Array; source: BufferImage
 }
 /** How many cells from standing water the ground is still told its level, for the beach; and how much lower it is told it for each cell past the first, half steps. */
 const BEACH_REACH = 4, BEACH_FADE = 0.35;
+/**
+ * How far over a cell's own lowest ground it may be told the water stands, by how many cells off the water is, half
+ * steps: anything beside it; less and less from the second cell; and UNDER its ground at the last. Ground lower than
+ * a pool some cells off is not under it (a hollow behind the pool's rim), and told the pool's bare level it was all
+ * beach as far as the last cell told and none in the next: a ruled line along the cells' edge.
+ */
+const BEACH_OVER = [Infinity, Infinity, 2, 0, -3] as const;
+/** The water's level a cell is told for the beach, half steps; −999 with none near. `low` is its own lowest ground. @see writeEdges */
+export function beachLevel(grid: Grid, x: number, y: number, low: number): number {
+  let level = -999;
+  for (let dy = -BEACH_REACH; dy <= BEACH_REACH; dy++) for (let dx = -BEACH_REACH; dx <= BEACH_REACH; dx++) {
+    if (!inBounds(grid, x + dx, y + dy)) continue;
+    const j = idx(grid, x + dx, y + dy);
+    if (grid.pool[j] <= 0) continue;
+    const d = Math.max(Math.abs(dx), Math.abs(dy));
+    level = Math.max(level, Math.min(grid.height[j] + grid.pool[j] - BEACH_FADE * Math.max(0, d - 1), low + BEACH_OVER[d]));
+  }
+  return level;
+}
 function writeEdges(gm: GroundMesh, grid: Grid, x: number, y: number, palette: Palette) {
   const o = idx(grid, x, y) * 8, e = gm.edges;
   e[o] = drawnCorner(grid, x, y, 0, 0); e[o + 1] = drawnCorner(grid, x, y, 1, 0); e[o + 2] = drawnCorner(grid, x, y, 1, 1); e[o + 3] = drawnCorner(grid, x, y, 0, 1);
@@ -531,13 +550,8 @@ function writeEdges(gm: GroundMesh, grid: Grid, x: number, y: number, palette: P
   e[o + 5] = shelfOf(grid, x, y) !== null ? 1 : !pinned(grid, x, y) && !drawnFlat(grid, x, y) ? 2 : 0;
   // THE WATER'S LEVEL, FOR THE BEACH: of the standing water nearest, out to `BEACH_REACH` cells — and told a little
   // lower for each cell further off, so the sand gives out by height as it gets away from the water and does not
-  // stop dead at the edge of the last cell that was told. (−999: no water near.)
-  let level = -999;
-  for (let dy = -BEACH_REACH; dy <= BEACH_REACH; dy++) for (let dx = -BEACH_REACH; dx <= BEACH_REACH; dx++) {
-    if (!inBounds(grid, x + dx, y + dy)) continue;
-    const j = idx(grid, x + dx, y + dy);
-    if (grid.pool[j] > 0) level = Math.max(level, grid.height[j] + grid.pool[j] - BEACH_FADE * Math.max(0, Math.max(Math.abs(dx), Math.abs(dy)) - 1));
-  }
+  // stop dead at the edge of the last cell that was told. (−999: no water near.) @see beachLevel
+  const level = beachLevel(grid, x, y, Math.min(e[o], e[o + 1], e[o + 2], e[o + 3]));
   // The last: 1, or 2 with standing water of its own; and 4 and 8 more where its drawn edge toward +x and +y is the
   // next cell's own — they are ONE PIECE of ground there, no cliff or wall between; and 16 more where it is BUILT
   // on (paving, a building: flat, whatever is beside it). @see water-gpu.ts pieceOf

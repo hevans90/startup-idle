@@ -13,7 +13,7 @@ import { twMerge } from "tailwind-merge";
 import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react";
 
 import {
-  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, pickHaunt, pickTagline, type ChoiceId, type Haunt,
+  BREACH_SECONDS, EGG_LINES, HAUNT_SECONDS, NAME_SECONDS, POKES_FORGOTTEN, SMALL_PRINT, breachDelay, nameDelay, pickBreach, pickNameBreach, IDLE_AFTER, KONAMI_DONE, LEAK_CHOICES, LEAK_LOG, LEAK_LOG_EATEN, LEAK_TAGLINES, KONAMI_GLYPHS, POKES, REVERT, revertSays, TAKEN_AFTER, lineSeconds, DENIED_LINE, HOLD_SECONDS, LAST_PRESS_ASKS, LAST_WORD, lastPress, type LastPress, aiParts, aiWarning, hauntDelay, konamiStep, menuKey, pickHaunt, pickTagline, type ChoiceId, type Haunt,
 } from "../home/home-haunt";
 import { STAGES, TEAR_NAMES, againSay, tearForce, tearKind, tearLook } from "../home/breach-art";
 import { restInGame, breachCount, nextBreach, noteAgain, rebuildWall, upcomingBreach, revertSpent, revertWall, useHorrorOff, wallGone, wallRecord } from "../home/breaches";
@@ -101,20 +101,24 @@ function AiLine({ line }: { line: string }) {
 function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () => void) {
   // How far through the old code the keys are, for whoever shows it. @see PortalStatus
   const [typed, setTyped] = useState(0);
+  // (How a line is said changes with the wall and the motion; the keys' place in the code and the one timer do not
+  // start again for it: they are set when the menu comes up, and say it however it is then said.)
+  const now = useRef({ say, rebuilt });
+  useEffect(() => { now.current = { say, rebuilt }; });
   useEffect(() => {
     let at = 0;
     const key = (e: KeyboardEvent) => {
       at = konamiStep(at, e.key);
       // (The old code is also how the wall is put back: the count forgotten, and the AI there again to say so.)
-      if (at === KONAMI_DONE) { at = 0; say(rebuildWall() ? EGG_LINES.rebuilt : EGG_LINES.konami); rebuilt(); }
+      if (at === KONAMI_DONE) { at = 0; now.current.say(rebuildWall() ? EGG_LINES.rebuilt : EGG_LINES.konami); now.current.rebuilt(); }
       setTyped(at);
     };
     // Once: the timer is not set again.
-    const idle = window.setTimeout(() => say(EGG_LINES.idle), IDLE_AFTER * 1000);
-    // (In the capture phase, as the choices' keys are: those stop a key going on to the game beneath.)
+    const idle = window.setTimeout(() => now.current.say(EGG_LINES.idle), IDLE_AFTER * 1000);
+    // (In the capture phase, as the choices' keys are: heard whatever has the focus.)
     window.addEventListener("keydown", key, true);
     return () => { window.removeEventListener("keydown", key, true); window.clearTimeout(idle); };
-  }, [say, rebuilt]);
+  }, []);
   // HOW OFTEN THE LOGO HAS BEEN POKED, of late: each press counts, the count forgotten when it is left alone, and
   // the last press spends it. What the logo does about it is its own business. @see POKES
   const [pokes, setPokes] = useState(0);
@@ -153,7 +157,7 @@ function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () =>
       }
     };
     const up = (e: KeyboardEvent) => { if (need === "hold" && e.key.toUpperCase() === "Y") stop(); };
-    // (In the capture phase, as the old code's keys are: the choices' own handler lets no key down go on past it.)
+    // (In the capture phase, as the old code's keys are: heard whatever has the focus.)
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up);
     return () => { window.removeEventListener("keydown", down, true); window.removeEventListener("keyup", up); window.clearInterval(held); };
@@ -220,8 +224,7 @@ function Revert({ onDone }: { onDone: () => void }) {
     }, 100);
     return () => window.clearInterval(id);
   }, [down, spent]);
-  // (Its keys are heard at the window, in the capture phase, as the old code's are: the choices' own handler lets no
-  // key down go on to the button, or to React. Only while it has the focus.)
+  // (Its keys are heard at the window, in the capture phase, as the old code's are. Only while it has the focus.)
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const key = (to: boolean) => (e: KeyboardEvent) => {
@@ -656,6 +659,17 @@ export function HomeScreen({ save, onContinue, onNew }: {
 
   // A NEW GAME OVER ONE THERE IS takes a second press, as the settings' reset does; leaving it disarms.
   const [armed, setArmed] = useState(false);
+  // (Armed by its key, it need not have the focus, and so is not left by losing it: any press that is not on it, and
+  // any key but its own, disarms it too. A key on the button itself is its second press.)
+  useEffect(() => {
+    if (!armed) return;
+    const onIt = (e: Event) => e.target instanceof Element && e.target.closest('[data-home="new"]') != null;
+    const press = (e: PointerEvent) => { if (!onIt(e)) setArmed(false); };
+    const key = (e: KeyboardEvent) => { if (menuKey(e) !== "new" && !onIt(e)) setArmed(false); };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("pointerdown", press, true); window.removeEventListener("keydown", key, true); };
+  }, [armed]);
   // Entered once: the game's chunk may be a moment coming. @see Home
   const going = useRef(false);
   const once = (go: () => void) => { if (going.current) return; going.current = true; go(); };
@@ -666,19 +680,24 @@ export function HomeScreen({ save, onContinue, onNew }: {
     new: () => { if (over) return; if (save != null && !armed) { setArmed(true); return; } once(onNew); },
     creative: () => { if (!over) once(goCreative); },
   };
-  // 1, 2, 3: the choices by their keys. And no key goes further: the game may be loaded beneath, with keys of its own.
+  // 1, 2, 3: the choices by their keys, taken at the window before anything else has them — and only those, and not
+  // from inside a field, a popover or a dialog. Every other key goes on to what it was pressed on: the theme's and
+  // the motion's arrows, a popover's Escape, a seal's. @see menuKey
   const keys = useRef(choose);
   useEffect(() => { keys.current = choose; });
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) { e.stopPropagation(); return; }
-      if (e.key === "1") keys.current.continue();
-      else if (e.key === "2") keys.current.new();
-      else if (e.key === "3") keys.current.creative();
+      const choice = menuKey(e);
+      if (choice == null) return;
       e.stopPropagation();
+      keys.current[choice]();
     };
+    // AND NO KEY GOES ON TO THE GAME, which may be loaded beneath with keys of its own, heard at the window: stopped
+    // at the document on its way up, after the menu's own controls and its popovers have had it.
+    const last = (e: KeyboardEvent) => e.stopPropagation();
     window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
+    document.addEventListener("keydown", last);
+    return () => { window.removeEventListener("keydown", key, true); document.removeEventListener("keydown", last); };
   }, []);
 
   return (

@@ -32,7 +32,7 @@ import { footprintCells, idx, inBounds, type Grid, type Structure } from "../gri
 import { houseOf } from "../houses/models";
 import { HEIGHT_UNIT, HH, HW } from "../iso";
 import { HOUSE_PLOT } from "../landmarks/models";
-import { hasYard } from "../landmarks/yard";
+import { hasYard, yardTurned } from "../landmarks/yard";
 import { structureDef } from "../structures/def";
 import { lookOf } from "../structures/projects/looks";
 import { bays, floorsOf, type Building, type Facade, type Footprint, type Mass } from "../structures/projects/model";
@@ -233,14 +233,16 @@ export function windowsOf(s: Structure): Win[] {
   if (def.render.rendererId !== "project") return [];
   // (A landmark in its yard is its own three tiles of it, the yard beside. @see landmarks/models landmarkTris)
   const fp = hasYard(s) ? HOUSE_PLOT : { w: s.w, h: s.h }, b = lookOf(s.def, fp), ou = s.x - 0.5, ov = s.y - 0.5;
+  // (One turned to a road up its side is drawn mirrored, its across and its front changed over: its windows with it. @see project-renderer placeBaked)
+  const turned = hasYard(s) && yardTurned(s);
   let base = 0;
   for (const m of b.masses as readonly Mass[]) {
     const { n, h } = floorsOf(m);
     const coverV = coversOf(b, fp, m, 1), coverU = coversOf(b, fp, m, 0);
     for (let k = 0; k < n; k++) {
       const fa = k === 0 && m.ground ? m.ground : m.facade, z0 = m.z0 + k * h, z1 = z0 + h;
-      for (const g of glassOf(fa, m.u1 - m.u0, z0, z1).flatMap((g) => uncovered(g, coverV))) out.push({ face: 1, at: ov + m.v1, a0: ou + m.u0 + g.a0, a1: ou + m.u0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ou + m.u0 + g.ra, rz: g.rz, part: g.part });
-      for (const g of glassOf(fa, m.v1 - m.v0, z0, z1).flatMap((g) => uncovered(g, coverU))) out.push({ face: 0, at: ou + m.u1, a0: ov + m.v0 + g.a0, a1: ov + m.v0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ov + m.v0 + g.ra, rz: g.rz, part: g.part });
+      for (const g of glassOf(fa, m.u1 - m.u0, z0, z1).flatMap((g) => uncovered(g, coverV))) out.push(turned ? { face: 0, at: ou + m.v1, a0: ov + m.u0 + g.a0, a1: ov + m.u0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ov + m.u0 + g.ra, rz: g.rz, part: g.part } : { face: 1, at: ov + m.v1, a0: ou + m.u0 + g.a0, a1: ou + m.u0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ou + m.u0 + g.ra, rz: g.rz, part: g.part });
+      for (const g of glassOf(fa, m.v1 - m.v0, z0, z1).flatMap((g) => uncovered(g, coverU))) out.push(turned ? { face: 1, at: ov + m.u1, a0: ou + m.v0 + g.a0, a1: ou + m.v0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ou + m.v0 + g.ra, rz: g.rz, part: g.part } : { face: 0, at: ou + m.u1, a0: ov + m.v0 + g.a0, a1: ov + m.v0 + g.a1, z0: g.z0, z1: g.z1, floor: base + k, ra: ov + m.v0 + g.ra, rz: g.rz, part: g.part });
     }
     base += n;
   }
@@ -250,7 +252,7 @@ export function windowsOf(s: Structure): Win[] {
 /** Whether a kind of building has windows to light at all: a quay, a yard, a shed have none, and are lit as they were. */
 const windowed = new Map<string, boolean>();
 export function hasWindows(s: Structure): boolean {
-  const key = `${s.def}|${s.w}x${s.h}`;
+  const key = `${s.def}|${s.w}x${s.h}|${s.facing ?? ""}`;
   let has = windowed.get(key);
   if (has === undefined) windowed.set(key, (has = windowsOf(s).length > 0));
   return has;
@@ -609,7 +611,7 @@ export function createLitWindows(bands: BandLayer): LitWindows {
       };
       const sigOf = (s: Structure, colour: number, bias: number) => {
         const def = structureDef(s.def);
-        return `${s.def}|${s.x}|${s.y}|${s.w}|${s.h}|${s.build ? 1 : 0}|${def && def.render.kind === "tiles" ? floorsFor(def, s, true) : hasYard(s) ? "y" : ""}|${g.height[idx(g, s.x, s.y)]}|${colour}|${bias}|${scale}`;
+        return `${s.def}|${s.x}|${s.y}|${s.w}|${s.h}|${s.build ? 1 : 0}|${def && def.render.kind === "tiles" ? floorsFor(def, s, true) : hasYard(s) ? `y${s.facing ?? ""}` : ""}|${g.height[idx(g, s.x, s.y)]}|${colour}|${bias}|${scale}`;
       };
       /** One building's windows, worked out. */
       const make = (id: number, s: Structure, colour: number, bias: number): Kept => {

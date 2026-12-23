@@ -25,7 +25,7 @@ import { HEIGHT_UNIT, HH, HW, bandOf } from "../iso";
 import { LINE_CREWS, LINE_LAYS, LINE_STAGES, MAIN, RAZE_PLANT, SEWER, alongLine, lineFront, lineRaw, type LineCrew, type LineJob } from "../lines/jobs";
 import { PLANT_COLOUR, type Plant, type PlantKind } from "../fleet/plant";
 import { YARDS } from "../lines/line-loads";
-import { YARD_BAY, YARD_CRANE, YARD_STACKS, inYard } from "../landmarks/yard";
+import { YARD_BAY, YARD_CRANE, YARD_STACKS, hasYard, inYard, yardStep, yardTurned } from "../landmarks/yard";
 import { getTown } from "../../state/world.store";
 import { PIPE_EMPTY_COLOUR } from "../agents/cars/fleet";
 import type { BandLayer } from "./bands";
@@ -901,7 +901,7 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
       // ── THE MACHINES ────────────────────────────────────────────────────────────────────
       const seen = new Set<string>(), seenB = new Set<number>(), seenM = new Set<number>();
       let yards = false;
-      for (const s of g.structures.values()) if (!s.build && s.w >= 5 && YARDS.includes(s.def)) { yards = true; break; }
+      for (const s of g.structures.values()) if (!s.build && hasYard(s) && YARDS.includes(s.def)) { yards = true; break; }
       if ((jobs.length || g.razeJobs.length || yards) && bakedCars() && !cars && !asked) { asked = true; void loadCarSprites().then((s) => { cars = s; }); }
       const P = bakedPeople() ? peopleLoaded() : null;
       if (bakedPeople() && !P && (jobs.length || g.razeJobs.length)) void peopleSprites();
@@ -1167,10 +1167,11 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
       // hooked, lifted, slewed over and set on the bed; then the lorry out of the gate, and onto the road.
       const seenY = new Set<string>(), town = getTown();
       if (yards && cars) for (const s of g.structures.values()) {
-        if (s.build || s.w < 5 || !YARDS.includes(s.def)) continue;
+        if (s.build || !hasYard(s) || !YARDS.includes(s.def)) continue;
         const ox = s.x - 0.5, oy = s.y - 0.5, h = g.height[idx(g, s.x, s.y)] + (s.def === "garage" ? 0.15 : 0.3);
-        // (A yard that faces the back of its plot is the same yard front to back: its lorry noses that way.)
-        const yc = inYard(YARD_CRANE, s), yb = inYard(YARD_BAY, s), fwd = s.facing === "N" ? -1 : 1;
+        // (A yard that faces the back of its plot is the same yard front to back: its lorry noses that way. One turned
+        // to a road up its side is the whole plot turned: its pipe lies along the lorry, across the map. @see yardStep)
+        const yc = inYard(YARD_CRANE, s), yb = inYard(YARD_BAY, s), turned = yardTurned(s);
         const cr = { x: ox + yc.u, y: oy + yc.v };
         // WHAT IS UNDER THE CRANE: the lorry stood in the bay being loaded — one of the fleet, drawn with the traffic
         // (@see fleet stepYard) — with pipe for a line, or pallets for a site, or stone for a road; and how far on.
@@ -1180,12 +1181,13 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
         // iron beside it — two and one on them. What the crane loads comes off the stack of its own kind.
         const stacks = (s.def === "garage" ? YARD_STACKS.slice(0, 1) : YARD_STACKS).map((st) => ({ ...inYard(st, s), of: st.of }));
         stacks.forEach((st, si) => {
-          const stuff = STUFF[st.of], R = stuff.r / ZT, key = `${scale}|${stuff.id}`;
+          const stuff = STUFF[st.of], R = stuff.r / ZT, key = `${scale}|${stuff.id}|${turned}`;
           for (let k = 0; k < 3; k++) {
-            const name = `yard${s.id}:k${si}_${k}`, px = ox + st.u + (k < 2 ? (k - 0.5) * 2 * stuff.r * FLANGE_R : 0), py = oy + st.v, z = 0.055 + R * FLANGE_R * (k < 2 ? 1 : 1 + Math.sqrt(3));
+            const side = yardStep(s, k < 2 ? (k - 0.5) * 2 * stuff.r * FLANGE_R : 0, 0);
+            const name = `yard${s.id}:k${si}_${k}`, px = ox + st.u + side.x, py = oy + st.v + side.y, z = 0.055 + R * FLANGE_R * (k < 2 ? 1 : 1 + Math.sqrt(3));
             let m = yardLoose.get(name);
             if (m && m.key !== key) { destroyPipeDrawable(m.mesh); yardLoose.delete(name); m = undefined; }
-            if (!m) { m = { mesh: lengthMesh(false, scale, stuff), key, band: -1 }; yardLoose.set(name, m); }
+            if (!m) { m = { mesh: lengthMesh(turned, scale, stuff), key, band: -1 }; yardLoose.set(name, m); }
             seenY.add(name);
             const [sx, sy] = pt(scale, px, py, h + z), band = Math.max(0, Math.min(bands.dynamicOf.length - 1, bandOf(Math.round(px), Math.round(py))));
             m.mesh.position.set(sx, sy);
@@ -1210,7 +1212,7 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
           // PALLETS FOR A SITE, STONE FOR A ROAD: a pallet swung off the ground onto the lorry.
           const qc = q;
           if (qc > 0.1 && qc < 0.9) {
-            const e = ease((qc - 0.1) / 0.8), bed = { x: lorry.x, y: lorry.y - 0.12 * fwd }, a0 = Math.atan2(stack.y - cr.y, stack.x - cr.x), a1 = Math.atan2(bed.y - cr.y, bed.x - cr.x);
+            const e = ease((qc - 0.1) / 0.8), back = yardStep(s, 0, -0.12), bed = { x: lorry.x + back.x, y: lorry.y + back.y }, a0 = Math.atan2(stack.y - cr.y, stack.x - cr.x), a1 = Math.atan2(bed.y - cr.y, bed.x - cr.x);
             let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
             const r0 = Math.hypot(stack.x - cr.x, stack.y - cr.y), r1 = Math.hypot(bed.x - cr.x, bed.y - cr.y);
             boom = a0 + d * e; far = r0 + (r1 - r0) * e;
@@ -1222,7 +1224,8 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
           for (let b = 0; b < 3; b++) {
             const t0 = 0.04 + b * 0.31, t1 = t0 + 0.27;
             if (q < t0) continue;
-            const bed = { x: lorry.x - (b < 2 ? (b - 0.5) * 2 * stuff.r * FLANGE_R : 0), y: lorry.y - 0.12 * fwd, z: 1.27 * M + R * FLANGE_R * (b < 2 ? 1 : 1 + Math.sqrt(3)) };
+            const on = yardStep(s, -(b < 2 ? (b - 0.5) * 2 * stuff.r * FLANGE_R : 0), -0.12);
+            const bed = { x: lorry.x + on.x, y: lorry.y + on.y, z: 1.27 * M + R * FLANGE_R * (b < 2 ? 1 : 1 + Math.sqrt(3)) };
             let at = bed;
             if (q < t1) {
               // (Round the crane from the stack to the bed, up and over.)
@@ -1233,10 +1236,10 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
               at = { x: cr.x + Math.cos(boom) * far, y: cr.y + Math.sin(boom) * far, z: 0.9 + (bed.z - 0.9) * e + 1.4 * Math.sin(Math.PI * e) };
               held = at;
             }
-            const name = `yard${s.id}:p${b}`, key = `${scale}|${stuff.id}`;
+            const name = `yard${s.id}:p${b}`, key = `${scale}|${stuff.id}|${turned}`;
             let m = yardLoose.get(name);
             if (m && m.key !== key) { destroyPipeDrawable(m.mesh); yardLoose.delete(name); m = undefined; }
-            if (!m) { m = { mesh: lengthMesh(false, scale, stuff), key, band: -1 }; yardLoose.set(name, m); }
+            if (!m) { m = { mesh: lengthMesh(turned, scale, stuff), key, band: -1 }; yardLoose.set(name, m); }
             seenY.add(name);
             const [px, py] = pt(scale, at.x, at.y, h + at.z), band = Math.max(0, Math.min(bands.dynamicOf.length - 1, bandOf(Math.round(at.x), Math.round(at.y))));
             m.mesh.position.set(px, py);
@@ -1246,7 +1249,7 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
           }
         }
         const rk = CRANE_REACH.reduce((best, r0, k2) => (Math.abs(r0 * T - far) < Math.abs(CRANE_REACH[best] * T - far) ? k2 : best), 0);
-        unit("crane", cr.x, cr.y, Math.PI / 2, [{ look: "craneCarrier", tint: YELLOW }, { look: CRANE_LOOKS[rk], tint: YELLOW, heading: boom }]);
+        unit("crane", cr.x, cr.y, turned ? 0 : Math.PI / 2, [{ look: "craneCarrier", tint: YELLOW }, { look: CRANE_LOOKS[rk], tint: YELLOW, heading: boom }]);
         // ITS ROPE AND HOOK: over what it has hold of, or hanging.
         let G = yardRopes.get(s.id);
         if (!G) { G = new Graphics(); G.eventMode = "none"; G.context.batchMode = "batch"; yardRopes.set(s.id, G); }
@@ -1257,7 +1260,7 @@ export function createLineWorks(bands: BandLayer, renderer: Renderer | null = nu
         const hook = held ? pt(scale, held.x, held.y, h + held.z + 0.75) : pt(scale, cr.x + Math.cos(boom) * reach, cr.y + Math.sin(boom) * reach, h + 2.6), lw = Math.max(0.6, 0.55 * scale);
         G.moveTo(tip[0], tip[1]).lineTo(hook[0], hook[1]).stroke({ color: 0x1f2226, width: lw });
         G.rect(hook[0] - 1.6 * scale, hook[1] - 2 * scale, 3.2 * scale, 4 * scale).fill({ color: 0xe9a71b });
-        if (held) { const hp = pt(scale, held.x, held.y, h + held.z); for (const dy of [-0.16, 0.16]) { const e = pt(scale, held.x, held.y + dy, h + held.z + 0.2); G.moveTo(hook[0], hook[1] + 2 * scale).lineTo(e[0], e[1] + (hp[1] - hp[1])).stroke({ color: 0x1f2226, width: lw }); } }
+        if (held) { const hp = pt(scale, held.x, held.y, h + held.z); for (const dy of [-0.16, 0.16]) { const e = pt(scale, held.x + (turned ? dy : 0), held.y + (turned ? 0 : dy), h + held.z + 0.2); G.moveTo(hook[0], hook[1] + 2 * scale).lineTo(e[0], e[1] + (hp[1] - hp[1])).stroke({ color: 0x1f2226, width: lw }); } }
         if (crate) {
           // (What it has hold of: a pallet in its wrap, on four chains.)
           const B = (dx: number, dy: number, dz: number) => pt(scale, crate!.x + dx, crate!.y + dy, h + crate!.z + dz), w2 = 0.05, hh = 0.42;

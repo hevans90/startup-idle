@@ -178,6 +178,21 @@ export function shutDown(now = Date.now()): void {
 }
 
 /**
+ * WHAT A SHUTDOWN, HELD, DOES, as its choice states it: by the culture deck now, as `shutDown` does it.
+ * @see AscensionCard
+ */
+export function shutdownHeld(c: Pick<ReturnType<typeof cultureNow>, "keepAgents" | "dark" | "shutdownPays"> = cultureNow()): string[] {
+  const dark = Math.round((DARK_MS * c.dark) / 60_000);
+  return [
+    c.keepAgents ? "agents kept" : "agents deleted",
+    "its wallet emptied",
+    dark > 0 ? `racks dark ${dark} min` : "racks not dark",
+    ...(c.shutdownPays > 0 ? [`+${Math.round(ascensionWeights() * c.shutdownPays)} Weights`] : []),
+    `back to ${SHUTDOWN_AT}%`,
+  ];
+}
+
+/**
  * CONTAIN IT: shut down without the shutdown's costs — no agents lost, no
  * racks dark, nothing resented — the meter back to `CONTAIN_AT`; it stays for
  * another company, and its next Ascension banks half as much again. The

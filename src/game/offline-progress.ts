@@ -3,7 +3,7 @@ import { awayHoldFrom, holdWhileAway, liveMeter, stageFrom, useAiSingularityStor
 import { useQuestStore } from "../state/quest.store";
 import { bookNow, chapterOf } from "./quests/books";
 import { useFounderStore } from "../state/founder.store";
-import { type GeneratorId, useGeneratorStore } from "../state/generators.store";
+import { type GeneratorId, setOutputClock, useGeneratorStore } from "../state/generators.store";
 import { MANGER_TICK_INTERVAL, useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
 import { useSessionStore } from "../state/session.store";
@@ -113,6 +113,8 @@ export function computeOfflineProgress(
   try {
     for (let i = 0; i < numChunks; i++) {
       const t = Date.now();
+      // (Each chunk at its own hour of the absence, taken at its middle: that minute's dice, its day or its night.)
+      setOutputClock(nowMs - creditedMs + (i + 0.5) * chunkMs);
       useGeneratorStore.setState({ globalLastTick: t - chunkMs });
       useInnovationStore.setState({ globalLastTick: t - chunkMs - managersOwed });
       useGeneratorStore.getState().tickGenerators();
@@ -120,6 +122,7 @@ export function computeOfflineProgress(
       managersOwed = Math.min(MANGER_TICK_INTERVAL, Math.max(0, t - useInnovationStore.getState().globalLastTick));
     }
   } finally {
+    setOutputClock(null);
     holdWhileAway(null);
   }
 

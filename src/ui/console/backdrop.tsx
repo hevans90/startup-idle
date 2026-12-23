@@ -52,7 +52,8 @@ export function Backdrop({ kind = "dots", still = false }: { kind?: "dots" | "gr
       stop = () => bg.cancel();
     });
     return () => { gone = true; stop?.(); };
-  }, [kind, theme, moves]);
+    // (And when Calm goes on or off: the canvas goes and comes with it, and a still pattern's `moves` does not change.)
+  }, [kind, theme, moves, calm]);
   if (calm) return null;
   // Faint by its wrapper: the patterns set the canvas's own opacity.
   return (

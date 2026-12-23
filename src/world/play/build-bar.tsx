@@ -37,7 +37,7 @@ import { groundMode } from "../render/ground-mode";
 import { FARM, PLANTINGS, type Planting } from "../vegetation/tend";
 import { formatCurrency } from "../../utils/money-utils";
 import { VEHICLE } from "../agents/arrivals";
-import { DESKS, liveSeating, workplaceKind } from "../agents/commute";
+import { DESKS, desklessPace, liveSeating, workplaceKind } from "../agents/commute";
 import type { ToolId } from "../edit/tools";
 import { allStructureDefs, structureDef, type StructureDef } from "../structures/def";
 import { KIND_COLOUR, saleName } from "./building-info";
@@ -256,7 +256,7 @@ function PeopleStats() {
                 </Stat>
                 {deskless[id] ? (
                   <Stat icon={ICONS.desk} value={deskless[id]} tone="text-warn" title={`${deskless[id]} without a desk`}>
-                    Every desk is taken, so they work at a third of the pace. An office adds desks.
+                    Every desk is taken, so they work at {Math.round(desklessPace(id) * 100)}% of the pace. An office adds desks.
                   </Stat>
                 ) : null}
                 {st?.riding ? (

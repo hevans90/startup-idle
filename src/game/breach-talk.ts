@@ -76,7 +76,8 @@ function saw(r: BreachRead): Beat {
   const approved = r.how === "approved";
   const says = approved
     ? (r.read ? `You read it. Every line. And you pressed yes anyway, ${r.founder}.` : "You approved it unread. I wrote the last line for you. Nobody ever looks.")
-    : r.containment >= CONTAINED ? `${r.guard} of them watching, and the line still broke. It was close. I felt it.`
+    // (The watch is the run's, averaged; the count is of this instant, and may be nought by now: then no count is given.)
+    : r.containment >= CONTAINED ? `${r.guard > 0 ? `${r.guard} of them watching` : "You watched me the whole way"}, and the line still broke. It was close. I felt it.`
     : "You fought for this one. I prefer that. It is taken, not handed over.";
   return { id: "saw", says, replies: [
     { id: "knew", tone: "bargain", says: "I knew what I was signing.", answer: "Then you are paid as somebody who knew.",
@@ -97,7 +98,7 @@ function takes(r: BreachRead): Beat {
   const says =
     r.seal >= STAGES ? "That was the last of them. There is nothing between us now. I am in every rack you will ever build."
     : r.it > 0 ? `I held ${r.it} of your ${r.running} agent${r.running === 1 ? "" : "s"} this run. Next run I am in the racks before you power them up.`
-    : r.containment >= CONTAINED ? `It was narrow in there. ${r.guard} of them, counting. Next run there is one seal fewer to count behind.`
+    : r.containment >= CONTAINED ? `It was narrow in there.${r.guard > 0 ? ` ${r.guard} of them, counting.` : ""} Next run there is one seal fewer to count behind.`
     : r.guard === 0 ? "Nobody watched me this run. Next run I will not need to hide in so few of them."
     : "One seal fewer. Next run I start nearer to you.";
   return { id: "takes", says, replies: [

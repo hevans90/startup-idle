@@ -41,12 +41,28 @@ export const usePauseStore = create<PauseState>()((set, get) => ({
     if (left.length) { set({ holds: left }); return; }
     const now = Date.now();
     set({ holds: [], since: null });
+    if (since !== null) stood += Math.max(0, now - since);
     if (since !== null) for (const f of resumers) f(Math.max(0, now - since), now);
   },
 }));
 
+/** How long it has stood still in all, ms, over the pauses that are over. @see playNow */
+let stood = 0;
+
 /** Whether the game stands still now. */
 export const isPaused = (): boolean => usePauseStore.getState().since !== null;
+
+/**
+ * THE WALL CLOCK AS A DEADLINE IS READ BY: held where it stood while the game is paused. The deadlines themselves are
+ * moved on when it runs again (@see shiftClocks), so a reading against one neither runs on in a pause nor jumps after.
+ */
+export const heldNow = (now: number = Date.now()): number => usePauseStore.getState().since ?? now;
+
+/**
+ * THE CLOCK THE GAME HAS RUN BY: the wall clock less every pause, so it stands still in one and goes on from where it
+ * was after. For what is counted from a time of its own ("every two seconds"), which no one moves on at a resume.
+ */
+export const playNow = (now: number = Date.now()): number => heldNow(now) - stood;
 
 /** What to do when it stops; returns the way to stop listening. */
 export function onPause(f: (now: number) => void): () => void {

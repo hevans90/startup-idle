@@ -140,7 +140,7 @@ export type TownView = {
    * most spilled round it (or any, with none spilled), whether any has spilled,
    * and shutting one for a while. Null with none. @see INSPECTOR
    */
-  offices: (Spot & { id: number; dirty: boolean; close: (id: number, seconds: number) => void }) | null;
+  offices: (Spot & { id: number; dirty: boolean; close: (id: number, seconds: number, cause?: "closed" | "dayoff") => void }) | null;
   /** A building site still waiting on loads, and what they have left to cost. Null with none. @see STRIKE */
   site: (Spot & { left: number }) | null;
   /** The busiest junction, for road works: the one the most people live near. @see busiestJunction */
@@ -162,9 +162,9 @@ export type TownView = {
   viral: { card: CardId; name: string; slotted: number } | null;
   /**
    * A STREET OF UNHAPPY HOMES: the unhappiest, the homes round it as unhappy,
-   * whose they are, what a café costs, and putting one down by them. Null with none. @see TENANTS
+   * whose they are, what a café costs, whether one of them has room for it, and putting one down by them. Null with none. @see TENANTS
    */
-  unhappy: (Spot & { homes: number[]; who: GeneratorId; cafe: number; gift: () => boolean }) | null;
+  unhappy: (Spot & { homes: number[]; who: GeneratorId; cafe: number; room: boolean; gift: () => boolean }) | null;
   /** The Data Centre, once agents run in it; and whether the deck can deal the AI's cards. @see AGENT_INCIDENT */
   datacentre: (Spot & { policy: boolean }) | null;
   /** A sale, once the company can be sold: its Equity, with an acquirer's premium, and the street that would catch their eye. */
@@ -193,7 +193,7 @@ export type ChoiceDef = {
  * leaves — and, maybe, a FOLLOW-UP: an event of a kind to come back in so
  * long, ahead of the director's own. @see Director.next
  */
-export type Outcome = { text: string; money?: number; then?: () => void; next?: { kind: EventKind; inMs: number } };
+export type Outcome = { text: string; money?: number; then?: () => void; next?: { kind: EventKind; inMs: number }; /** A second follow-up, besides `next`. */ again?: { kind: EventKind; inMs: number } };
 
 /**
  * AN EVENT: where it can come, how likely, its warning, its choices, what it
@@ -312,10 +312,15 @@ export function startEvent(d: EventDef, v: TownView, id: number): GameEvent | nu
  * Returns the list as it should now be, what each that ended came to — for
  * the scene to pay out — the acts of choices just taken, for it to do — and
  * the money to give back for choices paid for in events called off.
+ *
+ * `off` is "Map events" switched off in settings: nothing new comes (the
+ * scene's part), and what is live is wound up here as the game would wind it
+ * up — one still warned of called off, its paid choice given back; one under
+ * way ended now, with its own outcome.
  * @see Outcome, ChoiceDef.act
  */
 export function stepEvents(
-  events: readonly GameEvent[], v: TownView, defs: Readonly<Partial<Record<EventKind, EventDef>>>,
+  events: readonly GameEvent[], v: TownView, defs: Readonly<Partial<Record<EventKind, EventDef>>>, off = false,
 ): { events: GameEvent[]; ended: { event: GameEvent; outcome: Outcome }[]; acts: (() => void)[]; refund: number } {
   let refund = 0;
   const ended: { event: GameEvent; outcome: Outcome }[] = [];
@@ -340,10 +345,18 @@ export function stepEvents(
       Object.assign(e, { phase: "over", overAt: v.now, outcome: o.text });
       ended.push({ event: e, outcome: o });
     };
-    if (!at) {
-      Object.assign(e, { phase: "over", overAt: v.now, outcome: d.calledOff ?? "Called off." });
+    if (!at || (off && e.phase === "warning")) {
+      Object.assign(e, { phase: "over", overAt: v.now, outcome: (at ? undefined : d.calledOff) ?? "Called off." });
       // PAID FOR, AND CALLED OFF with nothing to show for it: the money back — unless what was paid for is done already.
-      if (e.chosen !== undefined && e.acted !== e.chosen) refund += e.choices.find((c) => c.id === e.chosen)?.price ?? 0;
+      // (And one whose doing is the event's own time — water trucked, pumps hired, with no act of its own — is given
+      // back for the time not had: all of it before the event struck, none of it at its end.)
+      if (e.chosen !== undefined && e.acted !== e.chosen) {
+        const price = e.choices.find((c) => c.id === e.chosen)?.price ?? 0, span = d.activeFor?.(ev) ?? d.activeMs;
+        const used = ev.phase === "active" && !d.choices.find((c) => c.id === e.chosen)?.act;
+        refund += used ? (ev.endsAt === undefined || span <= 0 ? 0 : price * Math.max(0, Math.min(1, (ev.endsAt - v.now) / span))) : price;
+      }
+    } else if (off) {
+      end();
     } else if (e.phase === "warning" && e.strikesAt !== null && v.now >= e.strikesAt) {
       // UNANSWERED: the event's default, taken for the player.
       e.chosen ??= d.default;

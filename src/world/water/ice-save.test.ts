@@ -2,12 +2,12 @@
  * ICE SAVED WITH THE MAP, and taken through the time it was away. @see ice, serializeWorld
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { FREEZE, iceAfter, INSULATE } from "../../fluid/ice";
+import { FREEZE, iceAfter, INSULATE, LOCK } from "../../fluid/ice";
 import { totalWater } from "../../fluid/columns";
 import { YEAR_SECONDS } from "../calendar";
 import { createGrid, fillTerrain, idx, setHeight } from "../grid";
 import { fromJSON, serializeWorld, toJSON } from "../io/serialize";
-import { createWaterField } from "./field";
+import { createWaterField, setWaterEdge, stepWater } from "./field";
 import { AWAY_LOOK, awayTemps, holdIceTemp, iceSaved, iceYear, restoreIce, stashIce } from "./ice";
 
 afterEach(() => holdIceTemp(null));
@@ -19,10 +19,16 @@ function lake() {
   for (let y = 0; y < 8; y++) for (let x = 0; x < 12; x++) { setHeight(g, x, y, x <= 5 ? -2 : 2); if (x <= 5) g.pool[idx(g, x, y)] = 4; }
   return { g, field: createWaterField(g) };
 }
-/** Freeze `ice` out of every wet column of tiles x 1–3. */
+/**
+ * Freeze `ice` out of every wet column of tiles x 1–3, as the solver leaves a sheet: the ice, what is left parked
+ * under it, and nothing on it. @see ColumnField.under
+ */
 function freeze(field: ReturnType<typeof createWaterField>, ice: number) {
   const c = field.columns;
-  for (let cy = 0; cy < c.ny; cy++) for (let cx = 4; cx < 16; cx++) { const i = cy * c.nx + cx; c.depth[i] -= ice; c.ice[i] = ice; }
+  for (let cy = 0; cy < c.ny; cy++) for (let cx = 4; cx < 16; cx++) {
+    const i = cy * c.nx + cx;
+    c.under[i] = c.depth[i] - ice; c.ice[i] = ice; c.depth[i] = 0;
+  }
   c.iced = true;
 }
 
@@ -78,6 +84,31 @@ describe("saved with the map", () => {
     // Once: it is the file's, not put on again.
     restoreIce(next, loaded.grid, iceYear());
     expect(c.ice[10 * c.nx + 8]).toBeCloseTo(0.4, 5);
+  });
+
+  test("a lake the solver froze over comes back with its water: under the sheet, where it was", () => {
+    const { g, field } = lake();
+    setWaterEdge(field, false);
+    for (let n = 0; n < 30; n++) stepWater(field, 1 / 60);
+    const whole = totalWater(field.columns);
+    field.columns.iceTemp = -8;
+    for (let n = 0; n < 60 * 90; n++) stepWater(field, 1 / 60);
+    const was = field.columns, mid = 16 * was.nx + 8;
+    // (A sheet: its water parked, none of it in `depth`, which is all the pool layer was once written from.)
+    expect(was.ice[mid]).toBeGreaterThanOrEqual(LOCK);
+    expect(was.depth[mid]).toBe(0);
+    expect(was.under[mid]).toBeGreaterThan(3);
+    expect(totalWater(was)).toBeCloseTo(whole, 1);
+    const loaded = fromJSON(toJSON(serializeWorld(g, { terrain: [null], paved: [null] }, field)));
+    expect(loaded.grid.pool[idx(loaded.grid, 2, 4)]).toBe(4);
+    const next = createWaterField(loaded.grid);
+    restoreIce(next, loaded.grid, iceYear());
+    const c = next.columns;
+    expect(c.ice[mid]).toBeCloseTo(was.ice[mid], 2);
+    expect(c.depth[mid]).toBe(0);
+    // (To the half step a tile's pool is kept to.)
+    expect(Math.abs(c.under[mid] - was.under[mid])).toBeLessThan(0.5);
+    expect(Math.abs(totalWater(c) - whole) / whole).toBeLessThan(0.02);
   });
 
   test("opened after a warm spell it has gone, and after a cold one it is thicker", () => {

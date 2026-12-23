@@ -32,6 +32,8 @@ import { damagedAway, damagedDesksAway } from "./events/damage";
 import { cleanupAway } from "./events/cleanup";
 import { labReading } from "./projects/labs";
 import { rackReading } from "./projects/racks";
+import { agentsARack } from "../game/agents";
+import { natureLevel } from "../game/natures";
 import { allTanks, cooledSpires, hotAgents } from "./projects/cooling";
 
 /** How long, at most, a map reading is kept for the economy, ms. @see held */
@@ -126,8 +128,13 @@ export function projectReader() {
   let residents = housingResidents(useWorldStore.getState().grid);
   let labs = labReading(useWorldStore.getState().grid);
   let racks = rackReading(useWorldStore.getState().grid);
+  // (The racks' reading moves with more than the map: how many agents a rack runs — a module, a skill, a culture
+  // card, fusion — and the Engine, under which every rack is powered. Read again when either does.)
+  let seenARack = agentsARack(), seenEngine = natureLevel("engine");
   return () => {
     const st = useWorldStore.getState();
+    const aRack = agentsARack(), engine = natureLevel("engine");
+    if (aRack !== seenARack || engine !== seenEngine) { seenARack = aRack; seenEngine = engine; racks = rackReading(st.grid); }
     if (st.grid !== seenGrid || st.revision !== seenRev || st.projectRev !== seenProjects) {
       seenGrid = st.grid; seenRev = st.revision; seenProjects = st.projectRev;
       built = builtProjects(st.grid);

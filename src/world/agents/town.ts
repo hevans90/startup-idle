@@ -1598,6 +1598,25 @@ export function planAgain(t: Town, g: Grid, m: Mover): boolean {
 }
 
 /**
+ * A WALKER'S CROSSINGS ON NEW PAVEMENTS, their line kept: each one still ahead found again by where its two kerbs
+ * are, under the number it has now; one that is no longer there is walked as pavement.
+ */
+export function walkAgain(G: LaneGraph, m: Mover): void {
+  const w = m.walk!, near = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02;
+  const ahead: Walk["crossings"] = [];
+  // (The one they are at, still there: out on it or waiting at its kerb as they were.)
+  let same = false;
+  for (let k = w.k; k < w.crossings.length; k++) {
+    const x = w.crossings[k], p = along(m, x.s0), q = along(m, x.s1);
+    const c = G.crossings.find((C) => { const a = G.walk.nodes[C.a], b = G.walk.nodes[C.b]; return (near(a, p) && near(b, q)) || (near(a, q) && near(b, p)); });
+    if (!c) continue;
+    if (k === w.k) same = true;
+    ahead.push({ ...x, c: c.id });
+  }
+  m.walk = { graph: G, crossings: ahead, k: 0, on: same && w.on, waited: same ? w.waited : 0 };
+}
+
+/**
  * Re-find the places when the map has changed, set off whoever is missing,
  * move everybody on, and take in whoever has arrived — or whose road is gone.
  */
@@ -1618,6 +1637,9 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
     // to be filed again or not. @see refile)
     if (t.plannedOn && t.plannedOn.G !== lanes.G) for (const m of t.movers) m.bayTo = undefined;
     if (t.plannedOn) for (const m of t.movers) if (m.drive && !planAgain(t, g, m)) m.gone = true;
+    // (And those on foot keep their line, with its crossings as the new pavements have them: left on the old ones,
+    // they looked at none of them, and no car stopped for them.)
+    for (const m of t.movers) if (m.walk && m.walk.graph !== lanes.G) walkAgain(lanes.G, m);
     t.plannedOn = lanes;
   }
 

@@ -61,6 +61,33 @@ describe("the director", () => {
     expect(createDirector(JSON.parse(JSON.stringify(d))).next).toEqual({ kind: "inspector", at: 301_000 });
   });
 
+  test("one follow-up queued does not put out another: each comes in its turn, the soonest first, and both are kept", () => {
+    const d = createDirector({ gap: 600, last: null });
+    const office = { x: 1, y: 1, id: 2, dirty: true, close: () => {} }, port = { x: 4, y: 4 };
+    // A sponsor's tall ship to come back in fifteen minutes; then an inspector's return in five, queued after it.
+    queueFollowUp(d, "tall-ship", 0, 900_000);
+    queueFollowUp(d, "inspector", 1000, 300_000);
+    expect(d.next).toEqual({ kind: "inspector", at: 301_000 });
+    expect(d.more).toEqual([{ kind: "tall-ship", at: 900_000 }]);
+    expect(createDirector(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    // The same kind queued again takes its own place, not a second one.
+    queueFollowUp(d, "inspector", 2000, 300_000);
+    expect([d.next, ...(d.more ?? [])]).toEqual([{ kind: "inspector", at: 302_000 }, { kind: "tall-ship", at: 900_000 }]);
+    // The inspector comes and is started (the scene clears `next`): the tall ship is the one waiting.
+    expect(dueFollowUp(d, town({ now: 302_000, offices: office }), defs, false)?.kind).toBe("inspector");
+    d.next = null;
+    expect(dueFollowUp(d, town({ now: 303_000, offices: office }), defs, false)).toBeNull();
+    expect(d.next).toEqual({ kind: "tall-ship", at: 900_000 });
+    expect(d.more).toBeUndefined();
+    // One due that cannot come does not hold up one behind it that can.
+    const e = createDirector({ gap: 600, last: null });
+    queueFollowUp(e, "inspector", 0, 1000);
+    queueFollowUp(e, "convoy", 0, 2000);
+    expect(dueFollowUp(e, town({ now: 5000, port }), defs, false)?.kind).toBe("convoy");
+    expect(e.next).toEqual({ kind: "convoy", at: 2000 });
+    expect(e.more).toEqual([{ kind: "inspector", at: 1000 }]);
+  });
+
   test("the Hustler's luck weighs the opportunities, not the trouble", () => {
     const d = createDirector({ gap: 0, last: null });
     const v = town({ port: { x: 1, y: 1 }, river: { x: 0, y: 0 } });

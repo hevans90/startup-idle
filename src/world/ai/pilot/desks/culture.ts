@@ -60,8 +60,11 @@ export function cultureDesk(): Desk {
           cost, costs: "innovation", gain: worth,
           run: () => {
             const before = useInnovationStore.getState().managers[key].assignment;
+            // THE PLAYER'S OWN AMOUNT, put back: one manager is the desk's, the selector is theirs.
+            const chosen = useInnovationStore.getState().assignment;
             useInnovationStore.getState().setAssignment(1);
             useInnovationStore.getState().assignManager(key);
+            useInnovationStore.getState().setAssignment(chosen);
             return useInnovationStore.getState().managers[key].assignment.gt(before) ? { ok: true } : { ok: false, because: "not enough innovation", retry: 10 };
           },
         });

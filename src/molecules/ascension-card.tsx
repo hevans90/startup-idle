@@ -10,7 +10,7 @@ import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, typ
 import { twMerge } from "tailwind-merge";
 
 import { hushSwells, sfx } from "../audio/sound";
-import { DARK_MS, SHUTDOWN_AT, ascensionEquity, ascensionWeights, contain, containOpen, shutDown } from "../game/ascension";
+import { ascensionEquity, ascensionWeights, contain, containOpen, shutDown, shutdownHeld } from "../game/ascension";
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
 import { useTicking } from "../hooks/use-ticking";
@@ -40,6 +40,7 @@ import { cardAside } from "../game/ascension-hold";
 import { holdNow } from "../game/ascension-hold-now";
 import { useHorrorOff } from "../home/breaches";
 import { ItSays, typedIn } from "./ascension-seals";
+import { useKeysKept } from "./keys-kept";
 
 export function AscensionCard() {
   useTicking(1000);
@@ -88,6 +89,8 @@ export function AscensionCard() {
   // THE CHOICE UP: the camera lifts the town clear of it, once each time it comes up. @see choiceCamera
   const choosing = value >= 100 && !!founder && !waiting && !talking && useWorldStore.getState().playing && sequenceDone(Date.now());
   useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
+  // (The film or the choice up, a figure pressed is not a tool taken on the map underneath. @see useKeysKept)
+  useKeysKept(value >= 100 && !!founder && !waiting && !talking);
   // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
   useEffect(() => { if (value < 100) going.current = false; }, [value]);
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
@@ -165,7 +168,7 @@ export function AscensionCard() {
             <div className="flex max-w-80 flex-col gap-1.5 border-l-2 pl-2 text-xs" style={{ borderColor: RISK }}>
               <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size={14} /> Risk</b>
               <p>A line defence: place sentries and firewalls, and hold for {SHUTDOWN.seconds} seconds. It may reach the line {SHUTDOWN.integrity - 1} times.</p>
-              <p><b>Held:</b> agents deleted, its wallet emptied, racks dark {Math.round(DARK_MS / 60_000)} min, back to {SHUTDOWN_AT}%.</p>
+              <p><b>Held:</b> {shutdownHeld().join(", ")}.</p>
               <p style={{ color: RISK }}><b>Fail:</b> it sells the company for {Math.round(FIRE_SALE * 100)}% of its Equity, and your next AI goes rogue.</p>
             </div>
           }>

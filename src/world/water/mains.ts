@@ -23,7 +23,7 @@ import { coolingKept } from "../../game/pollution";
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, MAIN_STUB, SEWER_FIT, SEWER_GRATE, VOID, edited, idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { solveSewers } from "../sewers/solve";
-import { fillTank, tankRoom } from "../projects/cooling";
+import { fillTank, hosing, offerTank, tankRoom } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { COLUMNS_PER_TILE, columnOf, tileOf, type WaterField } from "./field";
 import { pollutionAt } from "./pollution";
@@ -398,12 +398,14 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
     if (s.foul !== undefined) foulAt.set(s.model.cells[k], s.foul);
   });
   const nets = new Map<number, Solved>();
+  /** Each network made again with water carried into it, and the water and fouling that went in. */
+  const again = new Map<number, { solved: Solved; water: number; fouling: number; place?: Map<number, number>; near?: number[][] }>();
   for (const net of graph.mains) {
     if (net.sewer) continue;
     const at = net.cells.find((c) => graph.nodeAt.main[c] >= 0);
     if (at === undefined) continue;
     const model = waterModel(graph, graph.nodes[graph.nodeAt.main[at]].system);
-    let state: WaterState | null = null, foul: number | undefined;
+    let state: WaterState | null = null, foul: number | undefined, mixed: { water: number; fouling: number } | null = null;
     if (was) {
       state = emptyWater(model);
       let water = 0, fouling = 0;
@@ -418,6 +420,7 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
         if (v - keep > 1e-9) carried.set(c, v - keep); else carried.delete(c);
       });
       if (water > 0) foul = fouling / water;
+      mixed = { water, fouling };
     }
     // (A link keeps the ice its own pipe had, the most of it where two runs have become one: one newly laid has
     // none, and a clear run between two frozen ones stays clear.)
@@ -427,6 +430,40 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
     else if (iceByTile) ice = Float64Array.from(model.links, (l) => Math.min(iceByTile.get(model.cells[l.a]) ?? 0, iceByTile.get(model.cells[l.b]) ?? 0));
     if (ice && !ice.some((v) => v > 0)) ice = undefined;
     nets.set(net.cells[0], ice ? { model: iced(model, ice), base: model, ice, state, steady: null, foul, joints } : { model, state, steady: null, foul, joints });
+    if (mixed) again.set(net.id, { solved: nets.get(net.cells[0])!, ...mixed });
+  }
+  // WHAT A TILE HELD THAT IS NO NODE NOW, or held over what its node's shorter runs hold: where its pipe is still
+  // there the water is in that pipe still — a branch off a run moves every node beyond it (@see pipeGraph), and the
+  // main holds what it did. It goes to the nodes at the ends of the run its tile is on, and on from them to the
+  // nearest with room: to what their pipes hold first, then to a fair pressure. Only the rest is spilt, with what
+  // was lifted.
+  for (const [c, v0] of [...carried]) {
+    const id = graph.mainOf[c], to = id >= 0 ? again.get(id) : undefined;
+    if (!to || graph.mains[id].intakes.includes(c)) continue;
+    const model = to.solved.base ?? to.solved.model, held = to.solved.state!.held;
+    const place = (to.place ??= new Map(model.nodes.map((n, k) => [n, k])));
+    const near = (to.near ??= model.nodes.map((_, k) => model.links.filter((l) => l.a === k || l.b === k).map((l) => (l.a === k ? l.b : l.a))));
+    const node = graph.nodeAt.main[c], link = graph.linkAt.main[c];
+    const from = node >= 0 ? [node] : link >= 0 ? [graph.links[link].a, graph.links[link].b] : [];
+    const starts = from.map((n) => place.get(n)).filter((k): k is number => k !== undefined);
+    if (!starts.length) continue;
+    let v = v0;
+    for (const head of [0, 10 * SLOT]) {
+      const seen = new Set(starts), queue = [...starts];
+      for (let q = 0; q < queue.length && v > 1e-12; q++) {
+        const k = queue[q];
+        const got = model.intakeAt[k] >= 0 ? 0 : Math.min(v, Math.max(0, model.full[k] + head - held[k]));
+        held[k] += got; v -= got;
+        for (const o of near[k]) if (!seen.has(o)) { seen.add(o); queue.push(o); }
+      }
+    }
+    if (v > 1e-9) carried.set(c, v); else carried.delete(c);
+    // (And the network's fouling is of all that is in it.)
+    const f = foulAt.get(c);
+    if (f !== undefined && v0 - v > 0) {
+      to.water += v0 - v; to.fouling += (v0 - v) * f;
+      to.solved.foul = to.fouling / to.water;
+    }
   }
   const mid = Math.floor(COLUMNS_PER_TILE / 2);
   for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v);
@@ -536,6 +573,9 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
       if (more > 0) arrived += more;
       p.seen[j] = seen;
     }
+    // (While the hoses run nothing is let out to a tank, and a pipe with water at it is on the mains still: said
+    // here, as the host's solver says it by offering the water. @see grantOutlets, onMains)
+    if (hosing() && outs[k].building >= 0 && !burst && kept > 0 && (s.state?.held[m.outlets[k].node] ?? 0) > 0) offerTank(outs[k].building);
     // What it may be granted is said once every network's arrivals are in the tanks. @see grantOutlets
     p.feeds[j] = outs[k].building; p.keeps[j] = kept; p.open[j] = outs[k].building >= 0 && !burst && kept > 0 ? 1 : 0;
     // Its word in the frame's block, after every intake's; its grant's two follow it.
@@ -575,10 +615,13 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
  * reckoned before another outlet's water was in would be too much by that.
  */
 function grantOutlets(p: Packed) {
+  // (THE MAINS ON A FIRE: no tank takes any, so none is let out to one — it stands in the pipe, as the host's
+  // solver leaves it, and is not drawn from the lake to be thrown away. @see fillTank, hoseFor)
+  const hosed = hosing();
   const sharers = new Map<number, number>();
   for (let j = 0; j < p.granted.length; j++) if (p.open[j]) sharers.set(p.feeds[j], (sharers.get(p.feeds[j]) ?? 0) + 1);
   for (let j = 0; j < p.granted.length; j++) {
-    const room = p.open[j] ? tankRoom(p.feeds[j]) / p.keeps[j] / sharers.get(p.feeds[j])! : 0;
+    const room = p.open[j] && !hosed ? tankRoom(p.feeds[j]) / p.keeps[j] / sharers.get(p.feeds[j])! : 0;
     p.granted[j] = p.seen[j] + room;
     const f = p.intakes + OUTLET_FRAME * j;
     p.frame[f + 1] = Math.floor(p.granted[j]);

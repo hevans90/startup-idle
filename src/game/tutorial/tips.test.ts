@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { projectDef } from "../projects";
 import { UPGRADES } from "../../state/upgrades.store";
 import { EVENT_DEFS } from "../../world/events/defs";
-import { TIPS, cardsFor, nextTip, seenTip, type TipState } from "./tips";
+import { TIPS, cardsFor, mapReading, nextTip, seenTip, waitsForMap, type TipState } from "./tips";
 
 const state = (over: Partial<TipState> = {}): TipState => ({
-  on: new Set(), run: true, map: true, tool: "inspect",
+  on: new Set(), run: true, map: true, loaded: true, tool: "inspect",
   owned: { intern: 0, vibe_coder: 0, "10x_dev": 0 }, upgrades: 0,
   built: new Set(), sites: new Set(), ready: new Set(["garage"]),
   lots: 0, residents: 0, awaiting: 0, services: 0, offices: 0, worstCommute: 1, worstMood: 0, moodShown: false,
@@ -82,6 +82,32 @@ describe("the tutorials", () => {
     expect(nextTip(state({ run: false, map: false, ready: new Set(), on: new Set(["found-founder", "found-land", "found-terms"]) }), new Set()).show).toBeNull();
   });
 
+  test("the map is up once its loading screen has lifted and its camera is there, not once its component has mounted", () => {
+    const mounted = { run: true, playing: true, hidden: false, lifted: false, camera: false, still: false };
+    expect(mapReading(mounted)).toEqual({ map: false, loaded: false });
+    // (The camera made under the loading screen; the screen lifted by its time limit with no camera yet.)
+    expect(mapReading({ ...mounted, camera: true })).toEqual({ map: false, loaded: false });
+    expect(mapReading({ ...mounted, lifted: true })).toEqual({ map: false, loaded: false });
+    expect(mapReading({ ...mounted, lifted: true, camera: true })).toEqual({ map: true, loaded: true });
+    // On a phone's other tab: loaded, not in sight. Put away as a picture: nothing to wait for.
+    expect(mapReading({ ...mounted, lifted: true, camera: true, hidden: true })).toEqual({ map: false, loaded: true });
+    expect(mapReading({ ...mounted, still: true })).toEqual({ map: false, loaded: true });
+    expect(mapReading({ ...mounted, run: false, lifted: true, camera: true })).toEqual({ map: false, loaded: false });
+  });
+
+  test("no tip in a company before its map has loaded: none about the map, and none that would stop the game", () => {
+    const loading = state({ ...mapReading({ run: true, playing: true, hidden: false, lifted: false, camera: false, still: false }), upgrades: 1, on: new Set(["map", "skill-tree"]) });
+    for (const t of TIPS) expect(waitsForMap(t, loading)).toBe(true);
+    expect(nextTip(loading, new Set(), (t) => !waitsForMap(t, loading)).show).toBeNull();
+    const up = state({ on: new Set(["map"]) });
+    expect(nextTip(up, new Set(), (t) => !waitsForMap(t, up)).show?.id).toBe("map");
+    // On the other tab: the map's own tips wait, the rest do not. Outside a company nothing is waited for.
+    const away = state({ map: false });
+    expect(waitsForMap(tut("map"), away)).toBe(true);
+    expect(waitsForMap(tut("skill-tree"), away)).toBe(false);
+    expect(waitsForMap(tut("skill-tree"), state({ run: false, map: false, loaded: false }))).toBe(false);
+  });
+
   test("one card for every kind of event, the first time any comes", () => {
     for (const kind of Object.keys(EVENT_DEFS) as (keyof typeof EVENT_DEFS)[]) expect(tut("events").when(state({ events: new Set([kind]) }))).toBe(true);
   });
@@ -91,6 +117,25 @@ describe("the tutorials", () => {
     expect(t.when(state({ events: new Set(["river-flood"]), wallsOpen: false }))).toBe(false);
     expect(t.cards[0].until!(state({ levees: 3 }))).toBe(true);
     expect(t.cards[0].until!(state({ levees: 3, atRisk: 2 }))).toBe(false);
+  });
+
+  test("the cooling tutorial waits for agents running hot: not put away at the first look of a game, shown when they do, done once piped and cool", () => {
+    expect(nextTip(state(), new Set()).settled).toEqual([]);
+    expect(titles("cooling", state())).toEqual(["Cooling"]);
+    const hot = state({ hot: 5 });
+    expect(nextTip(hot, new Set(["map"])).show?.id).toBe("cooling");
+    expect(tut("cooling").cards[0].until!(hot)).toBe(false);
+    expect(tut("cooling").cards[0].until!(state({ pipes: 4 }))).toBe(true);
+    expect(nextTip(state({ pipes: 4 }), new Set()).settled).toContain("cooling");
+  });
+
+  test("a landmark's building stage names every kind that leaves its desks for it", () => {
+    const SAID = { intern: "interns", vibe_coder: "vibe coders", "10x_dev": "10x devs" } as const;
+    for (const [tip, id] of [["upgrades", "studio"], ["project-campus", "campus"], ["project-datacentre", "datacentre"]] as const) {
+      const line = tut(tip).cards.find((c) => c.title === "Building it")!.lines[0];
+      for (const kind of projectDef(id)!.builders) expect(line).toContain(SAID[kind as keyof typeof SAID]);
+      for (const [kind, said] of Object.entries(SAID)) if (!projectDef(id)!.builders.includes(kind as never)) expect(line).not.toContain(said);
+    }
   });
 
   test("a demo only on a stage to read, and it shows something", () => {

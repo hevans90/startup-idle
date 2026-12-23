@@ -7,7 +7,7 @@
 import { assignment, useAgentsStore } from "../state/agents.store";
 import { IT_PUSH } from "./compute";
 import {
-  ALIGNMENT_METER, LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, inheritedStart, meterRate, pushingAgents, singularityParts,
+  ALIGNMENT_METER, LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, inheritedStart, meterCap, meterRate, pushingAgents, singularityParts,
   stageFrom, stageOf, stagesNow, useAiSingularityStore, type Stage,
 } from "../state/ai-singularity.store";
 import { useGenerationStore } from "../state/generation.store";
@@ -58,7 +58,8 @@ export function nextStage(): { stage: Stage; name: string; from: number; minutes
   const next = stagesNow().find((s) => s.from > v && stageOf(s.from).stage === s.stage);
   if (!next) return null;
   const rate = meterRate();
-  return { stage: next.stage, name: next.name, from: next.from, minutes: rate > 0 ? (next.from - v) / rate / 60 : null };
+  // (No time to a stage past where the meter is held: the Lattice's hold, short of the Ascension. @see meterCap)
+  return { stage: next.stage, name: next.name, from: next.from, minutes: rate > 0 && meterCap(v) >= next.from ? (next.from - v) / rate / 60 : null };
 }
 
 /** What a kind of job is, in a line of what a stage brings. */

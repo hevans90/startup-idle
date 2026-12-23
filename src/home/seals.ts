@@ -7,7 +7,7 @@
  * count. Nothing here needs the game loaded. @see breaches, SealColumn, AskCard
  */
 import { STAGES } from "./breach-art";
-import { breachCount, horrorOff } from "./breaches";
+import { breachCount, forgetWall, horrorOff } from "./breaches";
 
 export type Seal = {
   n: number;
@@ -220,6 +220,18 @@ export const noteLand = (seed: number): void => keep(LAND_KEY, Math.max(0, Math.
 const LAST_WON_KEY = "home-seal-last-won";
 export const lastWon = (): number => kept(LAST_WON_KEY);
 export const noteLastWon = (): void => keep(LAST_WON_KEY, lastWon() + 1);
+
+/**
+ * A GAME WIPED — the settings' reset, a new game over an old one, a new version: every seal is intact again, and
+ * nothing a seal gave, took, owed or left behind is in force. The wall's count goes, and all that was kept beside
+ * it; a sale and an Ascension do not come here, and keep them. @see resetAllGameStores, forgetWall, runOver
+ */
+export function forgetSeals(): void {
+  forgetWall();
+  // (And that the column has been typed in once: with a seal broken again, it is typed in again. @see SealColumn)
+  try { for (const key of [...SEAL_KEYS, BY_KEY, LAND_KEY, LAST_WON_KEY, "home-seals-revealed"]) window.localStorage.removeItem(key); } catch { /* nothing kept, nothing to forget */ }
+  sealsChanged();
+}
 
 /** A diff read to its end; and whether it has been. */
 export const diffRead = (n: number): boolean => (kept(READ_KEY) & (1 << n)) !== 0;

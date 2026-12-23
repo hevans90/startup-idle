@@ -15,6 +15,11 @@ export type VapeAchievementsState = {
   juiceFills: JuiceFills;
   /** Those full. */
   purchasedJuiceUpgradeIds: string[];
+  /**
+   * Every upgrade that has ever been full, drained since or not: what "Full rig" counts, the juice there is being
+   * too little to fill them all at once. @see JUICE_TREE
+   */
+  everFullJuiceUpgradeIds: string[];
   /** Additive bonuses from juice shop (fraction, e.g. 0.08 => ×1.08). */
   juiceMpsMultBonus: number;
   juiceInnovationMultBonus: number;
@@ -36,12 +41,16 @@ export type VapeAchievementsState = {
   clearAll: () => void;
 };
 
-/** What follows from the vessels. */
-const filled = (juiceFills: JuiceFills) => ({
-  juiceFills,
-  purchasedJuiceUpgradeIds: JUICE_SHOP_UPGRADES.filter((u) => isFull(juiceFills, u)).map((u) => u.id),
-  ...juiceBonuses(juiceFills),
-});
+/** What follows from the vessels: those full now, and with them every one that has been (`ever`, as it stood). */
+const filled = (juiceFills: JuiceFills, ever: readonly string[]) => {
+  const full = JUICE_SHOP_UPGRADES.filter((u) => isFull(juiceFills, u)).map((u) => u.id);
+  return {
+    juiceFills,
+    purchasedJuiceUpgradeIds: full,
+    everFullJuiceUpgradeIds: JUICE_SHOP_UPGRADES.filter((u) => full.includes(u.id) || ever.includes(u.id)).map((u) => u.id),
+    ...juiceBonuses(juiceFills),
+  };
+};
 
 /** A save's vessels: from before there were any, each upgrade bought is full. */
 const savedFills = (fills: JuiceFills | undefined, bought: readonly string[]): JuiceFills =>
@@ -53,6 +62,7 @@ const initial = () => ({
   lifetimeJuiceFromAchievements: new Decimal(0),
   juiceFills: {} as JuiceFills,
   purchasedJuiceUpgradeIds: [] as string[],
+  everFullJuiceUpgradeIds: [] as string[],
   juiceMpsMultBonus: 0,
   juiceInnovationMultBonus: 0,
   juiceValuationMultBonus: 0,
@@ -77,20 +87,20 @@ export const useVapeAchievementsStore = create<VapeAchievementsState>()(
       },
 
       pourJuice: (id, amount) => {
-        const { vapeJuice, juiceFills } = get(), at = juicePlace(id);
+        const { vapeJuice, juiceFills, everFullJuiceUpgradeIds: ever } = get(), at = juicePlace(id);
         if (!at || pourBlock(juiceFills, id)) return 0;
         const has = juiceFills[id] ?? 0, n = Math.min(Math.floor(amount), Math.floor(vapeJuice.toNumber()), at.def.cost - has);
         if (!(n > 0)) return 0;
-        set({ vapeJuice: vapeJuice.sub(n), ...filled({ ...juiceFills, [id]: has + n }) });
+        set({ vapeJuice: vapeJuice.sub(n), ...filled({ ...juiceFills, [id]: has + n }, ever) });
         return n;
       },
 
       drainJuice: (id, amount) => {
-        const { vapeJuice, juiceFills } = get();
+        const { vapeJuice, juiceFills, everFullJuiceUpgradeIds: ever } = get();
         if (drainBlock(juiceFills, id)) return 0;
         const has = juiceFills[id], n = Math.min(Math.floor(amount), has);
         if (!(n > 0)) return 0;
-        set({ vapeJuice: vapeJuice.add(n), ...filled({ ...juiceFills, [id]: has - n }) });
+        set({ vapeJuice: vapeJuice.add(n), ...filled({ ...juiceFills, [id]: has - n }, ever) });
         return n;
       },
 
@@ -114,6 +124,7 @@ export const useVapeAchievementsStore = create<VapeAchievementsState>()(
         unlockedAchievementIds: state.unlockedAchievementIds,
         lifetimeJuiceFromAchievements: state.lifetimeJuiceFromAchievements,
         juiceFills: state.juiceFills,
+        everFullJuiceUpgradeIds: state.everFullJuiceUpgradeIds,
       }),
       merge: (persisted, current) => {
         const p = persisted as Partial<
@@ -124,6 +135,7 @@ export const useVapeAchievementsStore = create<VapeAchievementsState>()(
             | "lifetimeJuiceFromAchievements"
             | "juiceFills"
             | "purchasedJuiceUpgradeIds"
+            | "everFullJuiceUpgradeIds"
           >
         > | null;
         if (!p) return current;
@@ -137,7 +149,8 @@ export const useVapeAchievementsStore = create<VapeAchievementsState>()(
             p.lifetimeJuiceFromAchievements,
             new Decimal(0),
           ),
-          ...filled(savedFills(p.juiceFills, p.purchasedJuiceUpgradeIds ?? [])),
+          // (A save from before the count was kept: those full in it are the ones known to have been.)
+          ...filled(savedFills(p.juiceFills, p.purchasedJuiceUpgradeIds ?? []), Array.isArray(p.everFullJuiceUpgradeIds) ? p.everFullJuiceUpgradeIds : []),
         };
       },
     },

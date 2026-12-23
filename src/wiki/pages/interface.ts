@@ -202,7 +202,7 @@ export const INTERFACE_PAGES: Page[] = [
         ["Valuation", "[[valuation]] and [[mandates|board mandates]]", `with the ${builtBy("managers")} on a first run; from the start once you've earned Equity`],
         ["Acquisition", "[[selling|Selling]] and the [[skill-tree]]", "once there's something to sell; from the start once you've earned Equity"],
         ["Vape shop", "[[achievements]] and the [[vape-shop|juice shop]]", "after your first achievement"],
-        ["AI", "[[ai|The AI]], [[agents]], [[racks]] and [[training]]", "with the Data Centre, or after an Ascension"],
+        ["AI", "[[ai|The AI]], [[agents]], [[racks]] and [[training]]", `with the ${builtBy("managers")}, or after an Ascension`],
       ] } },
       { p: "In [[ai-mode|AI mode]] the tabs give way to a single view of the AI at work." },
     ],

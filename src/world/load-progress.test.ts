@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { loadStage } from "./load-progress";
+import { loadBegan, loadDeviceOpen, loadFrameDrawn, loadLift, loadLifted, loadShown, loadStage, loadWaterReady } from "./load-progress";
 
 describe("what a map's load says it is at", () => {
   const all = { device: true, frame: true, water: true, asked: 6, come: 6 };
@@ -11,5 +11,15 @@ describe("what a map's load says it is at", () => {
   });
   test("is nothing once only the GPU is left", () => {
     expect(loadStage(all)).toBeNull();
+  });
+  test("is lifted only when its screen says so, and not once a canvas is put up again", () => {
+    expect(loadLifted()).toBe(false);
+    loadDeviceOpen(); loadFrameDrawn(); loadWaterReady();
+    expect(loadLifted()).toBe(false);
+    loadLift(true);
+    expect(loadLifted()).toBe(true);
+    loadBegan();
+    expect(loadLifted()).toBe(false);
+    loadShown();
   });
 });

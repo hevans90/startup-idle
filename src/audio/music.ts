@@ -42,6 +42,10 @@ const url = (t: Track) => `${import.meta.env.BASE_URL}music/${t.file}`;
 let el: HTMLAudioElement | null = null;
 let unlocked = false;
 let installed = false;
+/** It has sounded once: a play was let through. */
+let started = false;
+/** What may give leave to play: a press, its lift (a touch gives leave only then), a key, a click. */
+export const GESTURES = ["pointerdown", "pointerup", "keydown", "click"] as const;
 
 function element(): HTMLAudioElement {
   if (el) return el;
@@ -60,13 +64,21 @@ function element(): HTMLAudioElement {
   return a;
 }
 
-/** Bring the element in line with the settings: its level, and playing or not. */
-function sync(): void {
+/** Whether a write to the settings starts the music: only the one that turns it on. @see sync */
+export const startsMusic = (now: { musicOn: boolean }, was: { musicOn: boolean }): boolean => now.musicOn && !was.musicOn;
+
+/**
+ * Bring the element in line with the settings: its level, and playing or not.
+ * It is started only when asked to (`start`) — a gesture before it has sounded, music turned on, another track —
+ * never because some other setting was written: one paused from outside the game, by a media key, stays paused.
+ */
+function sync(start = false): void {
   const g = useGlobalSettingsStore.getState();
   if (!unlocked || (!g.musicOn && !el)) return;
   const a = element();
   a.volume = musicGain(g.volume, g.muted, g.music);
-  if (g.musicOn) { if (a.paused) void a.play().catch(() => {}); } else if (!a.paused) a.pause();
+  if (!g.musicOn) { if (!a.paused) a.pause(); return; }
+  if (start && a.paused) void a.play().then(() => { started = true; }, () => {});
 }
 
 /** Go to another track, `by` along; it plays if music is on. */
@@ -75,7 +87,7 @@ export function skip(by: number): void {
   useMusicStore.setState({ index, time: 0, duration: 0 });
   if (!el) return;
   el.src = url(TRACKS[index]);
-  sync();
+  sync(true);
 }
 
 /** Move within the track, to so many seconds in. */
@@ -92,13 +104,13 @@ export const toggleMusic = () => useGlobalSettingsStore.getState().setSound({ mu
 export function installMusic(): void {
   if (installed || typeof window === "undefined" || typeof Audio === "undefined") return;
   installed = true;
-  const first = () => {
+  // EVERY GESTURE TILL IT HAS SOUNDED, not the first alone: a touch's press and the Esc key give a browser no leave
+  // to play, and the play they ask for is refused — the lift of the finger, or the next key, is the one that counts.
+  const gesture = () => {
     unlocked = true;
-    window.removeEventListener("pointerdown", first, { capture: true });
-    window.removeEventListener("keydown", first, { capture: true });
-    sync();
+    if (started) { for (const type of GESTURES) window.removeEventListener(type, gesture, { capture: true }); return; }
+    sync(true);
   };
-  window.addEventListener("pointerdown", first, { capture: true });
-  window.addEventListener("keydown", first, { capture: true });
-  useGlobalSettingsStore.subscribe(sync);
+  for (const type of GESTURES) window.addEventListener(type, gesture, { capture: true });
+  useGlobalSettingsStore.subscribe((g, was) => sync(startsMusic(g, was)));
 }

@@ -63,6 +63,8 @@ export const DESKLESS = 0.35;
 /** And with the Machine's Night Shift: working the empty desks at night. @see game/machine "nightshift" */
 export const NIGHT_SHIFT = 0.7;
 export const desklessShare = (): number => (notable("nightshift") ? NIGHT_SHIFT : DESKLESS);
+/** The pace one of a kind works at without a desk, as things stand: that, or what the culture deck gives them if it is more. */
+export const desklessPace = (who: GeneratorId): number => Math.max(desklessShare(), cultureNow(who).deskless);
 
 /** Tiles of commute that cost nothing, what each one past them costs, and the least a commute leaves. */
 export const FREE = 8;
@@ -190,7 +192,7 @@ export function seat(g: Grid, places: readonly Place[]): Seating {
     // THE CULTURE DECK: what the deskless manage, and who works from home —
     // needing no desk, walking nowhere. @see CARDS
     const deck = cultureNow(who);
-    const deskless = Math.max(desklessShare(), deck.deskless);
+    const deskless = desklessPace(who);
     if (!houses.length) continue;
     // Every house and workplace a road joins, nearest first.
     // (Sorted as numbers — the tiles, then the house by its id, then the workplace as it came — and not by a

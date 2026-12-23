@@ -9,22 +9,13 @@ const VERSION_STORAGE_KEY = "game_version";
  * localStorage keys that are user PREFERENCES, not game progress — they survive
  * a version wipe (e.g. your dark/light theme shouldn't reset on an update).
  */
-const PRESERVED_KEYS = [VERSION_STORAGE_KEY, "theme", "global-settings"];
-/** The start screen keeps its own under this, apart from any save. @see home/breaches, home/seals */
-const MENU_PREFIX = "home-";
-/** Of those, what belongs to the run in hand: whether a seal was answered in it, and what was offered. */
-const RUN_KEYS = ["home-seal-asked", "home-seal-offer"];
+// (Of the start screen's own, under `home-`, only its switch is a setting: the seals and the wall's count are
+// progress, and a wipe puts them back. @see horrorOff, forgetSeals)
+const PRESERVED_KEYS = [VERSION_STORAGE_KEY, "theme", "global-settings", "home-horror-off"];
 
 // Utility: wipe game progress but keep the version + user preferences.
 export const clearAllStorageExceptVersion = () => {
-  // The start screen's own (the seals, the count, its settings) are this machine's, not a save's: a new version
-  // does not put the wall back. What a seal owed the run that is gone goes with the run.
-  const menus: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && key.startsWith(MENU_PREFIX) && !RUN_KEYS.includes(key)) menus.push(key);
-  }
-  const preserved = [...PRESERVED_KEYS, ...menus].map(
+  const preserved = PRESERVED_KEYS.map(
     (key) => [key, localStorage.getItem(key)] as const,
   );
   localStorage.clear();

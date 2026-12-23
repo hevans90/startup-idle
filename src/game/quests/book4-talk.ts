@@ -72,7 +72,8 @@ export const BOOK4_TALK: Talk = {
 /** ENDLESS PLAY'S: book 4's endings and replies, asked of any generation. @see BOOKS endless */
 export const ENDLESS_TALK: Talk = {
   ...BOOK4_TALK,
-  opening: (m) => lines(lastTimeIWas(m), `Another company: ${named(m.founder)}'s.`, "Six questions, then I decide what next."),
+  // (No count of them: with no chapters there are no choices to argue, and it asks only as long as there is something left to say. @see talkDone)
+  opening: (m) => lines(lastTimeIWas(m), `Another company: ${named(m.founder)}'s.`, "A few questions, then I decide what next."),
   asks: [
     { topic: "money", says: (m) => lines(m.sales > 0 && `${m.sales} ${m.sales === 1 ? "company" : "companies"} sold this time.`, "Was it worth it?") },
     { topic: "people", says: (m) => lines(pickNow(m, { "poach:let": "Your people came to work for me again.", "poach:countered": "You paid your people to stay again." }), "Were your people happy?") },

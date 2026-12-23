@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { useFounderStore } from "../state/founder.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useAgentsStore } from "../state/agents.store";
@@ -10,6 +10,8 @@ import { useQuestStore } from "../state/quest.store";
 import { useSessionStore } from "../state/session.store";
 import { useTrainingStore } from "../state/training.store";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { DAY_SECONDS } from "../world/daylight";
+import { emptyDeck } from "./culture";
 import {
   chapterWaiting,
   computeOfflineProgress,
@@ -208,5 +210,28 @@ describe("computeOfflineProgress", () => {
       expect([0, 19, 20, 59, 80, 94, 95, 99].map(nextQuestStep)).toEqual([20, 20, 40, 60, 95, 95, 100, 100]);
       expect(LATTICE_AT).toBe(95);
     });
+  });
+});
+
+describe("time away, by the hours it was away", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("Crunch Week pays the days and the nights of the absence, whenever the game is opened", () => {
+    /** An hour away (six days and nights), the game opened at `at`: the money it paid. */
+    const paid = (at: number) => {
+      setSystemTime(at);
+      try {
+        startRunningGame(50);
+        useGeneratorStore.setState((s) => ({
+          employeeManagement: { ...s.employeeManagement, deck: { ...emptyDeck(), slots: 9, ranks: { crunch: 3 }, slotted: ["crunch"] } },
+        }));
+        useSessionStore.setState({ lastSeenAt: at - HOUR });
+        return computeOfflineProgress()!.money.toNumber();
+      } finally { setSystemTime(); }
+    };
+    const day = DAY_SECONDS * 1000, noon = paid(day * 1000.5), midnight = paid(day * 1000);
+    expect(midnight).toBeGreaterThan(0);
+    // (Opened at noon it was all paid double, and at midnight none of it.)
+    expect(noon / midnight).toBeCloseTo(1, 1);
   });
 });

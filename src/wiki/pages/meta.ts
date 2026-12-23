@@ -334,6 +334,7 @@ export const META_PAGES: Page[] = [
           ["Earned", `**${round(v.lifetimeJuiceFromAchievements.toNumber())}**`],
           ["Achievements", `**${v.unlockedAchievementIds.length}** of ${ACHIEVEMENT_CATALOG.length}`],
           ["Vessels full", `**${v.purchasedJuiceUpgradeIds.length}** of ${JUICE_SHOP_UPGRADES.length}`],
+          ["Vessels ever full", `**${v.everFullJuiceUpgradeIds.length}** of ${JUICE_SHOP_UPGRADES.length}`],
         ] as const } as Block] : []),
       ];
     },

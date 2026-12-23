@@ -10,12 +10,12 @@ import { housedBy, residentsIn } from "../../game/housing";
 import type { GeneratorId } from "../../state/generators.store";
 import type { Grid } from "../grid";
 
-/** What damaged a building — or, "closed", shut by the health inspector for a set time. @see closeFor */
-export type DamageCause = "flood" | "heat" | "closed" | "fire" | "power" | "quake";
+/** What damaged a building — or, "closed", shut by the health inspector for a set time; "dayoff", by the company for a wellness day. @see closeFor */
+export type DamageCause = "flood" | "heat" | "closed" | "fire" | "power" | "quake" | "dayoff";
 
 /** What a building damaged by each cause is called, on its badge and its line. */
 export const DAMAGE_NAME: Record<DamageCause, string> = {
-  flood: "Flood damaged", heat: "Overheated", closed: "Closed by the inspector", fire: "Burnt out", power: "No power", quake: "Quake damaged",
+  flood: "Flood damaged", heat: "Overheated", closed: "Closed by the inspector", fire: "Burnt out", power: "No power", quake: "Quake damaged", dayoff: "Closed for a wellness day",
 };
 
 /** Seconds the repair crew takes over each damaged building, one at a time. */

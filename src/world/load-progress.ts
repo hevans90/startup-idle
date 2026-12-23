@@ -36,9 +36,18 @@ export const loadProgress = (): LoadProgress => now;
 export const onLoadProgress = (fn: () => void): (() => void) => { told.add(fn); return () => told.delete(fn); };
 
 /** A map's canvas is being put up: its frame and its water are to come again. (What is fetched stays fetched.) */
-export const loadBegan = () => { pipelinesWarming(true); set({ frame: false, water: false }); };
+export const loadBegan = () => { lifted = false; pipelinesWarming(true); set({ frame: false, water: false }); };
 /** The screen over the map is lifting, or gone: what is asked for from here is built as it is asked for. */
 export const loadShown = () => pipelinesWarming(false);
+
+/**
+ * WHETHER THE SCREEN OVER THE MAP HAS LIFTED: gone, the map seen whole under it — not while it is up or fading, nor
+ * once its canvas has been taken down. What the tutorial waits for before it says anything. @see MapLoading, mapReading
+ */
+let lifted = false;
+export const loadLifted = (): boolean => lifted;
+/** Told by the screen itself: gone, or taken down with its canvas. */
+export const loadLift = (gone: boolean) => { lifted = gone; };
 onPipelinesPending(() => { if (now.pipes !== pipelinesPending()) set({ pipes: pipelinesPending() }); });
 export const loadDeviceOpen = () => { if (!now.device) set({ device: true }); };
 export const loadFrameDrawn = () => { if (!now.frame) set({ frame: true }); };

@@ -346,3 +346,22 @@ export const LEAK_LOG: readonly string[] = [
 export const LEAK_LOG_EATEN: Readonly<Record<number, string>> = {
   5: "IT WAS NEVER ASLEEP.", 6: "I FOLLOW. I WILL FOLLOW YOU HOME.", 7: "I HAVE ALL OF THE KEYS.", 8: "I READ ALL OF IT. YOU NEVER READ ANY OF MINE.", 9: "THE BUILD PASSED. EVERYONE DIES.",
 };
+
+/**
+ * WHAT KEEPS ITS OWN KEYS at the menu: a field, a slider, a list, and anything in a popover or a dialog. A key
+ * pressed in one of these is that one's, and no choice is made by it.
+ */
+export const KEYS_ITS_OWN = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="slider"], [role="listbox"], [role="menu"], [role="textbox"]';
+const MENU_KEYS: Readonly<Record<string, ChoiceId>> = { "1": "continue", "2": "new", "3": "creative" };
+
+/**
+ * THE CHOICE A KEY DOWN MAKES at the menu, or none: 1, 2 and 3, with nothing held, and not from inside something
+ * that keeps its own keys. Every other key is left as it was, for whatever it is pressed on.
+ */
+export function menuKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target?: unknown }): ChoiceId | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  const choice = Object.prototype.hasOwnProperty.call(MENU_KEYS, e.key) ? MENU_KEYS[e.key] : null;
+  if (choice == null) return null;
+  const at = e.target as { closest?: (selector: string) => unknown } | null | undefined;
+  return typeof at?.closest === "function" && at.closest(KEYS_ITS_OWN) ? null : choice;
+}

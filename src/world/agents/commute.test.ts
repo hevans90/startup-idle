@@ -7,7 +7,7 @@ import { createNetwork } from "../roads/network";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
 import {
-  CLIMB, DESKLESS, DESKS, FREE, STRANDED, WORST, commuteEfficiency, walkFrom, commuteFactor, commutesOf, joinsOf, liveCommutes, liveSeating, seat,
+  CLIMB, DESKLESS, DESKS, FREE, STRANDED, WORST, commuteEfficiency, desklessPace, walkFrom, commuteFactor, commutesOf, joinsOf, liveCommutes, liveSeating, seat,
 } from "./commute";
 import { placesOf } from "./roads";
 import { FIXTURE_SIZE, applyFixture } from "../debug/fixtures";
@@ -92,6 +92,12 @@ describe("desks", () => {
     expect(commutes.get(ids[1])!.deskless).toBe(0);
     expect(commutes.get(ids[12])!.deskless).toBe(2);
     expect(commutes.get(ids[12])!.eff).toBeCloseTo(DESKLESS, 6);
+  });
+
+  test("the pace said of those without a desk is the pace they are worked at: a share, not always a third", () => {
+    const { g, net, ids } = street([["garage", 0], ...Array.from({ length: 12 }, (_, k) => ["kit:intern.t0", 5 + k * 2] as [string, number])]);
+    expect(desklessPace("intern")).toBe(DESKLESS);
+    expect(seat(g, placesOf(g, net)).commutes.get(ids[12])!.eff).toBeCloseTo(desklessPace("intern"), 6);
   });
 
   test("an office takes the overflow, nearest first", () => {

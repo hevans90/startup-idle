@@ -133,7 +133,7 @@ function serve(out: Coverage, house: number, need: NeedId) {
 }
 
 /** Tiles between two footprints, edge to edge: 0 for touching. */
-function gapBetween(a: Structure, b: Structure): number {
+export function gapBetween(a: Structure, b: Structure): number {
   const gx = Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w));
   const gy = Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h));
   return Math.max(gx, gy);

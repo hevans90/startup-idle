@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setProjectReader, type ProjectReading } from "./projects";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useAgentsStore } from "../state/agents.store";
-import { LATTICE_AT, setLatticeReader, useAiSingularityStore } from "../state/ai-singularity.store";
+import { HARD_TAKEOFF_AT, LATTICE_AT, setLatticeReader, stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
+import { ACHIEVEMENT_CATALOG } from "./achievements.catalog";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { DISTRICT_RADIUS } from "../world/ai/district";
@@ -85,6 +86,31 @@ describe("the status line", () => {
     // What the Manager's tier would have brought comes with it.
     expect(brings).toContain("Hires on your behalf");
     expect(takes).toContain("May take idle houses and offices");
+    // And the achievement unlocked there names the stage it is, with the keystone or without.
+    const breach = ACHIEVEMENT_CATALOG.find((a) => a.id === "singularity_breach")!;
+    expect(breach.check({ aiSingularity: HARD_TAKEOFF_AT } as never)).toBe(true);
+    expect(breach.description).toContain(stageOf(HARD_TAKEOFF_AT).name);
+    useGenerationStore.setState({ machine: [] });
+    expect(breach.description).toContain(stageOf(HARD_TAKEOFF_AT).name);
+  });
+
+  test("no minutes to the Ascension while the Lattice will hold the meter short of it", () => {
+    useAgentsStore.setState({ agents: 10, running: null });
+    useAiSingularityStore.setState({ value: 85 });
+    expect(nextStage()!.stage).toBe("ascension");
+    expect(nextStage()!.minutes).toBeGreaterThan(0);
+    let charged = false;
+    unwire.push(setLatticeReader(() => charged));
+    expect(meterStatus().kind).toBe("rising");
+    expect(nextStage()).toMatchObject({ stage: "ascension", minutes: null });
+    // A stage this side of the hold still has its time.
+    useAiSingularityStore.setState({ value: 70 });
+    expect(nextStage()!.stage).toBe("overseer");
+    expect(nextStage()!.minutes).toBeGreaterThan(0);
+    // Charged, nothing holds it.
+    charged = true;
+    useAiSingularityStore.setState({ value: 85 });
+    expect(nextStage()!.minutes).toBeGreaterThan(0);
   });
 
   test("after a sale: the floor halved by Alignment, never under the inherited start", () => {

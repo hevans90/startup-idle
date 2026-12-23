@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { forgetGenParams, loadGenParams, saveGenParams } from "./gen-settings";
-import { DEFAULT_GEN, GEN_SLIDERS, withDefaults } from "../gen/params";
+import { DEFAULT_GEN, FOUNDING_SIZES, GEN_SLIDERS, foundingSize, withDefaults } from "../gen/params";
 
 const KEY = "world-gen";
 
@@ -75,5 +75,25 @@ describe("generator settings", () => {
     forgetGenParams();
     expect(localStorage.getItem(KEY)).toBeNull();
     expect(loadGenParams()).toEqual(withDefaults());
+  });
+});
+
+describe("the sizes a company is founded on", () => {
+  test("are 96, 128, 192 and 256, and each is kept as it is by the settings it is saved with", () => {
+    expect([...FOUNDING_SIZES]).toEqual([96, 128, 192, 256]);
+    for (const size of FOUNDING_SIZES) {
+      expect(withDefaults({ size }).size).toBe(size);
+      saveGenParams(withDefaults({ size }));
+      expect(loadGenParams().size).toBe(size);
+    }
+    localStorage.removeItem(KEY);
+  });
+
+  test("a size chosen before these were the sizes is the nearest of them: the smallest for 48 and 64, the biggest for a thousand", () => {
+    expect(foundingSize(48)).toBe(96);
+    expect(foundingSize(64)).toBe(96);
+    expect(foundingSize(1000)).toBe(256);
+    expect(foundingSize(NaN)).toBe(96);
+    for (const size of FOUNDING_SIZES) expect(foundingSize(size)).toBe(size);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { RAMP, VOID, createGrid, fillTerrain, packRamp, setHeight, setRamp, setTerrain, type RampDir } from "../grid";
-import { GROUND, bandQuads, cornerZ, groundClassOf, groundDraws, slopeLight, wallFoot } from "./ground-mesh";
+import { GROUND, bandQuads, beachLevel, cornerZ, groundClassOf, groundDraws, slopeLight, wallFoot } from "./ground-mesh";
 import { setGroundMode } from "./ground-mode";
 
 setGroundMode("banks");
@@ -182,5 +182,37 @@ describe("fringe", () => {
     const grid = flat(3, 3, DIRT);
     grid.paved[1 * 3 + 0] = 1;
     expect(kinds(bandQuads(grid, PALETTE, 2))).toEqual([0, 2, 0, 0, 1]);
+  });
+});
+
+/** The beach is laid where the ground is under the level a cell is told: the last cell told must be told one under its own ground. */
+describe("the water's level a cell is told for the beach", () => {
+  /** A pond at x = 2 on a terrace of 10, standing to 12; the ground falls away behind its rim to `low`. */
+  const pond = (low: number) => {
+    const g = flat(16, 5);
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 16; x++) setHeight(g, x, y, x <= 3 ? 10 : low);
+    for (let y = 0; y < 5; y++) g.pool[y * 16 + 2] = 2;
+    return g;
+  };
+  const told = (g: ReturnType<typeof pond>, x: number) => beachLevel(g, x, 2, g.height[2 * 16 + x]);
+
+  test("low ground some cells off a pool is not told it is under it: no beach up to the last cell told and none past it", () => {
+    const g = pond(4);
+    // The last cell told (four off), and the one before: under their own ground. The next: none.
+    expect(told(g, 6)).toBeLessThan(4);
+    expect(told(g, 5)).toBeLessThanOrEqual(4);
+    expect(told(g, 7)).toBe(-999);
+    // And nearer, no more over the ground than fades out by there.
+    expect(told(g, 4) - 4).toBeLessThanOrEqual(2);
+  });
+
+  test("the water's own cell, the cell beside it and a level shore are told as they were", () => {
+    const g = pond(12);
+    expect(told(g, 2)).toBe(12);
+    expect(told(g, 3)).toBe(12);
+    expect(told(g, 4)).toBeCloseTo(12 - 0.35, 5);
+    expect(told(g, 5)).toBeCloseTo(12 - 0.7, 5);
+    // (The last, under its own ground like any: the beach has given out by height before it.)
+    expect(told(g, 6)).toBeLessThan(12);
   });
 });

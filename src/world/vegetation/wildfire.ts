@@ -83,7 +83,8 @@ export type FireWeather = {
 export function stepWildfire(g: Grid, palette: Palette, f: Wildfire, dt: number, w: FireWeather): { near: Set<number>; changed: boolean } {
   const V = g.veg, near = new Set<number>();
   f.k++;
-  const out = w.brigade ? 3 : w.rain > 0.3 ? 4 : 1;
+  // (The faster of the two, where both are at it: the brigade never slows what the rain is putting out.)
+  const out = Math.max(w.brigade ? 3 : 1, w.rain > 0.3 ? 4 : 1);
   const spreads = !w.brigade && w.rain <= 0.3;
   const caught: number[] = [];
   let changed = false;

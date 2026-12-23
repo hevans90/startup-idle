@@ -454,7 +454,7 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
     case "road": {
       // A ZONER lays its streets long and straight: a grid, block by block.
       const zoner = aiTraitNow().id === "zoner";
-      // THE WAY ON, CLEAR: on the map, with nothing built on it for `n` tiles � a street that ends at a building's wall is no end to extend.
+      // THE WAY ON, CLEAR: on the map, with nothing built on it for `n` tiles — a street that ends at a building's wall is no end to extend.
       const clear = (e: { at: Cell; dx: number; dy: number }, n: number) => {
         for (let k = 1; k <= n; k++) { const x = e.at.x + e.dx * k, y = e.at.y + e.dy * k; if (!inBounds(g, x, y) || structureAt(g, x, y) >= 0) return false; }
         return true;
@@ -469,7 +469,8 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
       return { kind: "road", from: { x: e.at.x + e.dx, y: e.at.y + e.dy }, to, why: zoner ? "I have extended the street eight tiles, exactly. The grid requires it." : "I have extended the street. It was going nowhere." };
     }
     case "lift": {
-      const stubs = deadEnds(g).filter((e) => mine(e.at) && !fronted(g, e.at.x, e.at.y));
+      // THE STREETS AS THEY WILL BE, here too: the open end of a road still being built is no stub. @see plannedGrid
+      const stubs = deadEnds(plannedGrid(g)).filter((e) => isPaved(g, e.at.x, e.at.y) && mine(e.at) && !fronted(g, e.at.x, e.at.y));
       if (!stubs.length) return null;
       return { kind: "lift", at: pick(stubs).at, why: "I have removed a road nobody was using. You are welcome." };
     }
@@ -485,7 +486,7 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
         const h = g.height[i];
         const east = Math.abs(g.height[idx(g, x + 1, y)] - h) >= 2, south = Math.abs(g.height[idx(g, x, y + 1)] - h) >= 2;
         if (!east && !south) continue;
-        // ACROSS THE STEP: along the row for one to the east, down the column for one to the south � a row beside a step between rows is level already.
+        // ACROSS THE STEP: along the row for one to the east, down the column for one to the south — a row beside a step between rows is level already.
         const [dx, dy] = east ? [1, 0] : [0, 1];
         return { kind: "flatten", from: { x: x - dx, y: y - dy }, to: { x: x + dx, y: y + dy }, why: "The ground here was inefficient. I have corrected it." };
       }
@@ -628,15 +629,16 @@ export const takenAt = (s: { x: number; y: number }): boolean =>
 
 /**
  * WHAT ELSE IT WOULD TAKE, for a counter: the next house or office its rules
- * and focus allow — never one refused. @see useCounterStore
+ * and focus allow — never one refused. `whatever`: the focus not asked, for
+ * a nature's own mark. @see useCounterStore, stepSwarm
  */
-export function takeoverCandidate(g: Grid, stage: Stage, rand: () => number = Math.random): Extract<AiAction, { kind: "convert" }> | null {
+export function takeoverCandidate(g: Grid, stage: Stage, rand: () => number = Math.random, whatever = false): Extract<AiAction, { kind: "convert" }> | null {
   if (!mayTake(stage) || keystone("airgap")) return null;
   choosing = stage;
   const d = aiDistrict(g, stage), focus = aiFocus();
   // An optimiser offers an office first. @see byFamily
   for (const k of aiTraitNow().family === "optimiser" ? (["repurpose", "convert"] as const) : (["convert", "repurpose"] as const)) {
-    if (focusWeight(focus, k) <= 0) continue;
+    if (!whatever && focusWeight(focus, k) <= 0) continue;
     const a = candidate(k, g, rand, d);
     if (a?.kind === "convert") return a;
   }
@@ -647,7 +649,8 @@ export function takeoverCandidate(g: Grid, stage: Stage, rand: () => number = Ma
  * A TAKEOVER: what stood is taken down and the AI's own put up where it was. WHERE IT FITS IN WHAT WAS THERE — what
  * goes up is smaller than what came down, and it needs a road beside it: at the corner it stood on first, then each
  * other tile of the old footprint; a node, the same, if what was meant fits nowhere. So a building with its road to
- * the south or the east is not pulled down for nothing.
+ * the south or the east is not pulled down for nothing. TAKEN: the tile it went up on is noted as its own, not the
+ * corner of what came down, which may be bare ground now. @see takenAt
  */
 function convert(a: Extract<AiAction, { kind: "convert" }>): boolean {
   const before = useWorldStore.getState().grid, was = before.structures.get(structureAt(before, a.at.x, a.at.y));
@@ -658,7 +661,10 @@ function convert(a: Extract<AiAction, { kind: "convert" }>): boolean {
   for (const id of [a.into, "ai-node"]) {
     const def = structureDef(id);
     if (!def) continue;
-    for (const c of cells) if (validatePlacement(g, def, c.x, c.y, playRules(g)).ok && placeStructure(id, c)) return true;
+    for (const c of cells) if (validatePlacement(g, def, c.x, c.y, playRules(g)).ok && placeStructure(id, c)) {
+      useSessionStore.setState((s) => ({ aiTaken: [...(s.aiTaken ?? []), { x: c.x, y: c.y }] }));
+      return true;
+    }
   }
   return false;
 }

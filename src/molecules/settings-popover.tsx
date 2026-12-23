@@ -7,7 +7,7 @@ import { goHome } from "../home/home-route";
 import { report } from "../state/comms.store";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { useSessionStore } from "../state/session.store";
-import { useCalendarStore } from "../state/calendar.store";
+import { seasonsOn, useCalendarStore } from "../state/calendar.store";
 import { useThemeStore } from "../state/theme.store";
 import { useTutorialStore } from "../state/tutorial.store";
 import { setHorrorOff, useHorrorOff } from "../home/breaches";
@@ -40,7 +40,7 @@ export const SettingsPopover = ({
   const setMotion = useGlobalSettingsStore((s) => s.setMotion);
   const dayNight = useGlobalSettingsStore((s) => s.dayNight);
   const setDayNight = useGlobalSettingsStore((s) => s.setDayNight);
-  const seasons = useCalendarStore((s) => s.at !== null);
+  const seasons = useCalendarStore(seasonsOn);
   const setSeasons = useCalendarStore((s) => s.setRunning);
   const eventsOff = useSessionStore((s) => s.mapEventsOff);
   const setEventsOff = useSessionStore((s) => s.setMapEventsOff);

@@ -227,3 +227,15 @@ test("an answer keeps what the talk began with: what was settled first, and its 
   expect(askNow(BOOK1_TALK, s)?.says).toBe(s.asks![1].says);
   expect(s.asks![0].says).toContain("Dave's password");
 });
+
+test("the endless book's talk promises no more questions than it can ask: with no chapters it ends when the hand does", () => {
+  // (No flag the endless book can set is one of its choices: its hand is the culture and the town.)
+  let s = startTalk(ENDLESS_TALK, ctx());
+  expect(s.hand.every((a) => a.source !== "choice")).toBe(true);
+  expect(s.hand.length).toBeLessThan(ENDLESS_TALK.asks.length);
+  expect(s.opening).not.toMatch(/\b(six|6)\b/i);
+  expect(s.opening).toContain("A few questions");
+  let asked = 0;
+  while (!talkDone(ENDLESS_TALK, s)) { s = play(ENDLESS_TALK, s, s.hand[0].id, "accountant"); asked++; }
+  expect(asked).toBe(3);
+});

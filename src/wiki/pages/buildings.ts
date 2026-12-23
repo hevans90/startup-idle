@@ -200,7 +200,7 @@ function doesBlocks(def: StructureDef): Block[] {
       break;
     }
     case "farm": {
-      out.push({ p: `A farmhouse, barn and silo. Open ground within **${FARM_REACH}** tiles is its fields, cut each summer for a [[harvest]] that pays and makes [[oat-milk|oat milk]] for cafés. Homes beside the fields get fresh food. Pipe a sewer to its yard and it takes slop as compost: up to **+${pct(COMPOST_MOST)}** on harvests and oat milk. Needs smooth ground. See [[farms]].` });
+      out.push({ p: `A farmhouse, barn and silo. Open ground within **${FARM_REACH}** tiles is its fields, each crop cut in its own season, four times a year, for a [[harvest]] that pays and makes [[oat-milk|oat milk]] for cafés. Homes beside the fields get fresh food. Pipe a sewer to its yard and it takes slop as compost: up to **+${pct(COMPOST_MOST)}** on harvests and oat milk. Needs smooth ground. See [[farms]].` });
       out.push({ p: `Costs **${FARM_SECONDS} s** of income, at least **${money(FARM_FLOOR)}**, and **${times(FARM_STEP)}** dearer for each farm standing.` });
       break;
     }
@@ -292,7 +292,7 @@ function buildingPage(def: StructureDef): Page {
       case "seaport": return `A quay with ${def.port!.berths} berth${def.port!.berths > 1 ? "s" : ""}: boats call, and pay.`;
       case "lab": return "Each lab adds innovation, twice as much near the Campus or Data Centre.";
       case "levee": return "A tile of flood wall, dragged along a bank.";
-      case "farm": return "Fields, a summer harvest and oat milk.";
+      case "farm": return "Fields, a harvest each season and oat milk.";
       case "derelict": return "An old building that sours nearby homes and costs to clear.";
       case "rack": return "Where AI agents run, a few to a rack.";
       case "pump": return "An old pump house, from before mains had their own.";
@@ -443,7 +443,7 @@ export const BUILDING_PAGES: Page[] = [
     see: ["build-costs", "tool-placeStructure", "housing", "landmarks", "services"],
     body: () => {
       const out: Block[] = [
-        { p: `Buy buildings with [[tool-placeStructure|Build]] (**B**); new rows open as you go. Your people raise [[landmarks]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it. Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
+        { p: `Buy buildings with [[tool-placeStructure|Build]]; new rows open as you go. Your people raise [[landmarks]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it. Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
       ];
       for (const c of CATEGORIES) {
         const defs = DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder);

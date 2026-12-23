@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { loadBegan, loadProgress, loadShown, loadStage, onLoadProgress } from "./load-progress";
+import { loadBegan, loadLift, loadProgress, loadShown, loadStage, onLoadProgress } from "./load-progress";
 import { heldGpu } from "./render/device";
 
 /** How long everything must have been done before the screen lifts, ms: the sheets are asked for in the first frames. */
@@ -22,7 +22,9 @@ export function MapLoading() {
   const [phase, setPhase] = useState<"up" | "gpu" | "fading" | "gone">("up");
   // (Told once this is up, not while it is being drawn: the telling redraws whoever listens.)
   const [begun, setBegun] = useState(false);
-  useEffect(() => { loadBegan(); setBegun(true); return loadShown; }, []);
+  useEffect(() => { loadBegan(); setBegun(true); return () => { loadShown(); loadLift(false); }; }, []);
+  // (Gone: the map is up, for whoever waited to point at it. @see loadLifted)
+  useEffect(() => { if (phase === "gone") loadLift(true); }, [phase]);
   // (Lifting: from here a pipeline is built as it is asked for, not waited on behind a screen that has gone.)
   useEffect(() => { if (phase !== "up") loadShown(); }, [phase]);
   const stage = begun ? loadStage(p) : "Building the map";

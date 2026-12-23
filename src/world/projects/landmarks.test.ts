@@ -7,6 +7,9 @@ import { createGrid, fillTerrain, idx } from "../grid";
 import { structureDef } from "../structures/def";
 import { placeCommand, validatePlacement } from "../structures/place";
 import { placesOf } from "../agents/roads";
+import { createTown } from "../agents/town";
+import { ensureFleet } from "../fleet/fleet";
+import { deserializeWorld, serializeWorld } from "../io/serialize";
 import { createNetwork } from "../roads/network";
 import { builtProjects, siteOf, startUpgradeCommand, upgradeFrom } from "./works";
 import { useWorldStore } from "../../state/world.store";
@@ -28,18 +31,72 @@ describe("the yard's gate", () => {
   const road = () => { const g = createGrid(24, 16); fillTerrain(g, 1); for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 8)] = 1; return g; };
   const garage = structureDef("garage")!;
 
-  test("opens on a road: in front of the plot, or behind it and the yard turned to face it; beside a road elsewhere is not enough", () => {
+  /** A road up column 8 of a bare map: the street as half of all maps have it. */
+  const roadUp = () => { const g = createGrid(24, 16); fillTerrain(g, 1); for (let y = 0; y < g.h; y++) g.paved[idx(g, 8, y)] = 1; return g; };
+
+  test("opens on a road: in front of the plot, or behind it and the yard turned to face it; with no road at any gate it is refused", () => {
     const g = road();
     // North of the road, its front on it: the gate's tile is road.
     expect(validatePlacement(g, garage, 4, 5, { needsRoad: true })).toMatchObject({ ok: true });
     expect(validatePlacement(g, garage, 4, 5, { needsRoad: true }).facing).toBeUndefined();
     // South of it, its back on it: the yard faces the back.
     expect(validatePlacement(g, garage, 4, 9, { needsRoad: true })).toMatchObject({ ok: true, facing: "N" });
-    // A road up its side only: no gate on it.
-    const side = createGrid(24, 16);
-    fillTerrain(side, 1);
-    for (let y = 0; y < side.h; y++) side.paved[idx(side, 3, y)] = 1;
-    expect(validatePlacement(side, garage, 4, 5, { needsRoad: true })).toMatchObject({ ok: false, reason: "Yard gate needs a road" });
+    // Beside a road and no gate on it, front, back or turned: a stub of road under the far end of its house.
+    const stub = createGrid(24, 16);
+    fillTerrain(stub, 1);
+    stub.paved[idx(stub, 4, 8)] = 1;
+    expect(validatePlacement(stub, garage, 4, 5, { needsRoad: true })).toMatchObject({ ok: false, reason: "Yard gate needs a road" });
+  });
+
+  test("under the player's hand, near a road is enough: the plot is slid to the nearest place whose gate opens on it, turned as that road needs", () => {
+    const g = roadUp();
+    // Three tiles off the place a turned plot would stand: refused as a plan, slid and turned for the hand.
+    expect(validatePlacement(g, garage, 12, 4, { needsRoad: true }).ok).toBe(false);
+    const near = validatePlacement(g, garage, 12, 4, { needsRoad: true, near: true });
+    expect(near).toMatchObject({ ok: true, facing: "W" });
+    expect(near.at).toMatchObject({ x: 9, w: 3, h: 5 });
+    // And built where the check says, not under the cursor.
+    commit(g, createHistory(), placeCommand(g, garage, 12, 4, { needsRoad: true, near: true })!);
+    const s = [...g.structures.values()][0];
+    expect([s.x, s.w, s.h, s.facing]).toEqual([9, 3, 5, "W"]);
+    // Far from any road, there is nowhere near to slide to.
+    expect(validatePlacement(roadUp(), garage, 20, 4, { needsRoad: true, near: true }).ok).toBe(false);
+  });
+
+  test("a road up its side: the whole plot is turned to it, its gate on that road — east of it, and west of it", () => {
+    const g = roadUp();
+    // West of the road: turned to face east, three wide and five deep, its gate's tile the road beside its last row.
+    const east = validatePlacement(g, garage, 5, 3, { needsRoad: true });
+    expect(east).toMatchObject({ ok: true, facing: "E", at: { x: 5, y: 3, w: 3, h: 5 } });
+    expect(east.cells.length).toBe(15);
+    // East of it: turned to face west.
+    expect(validatePlacement(g, garage, 9, 3, { needsRoad: true })).toMatchObject({ ok: true, facing: "W", at: { x: 9, y: 3, w: 3, h: 5 } });
+    // A plot away from the road has no gate on it however it is turned.
+    expect(validatePlacement(g, garage, 12, 3, { needsRoad: true }).ok).toBe(false);
+
+    for (const [x, facing, gate] of [[5, "E", 8], [9, "W", 8]] as const) {
+      const m = roadUp();
+      commit(m, createHistory(), placeCommand(m, garage, x, 3, { needsRoad: true })!);
+      const s = [...m.structures.values()][0];
+      expect([s.w, s.h, s.facing]).toEqual([3, 5, facing]);
+      // Come to and left by its gate: the road tile beside the last row of its plot.
+      expect(placesOf(m, createNetwork(m)).find((p) => p.structure === s.id)).toMatchObject({ x: gate, y: 7 });
+      // Its lorries stand in its yard, nose to the gate, and the yard is on its plot.
+      const town = createTown();
+      ensureFleet(m, town);
+      expect(town.fleet.length).toBeGreaterThan(0);
+      for (const f of town.fleet) {
+        expect(f.m.x).toBeGreaterThan(s.x - 0.5); expect(f.m.x).toBeLessThan(s.x + s.w - 0.5);
+        expect(f.m.y).toBeGreaterThan(s.y + 2.5); expect(f.m.y).toBeLessThan(s.y + s.h - 0.5);
+        expect(Math.cos(f.m.heading)).toBeCloseTo(facing === "E" ? 1 : -1, 6);
+      }
+      // Kept through a save, and grown where it stands: the HQ on the same turned plot, facing as it faced.
+      const again = deserializeWorld(serializeWorld(m, { terrain: [null, "grass"], paved: [null, "road"] })).grid.structures.get(s.id)!;
+      expect([again.w, again.h, again.facing]).toEqual([3, 5, facing]);
+      commit(m, createHistory(), startUpgradeCommand(m, projectDef("hq")!, { needsRoad: true }, 0)!);
+      const up = m.structures.get(s.id)!;
+      expect([up.def, up.x, up.y, up.w, up.h, up.facing]).toEqual(["hq", x, 3, 3, 5, facing]);
+    }
   });
 
   test("is where its building is come to and left from", () => {

@@ -108,7 +108,7 @@ const SELLING: Page = {
     { h: "An acquirer at the door" },
     { p: `Once the company can be sold, an [[event-offer|acquirer may come knocking]]: accept within **${secs(OFFER_MS / 1000)}** to sell with a **${times(OFFER_PREMIUM)}** premium. Your next offer's premium: **${times(safe(() => offerPremium(), OFFER_PREMIUM))}**.` },
     { h: "Fire sale" },
-    { p: `Fail to [[shutdown|shut the AI down]] and it sells the company itself, for **${pct(FIRE_SALE)}** of a sale's Equity, with no premium, even if the company wasn't yet for sale. It counts as a sale (an Exit, and one for the founder). The AI meter is set to **${ROGUE_FROM}%** and the next company's AI is the [[nature-rogue|Rogue]].` },
+    { p: `Fail to [[shutdown|shut the AI down]] and it sells the company itself, for **${pct(FIRE_SALE)}** of a sale's Equity, with no premium, even if the company wasn't yet for sale. It counts as a sale (an Exit, and one for the founder). The AI meter is set to **${ROGUE_FROM}%** before the sale, which keeps of it [[ai-meter|what any sale keeps]], and the next company's AI is the [[nature-rogue|Rogue]].` },
     { h: "Spending Equity" },
     { p: `Equity is never lost. Spend it on the [[skill-tree]], one node at a time: with *n* owned, the next costs round(${round(COST_BASE)} × ${round(COST_GROWTH)}ⁿ) + n. A respec refunds the latest node's cost.` },
     { table: { head: ["Nodes owned", "Next costs"], rows: [0, 1, 2, 4, 9, 19, 29, 49, 74, 99].map((n) => [String(n), `**${nodeCost(n)}**`]) } },

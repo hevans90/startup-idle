@@ -146,6 +146,14 @@ describe("the culture deck", () => {
     expect(d.offers).toEqual([{ track: "corpo", cards: ["lunch"], rerolls: 2 }]);
   });
 
+  test("a point banked with nothing spent is still there after a save and a load", () => {
+    const banked: Deck = { ...emptyDeck(), spent: -1 };
+    expect(pointsLeft(banked, 3)).toBe(4);
+    const back = readDeck(JSON.parse(JSON.stringify(banked)));
+    expect(back.spent).toBe(-1);
+    expect(pointsLeft(back, 3)).toBe(4);
+  });
+
   test("placing: into an empty slot, over a card (it goes out), or moved from another", () => {
     const d: Deck = { ...emptyDeck(), slots: 2, ranks: { crunch: 1, lunch: 1, stack: 1 }, slotted: ["crunch"] };
     expect(place(d, "lunch", 1).slotted).toEqual(["crunch", "lunch"]);
@@ -328,5 +336,23 @@ describe("a hackathon's ideas", () => {
     expect(deck.spent).toBe(0);
     const top = { ...owned, ranks: { ...owned.ranks, [all[0]]: MAX_RANK } };
     expect(hackathonDeal(top, employs).gain).toBeNull();
+  });
+
+  test("rerolled after an Ascension, are still hustle and chaos: none of the track's Agentic cards, and the mark is kept in a save", () => {
+    const tags = TRACK_TAGS[HACKATHON_TRACK];
+    const dealt = hackathonDeal(emptyDeck(), employs, () => 0).deck;
+    expect(readDeck(JSON.parse(JSON.stringify(dealt))).offers[0].hackathon).toBe(true);
+    for (const r of [0, 0.3, 0.6, 0.99]) {
+      const again = reroll(dealt, 0, employs, () => r, true).offers[0];
+      expect(again.rerolls).toBe(1);
+      expect(again.cards.every((id) => tags.includes(card(id).tag))).toBe(true);
+    }
+    // With only the track's Agentic cards left, a hackathon has nothing to deal, and nor has a reroll of its offer.
+    const plain = CARDS.filter((c) => tags.includes(c.tag)).map((c) => c.id), on = plain.slice(0, 3);
+    const last: Deck = { ...emptyDeck(), ranks: Object.fromEntries(plain.slice(3).map((id) => [id, 1])), offers: [{ track: HACKATHON_TRACK, cards: on, rerolls: 0, hackathon: true }] };
+    expect(reroll(last, 0, employs, () => 0, true)).toBe(last);
+    // (The track's own offer does deal them.)
+    const own: Deck = { ...last, offers: [{ track: HACKATHON_TRACK, cards: on, rerolls: 0 }] };
+    expect(reroll(own, 0, employs, () => 0, true).offers[0].cards.some((id) => isAiTag(card(id).tag))).toBe(true);
   });
 });

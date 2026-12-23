@@ -13,7 +13,7 @@ import { useFounderStore } from "../../../state/founder.store";
 import { useSessionStore } from "../../../state/session.store";
 import { shownAs } from "./job";
 import { LOOK_EVERY, PACE, createPilot, type Pilot } from "./pilot";
-import { ownCancel } from "./desks/own";
+import { ownCancel, ownHeld } from "./desks/own";
 import { useQuestStore } from "../../../state/quest.store";
 import { useWorldStore } from "../../../state/world.store";
 
@@ -53,6 +53,8 @@ usePilotView.setState({
   act: (a) => {
     // ONE OF THE AI'S OWN, cancelled: refused, as a click on the map refuses it — and countered. @see ownCancel
     if ("cancel" in a) {
+      // (One it will not be refused goes ahead, and is not shown cancelled. @see ownHeld)
+      if (ownHeld(a.cancel)) return;
       const said = ownCancel(a.cancel);
       if (said) useWorldStore.getState().pushAiMemo(said);
       pilot.cancel(a.cancel);

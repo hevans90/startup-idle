@@ -13,6 +13,7 @@ import { EquityFigure } from "./permanent-bonuses";
 import { FoundingShell } from "./founding-shell";
 import { TermSheetSelect } from "./term-sheet-select";
 import { sponsorOf, stakeOffered } from "../game/sponsors";
+import { forgetRerolls } from "../game/term-sheets";
 import { useMoneyStore } from "../state/money.store";
 import { formatCurrency } from "../utils/money-utils";
 import { fusedInto } from "../game/fusion";
@@ -63,6 +64,8 @@ export const FounderSelect = () => {
   const [credited, setCredited] = useState(false);
   // FOUNDING IS THREE STEPS: who, where, then on what terms. @see MapSetup, TermSheetSelect
   const [step, setStep] = useState<"founder" | "land" | "terms">("founder");
+  // (A founding begun: no reroll paid for at an earlier one is carried into it. @see rerollsPaid)
+  useEffect(() => forgetRerolls(), []);
   const [land, setLand] = useState<{ seed: number; params: Record<string, number> } | null>(null);
   const setMapChoice = useSessionStore((s) => s.setMapChoice);
   const setTermSheet = useSessionStore((s) => s.setTermSheet);

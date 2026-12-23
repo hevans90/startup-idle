@@ -25,6 +25,19 @@ describe("the town's lights", () => {
     expect(lamps.length).toBeLessThan(12);
   });
 
+  /** A light is put out by its building's id: a sign with none stays lit over a dark street. @see lights.dark */
+  test("the sign of a shop in a house is that house's, as its window is: a blackout puts out both", () => {
+    const g = createGrid(16, 16);
+    fillTerrain(g, 1);
+    for (let x = 2; x < 14; x++) g.paved[idx(g, x, 9)] = 1;
+    g.structures.set(7, { id: 7, def: "kit:intern.t0", x: 8, y: 8, w: 1, h: 1, residents: 1, shop: "bakery" });
+    const l = lightsOf(g);
+    const signs = l.filter((x) => x.kind === "sign");
+    expect(signs).toHaveLength(1);
+    expect(signs[0].id).toBe(7);
+    expect(l.find((x) => x.kind === "window")?.id).toBe(7);
+  });
+
   test("Crunch Week: the workplaces lit cold and bright, the houses as they were", () => {
     const g = createGrid(16, 16);
     fillTerrain(g, 1);

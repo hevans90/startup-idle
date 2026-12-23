@@ -8,7 +8,7 @@ import { EVENT_DEFS } from "../world/events/defs";
 import { cultureNow } from "./culture-now";
 import { moralePartsNow } from "./morale-parts";
 import { SPONSORS, SWEETENER, sponsorSaleMult, sponsorWeight, stakeOffered } from "./sponsors";
-import { QUICK_SALE, TERM_SHEETS, setTermReader, termBonusNow, termSheet, termSheetsFor, termStatus } from "./term-sheets";
+import { QUICK_SALE, TERM_SHEETS, setTermReader, termBonusNow, termSheet, termSheetsFor, termStatus, forgetRerolls, noteReroll, rerollsPaid } from "./term-sheets";
 
 afterEach(() => {
   useSessionStore.getState().reset();
@@ -39,6 +39,27 @@ describe("sponsors", () => {
     const seen = new Set<string>();
     for (let seed = 1; seed < 50; seed++) for (const t of termSheetsFor(seed)) seen.add(t.id);
     expect(seen.size).toBe(TERM_SHEETS.length);
+  });
+
+  test("a reroll never deals the sponsors just on offer again, in any order", () => {
+    const ids = (seed: number, n: number, r: number) => termSheetsFor(seed, n, r).map((t) => t.id).sort().join();
+    // (Land 10 dealt the same four at its first reroll.)
+    expect(ids(10, 4, 1)).not.toBe(ids(10, 4, 0));
+    for (let seed = 1; seed <= 3000; seed++) for (const n of [4, 5]) for (let r = 1; r <= 3; r++) {
+      if (ids(seed, n, r) === ids(seed, n, r - 1)) throw new Error(`seed ${seed}, ${n} offered, reroll ${r}: the same sponsors`);
+    }
+    // (The same land and reroll, the same ones still.)
+    expect(termSheetsFor(77, 4, 2).map((t) => t.id)).toEqual(termSheetsFor(77, 4, 2).map((t) => t.id));
+  });
+
+  test("the rerolls paid for are kept for one founding, and forgotten after it", () => {
+    forgetRerolls();
+    expect(rerollsPaid(42)).toBe(0);
+    noteReroll(42); noteReroll(42);
+    expect(rerollsPaid(42)).toBe(2);
+    expect(rerollsPaid(43)).toBe(0);
+    forgetRerolls();
+    expect(rerollsPaid(42)).toBe(0);
   });
 
   test("their own event comes only while they back you", () => {

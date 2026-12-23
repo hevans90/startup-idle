@@ -6,4 +6,12 @@
  */
 export const PHONE_MAX = 768;
 
-export const isPhone = (): boolean => typeof window !== "undefined" && window.innerWidth <= PHONE_MAX;
+/** Whether a window this wide is a phone's. */
+export const phoneWide = (width: number): boolean => width <= PHONE_MAX;
+
+/** The first reading, kept: every later ask is answered as the first was, whatever the window has become since. */
+let chosen: boolean | null = null;
+export const isPhone = (): boolean => {
+  if (typeof window === "undefined") return false;
+  return (chosen ??= phoneWide(window.innerWidth));
+};

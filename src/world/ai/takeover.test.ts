@@ -14,11 +14,12 @@ import { createGrid, fillTerrain, idx, setHeight, structureAt } from "../grid";
 import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
-import { TEMPER_SECONDS, WARN_MS, announce, answerCounter, counterSays, createAiRunner, refuseTakeover, stepAi, vetoAt, warnMs } from "./ai-runner";
+import { SCAN_SECONDS, TEMPER_SECONDS, WARN_MS, announce, answerCounter, counterSays, createAiRunner, getAiRunner, refuseTakeover, stepAi, takenBoxes, vetoAt, warnMs } from "./ai-runner";
+import { resetRunStores } from "../../simulation/reset-game-stores";
 import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../../state/counter.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useTrainingStore } from "../../state/training.store";
-import { FULL_ENOUGH, INTERVAL, chooseAction, coolingState, perform, resetPlanner, takeoverCandidate, type AiAction } from "./planner";
+import { FULL_ENOUGH, INTERVAL, chooseAction, coolingState, perform, resetPlanner, takenAt, takeoverCandidate, type AiAction } from "./planner";
 import { useGeneratorStore } from "../../state/generators.store";
 import { buildCost } from "../../game/build-cost";
 import { ROGUE_TAKE_S } from "../../game/natures";
@@ -65,6 +66,53 @@ describe("a takeover puts something up", () => {
     const there = [...g.structures.values()].filter((s) => s.x >= 18 && s.x <= 19 && s.y >= 10 && s.y <= 11).map((s) => s.def);
     expect(there.length).toBe(1);
     expect(["gpu-farm", "ai-node"]).toContain(there[0]);
+  });
+
+  test("and what went up on another tile of the old footprint is its own: noted where it stands, outlined, not the player's to pull down", () => {
+    town([["office-intern", 18, 10]]);
+    const r = createAiRunner();
+    r.jobs.push({ action: { kind: "convert", at: { x: 18, y: 10 }, into: "gpu-farm", why: "Taken." }, from: { x: 13, y: 10 }, to: { x: 18, y: 10 }, t: 0, fly: 0 });
+    stepAi(r, useWorldStore.getState().grid, { stage: "manager", running: 0, agents: 0 }, SCAN_SECONDS, 1000);
+    const g = useWorldStore.getState().grid;
+    const put = [...g.structures.values()].find((s) => s.def === "gpu-farm" || s.def === "ai-node")!;
+    // The road is to the south: not on the old corner.
+    expect({ x: put.x, y: put.y }).not.toEqual({ x: 18, y: 10 });
+    expect(useSessionStore.getState().aiTaken).toEqual([{ x: put.x, y: put.y }]);
+    expect(takenAt(put)).toBe(true);
+    expect(takenBoxes(g)).toEqual([{ x: put.x, y: put.y, w: put.w, h: put.h }]);
+    useWorldStore.getState().setTool("demolish");
+    useWorldStore.getState().commitStructure({ x: put.x, y: put.y });
+    expect(structureAt(useWorldStore.getState().grid, put.x, put.y)).toBe(put.id);
+    expect(useWorldStore.getState().notice?.text).toBe("It is the AI's");
+  });
+});
+
+describe("a new company", () => {
+  test("has none of the last one's drones, marks, clocks or log", () => {
+    const r = getAiRunner();
+    const take = { kind: "convert" as const, at: { x: 14, y: 13 }, into: "ai-node", why: "" };
+    Object.assign(r, { clock: 19, memoIn: 40, lastAt: 5, swarm: { build: 50, take: 50 } });
+    r.jobs.push({ action: { kind: "lift", at: { x: 6, y: 12 }, why: "" }, from: { x: 13, y: 10 }, to: { x: 6, y: 12 }, t: 0, fly: 1 });
+    r.pending.push({ action: take, def: "kit:intern.t0", until: WARN_MS });
+    r.log.push({ text: "The last company's memo.", at: 0 });
+    r.landed.push({ x: 1, y: 1 });
+    r.said.push("Said.");
+    resetRunStores();
+    // The one runner still, for whoever holds it.
+    expect(getAiRunner()).toBe(r);
+    expect(r).toEqual(createAiRunner());
+  });
+});
+
+describe("a drone flown for the look of it", () => {
+  test("lands with nothing to say: no empty line in the log", () => {
+    const g = town();
+    const r = createAiRunner();
+    r.log.push({ text: "I have built myself a small node.", at: 0 });
+    r.jobs.push({ action: { kind: "deferred", at: { x: 8, y: 13 }, why: "", run: () => true }, from: { x: 13, y: 10 }, to: { x: 8, y: 13 }, t: 0, fly: 0 });
+    stepAi(r, g, { stage: "tool", running: 0, agents: 0 }, SCAN_SECONDS, 1000);
+    expect(r.jobs.length).toBe(0);
+    expect(r.log.map((m) => m.text)).toEqual(["I have built myself a small node."]);
   });
 });
 
@@ -223,6 +271,49 @@ describe("what is already its own to take", () => {
     expect(at(g, 14, 13).def).toBe("kit:intern.t0");
   });
 
+  test("the Rogue's and the Swarm's go ahead whatever the focus, and they mark on a focus that takes nothing", () => {
+    for (const id of ["rogue", "swarm"] as const) {
+      const g = town([["kit:intern.t0", 14, 13]]);
+      at(g, 14, 13).residents = 0;
+      useGenerationStore.setState({ nature: { id, level: 1 } } as never);
+      useSessionStore.getState().setAiFocus("people");
+      const r = createAiRunner();
+      r.pending.push({ action: house, def: "kit:intern.t0", until: WARN_MS });
+      const now = { stage: "manager" as const, running: 0, agents: 4 };
+      stepAi(r, g, now, 0, WARN_MS);
+      expect(r.said).not.toContain("I have put that one aside.");
+      expect(r.jobs.map((j) => j.action)).toEqual([house]);
+      // And its nature's clock marks one, on "Serve the people" and on "Hands off".
+      for (const focus of ["people", "hands-off"] as const) {
+        useSessionStore.getState().setAiFocus(focus);
+        const m = createAiRunner();
+        stepAi(m, g, now, 1e6, 1000, rand);
+        expect(m.pending.map((p) => p.action.at)).toEqual([{ x: 14, y: 13 }]);
+      }
+      // (A counter's other offer still goes by the focus.)
+      expect(takeoverCandidate(g, "manager", rand)).toBeNull();
+      resetAllGameStores();
+    }
+  });
+
+  test("the Rogue is not refused by a click, announced or with its drone out; another's is, either way", () => {
+    const g = town([["kit:intern.t0", 14, 13]]);
+    const lot: AiAction = { kind: "place", def: "kit:intern.t0", at: { x: 6, y: 13 }, why: "" };
+    const out = () => {
+      const r = createAiRunner();
+      r.jobs.push({ action: house, from: { x: 13, y: 10 }, to: house.at, t: 0, fly: 7 }, { action: lot, from: { x: 13, y: 10 }, to: lot.at, t: 0, fly: 7 });
+      return r;
+    };
+    expect(vetoAt(out(), g, 14, 13)).toBe(house);
+    useGenerationStore.setState({ nature: { id: "rogue", level: 1 } } as never);
+    const r = out();
+    expect(vetoAt(r, g, 14, 13, true)).toBeNull();
+    expect(vetoAt(r, g, 14, 13)).toBeNull();
+    expect(r.jobs.length).toBe(2);
+    // What is not a takeover is called off as ever.
+    expect(vetoAt(r, g, 6, 13)).toBe(lot);
+  });
+
   test("nor by the Rogue's own clock; and a takeover costs nothing, so an empty wallet marks as a full one does", () => {
     const g = town([["office-intern", 18, 10]]);
     expect(buildCost("gpu-farm")!.toNumber()).toBe(0);
@@ -278,6 +369,8 @@ describe("what it saves for", () => {
 describe("a refusal sticks, and it counters", () => {
   test("a house refused is never announced again; the next one is", () => {
     const g = town([["kit:intern.t0", 14, 13], ["kit:intern.t0", 16, 13]]);
+    // On a focus that takes houses: a new game's own takes none. @see FOCUS_WEIGHT
+    useSessionStore.getState().setAiFocus("machine");
     const first = chooseAction(g, "manager", rand, (x) => x.kind === "convert");
     expect(first?.kind).toBe("convert");
     useSessionStore.setState({ aiRefused: [(first as Extract<AiAction, { kind: "convert" }>).at] });
@@ -290,6 +383,8 @@ describe("a refusal sticks, and it counters", () => {
   test("the counter offers the other, and each answer does its thing; unanswered is neither", () => {
     const g = town([["kit:intern.t0", 14, 13], ["kit:intern.t0", 16, 13]]);
     const r = createAiRunner();
+    // On a focus that takes houses: a new game's own takes none. @see FOCUS_WEIGHT
+    useSessionStore.getState().setAiFocus("machine");
     const a = chooseAction(g, "manager", rand, (x) => x.kind === "convert") as Extract<AiAction, { kind: "convert" }>;
     refuseTakeover(r, g, a, "manager", rand);
     const open = useCounterStore.getState().open!;
@@ -327,6 +422,8 @@ describe("bolder from the Overseer, and it rehouses", () => {
   test("a lived-in house is taken only from the Overseer, and only with beds to spare for its people", () => {
     const g = town([["kit:intern.t0", 14, 13]]);
     at(g, 14, 13).residents = 3;
+    // On a focus that takes houses: a new game's own takes none. @see FOCUS_WEIGHT
+    useSessionStore.getState().setAiFocus("machine");
     const take = (stage: "manager" | "overseer") => chooseAction(g, stage, rand, (x) => x.kind === "convert" && x.into === "ai-node");
     // No beds to spare: nothing, at either stage.
     expect(take("overseer")).toBeNull();

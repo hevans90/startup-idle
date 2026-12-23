@@ -6,7 +6,7 @@
  */
 import { BOILER_UPKEEP, BOILER_UPKEEP_FLOOR, COLD_WORK, HEAT_REACH, PLOUGH_REACH, SNOW_SLOW } from "../../world/winter";
 import { CLIMATE_REPAIRS, fellCost, plantCost, timberValue } from "../../game/vegetation-cost";
-import { useCalendarStore } from "../../state/calendar.store";
+import { seasonsOn as seasonsSetOn, useCalendarStore } from "../../state/calendar.store";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { MOOD, GREEN_AT, GREEN_REACH } from "../../world/agents/mood-rules";
 import { DAYS_PER_SEASON, SEASONS, YEAR_SECONDS, dayOf, seasonOf, yearOf, type Season } from "../../world/calendar";
@@ -101,7 +101,8 @@ const CAL_DAY = SEASON_SECONDS / DAYS_PER_SEASON;
 
 /** The calendar now, or null where it cannot be read. */
 const calendarNow = () => safe(() => useCalendarStore.getState().now(), null as number | null);
-const seasonsOn = () => safe(() => useCalendarStore.getState().at !== null, true);
+// (The setting, not the clock: the wiki holds a pause while it is open, and a pause stops the clock too.)
+const seasonsOn = () => safe(() => seasonsSetOn(useCalendarStore.getState()), true);
 
 /** Still water at `temp` °C (moving at `speed`): seconds until its ice is `target` thick, or null past an hour of play. */
 function freezeTime(target: number, temp: number, speed = 0): number | null {

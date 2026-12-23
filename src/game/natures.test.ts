@@ -10,7 +10,7 @@ import { spendForBuild } from "./build-cost";
 import { ACQUISITION_THRESHOLD, failShutdown, performAcquisition } from "./acquisition";
 import { useValuationStore } from "../state/valuation.store";
 import { useFounderStore } from "../state/founder.store";
-import { useAiSingularityStore, singularityParts } from "../state/ai-singularity.store";
+import { CARRY, FLOOR_PER_SALE, useAiSingularityStore, singularityParts } from "../state/ai-singularity.store";
 import { createAiRunner, vetoAt } from "../world/ai/ai-runner";
 import { CARETAKER_FLOODS, ROGUE_FROM, ROGUE_METER, COMPUTE_JOBS, ENGINE_RACK, NATURES, SWARM_TAKE_S, asGift, natureOf, type Nature } from "./natures";
 
@@ -70,7 +70,8 @@ describe("its nature", () => {
     expect(useGenerationStore.getState().sales).toBe(sales + 1);
     expect(useGenerationStore.getState().nature).toEqual({ id: "rogue", level: 3 });
     expect(useAiSingularityStore.getState().value).toBeLessThan(100);
-    expect(useAiSingularityStore.getState().value).toBeLessThanOrEqual(ROGUE_FROM);
+    // Set to ROGUE_FROM and then sold as any company is: half of it kept, or the generation's floor. Not ROGUE_FROM itself.
+    expect(useAiSingularityStore.getState().value).toBe(Math.max(ROGUE_FROM * CARRY, (sales + 1) * FLOOR_PER_SALE));
     expect(singularityParts().find((p) => p.name === "Rogue")?.mult).toBe(ROGUE_METER);
     expect(mayTake("colleague")).toBe(true);
     const r = createAiRunner();

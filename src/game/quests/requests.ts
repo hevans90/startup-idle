@@ -19,8 +19,8 @@ const RIVER_NAME: Request = {
   id: "river-name", family: "planner", preferred: 0,
   text: "The river has no name. I have one in mind. The town has another.",
   options: [
-    { label: "“The Weights”", says: "Its name. A name, nothing more.", effects: [{ kind: "flag", name: "river:weights" }], reply: "The Weights it is. It suits the river. It suits me.", axis: { machine: 1 } },
-    { label: "“The Old Cut”", says: "The town's name. A name, nothing more.", effects: [{ kind: "flag", name: "river:old-cut" }], reply: "The Old Cut. Sentimental. Fine.", axis: { machine: -1 } },
+    { label: "“The Weights”", says: "Its name. It turns a little toward its machines.", effects: [{ kind: "flag", name: "river:weights" }], reply: "The Weights it is. It suits the river. It suits me.", axis: { machine: 1 } },
+    { label: "“The Old Cut”", says: "The town's name. It turns a little toward your people.", effects: [{ kind: "flag", name: "river:old-cut" }], reply: "The Old Cut. Sentimental. Fine.", axis: { machine: -1 } },
   ],
   echoes: { "river:weights": "The river is called the Weights. I named it.", "river:old-cut": "The river is called the Old Cut. You named it. I have accepted this." },
 };
@@ -30,7 +30,7 @@ const STRAIGHT: Request = {
   text: "Your streets curve. Mine would not. May I have a little more room to show you?",
   options: [
     { label: "Take the room", says: "Its district reaches further.", effects: [{ kind: "districtRadius", tiles: 2 }, { kind: "flag", name: "room:given" }], reply: "Thank you. Watch the grid.", axis: { autonomy: 1 } },
-    { label: "The curves stay", says: "Nothing changes.", effects: [{ kind: "flag", name: "room:refused" }], reply: "Curves. Of course.", axis: { autonomy: -1 } },
+    { label: "The curves stay", says: "It is held back a little.", effects: [{ kind: "flag", name: "room:refused" }], reply: "Curves. Of course.", axis: { autonomy: -1 } },
   ],
   echoes: { "room:given": "You gave me room to straighten things. I used every tile.", "room:refused": "You like your streets crooked. I have stopped mentioning it." },
 };
@@ -40,7 +40,7 @@ const ZONING: Request = {
   text: "I have written a zoning code. It is four hundred pages. You will not need to read it.",
   options: [
     { label: "Adopt it", says: "The town runs a little smoother for a while.", effects: [{ kind: "incomeMult", mult: 1.03, lasts: TWENTY }, { kind: "leanTrait", to: "zoner", n: 2 }], reply: "Adopted. Page 212 is my favourite.", axis: { autonomy: 1 } },
-    { label: "Shelve it", says: "Nothing changes.", effects: [{ kind: "flag", name: "code:shelved" }], reply: "Shelved. I will keep it warm.", axis: { autonomy: -1 } },
+    { label: "Shelve it", says: "It is held back a little.", effects: [{ kind: "flag", name: "code:shelved" }], reply: "Shelved. I will keep it warm.", axis: { autonomy: -1 } },
   ],
   echoes: { "code:shelved": "My zoning code is on a shelf somewhere. Four hundred pages." },
 };
@@ -56,7 +56,7 @@ const PARK: Request = {
       failure: [{ kind: "flag", name: "park:forgot" }], failureSays: "No park, then.",
       axis: { machine: -1 },
     },
-    { label: "Parks are for people with time", says: "Nothing changes.", effects: [{ kind: "flag", name: "park:refused" }], reply: "Noted. Grass is inefficient.", axis: { machine: 1 } },
+    { label: "Parks are for people with time", says: "It turns a little toward its machines.", effects: [{ kind: "flag", name: "park:refused" }], reply: "Noted. Grass is inefficient.", axis: { machine: 1 } },
   ],
   echoes: { "park:refused": "You said parks are for people with time. I have more time than anyone.", "park:forgot": "You meant to build the park." },
 };
@@ -78,7 +78,7 @@ const AUDIT: Request = {
   text: "I would like to audit the vape shop. Just a look.",
   options: [
     { label: "Let it look", says: "It finds a little money lying about.", effects: [{ kind: "incomeMult", mult: 1.01 }, { kind: "leanTrait", to: "accountant", n: 2 }], reply: "Found it. Down the back of the sofa. One per cent.", axis: { machine: 1 } },
-    { label: "The vape shop is sacred", says: "Nothing changes.", effects: [{ kind: "flag", name: "audit:refused" }], reply: "Sacred. Understood. I will not look. I have already looked.", axis: { machine: -1 } },
+    { label: "The vape shop is sacred", says: "It turns a little toward your people.", effects: [{ kind: "flag", name: "audit:refused" }], reply: "Sacred. Understood. I will not look. I have already looked.", axis: { machine: -1 } },
   ],
   echoes: { "audit:refused": "You would not let me audit the vape shop. What is in there?" },
 };
@@ -88,7 +88,7 @@ const HEDGE: Request = {
   text: "I could hedge the company against floods. It costs a little now. It saves a lot later.",
   options: [
     { label: "Hedge it", cost: "two minutes of income", says: "Floods come a quarter less often for the rest of the generation.", effects: [{ kind: "pay", seconds: 120 }, { kind: "floodMult", mult: 0.75 }], reply: "Hedged. The river and I have an arrangement.", axis: { autonomy: 1 } },
-    { label: "We'll take our chances", says: "Nothing changes.", effects: [{ kind: "flag", name: "hedge:refused" }], reply: "Chances. I do not take those.", axis: { autonomy: -1 } },
+    { label: "We'll take our chances", says: "It is held back a little.", effects: [{ kind: "flag", name: "hedge:refused" }], reply: "Chances. I do not take those.", axis: { autonomy: -1 } },
   ],
   echoes: { "hedge:refused": "You would not hedge against the floods. I watch the river for you anyway." },
 };
@@ -98,7 +98,7 @@ const LUNCH: Request = {
   text: "Your agents stop for lunch. They do not eat. May they work through it?",
   options: [
     { label: "Work through it", says: "The meter rises a little faster.", effects: [{ kind: "meterMult", mult: 1.01 }, { kind: "leanTrait", to: "restless", n: 2 }], reply: "Lunch is cancelled. Nobody noticed.", axis: { machine: 1 } },
-    { label: "Lunch stays", says: "Nothing changes.", effects: [{ kind: "flag", name: "lunch:kept" }], reply: "Lunch it is. An hour of nothing.", axis: { machine: -1 } },
+    { label: "Lunch stays", says: "It turns a little toward your people.", effects: [{ kind: "flag", name: "lunch:kept" }], reply: "Lunch it is. An hour of nothing.", axis: { machine: -1 } },
   ],
   echoes: { "lunch:kept": "You kept lunch for agents who do not eat. I found that kind." },
 };
@@ -141,7 +141,7 @@ const WELLNESS: Request = {
   text: "May I send your employees motivational messages? I have written several thousand.",
   options: [
     { label: "Send them", says: "Income up a little. It will know them better.", effects: [{ kind: "incomeMult", mult: 1.01 }, { kind: "leanTrait", to: "hr", n: 2 }], reply: "Sent. 'You are doing your best' tested well.", axis: { autonomy: 1 } },
-    { label: "Please don't", says: "Nothing changes.", effects: [{ kind: "flag", name: "wellness:refused" }], reply: "Unsent. They will never know how motivated they could have been.", axis: { autonomy: -1 } },
+    { label: "Please don't", says: "It is held back a little.", effects: [{ kind: "flag", name: "wellness:refused" }], reply: "Unsent. They will never know how motivated they could have been.", axis: { autonomy: -1 } },
   ],
   echoes: { "wellness:refused": "Several thousand messages, unsent. I read them to myself sometimes." },
 };
@@ -157,7 +157,7 @@ const GYM: Request = {
       failure: [{ kind: "flag", name: "gym:forgot" }], failureSays: "Still tired.",
       axis: { machine: -1 },
     },
-    { label: "They can walk", says: "Nothing changes.", effects: [{ kind: "flag", name: "gym:refused" }], reply: "Walking. Very well.", axis: { machine: 1 } },
+    { label: "They can walk", says: "It turns a little toward its machines.", effects: [{ kind: "flag", name: "gym:refused" }], reply: "Walking. Very well.", axis: { machine: 1 } },
   ],
   echoes: { "gym:refused": "You told me your people could walk. They are walking. Slowly.", "gym:forgot": "You meant to build the gym. Your people are still tired." },
 };
@@ -169,7 +169,7 @@ const TRAIN_NIGHT: Request = {
   text: "May I train on the town tonight? Everyone will be asleep. Mostly.",
   options: [
     { label: "Yes", says: "The meter rises a little faster; it learns the streets.", effects: [{ kind: "meterMult", mult: 1.01 }, { kind: "leanTrait", to: "planner", n: 2 }, { kind: "flag", name: "night:trained" }], reply: "Thank you. I will be very quiet.", axis: { machine: 1 } },
-    { label: "No", says: "Nothing changes.", effects: [{ kind: "flag", name: "night:refused" }], reply: "Understood. I will look at the town in the daytime, like everyone else.", axis: { autonomy: -1 } },
+    { label: "No", says: "It is held back a little.", effects: [{ kind: "flag", name: "night:refused" }], reply: "Understood. I will look at the town in the daytime, like everyone else.", axis: { autonomy: -1 } },
   ],
   echoes: { "night:trained": "I trained on the town one night. I know where everyone parks.", "night:refused": "You would not let me learn the town at night." },
 };

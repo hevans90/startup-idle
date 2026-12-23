@@ -95,7 +95,7 @@ type Extra = {
   needs: string;
   /** Its weight, against the others. */
   weight: string;
-  /** The same, in a few words, for the table of every event; `weight` up to its first stop without. */
+  /** The same, in a few words, for the table of every event; `weight` up to its first stop without. The sponsors' are added. @see weightCell */
   short?: string;
   /** A price that is not income's: by choice. */
   prices?: Record<string, string>;
@@ -112,6 +112,15 @@ type Extra = {
   /** Anything else. */
   more?: () => Block[];
 };
+
+/**
+ * An event's weight in the table of every event: its few words — or its line up to the first stop, a decimal point
+ * being none — and every sponsor who changes it, read from the sponsors themselves. @see sponsorWeight
+ */
+const weightCell = (k: EventKind): string => [
+  EXTRA[k].short ?? EXTRA[k].weight.split(/[:;(]|\.(?!\d)/)[0],
+  ...[...SPONSORS, itSponsor(0)].filter((sp) => sp.weights?.[k] !== undefined).map((sp) => `${times(sp.weights![k]!)} with ${sp.name}`),
+].join("; ");
 
 const lean = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 const day = secs(MORALE_SECONDS);
@@ -140,7 +149,7 @@ const EXTRA: Record<EventKind, Extra> = {
     title: "Supply convoy", summary: "A convoy comes down the river: port calls pay double and building loads come cheap.",
     aliases: ["convoy", "route", "regular route", "quays"], see: ["seaports", "boats", "trade", "building-sites"],
     needs: "A port.",
-    short: "1; ×2 with Market Maker; ×2 with Harbour Masters",
+    short: "1; ×2 with Market Maker",
     weight: `1, or 2 with the [[machine|Machine's]] Market Maker; twice that with the Harbour Masters as [[term-sheets|sponsor]], where each convoy served also sends the next ${time(HARBOUR_NEXT_MS)} after it leaves.`,
     outcome: [
       `For **${time(CONVOY_MS)}** port calls pay ${times(CONVOY_PAYS)} (${times(NEAR_CONFERENCE_PAYS)} within ${CONFERENCE_REACH} tiles of the [[project-conference|Conference Centre]]), and [[building-sites|building site]] loads cost ${times(CONVOY_LOADS)}.`,
@@ -515,6 +524,7 @@ const DAMAGE_WHY: Record<DamageCause, string> = {
   fire: "It burnt in a [[event-fire|fire]] or [[event-wildfire|wildfire]]",
   power: "A [[event-blackout|blackout]]",
   quake: "An [[event-earthquake|earthquake]] near the HQ",
+  dayoff: "A [[event-wellness-day|wellness day]] with the office closed",
 };
 
 export const EVENT_PAGES: Page[] = [
@@ -565,7 +575,7 @@ export const EVENT_PAGES: Page[] = [
         { h: "Every event" },
         { table: { head: ["Event", "Warning", "Lasts", "Weight", "Default", "AI picks"], rows: KINDS.map((k) => {
           const d = EVENT_DEFS[k];
-          return [link(k), time(d.warnMs), time(d.activeMs), d.followUp ? "follow-up" : EXTRA[k].short ?? EXTRA[k].weight.split(/[.:;(]/)[0], labelOf(d, d.default), aiPick(d, EXTRA[k])];
+          return [link(k), time(d.warnMs), time(d.activeMs), d.followUp ? "follow-up" : weightCell(k), labelOf(d, d.default), aiPick(d, EXTRA[k])];
         }) } },
         { note: "The **Map events** switch in Settings stops new events and halts any under way.", tone: "tip" },
       ];

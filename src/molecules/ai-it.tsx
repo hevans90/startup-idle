@@ -172,8 +172,9 @@ export function AiIt() {
             <Rows>
               {founder === "it"
                 ? <Row label="This run" value="It is the founder" valueClass="text-bad" />
+                // (Offered, and no more is known here: fought and lost, or left out with no fight.)
                 : askedThisRun()
-                  ? <Row label="This run" value="Fought already" />
+                  ? <Row label="This run" value="Offered already" />
                   : <Row label="Average containment" value={`${pct(watch)} of ${pct(RESEAL_AT)}`} valueClass={watch >= RESEAL_AT ? "text-good" : "text-warn"} />}
               {resealedTimes() > 0 && <Row label="Shut again" value={resealedTimes() === 1 ? "Once" : `${resealedTimes()} times`} />}
             </Rows>

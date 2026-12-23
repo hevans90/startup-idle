@@ -2,13 +2,18 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useAgentsStore } from "../state/agents.store";
-import { useCalendarStore } from "../state/calendar.store";
+import { seasonsOn, useCalendarStore } from "../state/calendar.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useLinkedOutStore, type Post } from "../state/linkedout.store";
 import { usePauseStore } from "../state/pause.store";
+import { useSessionStore } from "../state/session.store";
+import { UNDO_WINDOW_MS, useWorldStore } from "../state/world.store";
+import { YEAR_SECONDS } from "../world/calendar";
+import { WORLD_PAGES } from "../wiki/pages/world";
 import { SURGE_SECONDS } from "./culture";
 import { POST_OPEN, makeApplicant } from "./linkedout";
 import { installPauseClocks, shiftClocks } from "./pause-clocks";
+import { termNow } from "./term-sheets";
 
 describe("what a pause holds", () => {
   beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
@@ -66,5 +71,95 @@ describe("what a pause holds", () => {
     useAgentsStore.setState({ darkUntil: 0 });
     shiftClocks(60_000);
     expect(useAgentsStore.getState().darkUntil).toBe(0);
+  });
+});
+
+describe("a pause and the calendar's setting", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); installPauseClocks(); });
+  const cal = () => useCalendarStore.getState();
+  /** What the wiki's Seasons page says of the setting. */
+  const wikiSays = () => {
+    const body = WORLD_PAGES.find((p) => p.id === "seasons")!.body;
+    const blocks = (typeof body === "function" ? body() : body) as { stats?: (readonly [string, string])[] }[];
+    return blocks.flatMap((b) => b.stats ?? []).find(([k]) => k === "Seasons")?.[1];
+  };
+
+  test("Seasons reads on through a pause, in the setting and in the wiki; off is off", () => {
+    cal().setRunning(true);
+    usePauseStore.getState().hold("wiki");
+    try {
+      expect(cal().at).toBeNull();
+      expect(seasonsOn(cal())).toBe(true);
+      expect(wikiSays()).toBe("**On**");
+    } finally { usePauseStore.getState().release("wiki"); }
+    cal().setRunning(false);
+    expect(seasonsOn(cal())).toBe(false);
+    expect(wikiSays()).toMatch(/^\*\*Off\*\*/);
+    cal().setRunning(true);
+  });
+
+  test("switched off during a pause, Seasons stay off when the game runs again", () => {
+    cal().setRunning(true);
+    usePauseStore.getState().hold("menu");
+    cal().setRunning(false);
+    usePauseStore.getState().release("menu");
+    expect(cal().at).toBeNull();
+    expect(seasonsOn(cal())).toBe(false);
+    cal().setRunning(true);
+  });
+
+  test("time away worked out during a pause is credited to the year: the time credited, and no more", () => {
+    const HOUR = 3600_000, year = (ms: number) => ms / (YEAR_SECONDS * 1000);
+    // Away three hours, one of them credited; the tip came up two seconds after the page did.
+    const now = Date.now(), lastSeen = now - 3 * HOUR;
+    useCalendarStore.setState({ t0: 2, at: lastSeen - 60_000, paused: false, pausedFrom: null });
+    const before = cal().real(lastSeen);
+    usePauseStore.getState().hold("tutorial");
+    try {
+      cal().catchUp(lastSeen, HOUR, now);
+      expect(cal().at).toBeNull();
+      expect(cal().real()).toBeCloseTo(before + year(HOUR), 4);
+    } finally { usePauseStore.getState().release("tutorial"); }
+    // And it runs on from there, once the tip is closed.
+    expect(cal().at).not.toBeNull();
+    expect(cal().real()).toBeCloseTo(before + year(HOUR), 3);
+  });
+
+  test("with Seasons off, time away leaves the year where it is", () => {
+    cal().setYear(2);
+    cal().setRunning(false);
+    cal().catchUp(Date.now() - 3600_000, 3600_000);
+    expect(cal().real()).toBe(2);
+    cal().setRunning(true);
+  });
+});
+
+describe("a pause, the sponsor's clock and the undo", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("the time since founding a sponsor counts is the time played", () => {
+    const t = Date.now();
+    useSessionStore.setState({ incorporatedAt: t - 600_000, pausedMs: 0 });
+    expect(termNow().secondsIn).toBeCloseTo(600, 0);
+    shiftClocks(180_000);
+    expect(useSessionStore.getState().pausedMs).toBe(180_000);
+    expect(termNow().secondsIn).toBeCloseTo(420, 0);
+    // And while a pause stands, it stands still: read as of when it stopped.
+    usePauseStore.setState({ holds: ["test"], since: t - 60_000 });
+    try { expect(termNow().secondsIn).toBeCloseTo(360, 0); }
+    finally { usePauseStore.setState({ holds: [], since: null }); }
+    // A new company starts its own count.
+    useSessionStore.getState().incorporate();
+    expect(useSessionStore.getState().pausedMs).toBe(0);
+  });
+
+  test("the while in which a build can be taken back does not run down", () => {
+    const at = Date.now() - 10_000;
+    useWorldStore.setState({ lastBuild: { at, refund: 15 } });
+    shiftClocks(20_000);
+    const lb = useWorldStore.getState().lastBuild!;
+    expect(lb).toEqual({ at: at + 20_000, refund: 15 });
+    expect(Date.now() - lb.at).toBeLessThan(UNDO_WINDOW_MS);
+    useWorldStore.setState({ lastBuild: null });
   });
 });

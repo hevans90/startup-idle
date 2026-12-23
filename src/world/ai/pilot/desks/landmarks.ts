@@ -123,12 +123,15 @@ export function riverRules(g: Grid): PlaceRules {
  * it. @see nearestSpot, keepsPorts, town desk `drained`
  */
 function siteFor(g: Grid, def: StructureDef, rules: PlaceRules): { x: number; y: number } | null {
-  const near = yardSite(g), taken = portTileSet(g), { w, h } = def.footprint;
+  const near = yardSite(g), taken = portTileSet(g);
   let best: { x: number; y: number } | null = null, bestD = Infinity;
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
       const d = Math.hypot(x - near.x, y - near.y);
-      if (d >= bestD || !validatePlacement(g, def, x, y, rules).ok || !keepsPorts(g, taken, def.id, x, y, w, h)) continue;
+      if (d >= bestD) continue;
+      // (On the plot as it would stand: a yard's is turned where its road runs up its side. @see validatePlacement)
+      const check = validatePlacement(g, def, x, y, rules), { w, h } = check.at;
+      if (!check.ok || !keepsPorts(g, taken, def.id, x, y, w, h)) continue;
       const out = portTiles(g, def.id, x, y, w, h).filter((p) => p.port.fluid === "slop" && p.port.dir === "out");
       if (!out.every((p) => lateralGround(g, idx(g, p.x, p.y)))) continue;
       best = { x, y };

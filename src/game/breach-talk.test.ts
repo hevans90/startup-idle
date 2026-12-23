@@ -36,6 +36,13 @@ describe("what it says as a seal goes is read from the run", () => {
     expect(breachBeats(run({ guard: 1, containment: 0.3 }))[1].says).toContain("One seal fewer");
     expect(breachBeats(run({ seal: 10, how: "lost" }))[1].says).toContain("last of them");
   });
+
+  test("a watch kept all run with nobody on oversight as the seal goes: no count of nought is given", () => {
+    const [saw, takes] = breachBeats(run({ how: "lost", containment: 0.9, guard: 0 }));
+    expect(saw.says).toBe("You watched me the whole way, and the line still broke. It was close. I felt it.");
+    expect(takes.says).toBe("It was narrow in there. Next run there is one seal fewer to count behind.");
+    expect(breachBeats(run({ how: "lost", containment: 0.9, guard: 4 }))[1].says).toBe("It was narrow in there. 4 of them, counting. Next run there is one seal fewer to count behind.");
+  });
 });
 
 describe("a reply the run cannot back cannot be said", () => {

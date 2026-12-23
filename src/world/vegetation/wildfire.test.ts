@@ -64,6 +64,18 @@ describe("wildfire", () => {
     }
   });
 
+  test("the brigade in the rain: out no slower than the rain alone would put it", () => {
+    const left = (w: FireWeather) => {
+      const g = wood(), f = startWildfire(g, 4, 8);
+      const [i, was] = [...f.burning][0];
+      stepWildfire(g, palette, f, 0.5, w);
+      return was - (f.burning.get(i) ?? 0);
+    };
+    const rain = left({ ...calm, rain: 0.8 }), both = left({ ...calm, rain: 0.8, brigade: true });
+    expect(both).toBeGreaterThanOrEqual(rain);
+    expect(left({ ...calm, brigade: true })).toBeLessThan(rain);
+  });
+
   test("what is built beside it is named to burn; grass does not carry it", () => {
     const g = wood();
     const s: Structure = { id: 3, def: "house", x: 10, y: 6, w: 1, h: 1 };

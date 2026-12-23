@@ -86,11 +86,40 @@ export function busesOf(t: Town, G: LaneGraph): Buses {
   // (By tens of doors: not a new set of routes for every house built.)
   const doors = doorsBy(t.places);
   if (!t.buses || t.buses.G !== G || t.buses.doors !== doors) {
-    const warm = warmed.get(G);
+    const warm = warmed.get(G), was = t.buses;
     t.buses = { G, doors, routes: warm && warm.doors === doors ? finished(warm) : routesOf(G, t.places), until: t.buses?.until ?? 0 };
     warmed.delete(G);
+    if (was) rideAgain(t, was, t.buses);
   }
   return t.buses;
+}
+
+/**
+ * THE ROUTES WORKED OUT AGAIN UNDER THOSE GOING BY BUS: a ride is numbers among the old routes and their stops, and
+ * each is read again for the new — a route that calls at the kerb they wait at, or are walking to, and gets off
+ * within a walk of where they are going. With none, one waiting gives up, and one on the way there walks to the
+ * kerb and no further. (Left as they were, a bus across town took whoever had the number of the stop it stood at.)
+ */
+function rideAgain(t: Town, was: Buses, now: Buses): void {
+  for (const w of t.movers) {
+    const r = w.ride;
+    if (!r) continue;
+    const old = was.routes[r.route], at = old && stopOf(was.G, old, r.on);
+    let route = -1, on = -1, off = -1, least = WALK_TO_STOP + 1e-6;
+    if (at) for (const R of now.routes) {
+      const k = R.stops.findIndex((id) => now.G.stops[id]?.cell === at.cell && now.G.stops[id].kerb === at.kerb);
+      if (k < 0) continue;
+      R.stops.forEach((id, j) => {
+        const s = now.G.stops[id], d = s ? stopTo(s, r.to) : Infinity;
+        if (j === k || (!R.loop && j < k) || d >= least) return;
+        least = d; route = R.id; on = k; off = j;
+      });
+    }
+    if (route >= 0) { r.route = route; r.on = on; r.off = off; }
+    // (No route of that number: given up, the next step of the buses. @see stepBuses)
+    else if (w.atStop) r.route = -1;
+    else w.ride = undefined;
+  }
 }
 
 /**

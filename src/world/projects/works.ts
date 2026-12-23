@@ -620,6 +620,9 @@ export function catchUpWorks(
   for (const s of sitesOf(g)) {
     const b = s.build!, p = projectForStructure(s.def), contract = p ? null : contractFor(s.def);
     if (!p && !contract) continue;
+    // UNDER A DRONE: no gang's and no lorry's, away as when played — it is the drone's when it lands, its
+    // materials paid then. @see stepWorks @see build-drones
+    if (b.drone) continue;
     let left = Math.min(maxSeconds, Math.max(0, (now - b.updatedAt) / 1000));
     const crew = (p ? plan.get(s.id)?.want ?? 0 : contract!.gang) * cultureNow().buildSpeed;
     while (left > 0 && crew > 0) {

@@ -29,6 +29,8 @@ export const SellTransitionProvider = ({ children }: { children: ReactNode }) =>
   const triggerSell = useCallback((onMidpoint: () => void) => {
     // CALM: no dissolve, the sale at once. @see isCalm
     if (isCalm()) { onMidpoint(); return; }
+    // ONE SALE AT A TIME: a second Sell while the first is dissolving neither starts it over nor sells twice.
+    if (midpointRef.current && !firedRef.current) return;
     midpointRef.current = onMidpoint;
     firedRef.current = false;
     setD(0);

@@ -157,8 +157,9 @@ const SENT_OVER = 0.5;
 /**
  * Every trunk network as nodes with storage, off the pipe graph and the
  * solve: kept till the map changes, the slop each node's tile held carried
- * over. What stood in a tile that is no longer a node is handed back to be
- * put out there. @see pipeGraph, solveSewers
+ * over. What stood in a tile that is no longer a node goes to the node whose
+ * run it is now on, and where no trunk is left there it is handed back to be
+ * put out. @see pipeGraph, solveSewers
  */
 function trunksOf(g: Grid, release: SewerHooks["release"]) {
   const was = trunksFor.get(g);
@@ -168,6 +169,7 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
   const kept = new Map<number, number>(), wet = new Map<number, number>(), ice = new Map<number, number>();
   const stashed = was ? undefined : iceStashed.get(g);
   if (!was) iceStashed.delete(g);
+  const moved = new Map<number, number>(), movedWet = new Map<number, number>();
   for (const net of s.nets) {
     const ids = graph.nodes.filter((n) => n.layer === "trunk" && s.of[n.cell] === net.id && s.drains[n.cell]).map((n) => n.id);
     const at = new Map(ids.map((id, k) => [id, k]));
@@ -206,12 +208,49 @@ function trunksOf(g: Grid, release: SewerHooks["release"]) {
     t.cells.forEach((c, k) => { const v = (was?.ice ?? stashed)?.get(c); if (v && t.open[k]) ice.set(c, v); });
     trunks.push(t);
   }
-  if (was) for (const [c, v] of was.held) if (!kept.has(c) && v > 0) release(c % g.w, (c / g.w) | 0, v, 1 - (was.water.get(c) ?? 0) / v);
   // WHOSE RUN EACH TILE IS ON: the node above it. A node's own tile is its own.
   const runOf = new Map<number, [Trunk, number]>();
   for (const t of trunks) {
     t.cells.forEach((c, k) => runOf.set(c, [t, k]));
     t.cells.forEach((c, k) => { for (let at = s.down[c], guard = 0; at >= 0 && !runOf.has(at) && guard < g.w * g.h; at = s.down[at], guard++) runOf.set(at, [t, k]); });
+  }
+  // WHAT STOOD ON A TILE THAT IS NO NODE NOW: where its pipe is still there it is in that pipe still, and is the
+  // node's whose run the tile is on — a node put into a run moves every one beyond it (@see pipeGraph), and the
+  // pipe under them is as it was. Only what has no pipe to be in is put out on the ground.
+  if (was) for (const [c, v] of was.held) {
+    if (kept.has(c) || !(v > 0)) continue;
+    const w = was.water.get(c) ?? 0, on = runOf.get(c);
+    if (!on) { release(c % g.w, (c / g.w) | 0, v, 1 - w / v); continue; }
+    const to = on[0].cells[on[1]];
+    moved.set(to, (moved.get(to) ?? 0) + v);
+    if (w > 0) movedWet.set(to, (movedWet.get(to) ?? 0) + w);
+  }
+  for (const [c, v] of moved) kept.set(c, (kept.get(c) ?? 0) + v);
+  for (const [c, v] of movedWet) wet.set(c, (wet.get(c) ?? 0) + v);
+  // (And the runs are cut otherwise now, so a node may stand over what its shorter runs hold though the trunk holds
+  // as much as it did: what is over goes into the room the rest of that trunk has, and only what the whole of it
+  // cannot hold comes up, at the next step.)
+  if (was) for (const t of trunks) {
+    const most = t.cells.map((_, k) => t.full[k] + (t.manhole[k] ? SHAFT_HOLDS : 0));
+    let over = 0, room = 0;
+    // (Not into an exit's: that would be let out, or taken, the moment it was there.)
+    t.cells.forEach((c, k) => { const d = (kept.get(c) ?? 0) - most[k]; if (d > 0) over += d; else if (!t.exit[k]) room -= d; });
+    if (!(over > 1e-12) || !(room > 0)) continue;
+    const goes = Math.min(over, room);
+    let water = 0;
+    const gives: [number, number][] = [];
+    t.cells.forEach((c, k) => {
+      const has = kept.get(c) ?? 0, d = has - most[k];
+      if (d > 0) {
+        const out = d * (goes / over), w = (wet.get(c) ?? 0) * (out / has);
+        kept.set(c, has - out);
+        if (w > 0) { wet.set(c, wet.get(c)! - w); water += w; }
+      } else if (d < 0 && !t.exit[k]) gives.push([c, -d * (goes / room)]);
+    });
+    for (const [c, v] of gives) {
+      kept.set(c, (kept.get(c) ?? 0) + v);
+      if (water > 0) wet.set(c, (wet.get(c) ?? 0) + water * (v / goes));
+    }
   }
   const out = { rev: g.rev, trunks, held: kept, water: wet, runOf, sent: new Map<number, number>(), ice };
   trunksFor.set(g, out);

@@ -13,9 +13,10 @@ import { PUMP_MOST } from "../../game/mains";
 import { shaderTwin, type Twin } from "../../fluid/gpu/pipes.test-kit";
 import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
-import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
+import { hoseFor, onMains, resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
+import { totalWater } from "../../fluid/columns";
 import { createWaterField, setWaterEdge, stepWater, type WaterField } from "./field";
 import { layMain, mainReportsFor, planMain, runMains, waterInMains } from "./mains";
 
@@ -73,6 +74,38 @@ const delivered = (t: Twin) => { const o = t.offsets(); return t.buffer[o.delive
 const heldOn = (t: Twin) => { const o = t.offsets(); let n = 0; for (let k = o.held; k < o.flow; k++) n += t.buffer[k]; return n; };
 
 describe("the mains on the device", () => {
+  test("while the hoses are on a fire the water stands in the pipe, as on the host: none is drawn to be thrown away", () => {
+    const hosed = (device: boolean) => {
+      const { g, f, dc } = rig(20, 5, false);
+      if (device) f.columns.pipes = shaderTwin(f.columns, 2).port;
+      const t = tankFor(dc)!;
+      t.capacity = 1e9; t.level = 0;
+      const frames = (n: number) => { for (let k = 0; k < n; k++) { runMains(f, g, 1 / 60); stepWater(f, 1 / 60); } };
+      frames(600);
+      expect(t.level).toBeGreaterThan(1);
+      hoseFor(10 * 60 * 1000);
+      // (What was on its way when the hoses went on is let go by: counted from a moment after.)
+      frames(10);
+      // (Both in the columns' own measure: a draw is taken out of one column.)
+      const lake = totalWater(f.columns), pipe = waterInMains(g);
+      frames(600);
+      return { tank: t.level, lake: lake - totalWater(f.columns), pipe: waterInMains(g) - pipe, on: onMains(dc) };
+    };
+    const host = hosed(false);
+    resetCooling();
+    const device = hosed(true);
+    for (const r of [host, device]) {
+      expect(r.tank).toBe(0);
+      // What left the lake is in the pipe: the main fills to its pressure and stands.
+      expect(r.lake).toBeLessThan(1.5);
+      // (To what a pipe still filling moves in the frames the device's answers are behind by.)
+      expect(Math.abs(r.pipe - r.lake)).toBeLessThan(0.1);
+      // And the building is on the mains still, for the hydrants.
+      expect(r.on).toBe(true);
+    }
+    expect(device.lake).toBeCloseTo(host.lake, 1);
+  }, 30_000);
+
   test("a gravity run carries what the host's solver does", () => {
     const host = flow(5, false, false), device = flow(5, false, true);
     if (process.env.BALANCE) console.log(`host ${host.toFixed(4)} device ${device.toFixed(4)}`);

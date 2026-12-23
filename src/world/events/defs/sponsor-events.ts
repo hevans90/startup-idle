@@ -161,7 +161,7 @@ export const WELLNESS_DAY: EventDef = {
   choices: [
     {
       id: "close", label: "Close the office", note: () => `an office shut for ${minutes(WELLNESS_MS)} · then +${WELLNESS_MORALE} morale for everyone for a day`,
-      act: (v) => v.offices?.close(v.offices.id, WELLNESS_MS / 1000), atStrike: true,
+      act: (v) => v.offices?.close(v.offices.id, WELLNESS_MS / 1000, "dayoff"), atStrike: true,
     },
     { id: "usual", label: "Business as usual", note: () => `−${WELLNESS_SNUB} morale for everyone for a day` },
   ],
@@ -192,7 +192,7 @@ export const TALL_SHIP: EventDef = {
   ai: () => "charter",
   goesAhead: () => false,
   outcome: (e) => e.chosen === "charter"
-    ? { text: "Chartered: a convoy is on its way.", next: { kind: "convoy", inMs: CHARTER_CONVOY_MS } }
+    ? { text: "Chartered: a convoy is on its way.", next: { kind: "convoy", inMs: CHARTER_CONVOY_MS }, again: again("tall-ship") }
     : { text: "It sailed on.", next: again("tall-ship") },
 };
 

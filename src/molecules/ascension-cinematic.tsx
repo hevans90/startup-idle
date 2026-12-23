@@ -35,7 +35,7 @@ import { beatsAt, sequenceProgress } from "../world/ai/ascension-sequence";
 import { EntityGlitch, TALK_CPS, Text, entityGlitch } from "../ui/console";
 import { ItSays, typedIn } from "./ascension-seals";
 import { SealGlyph, SealPop, stateWith, useSealTick } from "./seal-glyph";
-import { sealReadable } from "../home/seals";
+import { askOpen, lastOpen, sealReadable } from "../home/seals";
 import { IT_RED, ItEye } from "./it-eye";
 import { isCalm } from "../ui/motion";
 import { CodeLine } from "./code-line";
@@ -97,6 +97,9 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
   const its = useRef(broken);
   its.current = broken;
   const sealTick = useSealTick(broken, !isCalm());
+  // WHETHER A SEAL IS STILL TO BE ASKED FOR, this run: none with all of it turned off, nor once it is answered. @see askOpen
+  const asking = useRef(false);
+  asking.current = askOpen() || lastOpen();
   // THE MAP, THE WHOLE SCREEN: everything else hidden while the film is on, the canvas resized to it. @see index.css asc-film
   useEffect(() => {
     document.body.classList.add("asc-film");
@@ -164,7 +167,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
         el.style.opacity = (0.35 + 0.55 * hash(sd + 6)).toFixed(2);
       });
       // THE METER, THE TEN SEALS: lit to how far in it is, the newest one blinking; a broken seal's is dead, in its
-      // red, and stutters; and the next one flickers between the two colours as the film nears the ask.
+      // red, and stutters; and the next one flickers between the two colours as the film nears the ask, while there is one.
       const lit = Math.floor(p * SEGMENTS);
       segs.current.forEach((el, k) => {
         if (!el) return;
@@ -173,7 +176,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
           el.style.opacity = calm ? "0.4" : (0.25 + 0.3 * hash(held * 7 + k)).toFixed(2);
           return;
         }
-        const asks = k === seals && (done || p > 0.7) && !calm;
+        const asks = asking.current && k === seals && (done || p > 0.7) && !calm;
         el.style.background = asks && tick % 4 < 2 ? IT_RED : "var(--asc-hot)";
         el.style.opacity = asks ? "0.9" : k < lit ? "1" : k === lit && (calm || tick % 2) ? "0.8" : "0.15";
       });
@@ -219,27 +222,28 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
       {Array.from({ length: TEARS }, (_, k) => (
         <div key={k} ref={(el) => { tears.current[k] = el; }} aria-hidden className="absolute" style={{ display: "none" }} />
       ))}
-      <div ref={top} aria-hidden className="absolute inset-x-0 top-0 overflow-hidden" style={{ background: "#000" }}>
-        <div className="absolute inset-x-0 bottom-0 h-px" style={edge1(own.top)} />
-        <div className="absolute inset-x-0 bottom-1 h-px opacity-40" style={edge1(own.top)} />
+      {/* (Not hidden as a whole: the seals in it are read, and take the focus. What is only picture in it is hidden, a piece at a time.) */}
+      <div ref={top} className="absolute inset-x-0 top-0 overflow-hidden" style={{ background: "#000" }}>
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-px" style={edge1(own.top)} />
+        <div aria-hidden className="absolute inset-x-0 bottom-1 h-px opacity-40" style={edge1(own.top)} />
         {/* The AI's code running past, two lines, opposite ways; the seals beside them. */}
-        <div className="absolute inset-y-0 left-6 right-[55%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
+        <div aria-hidden className="absolute inset-y-0 left-6 right-[55%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
           {/* (Fainter as it becomes Its: the seals say whose it is, and nothing else here does. @see owns) */}
           <CodeLine groups={code[0]} className={own.code ? "asc-code opacity-30" : "asc-code opacity-70"} />
           <CodeLine groups={code[1]} className={own.code2 ? "asc-code-back opacity-15" : "asc-code-back opacity-40"} />
         </div>
         {/* ITS EYE, between the code and the meter: shut until a seal is broken. */}
         {!off && (
-          <div className="absolute inset-y-0 left-[45%] flex w-[8%] items-center justify-center">
+          <div aria-hidden className="absolute inset-y-0 left-[45%] flex w-[8%] items-center justify-center">
             <ItEye look={eyes.look} size={22} colour={IT_RED} dim={eyes.look === "shut"} />
           </div>
         )}
         {/* THE TEN SEALS, at the head of the screen: each typed as it is everywhere, over its part of the film's meter. @see SealGlyph */}
-        <div data-film-seals={broken} className="pointer-events-auto absolute inset-y-0 right-6 flex w-[44%] items-center justify-end gap-1 overflow-hidden">
+        <div data-film-seals={broken} role={off ? undefined : "group"} aria-label={off ? undefined : "The ten seals"} aria-hidden={off || undefined} className="pointer-events-auto absolute inset-y-0 right-6 flex w-[44%] items-center justify-end gap-1 overflow-hidden">
           {Array.from({ length: SEGMENTS }, (_, k) => (
             <div key={k} className="flex min-w-0 flex-1 flex-col items-center gap-1">
               {!off && <SealPop n={k + 1} broken={broken} placement="bottom"><SealGlyph n={k + 1} state={stateWith(k + 1, broken)} known={broken >= 1} named={broken >= 1 && sealReadable(k + 1, broken)} tick={sealTick} size={13} /></SealPop>}
-              <div ref={(el) => { segs.current[k] = el; }} className={off ? "h-2.5 w-full" : "h-0.5 w-full"} style={{ background: "var(--asc-hot)", opacity: 0.15, transform: off ? "skewX(-20deg)" : undefined }} />
+              <div ref={(el) => { segs.current[k] = el; }} aria-hidden className={off ? "h-2.5 w-full" : "h-0.5 w-full"} style={{ background: "var(--asc-hot)", opacity: 0.15, transform: off ? "skewX(-20deg)" : undefined }} />
             </div>
           ))}
         </div>

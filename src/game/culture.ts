@@ -351,6 +351,8 @@ export type Offer = {
   track: Track; cards: CardId[]; rerolls: number;
   /** An offer of the AI's own cards, whatever its track: rerolled from those. @see policyDeal */
   policy?: true;
+  /** A hackathon's offer: rerolled from what a hackathon deals, the track's own tags and no more. @see hackathonDeal */
+  hackathon?: true;
 };
 
 export type Deck = {
@@ -576,7 +578,7 @@ export type HackathonGain = { kind: "offer" } | { kind: "rank"; card: CardId } |
  */
 export function hackathonDeal(d: Deck, employs: ReadonlySet<GeneratorId>, rng: () => number = Math.random): { deck: Deck; gain: HackathonGain } {
   const cards = draw(poolFor(d, HACKATHON_TRACK, employs), OFFER_SIZE, rng);
-  if (cards.length) return { deck: { ...d, offers: [...d.offers, { track: HACKATHON_TRACK, cards, rerolls: 0 }] }, gain: { kind: "offer" } };
+  if (cards.length) return { deck: { ...d, offers: [...d.offers, { track: HACKATHON_TRACK, cards, rerolls: 0, hackathon: true }] }, gain: { kind: "offer" } };
   const tags = TRACK_TAGS[HACKATHON_TRACK];
   const up = d.slotted.filter((id) => tags.includes(card(id).tag) && (d.ranks[id] ?? 1) < MAX_RANK);
   if (!up.length) return { deck: d, gain: null };
@@ -622,7 +624,8 @@ export function reroll(d: Deck, offer: number, employs: ReadonlySet<GeneratorId>
   if (!o) return d;
   const without = { ...d, offers: d.offers.filter((_, k) => k !== offer) };
   // (A policy offer from the AI's own cards again, not from the track it is filed under. @see policyDeal)
-  const pool = o.policy ? policyPool(without, employs) : poolFor(without, o.track, employs, ascended);
+  // (And a hackathon's from what a hackathon deals: never the track's Agentic cards. @see hackathonDeal)
+  const pool = o.policy ? policyPool(without, employs) : poolFor(without, o.track, employs, ascended && !o.hackathon);
   const fresh = pool.filter((id) => !o.cards.includes(id));
   if (!fresh.length) return d;
   const mine = draw(fresh, OFFER_SIZE, rng);
@@ -698,7 +701,8 @@ export function readDeck(raw: unknown, oldPolicies?: Partial<Record<string, read
     d.slotted = had.slice(0, d.slots);
     return d;
   }
-  d.spent = Math.max(0, Math.floor(Number(r.spent) || 0));
+  // (Below nought with points banked and fewer spent: kept, they are points to spend. @see bankPoint)
+  d.spent = Math.floor(Number(r.spent) || 0);
   d.slots = Math.max(1, Math.floor(Number(r.slots) || 1));
   for (const [id, rank] of Object.entries(r.ranks ?? {})) if (isCard(id)) d.ranks[id] = Math.min(MAX_RANK, Math.max(1, Math.floor(Number(rank) || 1)));
   d.slotted = [...new Set(r.slotted ?? [])].filter((id) => isCard(id) && d.ranks[id]).slice(0, d.slots);
@@ -707,7 +711,7 @@ export function readDeck(raw: unknown, oldPolicies?: Partial<Record<string, read
   for (const t of Object.keys(d.dealt) as Track[]) d.dealt[t] = Math.max(0, Math.floor(Number(r.dealt?.[t]) || 0));
   d.offers = (r.offers ?? [])
     .filter((o): o is Offer => !!o && (o.track === "agile" || o.track === "corpo" || o.track === "sales"))
-    .map((o) => ({ track: o.track, cards: (o.cards ?? []).filter((id) => isCard(id) && !d.ranks[id]), rerolls: Math.max(0, Math.floor(Number(o.rerolls) || 0)), ...(o.policy === true ? { policy: true as const } : {}) }))
+    .map((o) => ({ track: o.track, cards: (o.cards ?? []).filter((id) => isCard(id) && !d.ranks[id]), rerolls: Math.max(0, Math.floor(Number(o.rerolls) || 0)), ...(o.policy === true ? { policy: true as const } : {}), ...(o.hackathon === true ? { hackathon: true as const } : {}) }))
     .filter((o) => o.cards.length > 0);
   return d;
 }

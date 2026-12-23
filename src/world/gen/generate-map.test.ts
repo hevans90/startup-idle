@@ -493,6 +493,72 @@ describe("grass, earth and sand", () => {
     expect(at(g, 3, 6)).toBe(M.grass);                    // well back from it
   });
 
+  /**
+   * THE LINE ON A SLOPE. A wander in height alone moves the earth line a
+   * fraction of a tile where the ground climbs two slabs a tile, so it was the
+   * contour: one ruled row across the hillside, and the wood ending on it.
+   */
+  describe("where the earth line crosses a slope", () => {
+    const W = 48;
+    /** Level low ground, a bank climbing two slabs a tile through the earth line, level high ground. */
+    const hillside = () => {
+      const g = createGrid(W, W);
+      fillTerrain(g, M.grass);
+      for (let y = 0; y < W; y++) {
+        for (let x = 0; x < W; x++) g.height[idx(g, x, y)] = Math.max(0, Math.min(32, (x - 20) * 4));
+      }
+      return g;
+    };
+    /** The first earth cell of each row: where the border is, along the contour. */
+    const border = (g: ReturnType<typeof hillside>) =>
+      Array.from({ length: W }, (_, y) => {
+        for (let x = 0; x < W; x++) if (at(g, x, y) === M.dirt) return x;
+        return W;
+      });
+
+    test("the border strays by several tiles along the contour, and is not one straight row", () => {
+      for (const seed of [1, 7, 12345]) {
+        const g = hillside();
+        paintGround(g, seed, 0, M);
+        const b = border(g);
+        expect(Math.max(...b) - Math.min(...b)).toBeGreaterThanOrEqual(4);
+        // Not a ruled line set at an angle either: it turns back on itself.
+        let turns = 0, was = 0;
+        for (let y = 1; y < W; y++) {
+          const way = Math.sign(b[y] - b[y - 1]);
+          if (way === 0) continue;
+          if (was !== 0 && way !== was) turns++;
+          was = way;
+        }
+        expect(turns).toBeGreaterThanOrEqual(2);
+        // And the far sides are still what they were: low grass, high earth.
+        for (let y = 0; y < W; y++) {
+          expect(at(g, 4, y)).toBe(M.grass);
+          expect(at(g, W - 5, y)).toBe(M.dirt);
+        }
+      }
+    });
+
+    test("the wood's edge is as ragged: trees end where the earth does, row by row", () => {
+      const g = hillside();
+      const woods = [4, 5, 6];
+      paintGround(g, 7, 0, { ...M, woods });
+      plantTrees(g, 7, { ...M, woods }, { trees: 1 });
+      const last = Array.from({ length: W }, (_, y) => {
+        for (let x = 0; x < W; x++) if (!woods.includes(at(g, x, y))) return x;
+        return W;
+      });
+      expect(Math.max(...last) - Math.min(...last)).toBeGreaterThanOrEqual(4);
+    });
+
+    test("the same seed draws the same border", () => {
+      const a = hillside(), b = hillside();
+      paintGround(a, 7, 0, M);
+      paintGround(b, 7, 0, M);
+      expect([...a.terrain]).toEqual([...b.terrain]);
+    });
+  });
+
   test("void stays void", () => {
     const g = ground(0);
     g.terrain[idx(g, 6, 6)] = 0;

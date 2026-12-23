@@ -7,11 +7,19 @@ import { useCalendarStore } from "../../state/calendar.store";
 import { YEAR_SECONDS } from "../calendar";
 import { SEASON_NAMES, nextHarvest } from "../vegetation/crops";
 import { fieldsBy } from "../vegetation/tend";
-import { dairy, dairyOf } from "./oat-milk";
+import { dairy, dairyOf, dairyOn } from "./oat-milk";
 import { processorBusy } from "../slop/tanks";
 
 /** A farm's last harvest, paid: how much, by its id. */
 export const lastPay = new Map<number, number>();
+/** The map the farms' last pay and their milk are on: another map has neither. @see dairyOn */
+let paidOn: Grid | null = null;
+export function farmsOn(g: Grid): void {
+  dairyOn(g);
+  if (paidOn === g) return;
+  paidOn = g;
+  lastPay.clear();
+}
 
 let kept: { grid: Grid; rev: number; veg: number; by: Map<number, number> } | null = null;
 /** Each farm's fields, by its id, kept till the map or the fields change. */

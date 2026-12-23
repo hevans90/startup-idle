@@ -1,6 +1,6 @@
 /**
- * HOW OFTEN THE WALL HAS COME DOWN: counted on this machine and kept, apart from any save — it is the menu's own, and
- * a new game does not put the wall back. Read by the menu, which shows the next time; by the company's AI, which
+ * HOW OFTEN THE WALL HAS COME DOWN: counted on this machine and kept, apart from any save — it is the menu's own; a
+ * sale and an Ascension keep it, and a game wiped puts the wall back. Read by the menu, which shows the next time; by the company's AI, which
  * built the wall and knows what each press costs it; and by the achievements. Nothing here needs the game loaded.
  * `?breach=N`, in development, is the Nth time and is not counted.
  * @see stageOf, AI_WARNINGS
@@ -91,6 +91,15 @@ export function rebuildWall(): boolean {
     for (const key of ["home-seal-held", "home-seal-asked", "home-seal-offer", "home-seal-by", "home-seal-talk", "home-seal-after-it", "home-seal-after-floor"]) window.localStorage.removeItem(key);
   } catch { /* nothing kept, nothing to forget */ }
   return had;
+}
+
+/**
+ * A GAME WIPED, the wall with it: the count and all that was kept of it — what the achievements read, the revert
+ * spent, what followed into the game. Whatever the switch says: turned off, it is still the game's progress, and goes
+ * with the game. (The switch itself is a setting, and stays. The seals' own keys go with these. @see forgetSeals)
+ */
+export function forgetWall(): void {
+  try { for (const key of [BREACHES_KEY, MOST_KEY, RESEALS_KEY, RESEALED_ALL_KEY, AGAINS_KEY, FOLLOWED_KEY, REVERTED_KEY]) window.localStorage.removeItem(key); } catch { /* nothing kept, nothing to forget */ }
 }
 
 /** The last seal shut again, from the game: nine down, and one standing. Whether it was — only with all of them down. @see sealResealed */

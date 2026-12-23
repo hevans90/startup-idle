@@ -64,8 +64,10 @@ export function conditionsOf(g: Grid, damaged: Iterable<readonly [number, string
   }
   for (const [id, cause] of damaged) {
     const s = g.structures.get(id);
-    if (!s || (cause !== "heat" && cause !== "closed") || burning.includes(id)) continue;
-    out.push({ kind: cause, x: s.x, y: s.y, w: s.w, h: s.h, rise: Math.round(riseFor?.(id) ?? riseOf(s.def)) });
+    // (Shut for a wellness day glows as any closed one does.)
+    const kind = cause === "dayoff" ? "closed" : cause;
+    if (!s || (kind !== "heat" && kind !== "closed") || burning.includes(id)) continue;
+    out.push({ kind, x: s.x, y: s.y, w: s.w, h: s.h, rise: Math.round(riseFor?.(id) ?? riseOf(s.def)) });
   }
   for (const t of closedTiles) out.push({ kind: "works", x: t.x, y: t.y, w: 1, h: 1, rise: WORKS_RISE });
   return out;
@@ -128,7 +130,7 @@ export function lightsOf(g: Grid, crunch = false): { kind: "window" | "lamp" | "
   // THE SHOPS' SIGNS, each in its own colour — a neon one brighter — at its front.
   for (const f of shopfrontsOf(g)) {
     const L = SHOP_LOOK[f.sv];
-    out.push({ kind: "sign", x: f.x, y: f.y, w: 1, h: 1, rise: SIGN_RISE, tint: L.glow, ...(L.neon ? { neon: true } : {}) });
+    out.push({ kind: "sign", id: f.id, x: f.x, y: f.y, w: 1, h: 1, rise: SIGN_RISE, tint: L.glow, ...(L.neon ? { neon: true } : {}) });
   }
   for (const s of g.structures.values()) {
     const sv = !s.build && serviceOf(s.def);

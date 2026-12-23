@@ -27,9 +27,11 @@ describe("clearAllStorageExceptVersion", () => {
     expect(localStorage.getItem("generators")).toBeNull();
   });
 
-  test("the start screen's own are kept, but not what a seal owed the run", () => {
+  test("the seals and the wall's count go with the progress; the start screen's switch is a setting, and is kept", () => {
     localStorage.setItem("home-breaches", "4");
+    localStorage.setItem("home-breaches-most", "4");
     localStorage.setItem("home-seal-held", "2");
+    localStorage.setItem("home-seal-after-floor", "25");
     localStorage.setItem("home-horror-off", "1");
     localStorage.setItem("home-seal-asked", "1");
     localStorage.setItem("home-seal-offer", "75");
@@ -37,8 +39,10 @@ describe("clearAllStorageExceptVersion", () => {
 
     clearAllStorageExceptVersion();
 
-    expect(localStorage.getItem("home-breaches")).toBe("4");
-    expect(localStorage.getItem("home-seal-held")).toBe("2");
+    expect(localStorage.getItem("home-breaches")).toBeNull();
+    expect(localStorage.getItem("home-breaches-most")).toBeNull();
+    expect(localStorage.getItem("home-seal-held")).toBeNull();
+    expect(localStorage.getItem("home-seal-after-floor")).toBeNull();
     expect(localStorage.getItem("home-horror-off")).toBe("1");
     expect(localStorage.getItem("home-seal-asked")).toBeNull();
     expect(localStorage.getItem("home-seal-offer")).toBeNull();

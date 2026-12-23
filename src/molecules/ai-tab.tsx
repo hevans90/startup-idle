@@ -56,7 +56,7 @@ export function AiTab() {
   return (
     <div data-hint="ai-tab" className="flex flex-col gap-3 p-2 text-xs text-fg">
       <StatGrid>
-        <Stat label="Generation" value={g.generation} title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : "How many companies the model has been through"} />
+        <Stat label="Generation" value={g.generation} title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : "Which generation of the model this is: one more at each Ascension"} />
         <Stat label="Weights" value={g.weights} role="weights" title="Spent in the Machine between companies, on the founder screen" />
         <Stat label="At Ascension" value={`+${ascensionWeights()}`} role="weights" title="Weights an Ascension now would bank: training done, Equity sold for, most agents run" />
       </StatGrid>

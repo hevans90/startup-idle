@@ -25,6 +25,8 @@ export type TipState = {
   /** In a company (a founder chosen); and its map up and in play. */
   run: boolean;
   map: boolean;
+  /** The company's map loaded — or put away as a picture, which nothing is waited on for. @see mapReading */
+  loaded: boolean;
   /** The tool in hand. */
   tool: string;
   owned: { intern: number; vibe_coder: number; "10x_dev": number };
@@ -245,7 +247,7 @@ const BASE: readonly Tip[] = [
   {
     id: "project-campus", was: ["hire-10x", "labs"], map: true, when: (s) => s.ready.has("campus"), done: (s) => s.built.has("campus") && s.labs > 0,
     cards: [
-      ...landmark("campus", "The Campus", NEW_KIND.campus!, "Your vibe coders"),
+      ...landmark("campus", "The Campus", NEW_KIND.campus!, "Your interns and vibe coders"),
       { title: "10x devs", target: "hire-10x_dev", tab: "employees", lines: ["A hundred interns' worth of output in one hoodie. Hire one."], until: (s) => s.owned["10x_dev"] > 0 },
       { title: "Labs", target: "build", lines: ["A Lab, in the 10x devs' row of Build, raises innovation, twice as much beside the campus."], until: (s) => s.labs > 0 },
     ],
@@ -270,7 +272,8 @@ const BASE: readonly Tip[] = [
   {
     id: "cooling", map: true, when: (s) => s.hot > 0, done: (s) => s.pipes > 0 && s.hot === 0,
     cards: [{
-      title: "Cooling", target: "tool-pipe", until: (s) => s.hot === 0,
+      // (Not `hot === 0` alone: that holds from the start of every game, and the tutorial would be put away before any agent ran hot. @see cardsFor)
+      title: "Cooling", target: "tool-pipe", until: (s) => s.pipes > 0 && s.hot === 0,
       lines: ["Past two agents, the Data Centre needs cooling water, or the rest run at half. Lay a Pipe to it from a river or lake."],
     }],
   },
@@ -314,6 +317,20 @@ const BASE: readonly Tip[] = [
 ];
 
 export const TIPS: readonly Tip[] = BASE;
+
+/**
+ * WHETHER THE MAP IS UP, for the tips. Not that its component has mounted (`playing`), which is before there is a
+ * renderer, a camera or a scene: the screen over it while it loads has `lifted`, and its `camera` is there.
+ * `map` is that, in play and in sight: what a tip about the map, and a demo that moves the camera, wait for.
+ * `loaded` is what any tip in a company waits for — it stops the game — the map up, or put away as a `still`.
+ */
+export function mapReading(m: { run: boolean; playing: boolean; hidden: boolean; lifted: boolean; camera: boolean; still: boolean }): Pick<TipState, "map" | "loaded"> {
+  const up = m.run && m.playing && m.lifted && m.camera;
+  return { map: up && !m.hidden, loaded: up || (m.run && m.playing && m.still) };
+}
+
+/** Whether a tip must wait for the map: one about it, till it is up and in sight; any other in a company, till it has loaded. */
+export const waitsForMap = (t: Pick<Tip, "map">, s: Pick<TipState, "run" | "map" | "loaded">): boolean => (!!t.map && !s.map) || (s.run && !s.loaded);
 
 /** Whether a tutorial has been seen: it, or any older tip it stands for. */
 export const seenTip = (t: Pick<Tip, "id" | "was">, seen: ReadonlySet<string>): boolean => seen.has(t.id) || !!t.was?.some((id) => seen.has(id));

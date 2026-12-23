@@ -4,7 +4,11 @@ import { MARKUP, SECTIONS, linkWords } from "./model";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { hasLots } from "../game/housing";
+import { hasLots, STARTER_REMOTE_BEDS } from "../game/housing";
+import { PROJECTS } from "../game/projects";
+import { GENERATOR_TYPES, type GeneratorId } from "../state/generators.store";
+import { QUAKE_WEIGHT } from "../world/events/defs/earthquake";
+import { LATERAL_SAYS, SAYS, SEWER_SAYS } from "../world/water/main-says";
 import { SPONSORS, itSponsor } from "../game/sponsors";
 import { bakedFiles } from "./images";
 import { childrenOf, linksOf, pageById, pageForHint, pages, pagesIn, parentOf, search } from "./registry";
@@ -93,6 +97,48 @@ describe("the wiki", () => {
     }
   });
 
+  test("the table of every event names them too, and gives the earthquake its weight whole", () => {
+    const row = (kind: string) => linesOf("events").find((l) => l.startsWith(`[[event-${kind}|`))!.split(" | ")[3];
+    for (const s of [...SPONSORS, itSponsor(0)]) for (const kind of Object.keys(s.weights ?? {})) {
+      expect(row(kind), `${kind}, ${s.name}`).toContain(`×${s.weights![kind as keyof typeof s.weights]} with ${s.name}`);
+    }
+    // (Once each: a sponsor said by hand as well would be there twice.)
+    for (const kind of ["convoy", "river-flood", "hackathon"]) expect(row(kind).match(/ with /g)!.length, kind).toBe(kind === "convoy" ? 2 : 1);
+    expect(row("earthquake")).toBe(String(QUAKE_WEIGHT));
+  });
+
+  test("the Buildings page gives Build no key of its own: the dock's are the digits", () => {
+    expect(linesOf("buildings")[0]).toContain("[[tool-placeStructure|Build]]");
+    expect(linesOf("buildings")[0]).not.toMatch(/\(\*\*[A-Za-z]\*\*\)/);
+  });
+
+  test("the AI tab comes with the HQ, as the sidebar shows it and the AI page says", () => {
+    const hq = PROJECTS.find((p) => p.grants === "managers")!;
+    const ai = linesOf("sidebar").find((l) => l.startsWith("AI | "))!;
+    expect(ai).toContain(`[[project-${hq.id}|`);
+    expect(ai).not.toContain("Data Centre");
+  });
+
+  test("a water main is given no state of slop; a sewer and a connection have their own three each, and that one", () => {
+    const body = pageById("pipes")!.body();
+    const under = (h: string) => { const b = body[body.findIndex((x) => "h" in x && x.h === h) + 1]; return "table" in b ? b.table.rows.map((r) => r[0]) : []; };
+    expect(under("Water main states")).toHaveLength(Object.keys(SAYS).length - 1);
+    expect(under("Water main states")).not.toContain("**Backed up**");
+    expect(under("Sewer states")).toEqual([...Object.values(SEWER_SAYS).map((s) => `**${s!.title}**`), "**Backed up**"]);
+    expect(under("Sewer connection states")).toEqual([...Object.values(LATERAL_SAYS).map((s) => `**${s!.title}**`), "**Backed up**"]);
+  });
+
+  test("a kind's page prices its first hire at the first hire's price, and says what beds a new company has off the map", () => {
+    for (const g of GENERATOR_TYPES) {
+      const lines = linesOf(`kind-${g.id}`);
+      expect(lines.find((l) => l.startsWith("Hire *n* costs"))!, g.id).toContain(`× ${g.costExponent}ⁿ⁻¹,`);
+      const housing = lines.find((l) => l.startsWith("Housing: "))!, beds = STARTER_REMOTE_BEDS[g.id as GeneratorId];
+      if (beds) expect(housing, g.id).toContain(`starts with **${beds}** off the map`);
+      else expect(housing, g.id).not.toContain("off the map");
+    }
+    expect(STARTER_REMOTE_BEDS.intern).toBeGreaterThan(0);
+  });
+
   test("what needs a road is said the same on the map page and the Road tool's: all but a flood wall", () => {
     for (const id of ["map", "tool-paintRoad"]) {
       const said = [pageById(id)!.summary, ...linesOf(id)].filter((l) => /needs (a road|one) beside it|needs no road/.test(l));
@@ -130,6 +176,12 @@ describe("the wiki", () => {
   test("every baked picture is for a real page, and was baked", () => {
     const bad = bakedFiles().filter((b) => !pageById(b.page) || !existsSync(join(import.meta.dir, "../../public/wiki-art", b.file)));
     expect(bad).toEqual([]);
+  });
+
+  test("no page says a farm's fields are cut in summer only: each crop is cut in its own season", () => {
+    const summer: string[] = [];
+    for (const p of pages()) for (const l of [p.summary ?? "", ...linesOf(p.id)]) if (/each summer|summer harvest/i.test(l)) summer.push(`${p.id}: ${l}`);
+    expect(summer).toEqual([]);
   });
 
   test("search finds a kind by its name", () => {

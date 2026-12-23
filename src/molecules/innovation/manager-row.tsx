@@ -8,6 +8,7 @@ import {
   ManagerKeys,
   ManagerState,
 } from "../../state/innovation.store";
+import { usePrestigeStore } from "../../state/prestige.store";
 import { IconButton, Tooltip } from "../../ui/console";
 import { ModifierTag } from "../../ui/ModifierTag";
 import { formatCurrency } from "../../utils/money-utils";
@@ -42,6 +43,8 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
     const { totalRefund } = getManagerRefund(managerName);
     const bonus = BONUS[bonusType];
     const pct = Math.min(100, Math.max(0, progress.toNumber()));
+    // BOOTSTRAPPED: no manager moves, and the estimate it last made is no longer true. @see tickManagers
+    const stopped = usePrestigeStore((s) => s.modifiers.disableManagers);
 
     return (
       <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-line-quiet py-2.5 last:border-b-0">
@@ -57,7 +60,7 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
           </div>
           <div className="flex justify-between gap-2 text-[11px] text-fg-muted">
             <span><ModifierTag modKey={bonus.modKey}>{bonus.label}</ModifierTag> <b className="tabular-nums text-fg">{times(bonusMultiplier?.toNumber() ?? 1)}</b> · {percent(((bonusMultiplierGrowthPerTier?.toNumber() ?? 1) - 1) * 100)} a tier</span>
-            <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{estimateToNextTier === "-" || estimateToNextTier.startsWith("∞") ? "idle" : `next in ${estimateToNextTier}`}</span>
+            <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{stopped || estimateToNextTier === "-" ||estimateToNextTier.startsWith("∞") ? "idle" : `next in ${estimateToNextTier}`}</span>
           </div>
         </div>
         <Manual>

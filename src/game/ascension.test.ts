@@ -12,7 +12,7 @@ import { usePrestigeStore } from "../state/prestige.store";
 import { useValuationStore } from "../state/valuation.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { useSessionStore } from "../state/session.store";
-import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionEquity, ascensionWeights, inheritTrait, weightsNow, shutDown, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
+import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionEquity, ascensionWeights, inheritTrait, weightsNow, shutDown, shutdownHeld, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
 import { FUSIONS, fusedInto, fusionNow, fusionOf } from "./fusion";
 import { IMPRINT, imprintOf, marksOf, NO_MARKS } from "./imprints";
 import { refundRetired } from "./modules";
@@ -216,6 +216,14 @@ describe("the Ascension", () => {
     expect(useAgentsStore.getState().darkUntil).toBe(1000 + DARK_MS);
     expect(useAiSingularityStore.getState().value).toBe(SHUTDOWN_AT);
     expect(useGenerationStore.getState().log.shutdowns).toBe(1);
+  });
+
+  test("what a shutdown held does is stated by the culture deck, as it is done", () => {
+    expect(shutdownHeld({ keepAgents: false, dark: 1, shutdownPays: 0 })).toEqual(["agents deleted", "its wallet emptied", `racks dark ${DARK_MS / 60_000} min`, `back to ${SHUTDOWN_AT}%`]);
+    // (Red Team's keystone, Kill Switch at its second rank and its keystone.)
+    const soft = shutdownHeld({ keepAgents: true, dark: 0, shutdownPays: 0.5 });
+    expect(soft).toEqual(["agents kept", "its wallet emptied", "racks not dark", `+${Math.round(ascensionWeights() * 0.5)} Weights`, `back to ${SHUTDOWN_AT}%`]);
+    expect(shutdownHeld({ keepAgents: false, dark: 0.5, shutdownPays: 0 })[2]).toBe(`racks dark ${DARK_MS / 120_000} min`);
   });
 });
 

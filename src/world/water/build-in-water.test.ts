@@ -54,6 +54,25 @@ describe("building in water", () => {
     }
   });
 
+  test("on a lake frozen over, the water parked under the sheet is pushed out with the ice, none of it lost", () => {
+    const g = createGrid(24, 24);
+    fillTerrain(g, 1);
+    for (let y = 6; y < 18; y++) for (let x = 6; x < 18; x++) g.pool[idx(g, x, y)] = 3;
+    const f = createWaterField(g);
+    setWaterEdge(f, false);
+    // A sheet, as the solver leaves one: the ice, the water under it parked, nothing on it. @see ColumnField.under
+    const c = f.columns;
+    for (let i = 0; i < c.depth.length; i++) if (c.depth[i] > 0.4) { c.under[i] = c.depth[i] - 0.4; c.ice[i] = 0.4; c.depth[i] = 0; }
+    c.iced = true;
+    const had = totalWater(c);
+    expect(had).toBeCloseTo(3 * 12 * 12 * COLUMNS_PER_TILE * COLUMNS_PER_TILE, 3);
+    commit(g, createHistory(), placeCommand(g, structureDef("studio")!, 10, 10)!);
+    syncGround(f, g);
+    expect(totalWater(c)).toBeCloseTo(had, 2);
+    const under = 10 * COLUMNS_PER_TILE * c.nx + 10 * COLUMNS_PER_TILE;
+    expect(c.depth[under] + c.ice[under] + c.under[under]).toBe(0);
+  });
+
   test("water poured on a building runs off its roof to the ground beside it, none of it lost", () => {
     const g = createGrid(24, 24);
     fillTerrain(g, 1);

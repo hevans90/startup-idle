@@ -568,6 +568,19 @@ describe("a seaport under play rules", () => {
     expect(useMoneyStore.getState().money.toNumber()).toBe(5000 - 1029);
   });
 
+  test("a row of lots dragged across it goes down either side: the port is not upgraded, and nothing is paid for it", () => {
+    harbour();
+    money(5000);
+    s().commitStructure({ x: 8, y: 4 });
+    s().setStructureDef("kit:intern.t0");
+    s().beginStroke({ x: 3, y: 4 }); s().updateStroke({ x: 14, y: 4 }); s().endStroke();
+    expect(port()?.def).toBe("seaport");
+    const lots = [...s().grid.structures.values()].filter((x) => x.def === "kit:intern.t0").length;
+    expect(lots).toBeGreaterThan(0);
+    expect(useMoneyStore.getState().money.toNumber()).toBeCloseTo(5000 - 200 - 15 * lots, 6);
+    expect(s().notice).toBeNull();
+  });
+
   test("and is refused, with nothing spent, when the money is not there", () => {
     harbour();
     money(199);
@@ -1045,5 +1058,80 @@ describe("sewers under play rules", () => {
     expect(h.sewerFit[idx(h, 1, 6)]).toBe(SEWER_FIT.outfall);
     expect(laySewerPath([{ x: 12, y: 4 }, { x: 13, y: 4 }], true)).toBe(true);
     expect(s().grid.main[idx(s().grid, 12, 4)] & MAIN_SEWER).toBeTruthy();
+  });
+});
+
+describe("one tree is one tree", () => {
+  const ground = groundMode();
+  afterEach(() => { s().setPlaying(false); setGroundMode(ground); useMoneyStore.setState({ money: new Decimal(0) }); });
+
+  test("too little to fell one: \"1 tree\", under Demolish and under a road", () => {
+    setGroundMode("smooth");
+    const g = createGrid(12, 12);
+    fillTerrain(g, GRASS);
+    // The smallest wood that holds exactly one tree.
+    let at: { x: number; y: number } | null = null;
+    for (const w of WOODS) {
+      for (let k = 0; k < g.w * g.h && !at; k++) {
+        g.terrain[k] = w;
+        const c = { x: k % g.w, y: Math.floor(k / g.w) };
+        if (fellingOf(g, [...INITIAL_TERRAIN_PALETTE], [c]).trees === 1 && c.x > 1 && c.x < g.w - 2) at = c; else g.terrain[k] = GRASS;
+      }
+    }
+    expect(at).not.toBeNull();
+    s().loadGrid(g, [...INITIAL_TERRAIN_PALETTE]);
+    s().setPlaying(true);
+    useMoneyStore.setState({ money: new Decimal(0) });
+    s().setTool("demolish");
+    s().beginStroke(at!); s().endStroke();
+    expect(s().notice?.text).toMatch(/^Not enough money to clear 1 tree: /);
+    useWorldStore.setState({ notice: null });
+    s().setTool("paintRoad");
+    s().beginStroke(at!); s().endStroke();
+    expect(s().notice?.text).toMatch(/^Not enough money to clear 1 tree: /);
+  });
+});
+
+describe("what is kept by a building's number is its own map's", () => {
+  test("a strike, a farm's milk and its last pay do not carry to a new company's map, where the numbers start again", async () => {
+    const { houseWork, setHouseWork } = await import("../world/events/closures");
+    const { dairy, harvestMilk } = await import("../world/farms/oat-milk");
+    const { lastPay } = await import("../world/farms/ledger");
+    const fresh = () => { const g = createGrid(12, 12); fillTerrain(g, 1); return g; };
+    useWorldStore.getState().loadGrid(fresh());
+    const until = Date.now() + 3_600_000;
+    setHouseWork([1, 2], 0.4, until);
+    harvestMilk(dairy, 3, 10);
+    dairy.stock.set(4, 2);
+    lastPay.set(3, 500);
+    // The same map still: nothing forgotten by a step, or by asking.
+    expect(houseWork(1)).toBe(0.4);
+    // Another map: its home 1 is not on strike, its farm 3 has an empty silo and has been paid nothing.
+    useWorldStore.getState().loadGrid(fresh());
+    expect(houseWork(1)).toBe(1);
+    expect(houseWork(2)).toBe(1);
+    expect(dairy.silo.size + dairy.stock.size + dairy.from.size + dairy.vans.size).toBe(0);
+    expect(lastPay.size).toBe(0);
+    // And a blank map made by resizing, likewise.
+    setHouseWork([1], 0.4, until);
+    lastPay.set(1, 9);
+    useWorldStore.getState().resize(12, 12);
+    expect(houseWork(1)).toBe(1);
+    expect(lastPay.size).toBe(0);
+  });
+});
+
+describe("an event's answer", () => {
+  test("a free choice that has been done on the map is kept, as a paid one is; one not yet done may still be changed", () => {
+    const choices = [{ id: "lean", label: "Lean in", cost: "" }, { id: "bank", label: "Bank it", cost: "" }];
+    const ev = { id: 7, kind: "viral", phase: "warning", where: { x: 1, y: 1 }, title: "", text: "", strikesAt: Date.now() + 20_000, choices, chosen: "lean" };
+    useWorldStore.setState({ events: [ev] as never });
+    useWorldStore.getState().respondToEvent(7, "bank");
+    expect(useWorldStore.getState().events[0].chosen).toBe("bank");
+    // Leaned in, and its rule in force already: banking it as well is refused.
+    useWorldStore.setState({ events: [{ ...ev, acted: "lean" }] as never });
+    useWorldStore.getState().respondToEvent(7, "bank");
+    expect(useWorldStore.getState().events[0].chosen).toBe("lean");
+    useWorldStore.setState({ events: [] });
   });
 });

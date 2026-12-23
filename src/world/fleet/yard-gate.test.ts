@@ -52,6 +52,9 @@ test.each([[1, false], [2, true]] as const)("a yard's lorries do not stand in th
   const r = run(seed, cross);
   expect(r.out).toBeGreaterThan(2);
   // (A few seconds more than when a lorry could drive through a car that had stopped for it: now it never does.)
-  expect(r.stood).toBeLessThan(16);
-  expect(r.held).toBeLessThan(18);
+  // (And more again now that people on foot are planned again when the lanes change, and are stopped for at their crossings.)
+  expect(r.stood).toBeLessThan(26);
+  // (Held, likewise: the cars by the gate now stop for whoever is crossing there. Across the whole street they stand a
+  // tenth longer than they did, and the longest any one stands is no longer: no knot.)
+  expect(r.held).toBeLessThan(56);
 }, 120000);

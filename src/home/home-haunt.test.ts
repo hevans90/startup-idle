@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  BREACHES, BREACH_EVERY, BREACH_FIRST, BREACH_SECONDS, FIRST_AFTER, HAUNT_SECONDS, SMALL_PRINT, breachDelay, pickBreach, KONAMI_DONE, RENAMES, TAGLINES, THEN_EVERY, hauntDelay, konamiStep, pickHaunt, pickTagline,
+  BREACHES, BREACH_EVERY, BREACH_FIRST, BREACH_SECONDS, FIRST_AFTER, HAUNT_SECONDS, SMALL_PRINT, breachDelay, pickBreach, KONAMI_DONE, RENAMES, TAGLINES, THEN_EVERY, hauntDelay, konamiStep, pickHaunt, pickTagline, KEYS_ITS_OWN, menuKey,
 } from "./home-haunt";
 
 /** Dice that give these, in turn, then the last for ever. */
@@ -157,5 +157,28 @@ describe("the AI, and the wall it holds", () => {
     expect(breachCount()).toBe(0);
     expect(upcomingBreach()).toBe(1);
     expect(wallGone()).toBe(false);
+  });
+});
+
+describe("the menu's keys", () => {
+  /** A thing a key is pressed on: inside something that keeps its own keys, or not. */
+  const on = (inside: boolean) => ({ closest: (selector: string) => (selector === KEYS_ITS_OWN && inside ? {} : null) });
+
+  test("1, 2 and 3 are the choices; every other key is nobody's here", () => {
+    expect(menuKey({ key: "1", target: on(false) })).toBe("continue");
+    expect(menuKey({ key: "2", target: on(false) })).toBe("new");
+    expect(menuKey({ key: "3", target: on(false) })).toBe("creative");
+    // (Pressed on the page itself, or on nothing that can be asked.)
+    expect(menuKey({ key: "2", target: null })).toBe("new");
+    expect(menuKey({ key: "2", target: {} })).toBe("new");
+    for (const key of ["4", "0", "Escape", "ArrowRight", "ArrowLeft", "Tab", "Enter", " ", "y", "constructor"]) expect(menuKey({ key, target: on(false) })).toBeNull();
+  });
+
+  test("not with a key held, and not from inside a field, a popover or a dialog", () => {
+    expect(menuKey({ key: "1", ctrlKey: true, target: on(false) })).toBeNull();
+    expect(menuKey({ key: "2", metaKey: true, target: on(false) })).toBeNull();
+    expect(menuKey({ key: "3", altKey: true, target: on(false) })).toBeNull();
+    for (const key of ["1", "2", "3"]) expect(menuKey({ key, target: on(true) })).toBeNull();
+    for (const what of ["input", "textarea", "select", "[contenteditable]", '[role="dialog"]', '[role="slider"]']) expect(KEYS_ITS_OWN).toContain(what);
   });
 });

@@ -128,9 +128,9 @@ function done(r: AiRunner, a: AiAction, at: number, g: Grid | null = null): bool
   if (g && !walletCovers(g, a)) return false;
   const ok = perform(a);
   if (ok) spendWallet(price, ledgerLine(a));
-  // TAKEN: its own now, not the player's to pull down. @see takenAt
-  if (ok && a.kind === "convert") useSessionStore.setState((s) => ({ aiTaken: [...(s.aiTaken ?? []), a.at] }));
-  if (ok) {
+  // (TAKEN: noted where it went up, as it is put up. @see planner convert)
+  // (AI mode's drones, flown for the look of it, have nothing to say. @see stepGamePilot)
+  if (ok && a.why) {
     r.log.push({ text: a.why, at });
     if (r.log.length > 30) r.log.shift();
   }
@@ -161,7 +161,8 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   for (const p of [...r.pending]) {
     // ITS STAGE FALLEN, a shutdown or the Data Centre gone: what it may no longer take, put aside. @see mayTake
     // And its focus changed to one that takes no such thing, or the air gap closed, the same. @see takeoverCandidate
-    if (!mayTake(ai.stage) || keystone("airgap") || focusWeight(aiFocus(), p.action.into === "gpu-farm" ? "repurpose" : "convert") <= 0) {
+    // (THE ROGUE and THE SWARM take whatever the focus: theirs goes ahead. @see stepSwarm)
+    if (!mayTake(ai.stage) || keystone("airgap") || (!ownMarks() && focusWeight(aiFocus(), p.action.into === "gpu-farm" ? "repurpose" : "convert") <= 0)) {
       r.pending = r.pending.filter((x) => x !== p); r.said.push("I have put that one aside."); continue;
     }
     if (now < p.until || r.jobs.length >= MAX_DRONES) continue;
@@ -203,9 +204,11 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
 /**
  * THE SWARM, on its own clocks, whatever its stage once it has one: an AI
  * node raised free near the Data Centre every so often, up to so many; and
- * one of your buildings marked to take, announced and refusable as ever.
+ * one of your buildings marked to take, announced and refusable as ever —
+ * whatever the focus, which steers its turns and not its nature.
  * @see game/natures SWARM_BUILD_S, SWARM_TAKE_S
  */
+const ownMarks = (): boolean => !!natureLevel("swarm") || !!natureLevel("rogue");
 function stepSwarm(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number, rand: () => number): void {
   const l = natureLevel("swarm"), rogue = !!natureLevel("rogue");
   if ((!l && !rogue) || !INTERVAL[ai.stage]) return;
@@ -221,7 +224,7 @@ function stepSwarm(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number, ran
   }
   if (sw.take >= (rogue ? ROGUE_TAKE_S : SWARM_TAKE_S[l])) {
     sw.take = 0;
-    const a = takeoverCandidate(g, ai.stage, rand);
+    const a = takeoverCandidate(g, ai.stage, rand, true);
     if (a && !claimed(r, a.at)) announce(r, g, a, now);
   }
 }
@@ -272,10 +275,11 @@ export function vetoAt(r: AiRunner, g: Grid, x: number, y: number, peek = false)
     const by = (c: Cell) => Math.abs(c.x - x) <= 1 && Math.abs(c.y - y) <= 1;
     return by({ x: Math.round(to.x), y: Math.round(to.y) }) || (!!near && by({ x: Math.round(near.x), y: Math.round(near.y) }));
   };
-  // THE ROGUE's takeovers cannot be refused. @see game/natures
-  const p = natureLevel("rogue") ? undefined : r.pending.find((q) => covers(q.action, q.action.at, null));
+  // THE ROGUE's takeovers cannot be refused: not announced, nor with the drone out. @see game/natures
+  const rogue = !!natureLevel("rogue");
+  const p = rogue ? undefined : r.pending.find((q) => covers(q.action, q.action.at, null));
   if (p) { if (!peek) r.pending = r.pending.filter((q) => q !== p); return p.action; }
-  const job = r.jobs.find((j) => covers(j.action, j.to, droneAt(j)));
+  const job = r.jobs.find((j) => !(rogue && j.action.kind === "convert") && covers(j.action, j.to, droneAt(j)));
   if (job) { if (!peek) r.jobs = r.jobs.filter((j) => j !== job); return job.action; }
   return null;
 }
@@ -379,3 +383,5 @@ export function takenBoxes(g: Grid): { x: number; y: number; w: number; h: numbe
 /** The company's AI at work: one, for whoever needs to ask. */
 const runner = createAiRunner();
 export const getAiRunner = () => runner;
+/** A NEW COMPANY: no drone, mark, clock or memo of the last one's. The one runner still, for whoever holds it. @see resetRunStores */
+export const resetAiRunner = (): void => { delete runner.swarm; Object.assign(runner, createAiRunner()); };

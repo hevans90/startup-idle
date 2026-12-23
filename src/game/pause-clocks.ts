@@ -9,6 +9,7 @@ import { useCalendarStore } from "../state/calendar.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useLinkedOutStore } from "../state/linkedout.store";
 import { onPause, onResume } from "../state/pause.store";
+import { useSessionStore } from "../state/session.store";
 import { useWorldStore } from "../state/world.store";
 import { getAiRunner } from "../world/ai/ai-runner";
 import { shiftOfferPremium } from "./acquisition";
@@ -24,10 +25,12 @@ export function installPauseClocks(): void {
     const c = useCalendarStore.getState();
     stopped = c.at !== null;
     // (Marked as the pause's doing, and saved so: a page closed now must not load with Seasons off. @see CalendarState.paused)
-    if (stopped) { c.setRunning(false, now); useCalendarStore.setState({ paused: true }); }
+    // (And where its clock stood, for time away worked out while it is held. @see catchUp)
+    if (stopped) { const at = c.at!; c.setRunning(false, now); useCalendarStore.setState({ paused: true, pausedFrom: { at, wall: now } }); }
   });
   onResume((ms, now) => {
-    if (stopped) useCalendarStore.getState().setRunning(true, now);
+    // (Unless Seasons was switched off meanwhile, in Settings: the player's off is not undone.)
+    if (stopped && useCalendarStore.getState().paused) useCalendarStore.getState().setRunning(true, now);
     stopped = false;
     shiftClocks(ms);
   });
@@ -47,4 +50,8 @@ export function shiftClocks(ms: number): void {
   const { darkUntil } = useAgentsStore.getState();
   if (darkUntil > 0) useAgentsStore.setState({ darkUntil: darkUntil + ms });
   useGeneratorStore.getState().shiftClocks(ms);
+  // What a sponsor counts from the founding ("Sell within …"), and the while in which a build can be taken back.
+  useSessionStore.setState((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms }));
+  const { lastBuild } = useWorldStore.getState();
+  if (lastBuild) useWorldStore.setState({ lastBuild: { ...lastBuild, at: lastBuild.at + ms } });
 }

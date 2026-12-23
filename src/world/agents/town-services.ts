@@ -16,7 +16,7 @@ import type { Network } from "../roads/network";
 import { streetsOf, type Streets } from "../roads/streets";
 import { NEED_KIND, NEEDS, SERVICES_FOR, serviceDef, serviceOf, type NeedId, type ServiceId } from "./needs";
 import { placesOf } from "./roads";
-import { RANGE, serviceIn, townChanged, type Coverage } from "./services";
+import { RANGE, gapBetween, serviceIn, serviceReach, townChanged, type Coverage } from "./services";
 import { serviceOpen } from "./unlocks";
 
 /** Seconds between looks at what the town needs. */
@@ -154,9 +154,10 @@ function pickService(g: Grid, need: NeedId, here: ReadonlySet<ServiceId>, rand: 
  * neighbourhood not waiting that wants something most opens one thing for it —
  * the need the most of its people lack, if `MIN_DEMAND` of them do, a site
  * being built counted as met — no sooner than `OPEN_EVERY` after the town's
- * last; and services with nobody of their kind near for `CLOSE_AFTER` close.
+ * last; and services with nobody of their kind near for `CLOSE_AFTER` close. `reach`: how far the services reach
+ * now, as the coverage has it — near is within what is served. @see serviceReach
  */
-export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage, dt: number, hands: TownHands): TownEvent[] {
+export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage, dt: number, hands: TownHands, reach?: { range: number; more: (s: Structure) => number }): TownEvent[] {
   for (const [k, w] of t.wait) { if (w - dt <= 0) t.wait.delete(k); else t.wait.set(k, w - dt); }
   t.pace = Math.max(0, (t.pace ?? 0) - dt);
   t.since += dt;
@@ -179,18 +180,25 @@ export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage
     const d = doors.get(h.id);
     if (d !== undefined) keep(doored, cellOf(d % g.w, Math.floor(d / g.w)), h);
   }
-  const around = (m: Map<number, Structure[]>, x: number, y: number, ok: (h: Structure) => boolean) => {
-    const k = cellOf(x, y);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const h of m.get(k + dy * across + dx) ?? []) if (ok(h)) return true;
+  // (As many cells round as the reach is across: further than `RANGE` with an Aesthete fused, or a concierge.)
+  const around = (m: Map<number, Structure[]>, x: number, y: number, far: number, ok: (h: Structure) => boolean) => {
+    const cx = Math.floor(x / RANGE) + 1, cy = Math.floor(y / RANGE) + 1, r = Math.max(1, Math.ceil(far / RANGE));
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (cx + dx < 0 || cx + dx >= across) continue;
+      for (const h of m.get((cy + dy) * across + cx + dx) ?? []) if (ok(h)) return true;
+    }
     return false;
   };
+  // (A home's corner is as far from a park's as the gap between them and the larger of the two.)
+  const widest = homes.reduce((n, h) => Math.max(n, h.w, h.h), 0), { range, more } = reach ?? serviceReach(g);
   for (const s of g.structures.values()) {
     const sv = s.build ? null : serviceIn(s);
     if (!sv) continue;
-    const who = NEED_KIND[serviceDef(sv)!.need], door = doors.get(s.id);
+    const who = NEED_KIND[serviceDef(sv)!.need], door = doors.get(s.id), far = range + more(s);
+    // (As far as it serves, measured as the coverage measures: edge to edge off the roads. @see coverageOf)
     const near = door === undefined
-      ? around(standing, s.x, s.y, (h) => housedBy(h.def)!.id === who && Math.max(Math.abs(h.x - s.x), Math.abs(h.y - s.y)) <= RANGE)
-      : around(doored, door % g.w, Math.floor(door / g.w), (h) => housedBy(h.def)!.id === who && manhattan(door, doors.get(h.id)!, g.w) <= RANGE);
+      ? around(standing, s.x, s.y, far + Math.max(s.w, s.h, widest), (h) => housedBy(h.def)!.id === who && gapBetween(s, h) <= far)
+      : around(doored, door % g.w, Math.floor(door / g.w), far, (h) => housedBy(h.def)!.id === who && manhattan(door, doors.get(h.id)!, g.w) <= far);
     if (near) { t.idle.delete(s.id); continue; }
     const idle = (t.idle.get(s.id) ?? 0) + step;
     if (idle < CLOSE_AFTER) { t.idle.set(s.id, idle); continue; }
@@ -268,6 +276,9 @@ function openShop(g: Grid, n: Neighbourhood, lacking: readonly Structure[], door
  * A SHOP GIVEN, not asked for: in the ground floor of the lot nearest `near` that has none yet, among `among` if
  * given (a street's homes), lived in first. A founding gift, an event's answer. @see foundCafe, the tenants' strike
  */
+/** Whether a shop could be given among these homes: one of them a lot, built, with no shop in it yet. @see giftShop */
+export const giftRoom = (g: Grid, among: readonly number[]): boolean =>
+  among.some((id) => { const s = g.structures.get(id); return !!s && !s.build && !s.shop && isLot(s.def); });
 export function giftShop(g: Grid, sv: ServiceId, near: { x: number; y: number }, among?: readonly number[]): number | null {
   const pool = among ? among.map((id) => g.structures.get(id)) : [...g.structures.values()];
   let best: Structure | null = null, bestD = Infinity;

@@ -164,6 +164,14 @@ export function hoseFor(ms: number, now = Date.now()): void {
   hosingUntil = now + ms;
 }
 
+/** Whether the mains' water is on a fire now: no tank takes any. @see hoseFor */
+export const hosing = (now = Date.now()): boolean => now < hosingUntil;
+/**
+ * A pipe with water in it standing at a drinker's tank that takes none of it while the hoses run: the building is
+ * on the mains still. What `fillTank` notes of water it is offered and turns away. @see onMains, hosing
+ */
+export const offerTank = (id: number, now = Date.now()): void => { fedAt.set(id, now); };
+
 /** Agents at work who are not cooled: they run at half. */
 export const hotAgents = () => hot;
 /** The compute spires standing, each counted by how well it is cooled. */

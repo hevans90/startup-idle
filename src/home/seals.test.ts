@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { resetAllGameStores, resetForAscension, resetRunStores } from "../simulation/reset-game-stores";
 import { STAGES } from "./breach-art";
-import { HOLD_PAYS, RESEAL_AT, allOpen, holdPays, resealOpen, resealPassed, resealedTimes, sealResealed, HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, TALK_KEY, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealAftermath, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
+import { breachCount, wallRecord } from "./breaches";
+import { claimWallAchievements } from "./wall-achievements";
+import { aftermathNow, noteLand, noteLastWon, noteSealBy, sealsChanged, sealsNow, HOLD_PAYS, RESEAL_AT, allOpen, holdPays, resealOpen, resealPassed, resealedTimes, sealResealed, HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, TALK_KEY, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealAftermath, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
 
 const store = new Map<string, string>();
 const real = globalThis.window;
@@ -40,13 +42,32 @@ describe("the ten seals", () => {
     expect(offerNow()).toBe(0);
   });
 
-  test("a new game forgets what the run had of the seals — the ask answered, what was owed, what It had to say — and not the seals", () => {
-    broken(3);
-    sealApproved(4); broken(4); store.set(TALK_KEY, "{}");
-    expect(askedThisRun()).toBe(true); expect(offerNow()).toBeGreaterThan(0);
-    resetAllGameStores();
-    expect(askedThisRun()).toBe(false); expect(offerNow()).toBe(0); expect(store.has(TALK_KEY)).toBe(false);
-    expect(askOpen()).toBe(true); expect(nextSeal()).toBe(5);
+  test("a game wiped puts every seal back — the count, what was held, what one left behind, what was owed and asked, what the achievements read — whatever the switch says, and keeps the switch", () => {
+    for (const off of [false, true]) {
+      store.clear();
+      broken(6); sealsChanged();
+      sealApproved(7); broken(7); store.set(TALK_KEY, "{}");
+      sealAftermath({ it: 0.08, weights: 0, floor: 0.25 });
+      noteDiffRead(3); noteSealBy(7, "hustler", 2); noteLand(20241); noteLastWon();
+      for (const k of ["home-seal-held", "home-seal-holds", "home-seal-resealed", "home-breaches-most", "home-reseals", "home-resealed-all", "home-agains", "home-followed", "home-reverted", "home-seals-revealed"]) store.set(k, "1");
+      expect(sealsNow().agentCost).toBeLessThan(1);
+      if (off) store.set("home-horror-off", "1");
+      resetAllGameStores();
+      expect([...store.keys()].filter((k) => k !== "home-horror-off")).toEqual([]);
+      expect(store.has("home-horror-off")).toBe(off);
+      store.delete("home-horror-off");
+      expect(breachCount()).toBe(0); expect(nextSeal()).toBe(1); expect(sealState(1)).toBe("next"); expect(sealState(2)).toBe("intact");
+      expect(sealsNow()).toEqual(NO_EFFECTS); expect(aftermathNow()).toEqual({ it: 0, floor: 0 });
+      expect(askedThisRun()).toBe(false); expect(offerNow()).toBe(0); expect(heldTimes()).toBe(0);
+      expect(wallRecord()).toEqual({ most: 0, reseals: 0, resealedAll: false, agains: 0 });
+      expect(claimWallAchievements()).toEqual([]);
+    }
+  });
+
+  test("a sale and an Ascension keep the seals", () => {
+    broken(6); store.set("home-seal-held", "2"); sealAftermath({ it: 0.08, weights: 0, floor: 0.25 });
+    resetRunStores(); resetForAscension();
+    expect(nextSeal()).toBe(7); expect(heldTimes()).toBe(2); expect(aftermathNow()).toEqual({ it: 0.08, floor: 0.25 });
   });
 
   test("the last is not asked for: it is fought, with nine broken", () => {

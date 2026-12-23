@@ -15,10 +15,12 @@ import { structureAt } from "../../../grid";
 import { structureDef } from "../../../structures/def";
 import { getAiRunner, refuseTakeover, vetoAt } from "../../ai-runner";
 import { VETO_REPLIES } from "../../memos";
+import { natureLevel } from "../../../../game/natures";
 import { clock, type Job } from "../job";
 import type { Desk } from "../pilot";
 
-const name = (def: string) => (structureDef(def)?.name ?? def).toLowerCase();
+/** A building's name inside a sentence: lower case, but for what is written in capitals — "GPU farm", "AI node". */
+const name = (def: string) => (structureDef(def)?.name ?? def).split(" ").map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(" ");
 const takeId = (at: { x: number; y: number }) => `take:${at.x},${at.y}`;
 /** The building on a tile of the map now, if any. */
 const structureAtTile = (at: { x: number; y: number }) => {
@@ -30,11 +32,13 @@ export function ownDesk(): Desk {
   const propose = (): Job[] => {
     if (useFounderStore.getState().selectedFounderId === "model") return [];
     const r = getAiRunner(), now = Date.now(), jobs: Job[] = [];
+    // THE ROGUE is not refused: its takeover is not said to be. @see vetoAt
+    const refuse = natureLevel("rogue") ? "" : " Cancel to refuse.";
     // ITS TAKEOVERS, ANNOUNCED: each waiting out its warning. Cancelled, refused.
     for (const p of r.pending) {
       const id = takeId(p.action.at);
       jobs.push({
-        id, desk: "own", says: `Take the ${name(p.def)}`, why: `It becomes ${/^[aeiou]/i.test(name(p.action.into)) ? "an" : "a"} ${name(p.action.into)}. Cancel to refuse.`,
+        id, desk: "own", says: `Take the ${name(p.def)}`, why: `It becomes ${/^[aeiou]/i.test(name(p.action.into)) ? "an" : "a"} ${name(p.action.into)}.${refuse}`,
         at: p.action.at, puts: p.action.into, cost: 0, gain: 0,
         needs: [{ id: "own:warning", says: `its warning, ${clock((p.until - now) / 1000)}` }],
         run: () => ({ ok: false, because: "its warning is still running", retry: 5 }),
@@ -75,4 +79,16 @@ export function ownCancel(id: string): string | null {
   if (refused.kind === "convert") { refuseTakeover(r, st.grid, refused, stageNow().stage); return null; }
   useGenerationStore.getState().recordVeto();
   return VETO_REPLIES[Math.floor(Math.random() * VETO_REPLIES.length)];
+}
+
+/**
+ * Whether a job is one of the AI's own that a cancel does nothing to: the
+ * Rogue's takeover, which goes ahead. Not to be shown as cancelled. @see vetoAt
+ */
+export function ownHeld(id: string): boolean {
+  const m = /^(take|own):(?:[a-z]+@)?(-?\d+),(-?\d+)$/.exec(id);
+  if (!m) return false;
+  const r = getAiRunner(), x = Number(m[2]), y = Number(m[3]);
+  const its = r.pending.some((p) => p.action.at.x === x && p.action.at.y === y) || r.jobs.some((j) => j.action.kind !== "deferred" && Math.round(j.to.x) === x && Math.round(j.to.y) === y);
+  return its && !vetoAt(r, useWorldStore.getState().grid, x, y, true);
 }

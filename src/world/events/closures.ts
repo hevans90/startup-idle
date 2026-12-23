@@ -71,3 +71,10 @@ export function resetClosures(): void {
   houses.clear();
   version++;
 }
+/** The map these are on: another map — a new company's, a save loaded — has none, its buildings numbered from one again. */
+let closuresGrid: Grid | null = null;
+export function closuresOn(g: Grid): void {
+  if (closuresGrid === g) return;
+  closuresGrid = g;
+  resetClosures();
+}

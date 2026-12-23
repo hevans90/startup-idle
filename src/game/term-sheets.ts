@@ -10,6 +10,7 @@ import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
+import { usePauseStore } from "../state/pause.store";
 import { useSessionStore } from "../state/session.store";
 import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
 import { useUpgradeStore } from "../state/upgrades.store";
@@ -118,14 +119,11 @@ export const TERM_SHEETS: readonly TermSheet[] = SPONSORS.map(sheetOf);
 export const termSheet = (id: string | null | undefined): TermSheet | null =>
   (id === IT_SPONSOR ? sheetOf(sponsorOf(id)!) : TERM_SHEETS.find((t) => t.id === id) ?? null);
 
-/**
- * The `n` offered for a seed and a reroll: the same land and the same reroll,
- * the same ones; another reroll, another draw. @see TermSheetSelect
- */
-export function termSheetsFor(seed: number, n = 4, reroll = 0): TermSheet[] {
+/** One draw of `n`: the eight shuffled by a seed, and the first of them taken. */
+function draw(seed: number, n: number): TermSheet[] {
   const all = [...TERM_SHEETS];
   // mulberry32: a neighbouring seed, or the next reroll, is a different draw.
-  let s = (seed + Math.imul(reroll, 0x9e3779b1)) >>> 0;
+  let s = seed >>> 0;
   const rand = () => {
     s = (s + 0x6d2b79f5) >>> 0;
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
@@ -138,6 +136,32 @@ export function termSheetsFor(seed: number, n = 4, reroll = 0): TermSheet[] {
   }
   return all.slice(0, n);
 }
+
+/**
+ * The `n` offered for a seed and a reroll: the same land and the same reroll,
+ * the same ones; another reroll, another draw — and never the sponsors just
+ * turned down in another order: a reroll is paid for. @see TermSheetSelect
+ */
+export function termSheetsFor(seed: number, n = 4, reroll = 0): TermSheet[] {
+  const of = (again: number) => draw(seed + Math.imul(reroll, 0x9e3779b1) + Math.imul(again, 0x85ebca6b), n);
+  if (reroll <= 0 || n >= TERM_SHEETS.length) return of(0);
+  const before = new Set(termSheetsFor(seed, n, reroll - 1).map((t) => t.id));
+  // (Drawn again, a few times at most, while it is the same ones as were on offer.)
+  for (let again = 0; ; again++) {
+    const sheets = of(again);
+    if (again >= 16 || sheets.some((t) => !before.has(t.id))) return sheets;
+  }
+}
+
+/**
+ * THE REROLLS PAID FOR, by the land's seed, for one founding: the Exit is spent for good, so the draw it bought is
+ * still the one on offer when the step is gone back from and come to again. Forgotten when the company is founded,
+ * and when a founding begins: the same land, the same sponsors.
+ */
+const REROLLED = new Map<number, number>();
+export const rerollsPaid = (seed: number): number => REROLLED.get(seed) ?? 0;
+export const noteReroll = (seed: number): void => { REROLLED.set(seed, rerollsPaid(seed) + 1); };
+export const forgetRerolls = (): void => REROLLED.clear();
 
 let reader: (() => TermReading) | null = null;
 
@@ -160,7 +184,8 @@ export function termNow(): TermNow {
   const morale = kinds.length ? kinds.reduce((sum, g) => sum + (gen.satisfactionScores[g.id as keyof typeof gen.satisfactionScores] ?? 0), 0) / kinds.length : 0;
   return {
     houses: map.houses, wonders: map.wonders, projects: map.projects ?? 0,
-    secondsIn: (Date.now() - s.incorporatedAt) / 1000,
+    // (By the time played: what it has stood paused, and the pause it stands in now, are not counted. @see shiftClocks)
+    secondsIn: Math.max(0, (usePauseStore.getState().since ?? Date.now()) - s.incorporatedAt - (s.pausedMs ?? 0)) / 1000,
     agents: runningAgents(),
     interns: count("intern"), vibe: count("vibe_coder"), tenx: count("10x_dev"),
     employees: gen.generators.reduce((n, g) => n + g.amount, 0),

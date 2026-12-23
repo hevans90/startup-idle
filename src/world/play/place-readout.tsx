@@ -64,7 +64,7 @@ export function PlaceReadout({ className }: { className?: string }) {
   if (tool === "placeStructure" && def && hover && playing && placingProject) {
     // A LANDMARK'S SITE: nothing paid to lay it out — its loads are paid as
     // they are sent — so no price, and never "not enough money". @see startSiteCommand
-    const check = validatePlacement(grid, def, hover.x, hover.y, playRules(grid));
+    const check = validatePlacement(grid, def, hover.x, hover.y, { ...playRules(grid), near: true });
     line = check.ok ? { text: def.name, price: null, tone: "ok" } : { text: REFUSAL[check.reason ?? "blocked"] ?? REFUSAL.blocked, price: null, tone: "bad" };
   } else if (tool === "placeStructure" && def?.id === "levee" && hover && playing) {
     // A ROW OF FLOOD WALLS: how many go up, their price, and the homes they keep out of the flood line. @see keptDryBy
@@ -81,7 +81,7 @@ export function PlaceReadout({ className }: { className?: string }) {
       line = canAfford(price) ? { text: what, price: formatCurrency(price), tone: "ok" } : { text: `${what} · not enough money`, price: formatCurrency(price), tone: "bad" };
     }
   } else if (tool === "placeStructure" && def && hover && playing) {
-    const rules = playRules(grid);
+    const rules = { ...playRules(grid), near: true };
     // OVER A BUILDING WITH A NEXT TIER, the click upgrades it. @see planUpgrade
     const under = structureAt(grid, hover.x, hover.y);
     const plan = under >= 0 ? planUpgrade(grid, under, rules) : null;

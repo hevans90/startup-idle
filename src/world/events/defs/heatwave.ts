@@ -6,7 +6,7 @@
  * and one still overheated when the smoke starts catches fire. @see FIRE
  * The weather is the scene's. @see setHeat, setThrottled
  */
-import { minutes, type EventDef } from "../events";
+import { minutes, type EventDef, type GameEvent } from "../events";
 import { FIRE_AFTER_MS } from "./fire";
 
 /** How long it lasts, and the warning, ms. */
@@ -18,6 +18,14 @@ export const HEAT_THIRST = 3;
 export const PUMP_SECONDS = 600;
 /** The share of its demand a drinker can fall to, riding it out, before it overheats. */
 export const OVERHEAT_SHARE = 0.5;
+
+/**
+ * Whether the agents are throttled by an event under way: a heatwave met by throttling them, a blackout met by
+ * shedding their load. NOTHING DRINKS while they are — so the thirst an event is looked for by is not asked of the
+ * tanks meanwhile, or the throttle would call off the heatwave it answers. @see setThrottled
+ */
+export const agentsThrottled = (events: readonly Pick<GameEvent, "kind" | "phase" | "chosen">[]): boolean =>
+  events.some((e) => e.phase === "active" && ((e.kind === "heatwave" && e.chosen === "throttle") || (e.kind === "blackout" && e.chosen === "shed")));
 
 export const HEATWAVE: EventDef = {
   kind: "heatwave",

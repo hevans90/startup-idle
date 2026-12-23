@@ -64,6 +64,16 @@ describe("the Culture desk", () => {
     expect(cultureDesk().propose(purse({ innovation: 10 })).some((j) => j.id.startsWith("manager:"))).toBe(false);
   });
 
+  test("the amount the player assigns by is left as they chose it", () => {
+    open();
+    useInnovationStore.getState().increaseInnovation(1000);
+    useInnovationStore.getState().setAssignment("max");
+    const job = cultureDesk().propose(purse({ innovation: 1000 })).find((j) => j.id.startsWith("manager:"))!;
+    expect(job.run()).toEqual({ ok: true });
+    expect(useInnovationStore.getState().innovation.toNumber()).toBe(999);
+    expect(useInnovationStore.getState().assignment).toBe("max");
+  });
+
   test("with the managers not open, none", () => {
     expect(cultureDesk().propose(purse({ innovation: 1e6 })).some((j) => j.id.startsWith("manager:"))).toBe(false);
   });
@@ -172,6 +182,41 @@ describe("its own desk", () => {
     expect(useSessionStore.getState().aiRefused).toEqual([{ x: 14, y: 13 }]);
     expect(useCounterStore.getState().open?.refused).toEqual({ x: 14, y: 13 });
     useCounterStore.getState().close();
+    r.pending = [];
+  });
+
+  test("a name written in capitals keeps them; and the Rogue's takeover is not said to be refused, nor shown cancelled", async () => {
+    const { ownDesk, ownCancel, ownHeld } = await import("./own");
+    const { getAiRunner } = await import("../../ai-runner");
+    const { useFounderStore } = await import("../../../../state/founder.store");
+    const { useGenerationStore } = await import("../../../../state/generation.store");
+    const { commit, createHistory } = await import("../../../edit/commands");
+    const { placeCommand } = await import("../../../structures/place");
+    useFounderStore.setState({ selectedFounderId: "hacker" as never });
+    const g = createGrid(30, 16);
+    fillTerrain(g, 1);
+    commit(g, createHistory(), placeCommand(g, { ...structureDef("office-intern")!, placement: undefined }, 14, 12)!);
+    useWorldStore.getState().loadGrid(g, [null]);
+    const r = getAiRunner();
+    try {
+      r.pending = [{ action: { kind: "convert", at: { x: 14, y: 12 }, into: "gpu-farm", why: "" }, def: "office-intern", until: Date.now() + 30_000 }];
+      r.jobs = [{ action: { kind: "place", def: "ai-node", at: { x: 4, y: 4 }, why: "" }, from: { x: 0, y: 0 }, to: { x: 4, y: 4 }, t: 0, fly: 1 }];
+      const [take, build] = ownDesk().propose(purse());
+      expect(take.why).toBe("It becomes a GPU farm. Cancel to refuse.");
+      expect(build.says).toBe("Building AI node");
+      expect(ownHeld("take:14,12")).toBe(false);
+      useGenerationStore.setState({ nature: { id: "rogue", level: 1 } } as never);
+      expect(ownDesk().propose(purse())[0].why).toBe("It becomes a GPU farm.");
+      // Not refused, so not to be shown cancelled; a job that is not its own, or one it can be refused, is.
+      expect(ownHeld("take:14,12")).toBe(true);
+      expect(ownHeld("own:place@4,4")).toBe(false);
+      expect(ownHeld("hire:intern")).toBe(false);
+      expect(ownCancel("take:14,12")).toBeNull();
+      expect(r.pending.length).toBe(1);
+    } finally {
+      r.pending = [];
+      r.jobs = [];
+    }
   });
 
   test("the story's ask is leaned toward, as a goal is", async () => {

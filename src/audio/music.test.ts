@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TRACKS, clock, musicGain, trackAfter } from "./music";
+import { GESTURES, TRACKS, clock, musicGain, startsMusic, trackAfter } from "./music";
 
 describe("music", () => {
   test("the level is the game's own times the music's share, and the mute mutes it", () => {
@@ -14,6 +14,15 @@ describe("music", () => {
     expect(trackAfter(0, 1)).toBe(1);
     expect(trackAfter(TRACKS.length - 1, 1)).toBe(0);
     expect(trackAfter(0, -1)).toBe(TRACKS.length - 1);
+  });
+  test("a write to the settings starts the music only when it turns it on: one paused from outside stays paused", () => {
+    expect(startsMusic({ musicOn: true }, { musicOn: false })).toBe(true);
+    expect(startsMusic({ musicOn: true }, { musicOn: true })).toBe(false);
+    expect(startsMusic({ musicOn: false }, { musicOn: true })).toBe(false);
+  });
+  test("a touch's lift is listened for, as its press gives no leave to play", () => {
+    expect(GESTURES).toContain("pointerup");
+    expect(GESTURES).toContain("keydown");
   });
   test("a time is told in minutes and seconds", () => {
     expect(clock(0)).toBe("0:00");

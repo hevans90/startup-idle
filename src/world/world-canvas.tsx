@@ -19,7 +19,7 @@ import { startAutosave, startedOnFixture, useWorldStore } from "../state/world.s
 import { setProjectReader } from "../game/projects";
 import { setTermReader } from "../game/term-sheets";
 import { MAX_ROUTES } from "./events/defs/convoy";
-import { DEFAULT_GEN, type GenParams } from "./gen/params";
+import { DEFAULT_GEN, foundingSize, type GenParams } from "./gen/params";
 import { setTownBonusReader } from "../game/acquisition";
 import { setTownMoodReader } from "../game/town-mood";
 import { townBonusOf } from "./projects/town-worth";
@@ -104,9 +104,10 @@ export function useFoundWorld(slot: SaveSlot, play: boolean): void {
     // THE LAND THE PLAYER CHOSE, if they chose some: the seed and settings
     // they previewed, so the map they get is the map they saw. @see MapSetup
     const choice = slot === "run" ? useSessionStore.getState().mapChoice : null;
-    if (refit(choice ? Number(choice.params.size ?? DEFAULT_GEN.size) : useWorldStore.getState().gen.size)) return true;
-    if (choice) {
-      const params = { ...DEFAULT_GEN, ...choice.params } as GenParams;
+    // (At one of the sizes a company is founded on: a choice kept from when 48, 64 and a thousand were offered is the nearest of them.)
+    const params = choice ? ({ ...DEFAULT_GEN, ...choice.params, size: foundingSize(Number(choice.params.size)) } as GenParams) : null;
+    if (refit(params ? params.size : useWorldStore.getState().gen.size)) return true;
+    if (choice && params) {
       useWorldStore.getState().generateWorld(choice.seed, params.size, params);
     } else useWorldStore.getState().generateWorld(useSessionStore.getState().incorporatedAt);
     generatedKey = key;

@@ -7,7 +7,7 @@ import { streetsOf } from "../roads/streets";
 import { structureDef } from "../structures/def";
 import { placeCommand, validatePlacement } from "../structures/place";
 import { placesOf } from "./roads";
-import { coverageOf } from "./services";
+import { RANGE, coverageOf } from "./services";
 import {
   CHECK_EVERY, CLOSE_AFTER, MIN_DEMAND, OPEN_EVERY, OPEN_GAP, createTownServices, giftShop, neighbourhoodsOf, stepTown, type TownHands,
 } from "./town-services";
@@ -105,6 +105,35 @@ describe("the town's own services", () => {
     expect(closed.map((e) => e.service).sort()).toEqual(["cafe", "vape"]);
     expect(h.cleared).toEqual([ids[0]]);
     expect(house.shop).toBeUndefined();
+  });
+
+  test("near is as far as a service serves: one reaching further is not closed over the homes it serves", () => {
+    const { g, ids } = street([["cafe", 20], ["kit:vibe_coder.t0", 20 + RANGE + 1]]);
+    const net = createNetwork(g), further = { range: RANGE + 2, more: () => 0 };
+    // Served at the longer reach, and not at the plain one.
+    const cover = coverageOf(g, placesOf(g, net), further.more, further.range);
+    expect(cover.get(ids[1])?.has("coffee")).toBe(true);
+    expect(coverageOf(g, placesOf(g, net)).get(ids[1])?.has("coffee") ?? false).toBe(false);
+    const t = createTownServices(), h = hands(g);
+    for (let s = 0; s < CLOSE_AFTER * 2; s += CHECK_EVERY) expect(stepTown(t, g, net, cover, CHECK_EVERY, h, further).filter((e) => e.kind === "close")).toEqual([]);
+    expect(h.cleared).toEqual([]);
+    // At the plain reach it serves nobody, and closes.
+    const t2 = createTownServices();
+    let closed: string[] = [];
+    for (let s = 0; s < CLOSE_AFTER; s += CHECK_EVERY) closed = [...closed, ...stepTown(t2, g, net, coverageOf(g, placesOf(g, net)), CHECK_EVERY, h, { range: RANGE, more: () => 0 }).filter((e) => e.kind === "close").map((e) => e.service)];
+    expect(closed).toEqual(["cafe"]);
+  });
+
+  test("a park off the roads is near the homes it serves, edge to edge: one a full reach to its east keeps it open", () => {
+    const { g, ids } = street([["kit:10x_dev.t0", 10 + 2 + RANGE]]);
+    const park = structureDef("park")!;
+    expect([park.footprint.w, park.footprint.h]).toEqual([2, 2]);
+    commit(g, createHistory(), placeCommand(g, park, 10, 0)!);
+    const net = createNetwork(g), cover = coverageOf(g, placesOf(g, net));
+    expect(cover.get(ids[0])?.has("quiet")).toBe(true);
+    const t = createTownServices(), h = hands(g);
+    for (let s = 0; s < CLOSE_AFTER * 2; s += CHECK_EVERY) expect(stepTown(t, g, net, cover, CHECK_EVERY, h, { range: RANGE, more: () => 0 }).filter((e) => e.kind === "close")).toEqual([]);
+    expect(h.cleared).toEqual([]);
   });
 
   test("the town opens one thing at a time: neighbourhoods ready together take turns, OPEN_EVERY apart, the most wanting first", () => {

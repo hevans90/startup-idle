@@ -61,8 +61,9 @@ export function buildAchievementContext(): AchievementContext {
     exits: exitsMade(prestigeState.exits),
     allocatedNodes: prestigeState.allocated.length,
     totalMandateLevels,
+    // Every one ever full, not those full now: the juice there is fills about half of them at a time. @see JUICE_TREE
     juiceUpgradeCount:
-      useVapeAchievementsStore.getState().purchasedJuiceUpgradeIds.length,
+      useVapeAchievementsStore.getState().everFullJuiceUpgradeIds.length,
     founderExitCounts,
     wallBreaches: wallRecord().most,
     wallReseals: wallRecord().reseals,

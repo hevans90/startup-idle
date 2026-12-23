@@ -38,6 +38,7 @@ import { lookOf } from "./projects/looks";
 import { aiColourKey, aiTint } from "../../game/ai-colour-now";
 import { AI_BUILDINGS } from "./def";
 import { landmarkSprites, landmarksLoaded } from "../landmarks/landmarks-sheet";
+import { hasYard, yardTurned } from "../landmarks/yard";
 import type { Building } from "./projects/model";
 import { makePen } from "./projects/pen";
 import { groundPlan } from "./projects/groundworks";
@@ -460,9 +461,15 @@ function placeProps(h: ProjectHandle, s: Structure, ctx: RenderCtx, ground: numb
  * tile's band, in place of its drawing. Says whether it stands. @see landmarks-sheet
  */
 function placeBaked(h: ProjectHandle, s: Structure, ctx: RenderCtx, ground: number): boolean {
-  const sheet = h.site ? null : landmarksLoaded(), look = sheet?.marks.get(s.facing === "N" ? `${s.def}~back` : s.def);
+  // TURNED TO A ROAD UP ITS SIDE, it is the same building MIRRORED — the plot's across and its front changed over,
+  // which on the screen is left for right: the one with its yard in front for a road to the east, the one with its
+  // yard behind for a road to the west. No other bake is made of it; so a turned one is lit from the right. @see landmarks/yard
+  const turned = yardTurned(s), flip = turned ? -1 : 1;
+  const sheet = h.site ? null : landmarksLoaded(), look = sheet?.marks.get(s.facing === "N" || s.facing === "W" ? `${s.def}~back` : s.def);
+  /** A tile's piece of what was baked: of the mirrored one, the piece of the tile it mirrors. */
+  const pieceOf = <T,>(of: readonly T[], c: number, r: number): T => (turned ? of[c * s.h + r] : of[r * s.w + c]);
   // (Baked lit from the left: with the sun moved, drawn as it is lit now.)
-  const want = !!sheet && !!look && look.w === s.w && look.h === s.h && sunHome();
+  const want = !!sheet && !!look && (turned ? look.w === s.h && look.h === s.w : look.w === s.w && look.h === s.h) && sunHome();
   const key = want ? `${s.def}|${s.facing ?? ""}|${ctx.scale}|${ground}|${s.x},${s.y}` : "";
   if (key !== h.bakedKey) {
     for (const sp of h.baked) { sp.parent?.removeChild(sp); sp.destroy(); }
@@ -471,39 +478,39 @@ function placeBaked(h: ProjectHandle, s: Structure, ctx: RenderCtx, ground: numb
     if (want) {
       const at = cellToWorld(s.x - 0.5 + s.w / 2, s.y - 0.5 + s.h / 2, ground, ctx.scale);
       h.cells.forEach(({ c, r }) => {
-        const t = look!.tiles[r * s.w + c];
+        const t = pieceOf(look!.tiles, c, r);
         if (!t) return;
         const sp = new Sprite(t.tex);
         sp.eventMode = "none";
         sp.anchor.set(t.anchor.x, t.anchor.y);
         sp.position.set(at.wx, at.wy);
-        sp.scale.set(ctx.scale / sheet!.res);
+        sp.scale.set((flip * ctx.scale) / sheet!.res, ctx.scale / sheet!.res);
         ctx.bands.structureOf[bandOfTile(s, ctx, c, r)].addChild(sp);
         PIECE_TILE.set(sp, { x: s.x + c, y: s.y + r });
         h.baked.push(sp);
       });
       // THE SNOW ON IT, a tile's over that tile, faded in by how much lies. @see snow-cover
       h.cells.forEach(({ c, r }) => {
-        const t = look!.snow[r * s.w + c];
+        const t = pieceOf(look!.snow, c, r);
         if (!t) return;
         const sp = new Sprite(t.tex);
         sp.eventMode = "none";
         sp.anchor.set(t.anchor.x, t.anchor.y);
         sp.position.set(at.wx, at.wy);
-        sp.scale.set(ctx.scale / sheet!.snowRes);
+        sp.scale.set((flip * ctx.scale) / sheet!.snowRes, ctx.scale / sheet!.snowRes);
         roofSnow(ctx.bands.dynamicOf[bandOfTile(s, ctx, c, r)], sp);
         PIECE_TILE.set(sp, { x: s.x + c, y: s.y + r });
         h.baked.push(sp);
       });
       // ITS CANOPIES, over whatever the game stands on their tiles: a shed's roof over the lorries parked in it.
       h.cells.forEach(({ c, r }) => {
-        const t = look!.over[r * s.w + c];
+        const t = pieceOf(look!.over, c, r);
         if (!t) return;
         const sp = new Sprite(t.tex);
         sp.eventMode = "none";
         sp.anchor.set(t.anchor.x, t.anchor.y);
         sp.position.set(at.wx, at.wy);
-        sp.scale.set(ctx.scale / sheet!.res);
+        sp.scale.set((flip * ctx.scale) / sheet!.res, ctx.scale / sheet!.res);
         sp.zIndex = 6;
         ctx.bands.dynamicOf[bandOfTile(s, ctx, c, r)].addChild(sp);
         PIECE_TILE.set(sp, { x: s.x + c, y: s.y + r });
@@ -511,13 +518,13 @@ function placeBaked(h: ProjectHandle, s: Structure, ctx: RenderCtx, ground: numb
       });
       // (And on them.)
       h.cells.forEach(({ c, r }) => {
-        const t = look!.snowOver[r * s.w + c];
+        const t = pieceOf(look!.snowOver, c, r);
         if (!t) return;
         const sp = new Sprite(t.tex);
         sp.eventMode = "none";
         sp.anchor.set(t.anchor.x, t.anchor.y);
         sp.position.set(at.wx, at.wy);
-        sp.scale.set(ctx.scale / sheet!.snowRes);
+        sp.scale.set((flip * ctx.scale) / sheet!.snowRes, ctx.scale / sheet!.snowRes);
         sp.zIndex = 6.01;
         ctx.bands.dynamicOf[bandOfTile(s, ctx, c, r)].addChild(sp);
         PIECE_TILE.set(sp, { x: s.x + c, y: s.y + r });
@@ -538,7 +545,7 @@ function draw(h: ProjectHandle, s: Structure, ctx: RenderCtx): void {
   h.site = site;
   const lawnless = !site && !!h.model.lawn && onGrass(s, ctx);
   // (One of the company's own, finished: asked for its baked building, which is drawn when it is in.)
-  if (!site && s.w > 3 && LANDMARK_DEFS.has(s.def) && !landmarksLoaded()) void landmarkSprites();
+  if (!site && hasYard(s) && LANDMARK_DEFS.has(s.def) && !landmarksLoaded()) void landmarkSprites();
   const baked = placeBaked(h, s, ctx, ground);
   h.columns.forEach((g, k) => {
     // EVERYTHING BATCHES, A SITE GOING UP AS WELL. Left to Pixi's own rule a

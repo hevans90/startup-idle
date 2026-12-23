@@ -354,14 +354,40 @@ export function poolSnapshot(field: WaterField, grid: Grid, slot = 0): Uint8Arra
   for (let y = 0; y < grid.h; y++) {
     for (let x = 0; x < grid.w; x++) {
       if (slot === DECK_SLOT && grid.deck[idx(grid, x, y)] === 0) continue;
-      const deep = slotDepthAt(field, x, y, slot);
+      // (With its ice and what is parked under a sheet: a lake frozen over has all its water there and none in
+      // `depth`, and the ice is frozen out of this again when the file is opened. @see frozenOver, restoreIce)
+      const frozen = slot === 0 && field.columns.iced ? frozenOver(field, x, y) : null;
+      const deep = slotDepthAt(field, x, y, slot) + (frozen ? frozen.held : 0);
       // ON THE CONTINUOUS SURFACE, the water's LEVEL over the tile's own height: it is filled back to its level over
       // the ground as drawn (@see fillPools), so a depth saved by a sloping shore would come back the wrong size.
-      const level = slot === 0 && deep > 0 && fieldWater() && groundMode() === "smooth" && structureAt(grid, x, y) < 0 ? surfaceOver(field, x, y) : null;
+      const level = slot === 0 && deep > 0 && fieldWater() && groundMode() === "smooth" && structureAt(grid, x, y) < 0
+        ? frozen && frozen.held > 0 ? frozen.level : surfaceOver(field, x, y) : null;
       out[idx(grid, x, y)] = Math.min(255, Math.max(0, Math.round(level === null ? deep : level - grid.height[idx(grid, x, y)])));
     }
   }
   return out;
+}
+
+/**
+ * A tile's water that is not in `depth`: its ice and what is parked under a sheet, the mean of its columns; and the
+ * level all of its water would stand at thawed, the mean of the columns that hold any (null where none does).
+ * @see ColumnField.under, poolSnapshot
+ */
+function frozenOver(field: WaterField, x: number, y: number): { held: number; level: number | null } {
+  const { columns } = field;
+  const cx0 = columnOf(x), cy0 = columnOf(y);
+  let held = 0, n = 0, top = 0, wet = 0;
+  for (let dy = 0; dy < COLUMNS_PER_TILE; dy++) {
+    for (let dx = 0; dx < COLUMNS_PER_TILE; dx++) {
+      const cx = cx0 + dx, cy = cy0 + dy;
+      if (cx >= columns.nx || cy >= columns.ny) continue;
+      const i = cy * columns.nx + cx, solid = columns.ice[i] + columns.under[i], all = solid + columns.depth[i];
+      held += solid;
+      n++;
+      if (all > columns.params.dryDepth) { top += columns.ground[i] + all; wet++; }
+    }
+  }
+  return { held: n ? held / n : 0, level: wet ? top / wet : null };
 }
 
 export function syncGround(field: WaterField, grid: Grid) {
@@ -493,8 +519,9 @@ function slotsOf(field: WaterField, grid: Grid) {
       // time finds every building's columns new, and none of them wet — but
       // with the device attached the host cannot know, so it asks anyway.
       if (sid >= 0 && basin === 0 && floor > ground[i] && (columns.depth[i] > 0 || columns.ice[i] > 0 || columns.arrivals)) {
-        // (Its ice with its water: what is pushed out of the way is all of what was there. @see fluid/ice)
-        const held = columns.depth[i] + columns.ice[i];
+        // (Its ice with its water, and what is parked under a sheet: what is pushed out of the way is all of what was
+        // there. @see fluid/ice, ColumnField.under)
+        const held = columns.depth[i] + columns.ice[i] + columns.under[i];
         if (held > 0) {
           displaced.push(i);
           volume += held;

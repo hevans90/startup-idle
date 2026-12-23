@@ -24,7 +24,7 @@ import { HILLY, ruggedness } from "../gen/rugged";
 import { Button, Slider, Tile } from "../../ui/console";
 import { FoundingShell } from "../../molecules/founding-shell";
 import { generatePlayableMap, type GenReport } from "../gen/generate-map";
-import { DEFAULT_GEN, GEN_SLIDERS, type GenParams } from "../gen/params";
+import { DEFAULT_GEN, FOUNDING_SIZES, GEN_SLIDERS, type GenParams } from "../gen/params";
 import { createGrid, type Grid } from "../grid";
 import { spreadOf } from "../../game/ascension-hold";
 import { SEED_FROM } from "../../game/founding-hold";
@@ -32,8 +32,9 @@ import { lastLand } from "../../home/seals";
 import { ItLine, useSeals } from "../../molecules/founding-its";
 import { InfoPop } from "../../ui/InfoPop";
 
-/** The sizes on offer, in tiles across. */
-const SIZES: [number, string][] = [[48, "Small"], [64, "Medium"], [96, "Large"], [1000, "Huge"]];
+/** The sizes on offer, in tiles across. @see FOUNDING_SIZES */
+const SIZE_NAMES = ["Small", "Medium", "Large", "Huge"];
+const SIZES: [number, string][] = FOUNDING_SIZES.map((n, k) => [n, SIZE_NAMES[k]]);
 
 /** The few settings worth a plain control, and how to say their values. */
 /**
@@ -41,7 +42,7 @@ const SIZES: [number, string][] = [[48, "Small"], [64, "Medium"], [96, "Large"],
  * flat land — the easiest ground to build a first town on. Only founding's;
  * the editor and the tests keep `DEFAULT_GEN`. The sliders move either.
  */
-const FOUNDING_GEN: GenParams = { ...DEFAULT_GEN, wander: 0, relief: 2 };
+const FOUNDING_GEN: GenParams = { ...DEFAULT_GEN, size: FOUNDING_SIZES[0], wander: 0, relief: 2 };
 
 const PLAIN: { key: keyof GenParams; label: string; words: (v: number) => string }[] = [
   { key: "relief", label: "Hills", words: (v) => (v <= 4 ? "Flat" : v <= 14 ? "Rolling" : v <= 26 ? "Hilly" : "Mountainous") },

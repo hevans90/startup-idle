@@ -54,6 +54,21 @@ describe("the Machine", () => {
     expect(machineCost("machine_n_airlift")).toBe(NOTABLE_COST + NOTABLE_STEP);
   });
 
+  test("a minor reached through a notable waits for the ones before it on its spoke: the level it names is the level it gives", () => {
+    useGenerationStore.setState({ generation: 4, weights: 1000 });
+    grantInheritance();
+    for (const id of [node("quiet-model", 1), node("quiet-model", 2), "machine_n_freight"]) expect(buyMachine(id)).toBe(true);
+    // (Whichever spoke is on the notable's other side.)
+    const other = machineGraph().edges.filter(([, b]) => b === "machine_n_freight").map(([a]) => a).find((a) => a !== node("quiet-model", 2))!;
+    const m = MODULES.find((d) => other === node(d.id, 2))!;
+    expect(machineBlocked(other)).toBe("unreached");
+    expect(buyMachine(other)).toBe(false);
+    expect(buyMachine(node(m.id, 1))).toBe(true);
+    expect(buyMachine(other)).toBe(true);
+    expect(moduleLevel(m.id)).toBe(2);
+    expect(machineGraph().nodes.find((x) => x.id === other)!.effect).toBe(`${m.name} 2: ${m.levels[1]}`);
+  });
+
   test("a notable the Air Gap has switched off still makes the next dearer", () => {
     useGenerationStore.setState({ machine: ["machine_n_freight"] });
     expect(machineCost("machine_n_airlift")).toBe(NOTABLE_COST + NOTABLE_STEP);

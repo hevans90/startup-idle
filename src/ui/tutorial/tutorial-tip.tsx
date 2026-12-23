@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 
 import { onFixture } from "../../fixture-sandbox";
 import type { Step } from "../../game/tutorial/demo";
-import { cardsFor, nextTip, targetsOf, type Card, type Tip } from "../../game/tutorial/tips";
+import { cardsFor, nextTip, targetsOf, waitsForMap, type Card, type Tip } from "../../game/tutorial/tips";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
@@ -77,7 +77,8 @@ export function TutorialTip() {
       const over = modalOver();
       // Its first card's target seen — or on a tab, which the card opens; never under a dialog of the page's, unless in it.
       const can = (t: Tip) => {
-        if ((t.map && !s.map) || (s.run && driving && !t.menu)) return false;
+        // Never before the map has really loaded: nothing pointed at, moved or stopped under its loading screen. @see waitsForMap
+        if (waitsForMap(t, s) || (s.run && driving && !t.menu)) return false;
         const first = cardsFor(t, s)[0];
         if (!first) return false;
         const el = targetOf(first);

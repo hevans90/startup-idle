@@ -31,12 +31,29 @@ export const YARD_PARKING: Readonly<Record<string, readonly { u: number; v: numb
   ipo: [{ u: 3.857, v: 0.504 }, { u: 4.271, v: 0.549 }, { u: 4.685, v: 0.504 }, { u: 3.16, v: 1.42 }, { u: 3.42, v: 1.42 }, { u: 3.68, v: 1.42 }],
 };
 
+/** Whether a yard is turned to a road up the side of its plot: `facing` "E" or "W". Its plot is then as deep as it was wide. */
+export const yardTurned = (s: { facing?: string }) => s.facing === "E" || s.facing === "W";
+/** A yard's plot on the map, as it faces: the definition's, or that turned. */
+export const yardPlot = (f: { w: number; h: number }, facing?: string) => (yardTurned({ facing }) ? { w: f.h, h: f.w } : { w: f.w, h: f.h });
 /**
  * The road tile a yard's gate opens on: the one in front of its last tile — or, the yard turned to face the back
- * of its plot (`facing` "N"), the one behind it. A yard faces whichever has the road. @see place
+ * of its plot (`facing` "N"), the one behind it. A yard faces whichever has the road: one whose road runs up its
+ * side is the whole plot turned to it (`facing` "E", or "W" with the yard at its back), its last tile the one furthest down that side. @see place
  */
-export const gateRoad = (s: { x: number; y: number; h: number; facing?: string }) => ({ x: s.x + YARD_GATE.tile, y: s.facing === "N" ? s.y - 1 : s.y + s.h });
-/** A place in a yard on a plot `h` deep, as that yard faces: the same place, mirrored front to back, when it faces the back. */
-export const inYard = (p: { u: number; v: number }, s: { h: number; facing?: string }) => ({ u: p.u, v: s.facing === "N" ? s.h - p.v : p.v });
+export const gateRoad = (s: { x: number; y: number; w: number; h: number; facing?: string }) =>
+  s.facing === "E" ? { x: s.x + s.w, y: s.y + YARD_GATE.tile }
+    : s.facing === "W" ? { x: s.x - 1, y: s.y + YARD_GATE.tile }
+      : { x: s.x + YARD_GATE.tile, y: s.facing === "N" ? s.y - 1 : s.y + s.h };
+/**
+ * A place in a yard as that yard faces, in tiles from its plot's corner ON THE MAP — `u` along x, `v` along y: the
+ * same place, mirrored front to back, when it faces the back; and the plot's across and front changed over when it is turned to a side.
+ */
+export const inYard = (p: { u: number; v: number }, s: { w: number; h: number; facing?: string }) =>
+  s.facing === "E" ? { u: p.v, v: p.u } : s.facing === "W" ? { u: s.w - p.v, v: p.u } : { u: p.u, v: s.facing === "N" ? s.h - p.v : p.v };
+/** A step in a yard's plot — so far across, so far to the front — as a step on the map, as the yard faces. */
+export const yardStep = (s: { facing?: string }, du: number, dv: number) =>
+  s.facing === "E" ? { x: dv, y: du } : s.facing === "W" ? { x: -dv, y: du } : { x: du, y: s.facing === "N" ? -dv : dv };
+/** The way out of a yard's gate, as a heading on the map. */
+export const yardOutward = (s: { facing?: string }) => (s.facing === "E" ? 0 : s.facing === "W" ? Math.PI : s.facing === "N" ? -Math.PI / 2 : Math.PI / 2);
 /** Whether a structure is a yard's building on a plot wide enough to have the yard. */
-export const hasYard = (s: { def: string; w: number }) => s.w >= YARD_WIDTH && YARD_DEFS.includes(s.def);
+export const hasYard = (s: { def: string; w: number; h: number; facing?: string }) => (yardTurned(s) ? s.h : s.w) >= YARD_WIDTH && YARD_DEFS.includes(s.def);

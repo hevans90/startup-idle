@@ -39,6 +39,9 @@ import type { SewerState } from "../pipes/report";
 import { Manual } from "../../ui/manual";
 import { useAiDriving } from "../../hooks/use-ai-driving";
 
+/** The plural's "s" for a count: one tile, two tiles. */
+const ess = (n: number) => (n === 1 ? "" : "s");
+
 const CARD = "border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-xs";
 
 export function MainCard() {
@@ -71,7 +74,7 @@ export function MainCard() {
     const look = previewSewer(st.grid, plan.cells);
     return (
       <div className={CARD}>
-        <p className="flex justify-between gap-4 tabular-nums"><b>Sewer · {look.fresh} tiles</b><span>{formatCurrency(pipeCost(look.fresh).toNumber())}</span></p>
+        <p className="flex justify-between gap-4 tabular-nums"><b>Sewer · {look.fresh} tile{ess(look.fresh)}</b><span>{formatCurrency(pipeCost(look.fresh).toNumber())}</span></p>
         <p className="text-fg-muted">{look.ends.join(" → ")}</p>
         {look.problem ? <p className="text-bad">{look.problem}</p> : <p className="text-good" title={`Carries up to ${look.capacity.toFixed(2)} slop a second`}>Joined up</p>}
       </div>
@@ -86,19 +89,19 @@ export function MainCard() {
   const upkeep = pumpUpkeep(useGeneratorStore.getState().getMoneyPerSecond());
   return (
     <div className={twMerge(CARD, "min-w-56")}>
-      <p className="flex justify-between gap-4 tabular-nums"><b>Water main · {m.fresh} tiles</b><span>{formatCurrency(m.price.total)}</span></p>
+      <p className="flex justify-between gap-4 tabular-nums"><b>Water main · {m.fresh} tile{ess(m.fresh)}</b><span>{formatCurrency(m.price.total)}</span></p>
       <p className="text-fg-muted">{look.ends.join(" → ")}</p>
       {look.problem ? <p className={look.needsPump ? "text-warn" : "text-bad"}>{look.problem}</p>
         : need ? (
           <p className="flex items-center gap-2 tabular-nums" title={`≈ ${look.flow.toFixed(2)} a second`}>
             <span className={need.share >= 1 ? "text-good" : "text-warn"}>
-              {need.agents > 0 ? `Cools ${need.cooled} of ${need.agents} agents` : `${Math.round(need.share * 100)}% of what it needs`}
+              {need.agents > 0 ? `Cools ${need.cooled} of ${need.agents} agent${ess(need.agents)}` : `${Math.round(need.share * 100)}% of what it needs`}
             </span>
             <span className="h-1 min-w-10 flex-1 bg-surface-3 dark:bg-surface-3">
               <span className={twMerge("block h-full", need.share >= 1 ? "bg-good dark:bg-good" : "bg-warn dark:bg-warn")} style={{ width: `${Math.round(need.share * 100)}%` }} />
             </span>
           </p>
-        ) : <p className="text-good" title={`≈ ${look.flow.toFixed(2)} a second`}>Cools about {agentsCooled(look.flow)} agents</p>}
+        ) : <p className="text-good" title={`≈ ${look.flow.toFixed(2)} a second`}>Cools about {agentsCooled(look.flow)} agent{ess(agentsCooled(look.flow))}</p>}
       {m.wantsPump && (
         <p className="mt-0.5 flex items-center justify-between gap-2 tabular-nums">
           <Button size="sm" variant={m.pump ? "primary" : undefined} onClick={st.toggleStrokePump} title="The water stands too low to reach the building without one (P)">
@@ -156,11 +159,11 @@ export function MainInfo() {
   });
   // A MAIN LOOKED AT, beside it: a card toned by what it is doing. @see Anchored
   return (
-    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="water-mains" title={part ? <span title="Click it again for the whole main">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide water main" : "Water main"} · {r.length} tiles</>}>
+    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="water-mains" title={part ? <span title="Click it again for the whole main">Stretch · {part.cells.length} of {r.length} tile{ess(r.length)}</span> : <>{r.bore > 1 ? "Wide water main" : "Water main"} · {r.length} tile{ess(r.length)}</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums">
         <span title={`${r.flow.toFixed(2)} a second of the ${r.capacity.toFixed(2)} it could carry`}>
-          {r.flow > 0 ? `Cools ${agentsCooled(r.flow)} agents` : `Could cool ${agentsCooled(r.capacity)} agents`}
+          {r.flow > 0 ? `Cools ${agentsCooled(r.flow)} agent${ess(agentsCooled(r.flow))}` : `Could cool ${agentsCooled(r.capacity)} agent${ess(agentsCooled(r.capacity))}`}
         </span>
         {r.intakes.some((k) => k.surface !== null) && <> · water {Math.abs(r.head / 2).toFixed(1)} slabs {r.head >= 0 ? "above" : "below"} the floor</>}
       </p>
@@ -196,7 +199,7 @@ function SewerInfo({ r, at, part, onClose }: { r: MainReport; at: { x: number; y
   const from = r.sewer!.sources.map(nameOf);
   const to = lateral ? ["a manhole"] : [...r.outlets.map((o) => nameOf(o.building)), ...r.sewer!.outfalls.map(() => "the water")];
   return (
-    <Card tone={say.tone} onClose={onClose} className="w-80" wiki="sewers" title={part ? <span title="Click it again for the whole of it">Stretch · {part.cells.length} of {r.length} tiles</span> : <>{r.bore > 1 ? "Wide " : ""}{lateral ? (r.bore > 1 ? "connection" : "Connection") : r.bore > 1 ? "sewer" : "Sewer"} · {r.length} tiles</>}>
+    <Card tone={say.tone} onClose={onClose} className="w-80" wiki="sewers" title={part ? <span title="Click it again for the whole of it">Stretch · {part.cells.length} of {r.length} tile{ess(r.length)}</span> : <>{r.bore > 1 ? "Wide " : ""}{lateral ? (r.bore > 1 ? "connection" : "Connection") : r.bore > 1 ? "sewer" : "Sewer"} · {r.length} tile{ess(r.length)}</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums" title={`Carries up to ${r.capacity.toFixed(2)} slop a second`}>Drains {from.length} workplace{from.length === 1 ? "" : "s"}</p>
       <p className="text-fg-muted">{from.length ? from.join(", ") : "No workplace"}{" → "}{to.length ? to.join(", ") : "nothing"}</p>
@@ -254,7 +257,7 @@ export function TrunkInfo() {
   const storm = !("refused" in planStormDrain(g, looked));
   const narrow = net.cells.filter((c) => !(g.sewer[c] & SEWER_BORE)).length;
   return (
-    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="sewers" title={<>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tiles</>}>
+    <Card tone={say.tone} onClose={() => setShut(looked.n)} className="w-80" wiki="sewers" title={<>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tile{ess(net.cells.length)}</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums" title={r ? `${r.flow.toFixed(2)} slop a second of the ${r.capacity.toFixed(2)} it carries` : undefined}>
         Drains {drains} workplace{drains === 1 ? "" : "s"}{lifts > 0 && <> · {lifts} lift station{lifts === 1 ? "" : "s"}</>}

@@ -446,6 +446,15 @@ function accrueGeneratorIncome(
   useInnovationStore.getState().increaseInnovation(innovation);
 }
 
+/**
+ * THE MINUTE AND THE TIME OF DAY the output is worked out for: the wall clock's, but for time away, which is
+ * played a chunk at a time at the hours it was away — the dice of those minutes, its days and its nights, not
+ * all of it at the minute the game is opened. @see computeOfflineProgress, getEmployeeOutputMults
+ */
+let outputClock: number | null = null;
+export const setOutputClock = (at: number | null): void => { outputClock = at; };
+const outputNow = () => outputClock ?? Date.now();
+
 export const useGeneratorStore = create<GeneratorState>()(
   persist(
     (set, get) => {
@@ -587,12 +596,12 @@ export const useGeneratorStore = create<GeneratorState>()(
           // THE CARDS' RULES: Crunch Week's days, the Four-Day Week's happy
           // kinds, Mentorship's pay, and the slop's — clean or spilling. @see Rules
           const rules = {
-            money: (e.dayOutput !== 1 && isDaytime(Date.now()) ? e.dayOutput : 1) * (e.earnAsVibe ? payAsVibe() : 1)
+            money: (e.dayOutput !== 1 && isDaytime(outputNow()) ? e.dayOutput : 1) * (e.earnAsVibe ? payAsVibe() : 1)
               * (get().satisfactionScores[id] > culture.HAPPY_AT ? e.happyAttendance : 1),
             innovation: (get().satisfactionScores[id] > culture.HAPPY_AT ? e.happyAttendance : 1) * (slopSpilling() ? e.messInnovation : e.cleanInnovation),
           };
           // THE DICE: Hallucination's cards, rolled this minute. @see hallucination
-          const dice = culture.hallucination(get().employeeManagement.deck, Date.now(), e);
+          const dice = culture.hallucination(get().employeeManagement.deck, outputNow(), e);
           // AND THE WONDERS standing on the map, its R&D labs, and the AI
           // agents running in its racks; and what the broken seals give. @see wonderBonus, labBonus, agentBonus, home/seals
           return {

@@ -47,6 +47,12 @@ const thirst = (d: (typeof DRINKERS)[number]) =>
 /** A list of a say-table's states. */
 const sayRows = (t: Partial<Record<string, { title: string; text: string }>>) =>
   Object.values(t).filter((s): s is { title: string; text: string } => !!s).map((s) => [`**${s.title}**`, s.text]);
+/**
+ * The one state of the shared table that only a pipe of slop is ever given (@see runMains): a sewer's and a
+ * connection's, which fall back to that table for it (@see sayOf), and never a water main's.
+ */
+const SLOP_ONLY = "backed-up";
+const MAIN_ONLY = Object.fromEntries(Object.entries(SAYS).filter(([k]) => k !== SLOP_ONLY));
 
 /** A page folded into another: only its id, title and search words live on. */
 const folded = (id: string, title: string, aliases: string[]): Page => ({ id, title, section: "water", summary: "", aliases, body: () => [] });
@@ -87,9 +93,11 @@ export const WATER_PAGES: Page[] = [
         ["Pump", `**${live(() => buildCost("pump"))}**`],
       ] },
       { h: "Water main states" },
-      { table: { head: ["State", "Meaning"], rows: sayRows(SAYS) } },
+      { table: { head: ["State", "Meaning"], rows: sayRows(MAIN_ONLY) } },
+      { h: "Sewer states" },
+      { table: { head: ["State", "Meaning"], rows: sayRows({ ...SEWER_SAYS, [SLOP_ONLY]: SAYS[SLOP_ONLY] }) } },
       { h: "Sewer connection states" },
-      { table: { head: ["State", "Meaning"], rows: [...sayRows(SEWER_SAYS), ...sayRows(LATERAL_SAYS)] } },
+      { table: { head: ["State", "Meaning"], rows: sayRows({ ...LATERAL_SAYS, [SLOP_ONLY]: SAYS[SLOP_ONLY] }) } },
       { h: "Sewer trunk states" },
       { table: { head: ["State", "Meaning"], rows: sayRows(TRUNK) } },
       { h: "Faults" },

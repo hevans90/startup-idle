@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { ACHIEVEMENT_CATALOG } from "./achievements.catalog";
-import { JUICE_SHOP_UPGRADES } from "./achievements.juice-shop";
+import { JUICE_BRANCHES, JUICE_SHOP_UPGRADES, JUICE_TREE } from "./achievements.juice-shop";
 import { achievementsNewlyMet, buildAchievementContext } from "./achievements.engine";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { FOUNDERS } from "./founders.catalog";
@@ -140,6 +140,28 @@ describe("useVapeAchievementsStore", () => {
     const s = merge({ purchasedJuiceUpgradeIds: ["juice_coil_polish", "juice_triple_coil"] }, useVapeAchievementsStore.getState()) as ReturnType<typeof useVapeAchievementsStore.getState>;
     expect(s.juiceFills).toEqual({ juice_coil_polish: 40, juice_triple_coil: 510 });
     expect(s.juiceMpsMultBonus).toBeCloseTo(0.38, 5);
+  });
+
+  test("Full rig can be earned: the juice of every other achievement fills each vessel in its turn, drained between, and a save keeps the count", () => {
+    const rig = ACHIEVEMENT_CATALOG.find((a) => a.name === "Full rig")!;
+    const s = fresh(ACHIEVEMENT_CATALOG.reduce((n, a) => n + a.juiceReward, 0) - rig.juiceReward);
+    const earned = () => rig.check(buildAchievementContext());
+    for (const b of JUICE_BRANCHES) {
+      for (const u of JUICE_TREE[b]) { expect(earned()).toBe(false); expect(s.pourJuice(u.id, u.cost)).toBe(u.cost); }
+      for (const u of [...JUICE_TREE[b]].reverse()) expect(s.drainJuice(u.id, u.cost)).toBe(u.cost);
+    }
+    const now = useVapeAchievementsStore.getState();
+    expect(now.purchasedJuiceUpgradeIds).toEqual([]);
+    expect(now.everFullJuiceUpgradeIds).toHaveLength(JUICE_SHOP_UPGRADES.length);
+    expect(earned()).toBe(true);
+    const { merge, partialize } = useVapeAchievementsStore.persist.getOptions();
+    const back = merge!(JSON.parse(JSON.stringify(partialize!(now))), useVapeAchievementsStore.getState()) as typeof now;
+    expect(back.everFullJuiceUpgradeIds).toHaveLength(JUICE_SHOP_UPGRADES.length);
+    // A save from before the count was kept: those full in it.
+    const old = merge!({ juiceFills: { juice_coil_polish: 40 } }, useVapeAchievementsStore.getState()) as typeof now;
+    expect(old.everFullJuiceUpgradeIds).toEqual(["juice_coil_polish"]);
+    useVapeAchievementsStore.getState().clearAll();
+    expect(useVapeAchievementsStore.getState().everFullJuiceUpgradeIds).toEqual([]);
   });
 
   test("the upgrades compete: all of them come to far more than every achievement pays", () => {

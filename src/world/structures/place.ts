@@ -29,7 +29,7 @@ import { placementOf, structureDef, type StructureDef } from "./def";
 import { hasSewer } from "../sewers/solve";
 import { lateralReach } from "../sewers/reach";
 import { portTiles } from "../water/ports";
-import { YARD_DEFS, YARD_WIDTH, gateRoad } from "../landmarks/yard";
+import { YARD_DEFS, YARD_WIDTH, gateRoad, yardPlot } from "../landmarks/yard";
 
 /** Where a structure stroke places: the head cell, with the definition's footprint. */
 export function strokeFootprint(
@@ -54,7 +54,7 @@ export type PlacementCheck = {
    * face the water, so it is not always the definition's. @see validatePort
    */
   at: Rect;
-  /** A seaport's: the side its quay would be on. */
+  /** A seaport's: the side its quay would be on. A yard's: the side its gate is on, where that is not the front of its plot. */
   facing?: Facing;
   /** Every reason it fails, not only the first; empty when it may stand. */
   reasons: string[];
@@ -101,6 +101,11 @@ export type PlaceRules = {
   needsSewer?: boolean;
   /** A building growing where it stands: its yard's gate is where it was, road or none. @see planUpgrade */
   keepsGate?: boolean;
+  /**
+   * The player's hand, not a plan: a yard hovered NEAR a road is slid, and turned, to the nearest plot whose gate
+   * opens on it — so the cursor need not find the one tile. @see validatePlacement
+   */
+  near?: boolean;
 };
 
 /**
@@ -109,8 +114,8 @@ export type PlaceRules = {
  * over open ground and never a road, not by how near it is. True for one
  * that makes no slop. @see lateralReach
  */
-export function sewerInReach(grid: Grid, def: StructureDef, x: number, y: number): boolean {
-  const ports = portTiles(grid, def.id, x, y, def.footprint.w, def.footprint.h).filter((p) => p.port.fluid === "slop" && p.port.dir === "out");
+export function sewerInReach(grid: Grid, def: StructureDef, x: number, y: number, plot: { w: number; h: number } = def.footprint): boolean {
+  const ports = portTiles(grid, def.id, x, y, plot.w, plot.h).filter((p) => p.port.fluid === "slop" && p.port.dir === "out");
   if (!ports.length) return true;
   const reach = lateralReach(grid);
   return ports.some((p) => inBounds(grid, p.x, p.y) && reach[idx(grid, p.x, p.y)] >= 0);
@@ -179,6 +184,16 @@ export function medianHeight(values: number[]): number {
   return sorted[(sorted.length - 1) >> 1];
 }
 
+/** Whether a definition is a yard's building, on a plot with the yard. @see landmarks/yard */
+const yardDef = (def: StructureDef) => def.footprint.w >= YARD_WIDTH && YARD_DEFS.includes(def.id);
+/** The sides a yard's gate is tried on: the front of its plot first, then the back, then the plot turned to a road up either side. */
+const YARD_FACINGS: readonly Facing[] = ["S", "N", "E", "W"];
+/** Whether a yard set down at (ox, oy) facing `f` would have road at its gate. */
+function gateOpens(grid: Grid, def: StructureDef, ox: number, oy: number, f: Facing): boolean {
+  const gate = gateRoad({ x: ox, y: oy, ...yardPlot(def.footprint, f), facing: f });
+  return inBounds(grid, gate.x, gate.y) && grid.paved[idx(grid, gate.x, gate.y)] !== VOID;
+}
+
 export function validatePlacement(
   grid: Grid,
   def: StructureDef,
@@ -188,7 +203,40 @@ export function validatePlacement(
   facing?: Facing,
 ): PlacementCheck {
   if (placementOf(def).riverside) return validatePort(grid, def, ox, oy, rules, facing);
-  const { w, h } = def.footprint;
+  if (!yardDef(def)) return validateAt(grid, def, ox, oy, rules);
+  // THE YARD'S GATE OPENS ON A ROAD: its lorries drive out of it. The tile its gate is at, and no other. An
+  // upgrade keeps its place: the yard it has is the yard it had, facing as it faced. @see landmarks/yard
+  if (facing || rules.keepsGate) return validateAt(grid, def, ox, oy, rules, facing ?? "S", !!facing && gateOpens(grid, def, ox, oy, facing));
+  // IT FACES WHICHEVER SIDE HAS THE ROAD: the front of its plot first, then the back, then — the road running up its
+  // side — the whole plot turned to it. With no road at any gate it stands as it is drawn, and play refuses it.
+  const open = YARD_FACINGS.filter((f) => gateOpens(grid, def, ox, oy, f));
+  let first: PlacementCheck | null = null;
+  for (const f of open.includes("S") ? open : [...open, "S" as const]) {
+    const check = validateAt(grid, def, ox, oy, rules, f, open.includes(f));
+    if (check.ok) return check;
+    first ??= check;
+  }
+  // NEAR A ROAD IS ENOUGH, under the player's hand: the nearest plot that may stand with its gate on a road, a few
+  // tiles off at most, turned as that road needs.
+  if (rules.near && rules.needsRoad) {
+    const reach = Math.max(def.footprint.w, def.footprint.h);
+    const shifts: { dx: number; dy: number }[] = [];
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (dx || dy) shifts.push({ dx, dy });
+    shifts.sort((a, b) => a.dx * a.dx + a.dy * a.dy - (b.dx * b.dx + b.dy * b.dy));
+    for (const { dx, dy } of shifts) {
+      for (const f of YARD_FACINGS) {
+        if (!gateOpens(grid, def, ox + dx, oy + dy, f)) continue;
+        const check = validateAt(grid, def, ox + dx, oy + dy, rules, f, true);
+        if (check.ok) return check;
+      }
+    }
+  }
+  return first!;
+}
+
+/** A footprint judged where it is put. A yard's with its gate on side `yard` — its plot turned for a side — and whether that gate has its road. */
+function validateAt(grid: Grid, def: StructureDef, ox: number, oy: number, rules: PlaceRules, yard?: Facing, gated = false): PlacementCheck {
+  const { w, h } = yardPlot(def.footprint, yard);
   const at = { x: ox, y: oy, w, h };
   const cells = footprintCells(ox, oy, w, h);
   const verdicts = cells.map((c) => cellVerdict(grid, def, c.x, c.y, rules));
@@ -215,18 +263,12 @@ export function validatePlacement(
   if (rules.needsRoad && !placementOf(def).noFrontage && !cells.some((c) => inBounds(grid, c.x, c.y) && touchesRoad(grid, c.x, c.y))) {
     return whole("no road access");
   }
-  // THE YARD'S GATE OPENS ON A ROAD: its lorries drive out of it. The tile its gate is at, and no other. An
-  // upgrade keeps its place: the yard it has is the yard it had. @see landmarks/yard
-  // (To the front of its plot or to the back of it: the yard faces whichever has the road, the front first.)
-  let yardFaces: Facing | undefined;
-  if (!rules.keepsGate && def.footprint.w >= YARD_WIDTH && YARD_DEFS.includes(def.id)) {
-    const open = (f: Facing) => { const gate = gateRoad({ x: ox, y: oy, h: def.footprint.h, facing: f }); return inBounds(grid, gate.x, gate.y) && grid.paved[idx(grid, gate.x, gate.y)] !== VOID; };
-    yardFaces = open("S") ? "S" : open("N") ? "N" : undefined;
-    if (rules.needsRoad && !yardFaces) return whole("Yard gate needs a road");
-  }
+  if (yard && !rules.keepsGate && rules.needsRoad && !gated) return whole("Yard gate needs a road");
+  // (Said of one that faces anywhere but the front of its plot, with its road there or kept from before.)
+  const yardFaces = yard && yard !== "S" && (gated || rules.keepsGate) ? yard : undefined;
 
   // A SEWER IN REACH, for what makes slop. @see sewerInReach
-  if (rules.needsSewer && !sewerInReach(grid, def, ox, oy)) return whole("No manhole in reach");
+  if (rules.needsSewer && !sewerInReach(grid, def, ox, oy, at)) return whole("No manhole in reach");
 
   // NEAR A RIVER, likewise: some river tile within reach of the footprint.
   const near = placementOf(def).nearRiver;
@@ -238,7 +280,7 @@ export function validatePlacement(
   // Uneven ground is a property of the FOOTPRINT, so it can only be judged
   // here — and only matters when nothing is going to level it.
   if (!placementOf(def).autoFlatten && new Set(heights).size > 1) return whole("uneven ground");
-  return { ok: true, cells: verdicts, reason: null, reasons: [], groundHeight, at, ...(yardFaces === "N" ? { facing: yardFaces } : {}) };
+  return { ok: true, cells: verdicts, reason: null, reasons: [], groundHeight, at, ...(yardFaces ? { facing: yardFaces } : {}) };
 }
 
 /**
@@ -480,7 +522,9 @@ export function planUpgrade(
   // GROWN, a building keeps its place: it needs no sewer it didn't. @see needsSewer
   rules = { ...rules, needsSewer: false, keepsGate: true };
   if (!from || !to) return null;
-  const grow = Math.max(0, to.footprint.w - from.w), growV = Math.max(0, to.footprint.h - from.h);
+  // (A yard turned to a road up its side grows as it stands: turned.)
+  const faces = yardDef(to) ? from.facing : undefined, plot = yardPlot(to.footprint, faces);
+  const grow = Math.max(0, plot.w - from.w), growV = Math.max(0, plot.h - from.h);
   const old = footprintCells(from.x, from.y, from.w, from.h).filter((c) => inBounds(grid, c.x, c.y));
   // Judged as if the old footprint were empty, and put back exactly after.
   const held = old.map((c) => grid.structureAt[idx(grid, c.x, c.y)]);
@@ -493,7 +537,7 @@ export function planUpgrade(
     const at: [number, number][] = [];
     for (let dy = 0; dy <= growV; dy++) for (const dx of grow ? [0, grow, ...Array.from({ length: grow - 1 }, (_, k) => k + 1)] : [0]) at.push([from.x - dx, from.y - dy]);
     for (const [x, y] of at) {
-      const check = validatePlacement(grid, to, x, y, rules);
+      const check = validatePlacement(grid, to, x, y, rules, faces);
       const plan = { ...check, from, to, x, y };
       if (check.ok) return plan;
       first ??= plan;

@@ -15,8 +15,8 @@ import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { tanksOf } from "../slop/tanks";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
-import { createWaterField, setWaterEdge, stepWater, type WaterField } from "./field";
-import { layMain, mainLiveAt, mainReportsFor, planMain, runMains } from "./mains";
+import { createWaterField, depthAt, setWaterEdge, stepWater, type WaterField } from "./field";
+import { layMain, mainLiveAt, mainReportsFor, planMain, runMains, waterInMains } from "./mains";
 
 afterEach(resetCooling);
 
@@ -99,6 +99,31 @@ describe("the water in a main, a tile at a time", () => {
       expect(live.fill).toBeGreaterThan(0.95);
       expect(live.flow).toBeLessThan(0.04);
     }
+  });
+});
+
+describe("a branch laid off the middle of a running main", () => {
+  test("leaves the water in the pipe: none of it is put out on the ground along the run", () => {
+    const { g, f, dc, lay } = yard();
+    frames(g, f, 2);
+    lay();
+    tankFor(dc)!.capacity = 1e9;
+    frames(g, f, 600);
+    const nodes = () => pipeGraph(g).nodes.filter((n) => n.layer === "main").map((n) => n.cell % g.w).sort((a, b) => a - b).join(",");
+    const land = () => { let s = 0; for (let y = 0; y < 12; y++) for (let x = 5; x < g.w; x++) s += depthAt(f, x, y); return s; };
+    const before = nodes(), had = waterInMains(g);
+    expect(had).toBeGreaterThan(3);
+    expect(land()).toBe(0);
+    // A capped stub three tiles long off x = 11: every node of the run beyond it moves.
+    const wet = (x: number, y: number) => g.pool[idx(g, x, y)] > 0;
+    const stub = planMain(g, [0, 1, 2, 3].map((k) => ({ x: 11, y: Y + k })), wet, false);
+    if ("refused" in stub) throw new Error(stub.refused);
+    layMain(g, stub.cells);
+    expect(nodes()).not.toBe(before);
+    runMains(f, g, 1 / 60);
+    expect(land()).toBe(0);
+    // (But what one frame draws and delivers.)
+    expect(Math.abs(waterInMains(g) - had)).toBeLessThan(0.1);
   });
 });
 

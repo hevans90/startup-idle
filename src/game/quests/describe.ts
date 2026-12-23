@@ -6,6 +6,7 @@
  */
 import type { EffectRow } from "../skill-tree";
 import { useFounderStore } from "../../state/founder.store";
+import { TRAITS } from "../traits";
 import { AUTONOMY_TILES, autonomyShift, autonomyWallet } from "./effects";
 import type { Charter, Disposition, Effect, Objective } from "./types";
 
@@ -28,7 +29,8 @@ export function effectRow(e: Effect): EffectRow | null {
     case "districtCentre": return { label: "Its district moves to the block", tone: "bad" };
     case "takeoverStage": return { label: `It takes what is yours a stage ${e.shift < 0 ? "sooner" : "later"}`, tone: e.shift < 0 ? "bad" : "good" };
     case "meterMult": return { label: `The meter rises ${pct(e.mult)}`, tone: e.mult >= 1 ? "good" : "bad" };
-    case "leanTrait": return { label: `Leans it ${e.to}`, tone: "good" };
+    // (By its name, as everywhere else: a trait's own, a family's its id with a capital.)
+    case "leanTrait": return { label: `Leans it toward ${TRAITS.find((t) => t.id === e.to)?.name ?? e.to.charAt(0).toUpperCase() + e.to.slice(1)}`, tone: "good" };
     case "revealMachineNode": return { label: `A Machine node revealed early${e.discount > 0 ? `, ${Math.round(e.discount * 100)}% off` : ""}`, tone: "good" };
     case "floodMult": return { label: `Floods ${pct(e.mult)} as often`, tone: e.mult > 1 ? "bad" : "good" };
     case "agentCap": return { label: `Agents run at ${Math.round(e.share * 100)}% at most${e.unlessCooled ? " unless the Data Centre is cooled" : ""}`, tone: "bad" };

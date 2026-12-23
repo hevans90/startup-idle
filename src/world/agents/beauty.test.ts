@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 // Books first: chapters → finale → quest.store → books is a cycle. @see test-parallel
 import "../../game/quests/books";
 
+import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx, type Grid } from "../grid";
+import { createNetwork } from "../roads/network";
 import { streetsOf } from "../roads/streets";
 import { streetPropsOf } from "../render/street-props";
-import { BEAUTY_MOOD, beautyOf, levelFor } from "./beauty";
+import { structureDef } from "../structures/def";
+import { placeCommand } from "../structures/place";
+import { BEAUTY_MOOD, beautyOf, levelFor, liveBeauty } from "./beauty";
 import { moodsOf } from "./mood";
 import { WHY } from "./mood-rules";
 
@@ -64,5 +68,26 @@ describe("how fine a street is", () => {
     const three = kinds(10);
     expect(["table", "bunting"].every((k) => three.kinds.has(k as never))).toBe(true);
     expect(three.murals).toBe(5);
+  });
+
+  test("people moving in or out is no edit of the map, and the live levels are worked out again all the same", () => {
+    const g = createGrid(40, 10);
+    fillTerrain(g, 1);
+    for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 5)] = 1;
+    const h = createHistory(), d = structureDef("kit:intern.t0")!;
+    for (const x of [4, 7, 10]) commit(g, h, placeCommand(g, d, x, 5 - d.footprint.h)!);
+    const net = createNetwork(g), houses = [...g.structures.values()];
+    // Each need met from next door, and nobody in yet.
+    houses[0].shop = "takeaway"; houses[1].shop = "bar";
+    for (const s of houses) s.residents = 0;
+    const rev = g.rev;
+    expect(liveBeauty(g, net).home.size).toBe(0);
+    for (const s of houses) s.residents = 2;
+    expect(g.rev).toBe(rev);
+    expect([...liveBeauty(g, net).home.entries()]).toEqual(houses.map((s) => [s.id, 3]));
+    // And one that everybody has left is nobody's home again.
+    houses[2].residents = 0;
+    expect([...liveBeauty(g, net).home.keys()]).toEqual([houses[0].id, houses[1].id]);
+    expect(g.rev).toBe(rev);
   });
 });

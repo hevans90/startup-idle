@@ -10,6 +10,7 @@ import { setProcessorUse } from "../game/processors";
 import { resetGamePilot } from "../world/ai/pilot/game";
 import { resetCooling } from "../world/projects/cooling";
 import { resetPlanner } from "../world/ai/planner";
+import { resetAiRunner } from "../world/ai/ai-runner";
 import { useAgentsStore } from "../state/agents.store";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { useCalendarStore } from "../state/calendar.store";
@@ -26,7 +27,8 @@ import { useValuationStore } from "../state/valuation.store";
 import { useTutorialStore } from "../state/tutorial.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { retireRunSave } from "../world/io/world-save";
-import { runOver } from "../home/seals";
+import { forgetSeals } from "../home/seals";
+import { forgetRerolls } from "../game/term-sheets";
 
 /**
  * Resets a single RUN — everything that should start fresh when you get
@@ -57,6 +59,8 @@ export function resetRunStores(): void {
   resetGamePilot();
   resetCooling();
   resetPlanner();
+  // And its runner: the drones out, the takeovers announced, its clocks and its log were the last company's. @see resetAiRunner
+  resetAiRunner();
   // And its counter, if one was up: the buildings it names were the last map's. @see useCounterStore
   useCounterStore.getState().close();
   // A new company, a new map: the arc's block and site were the last one's. @see newCompany
@@ -99,6 +103,9 @@ export function resetAllGameStores(): void {
     discovered: [],
   });
   resetRunStores();
+  // And what the last game's AI was given and told, and the events switched off in it: a sale keeps these, a new game
+  // begins with its own. @see useSessionStore.reset
+  useSessionStore.setState({ aiShare: 0.2, aiFocus: "grow", mapEventsOff: false });
   // The model itself: no pilot, no skills, nothing assigned. @see useAgentsStore.newGeneration
   useAgentsStore.getState().newGeneration();
   useTrainingStore.getState().reset();
@@ -114,9 +121,12 @@ export function resetAllGameStores(): void {
   useLinkedOutStore.getState().reset();
   // And the calendar: a new game begins in the first year, its seasons running. @see useCalendarStore
   useCalendarStore.getState().reset();
-  // And what the run had of the seals: whether one was answered, what was owed for it, what It had yet to say of it.
-  // (The seals themselves are the machine's, and a new game does not put them back.) @see runOver
-  runOver();
+  // And the seals, all ten intact again: the count, what was held, what the last one left behind, what was owed and
+  // asked this run, and what the wall's achievements (cleared above) are read from. A sale and an Ascension keep
+  // them. @see forgetSeals
+  forgetSeals();
+  // And the sponsor rerolls paid for in a founding that this game replaces. @see forgetRerolls
+  forgetRerolls();
 }
 
 /**

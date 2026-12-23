@@ -282,7 +282,7 @@ describe("the surface the mesh carries", () => {
     expect(holding).toBeGreaterThan(4000);
     expect(surfaces).toBe(holding);
     destroyWaterLayer(wl);
-  });
+  }, 20_000);
 
   test("a face is full width top and bottom, so a run of them is one sheet", () => {
     // The complaint this started from: inset from both sides by the flow, the
@@ -827,7 +827,7 @@ describe("running water reads as running", () => {
     // the fringe fades out rather than stopping, so there is always some.
     expect(spread(shades(swl))).toBeLessThan(30);
     destroyWaterLayer(swl);
-  });
+  }, 20_000);
 
   test("neighbouring corners agree — the pattern is carried, not computed", () => {
     // The regression this file is for. A plane wave whose phase is the

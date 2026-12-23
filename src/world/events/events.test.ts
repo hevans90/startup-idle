@@ -8,7 +8,7 @@ import { FLOOD_MS, FLOOD_WARN_MS } from "./defs/flood";
 import { HACKATHON_MS, HACKATHON_SLOP, HACKATHON_SNUB } from "./defs/hackathon";
 import { DILIGENCE_MULT, TIDY_MOOD } from "./defs/diligence";
 import { DROUGHT_MS, RATION_MORALE, TRUCK_SECONDS } from "./defs/drought";
-import { HEAT_MS, PUMP_SECONDS } from "./defs/heatwave";
+import { HEAT_MS, PUMP_SECONDS, agentsThrottled } from "./defs/heatwave";
 import { CLEAN_MOOD, CLOSED_SECONDS, FINE_SECONDS } from "./defs/inspector";
 import { STRIKE_PAY } from "./defs/strike";
 import { OVERTIME_MS, OVERTIME_SECONDS, WORKS_MS } from "./defs/road-works";
@@ -85,6 +85,27 @@ describe("a river flood", () => {
     expect(evs[0]).toMatchObject({ phase: "over", outcome: "The river is gone." });
     expect(step(evs, town(1000 + OVER_SHOWN_MS + 1)).events).toEqual([]);
   });
+
+  test("with Map events switched off, one warned of is called off and its paid choice given back; one under way ends with its outcome", () => {
+    const v = (now: number, flooded = 0) => town(now, { river: { x: 0, y: 9 }, flooded, levee: { walls: 12, price: 480, build: () => {}, walled: false } });
+    const warned = start("river-flood", v(0)).map((e) => ({ ...e, chosen: "levee" }));
+    const off = stepEvents(warned, v(1000), EVENT_DEFS, true);
+    expect(off.events[0]).toMatchObject({ phase: "over", outcome: "Called off.", overAt: 1000 });
+    expect(off.refund).toBe(480);
+    expect(off.ended).toEqual([]);
+    expect(off.acts).toEqual([]);
+    // (Put away in its time, and given back once.)
+    expect(stepEvents(off.events, v(2000), EVENT_DEFS, true).refund).toBe(0);
+    expect(stepEvents(off.events, v(1000 + OVER_SHOWN_MS + 1), EVENT_DEFS, true).events).toEqual([]);
+
+    let live = step(start("river-flood", at(0)), at(FLOOD_WARN_MS)).events;
+    live = step(live, at(FLOOD_WARN_MS + 1000, 3)).events;
+    const ended = stepEvents(live, at(FLOOD_WARN_MS + 2000, 1), EVENT_DEFS, true);
+    expect(ended.events[0].phase).toBe("over");
+    expect(ended.events[0].outcome).toMatch(/3 buildings/);
+    expect(ended.ended.map((x) => x.event.id)).toEqual([live[0].id]);
+    expect(ended.refund).toBe(0);
+  });
 });
 
 describe("a convoy", () => {
@@ -126,6 +147,8 @@ describe("a convoy", () => {
       const ship = (chosen: string) => step(start("tall-ship", at(0)).map((e) => ({ ...e, chosen })), at(45_000)).ended[0].outcome.next;
       expect(ship("charter")).toEqual({ kind: "convoy", inMs: CHARTER_CONVOY_MS });
       expect(ship("wave")).toEqual({ kind: "tall-ship", inMs: SPONSOR_EVERY_MS });
+      // Chartered, it comes back on its rhythm as well as the convoy coming.
+      expect(step(start("tall-ship", at(0)).map((e) => ({ ...e, chosen: "charter" })), at(45_000)).ended[0].outcome.again).toEqual({ kind: "tall-ship", inMs: SPONSOR_EVERY_MS });
     } finally {
       useSessionStore.setState({ termSheet: was });
     }
@@ -252,6 +275,21 @@ describe("a heatwave", () => {
     evs = step(evs, at(50_000, 2)).events;
     expect(step(evs, at(45_000 + HEAT_MS, 0)).events[0].outcome).toMatch(/^2 overheated/);
   });
+
+  test("throttling the agents does not call it off: with nothing drinking, its drinkers are still looked for", () => {
+    const evs = step(start("heatwave", at(0)), at(45_000)).events;
+    expect(evs[0]).toMatchObject({ phase: "active", chosen: "throttle" });
+    expect(agentsThrottled(evs)).toBe(true);
+    // (What the scene hands on while they are throttled: the drinkers, though no tank asks for water.)
+    const on = step(evs, at(46_000)).events;
+    expect(on[0].phase).toBe("active");
+    expect(step(on, at(45_000 + HEAT_MS)).events[0].outcome).toBe("The agents are back on. It is over.");
+    // Not before it strikes, nor ridden out, nor once it is over; a blackout's load shed throttles likewise.
+    expect(agentsThrottled(start("heatwave", at(0)).map((e) => ({ ...e, chosen: "throttle" })))).toBe(false);
+    expect(agentsThrottled(evs.map((e) => ({ ...e, chosen: "ride" })))).toBe(false);
+    expect(agentsThrottled(step(on, at(45_000 + HEAT_MS)).events)).toBe(false);
+    expect(agentsThrottled([{ kind: "blackout", phase: "active", chosen: "shed" }])).toBe(true);
+  });
 });
 
 describe("a drought", () => {
@@ -277,6 +315,21 @@ describe("a drought", () => {
     const over = step(evs, at(60_000 + DROUGHT_MS));
     expect(over.events[0].outcome).toContain(`−${RATION_MORALE} morale`);
     expect(over.ended[0].outcome.then).toBeDefined();
+  });
+
+  test("trucked water called off is given back for the time not had: all of it before it strikes, a quarter with a quarter left", () => {
+    const price = 100 * TRUCK_SECONDS * (DROUGHT_MS / 60_000);
+    const paid = start("drought", at(0)).map((e) => ({ ...e, chosen: "truck" }));
+    // Still warned of, nothing delivered: the whole price.
+    expect(step(paid, town(1000)).refund).toBe(price);
+    // Under way, and nothing left to water with a quarter of it to run: a quarter back, not the lot.
+    const live = step(paid, at(60_000)).events;
+    expect(live[0].phase).toBe("active");
+    const off = step(live, town(60_000 + DROUGHT_MS * 0.75));
+    expect(off.events[0].phase).toBe("over");
+    expect(off.refund).toBeCloseTo(price / 4, 6);
+    // At its very end, nothing.
+    expect(step(live, town(60_000 + DROUGHT_MS)).refund).toBe(0);
   });
 });
 
@@ -397,7 +450,7 @@ describe("a viral post", () => {
 });
 
 describe("a tenants' strike", () => {
-  const at = (now: number, gift = true) => town(now, { unhappy: { x: 3, y: 3, homes: [5, 6, 7], who: "intern", gift: () => gift } });
+  const at = (now: number, gift = true, room = true) => town(now, { unhappy: { x: 3, y: 3, homes: [5, 6, 7], who: "intern", cafe: 900, room, gift: () => gift } });
 
   test("on a street of unhappy homes, ignored unanswered", () => {
     expect(startEvent(EVENT_DEFS.tenants, town(0), 1)).toBeNull();
@@ -407,6 +460,21 @@ describe("a tenants' strike", () => {
     expect(evs[0].choices.find((c) => c.id === "ignore")?.cost).toContain(`×${IGNORE_WORK}`);
     const over = step(step(evs, at(45_000)).events, at(46_000));
     expect(over.events[0]).toMatchObject({ chosen: "ignore" });
+  });
+
+  test("a café is not sold where none can be built; and one paid for that cannot be built after all is given back", () => {
+    expect(start("tenants", at(0))[0].choices.find((c) => c.id === "cafe")).toMatchObject({ price: 900 });
+    expect(start("tenants", at(0))[0].choices.find((c) => c.id === "cafe")?.unavailable).toBeUndefined();
+    expect(start("tenants", at(0, true, false))[0].choices.find((c) => c.id === "cafe")?.unavailable).toBe("No home there with room for one");
+    // Paid for with room, built: nothing back.
+    const paid = step(start("tenants", at(0)).map((e) => ({ ...e, chosen: "cafe" })), at(45_000)).events;
+    const built = step(paid, at(46_000)).ended[0].outcome;
+    expect(built.text).toBe("A café on their street: they are back.");
+    expect(built.money).toBeUndefined();
+    // The room gone before it ends: the price back, and said.
+    const none = step(paid, at(46_000, false, false)).ended[0].outcome;
+    expect(none.text).toMatch(/^No café could be built/);
+    expect(none.money).toBe(900);
   });
 });
 

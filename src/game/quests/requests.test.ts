@@ -38,9 +38,26 @@ describe("the requests", () => {
     }
   });
 
-  test("an option that says nothing changes has no effect but what it is remembered by", () => {
+  test("an option that says nothing changes has no effect but what it is remembered by, and moves the AI nowhere", () => {
     for (const r of REQUESTS) for (const o of r.options) {
-      if (o.says === "Nothing changes.") expect(o.effects.filter((e: Effect) => e.kind !== "flag")).toEqual([]);
+      if (!/nothing changes/i.test(o.says)) continue;
+      expect(o.effects.filter((e: Effect) => e.kind !== "flag")).toEqual([]);
+      expect(Object.values(o.axis).filter((n) => n !== 0)).toEqual([]);
+    }
+    // (A refusal moves it, and says which way.)
+    const said = (id: string, k: number) => REQUESTS.find((r) => r.id === id)!.options[k];
+    for (const r of REQUESTS) for (const o of r.options) {
+      if (o.effects.some((e: Effect) => e.kind !== "flag") || o.objective) continue;
+      if (o.axis.autonomy === -1) expect(o.says).toBe(said("backup", 1).says);
+      if (o.axis.machine) expect(o.says).toMatch(o.axis.machine > 0 ? /toward its machines\.$/ : /toward your people\.$/);
+    }
+  });
+
+  test("a lean is said by the trait's or the family's name, never its id", () => {
+    expect(effectRows([{ kind: "leanTrait", to: "hr", n: 2 }])[0].label).toBe("Leans it toward HR");
+    expect(effectRows([{ kind: "leanTrait", to: "shepherd", n: 3 }])[0].label).toBe("Leans it toward Shepherd");
+    for (const r of REQUESTS) for (const o of r.options) for (const row of effectRows([...o.effects, ...(o.success ?? []), ...(o.failure ?? [])])) {
+      if (row.label.startsWith("Leans it")) expect(row.label).toMatch(/^Leans it toward [A-Z]/);
     }
   });
 

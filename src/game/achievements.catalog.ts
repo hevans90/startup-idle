@@ -21,11 +21,11 @@ export type AchievementContext = {
   allocatedNodes: number;
   /** Sum of all board mandate levels. */
   totalMandateLevels: number;
-  /** Number of vape shop upgrades purchased. */
+  /** Number of vape shop upgrades purchased: every one that has ever been full, drained since or not. */
   juiceUpgradeCount: number;
   /** Exit count per founder id. */
   founderExitCounts: Record<string, number>;
-  /** The most the wall on the home screen has ever been down, of ten: the menu's own, which no reset clears and putting the wall back does not lower. @see wallRecord */
+  /** The most the wall on the home screen has ever been down, of ten: the menu's own, which a sale and an Ascension keep, putting the wall back does not lower, and only a game wiped clears. @see wallRecord, forgetWall */
   wallBreaches: number;
   /** Times the wall has been put back with the old code. */
   wallReseals: number;
@@ -346,7 +346,8 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
   {
     id: "singularity_breach",
     name: "Containment breach",
-    description: "The company's AI becomes a Manager (60%).",
+    // (With the Machine's Hard Takeoff the Overseer begins here, and the Manager never comes. @see HARD_TAKEOFF_AT)
+    description: "The company's AI becomes a Manager, or the Overseer under Hard Takeoff (60%).",
     juiceReward: 70,
     check: (c) => c.aiSingularity >= 60,
   },

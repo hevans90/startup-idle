@@ -27,7 +27,7 @@ export const createLeaders = (): Leaders => ({ seats: [], at: new Map() });
 
 /**
  * A LEADER'S NUMBER, for their mover's job and their tag: theirs for good, whoever
- * else comes or goes — not their place in the list, which moves when another is removed.
+ * else comes or goes â€” not their place in the list, which moves when another is removed.
  */
 const numbers = new Map<string, number>();
 export function leaderNo(id: string): number {

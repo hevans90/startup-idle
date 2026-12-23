@@ -26,6 +26,8 @@ type CalendarState = {
    * Seasons off — a load is never paused, and the calendar runs again from it. @see installPauseClocks
    */
   paused: boolean;
+  /** Where the clock stood as a pause stopped it (`at`), and when (`wall`): not saved. @see catchUp */
+  pausedFrom: { at: number; wall: number } | null;
   /**
    * TIME AWAY: the calendar as it stood when the player was last seen, moved on by the time credited for being
    * away (the economy's, capped), and running from now — not by the whole of a long absence.
@@ -36,6 +38,9 @@ type CalendarState = {
   /** A NEW GAME: the first year, from its start, and running — unless a year is asked for in the address. */
   reset: (wall?: number) => void;
 };
+
+/** Whether Seasons is on: the player's setting, which a pause's stop of the clock leaves as it was. @see CalendarState.paused */
+export const seasonsOn = (s: Pick<CalendarState, "at" | "paused">): boolean => s.at !== null || s.paused;
 
 /** `?year=0.6` holds the calendar there, for a look at a season. */
 const ASKED = typeof location !== "undefined" ? new URLSearchParams(location.search).get("year") : null;
@@ -55,16 +60,25 @@ export const useCalendarStore = create<CalendarState>()(
       },
       setRunning: (on, wall = Date.now()) => {
         const t = get().real(wall);
-        set({ t0: t, at: on ? wall : null, paused: false });
+        set({ t0: t, at: on ? wall : null, paused: false, pausedFrom: null });
       },
       paused: false,
+      pausedFrom: null,
       catchUp: (lastSeen, creditedMs, wall = Date.now()) => {
-        const { t0, at } = get();
+        const { t0, at, paused, pausedFrom } = get();
+        // STOPPED FOR A PAUSE, not switched off (a tip up before the time away is worked out): credited all the
+        // same, and still stopped. What the pause counted of the absence, by the wall clock, is taken back for it.
+        if (at === null && paused) {
+          const counted = pausedFrom ? Math.max(0, pausedFrom.wall - pausedFrom.at) : 0;
+          const ran = pausedFrom ? Math.max(0, Math.min(lastSeen, pausedFrom.wall) - pausedFrom.at) : 0;
+          set({ t0: t0 + (ran + Math.max(0, creditedMs) - counted) / (YEAR_SECONDS * 1000), pausedFrom: null });
+          return;
+        }
         if (at === null) return;
         set({ t0: t0 + (Math.max(0, lastSeen - at) + Math.max(0, creditedMs)) / (YEAR_SECONDS * 1000), at: wall });
       },
       setYear: (t, wall = Date.now()) => set((s) => ({ t0: t, at: s.at === null ? null : wall })),
-      reset: (wall = Date.now()) => set(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null, paused: false } : { t0: 0, at: wall, paused: false }),
+      reset: (wall = Date.now()) => set(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null, paused: false, pausedFrom: null } : { t0: 0, at: wall, paused: false, pausedFrom: null }),
     }),
     {
       name: "calendar",

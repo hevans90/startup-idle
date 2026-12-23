@@ -7,7 +7,7 @@
 import { canAcquire } from "../../game/acquisition";
 import { awaitingArrival, housedBy, housingResidents } from "../../game/housing";
 import { PROJECTS, featureGateOpen, projectForStructure } from "../../game/projects";
-import type { TipState } from "../../game/tutorial/tips";
+import { mapReading, type TipState } from "../../game/tutorial/tips";
 import { useAiSingularityStore, stageOf, aiAwake } from "../../state/ai-singularity.store";
 import { useCalendarStore } from "../../state/calendar.store";
 import { useFounderStore } from "../../state/founder.store";
@@ -27,6 +27,7 @@ import { hotAgents } from "../projects/cooling";
 import { builtProjects, ruledOut, sitesOf } from "../projects/works";
 import { structureDef } from "../structures/def";
 import { weatherAt } from "../weather";
+import { loadLifted } from "../load-progress";
 import { gateUnlocksNow } from "./gates";
 import { lateralsOf } from "../sewers/flow";
 
@@ -89,7 +90,11 @@ export function tutorialSnapshot(): TipState {
   return {
     on: onScreen(),
     run,
-    map: run && w.playing && !w.mapHidden,
+    // THE MAP UP: its loading screen lifted and its camera there, not its component mounted. @see mapReading
+    ...mapReading({
+      run, playing: w.playing, hidden: w.mapHidden, lifted: loadLifted(),
+      camera: !!w.viewport && !w.viewport.destroyed, still: !!document.querySelector("[data-map-still]"),
+    }),
     tool: w.tool,
     owned, built, sites, ready, lots, services, offices, worstCommute,
     upgrades: useUpgradeStore.getState().availableUpgrades.length,

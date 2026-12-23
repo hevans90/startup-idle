@@ -22,7 +22,7 @@ import {
 import type { Place } from "../agents/roads";
 import { setOff, type Mover, type Town } from "../agents/town";
 import type { Grid, Structure } from "../grid";
-import { YARD_BAY, YARD_DEFS, YARD_GATE, YARD_PARKING, hasYard } from "../landmarks/yard";
+import { YARD_BAY, YARD_DEFS, YARD_GATE, YARD_PARKING, hasYard, inYard, yardOutward } from "../landmarks/yard";
 import { ghost, startLeg, stepLegs, type LegPoint } from "./legs";
 
 /** Lorries a yard keeps, by what the building has grown to; and what each truck the equity tree adds, adds to it. */
@@ -64,9 +64,9 @@ export function fleetSize(g: Grid): number {
 /** How high a yard stands over the ground its building is on, half steps: its plinth. */
 const levelOf = (s: Structure) => (s.def === "garage" ? 0.15 : 0.3);
 /** A place in a yard, on the map: plot tiles — across, and from the back to the front — as the yard faces. */
-export const inYardAt = (s: Structure, u: number, v: number) => ({ x: s.x - 0.5 + u, y: s.y - 0.5 + (s.facing === "N" ? s.h - v : v) });
+export const inYardAt = (s: Structure, u: number, v: number) => { const p = inYard({ u, v }, s); return { x: s.x - 0.5 + p.u, y: s.y - 0.5 + p.v }; };
 /** The way a lorry faces stood nose to the gate. */
-const outward = (s: Structure) => (s.facing === "N" ? -Math.PI / 2 : Math.PI / 2);
+const outward = (s: Structure) => yardOutward(s);
 /** A lorry's bay: under the shed, nose out. Those past the shed's bays stand behind the others, further in. */
 function bayOf(s: Structure, k: number) {
   const bays = YARD_PARKING[s.def] ?? [{ u: 4.3, v: 0.5 }], b = bays[k % bays.length];

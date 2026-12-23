@@ -25,6 +25,7 @@ import { codeLine, hash } from "../molecules/code-hex";
 import { TALK_CPS, Text } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { DecisionCard } from "./decision-card";
+import { useKeysKept } from "../molecules/keys-kept";
 
 /** How far the bars close in, as a share of the screen's height. */
 const BAR = 0.11;
@@ -61,6 +62,8 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   const flash = useRef<HTMLDivElement>(null);
   const shut = useRef<number | null>(null);
   const [bars, setBars] = useState(false);
+  // (A figure pressed at it is not a tool taken on the map underneath. @see useKeysKept)
+  useKeysKept();
 
   // THE BARS CLOSE IN, a frame after it mounts.
   useEffect(() => {
@@ -78,7 +81,8 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
       const now = performance.now(), t = now / 1000, tick = Math.floor(t * 20);
       const arriving = Math.max(0, 1 - (now - born) / 1000 / ARRIVE_S);
       const closing = shut.current === null ? 0 : Math.min(1, (now - shut.current) / CLOSE_MS);
-      if (scan.current) scan.current.style.transform = `translateY(${((t * 0.25) % 1) * 110 - 5}vh)`;
+      // (Calm: no band rolls down, as in the Ascension's film.)
+      if (scan.current) { scan.current.style.display = calm ? "none" : ""; scan.current.style.transform = `translateY(${((t * 0.25) % 1) * 110 - 5}vh)`; }
       if (flash.current) flash.current.style.opacity = calm ? "0" : String(closing > 0 ? 0.7 * Math.sin(Math.PI * Math.min(1, closing * 1.6)) : 0.35 * arriving);
       const level = calm ? 0 : 0.05 + 1.1 * arriving + 1.4 * closing;
       const cut = tick + Math.floor(hash(tick) * 3);

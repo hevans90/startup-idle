@@ -93,19 +93,30 @@ export function pinnedBeauty(g: Grid, streets: Streets, b: Beauty, levelAt: (x: 
   return { street, tile, home, homes: b.homes };
 }
 
-let memo: { g: Grid | null; key: string; cover: Coverage | null; pin: ((x: number, y: number) => number) | null; value: Beauty | null } = { g: null, key: "", cover: null, pin: null, value: null };
+let memo: { g: Grid | null; key: string; lived: string; cover: Coverage | null; pin: ((x: number, y: number) => number) | null; value: Beauty | null } = { g: null, key: "", lived: "", cover: null, pin: null, value: null };
 
-/** Every street's level on this map now, worked out again when the map or what is met has changed. */
+/**
+ * WHICH HOMES HAVE ANYBODY IN, as a key: a street's level is of those, and somebody moving in or out is no edit of
+ * the map. @see beautyOf, arrivals
+ */
+function livedKey(g: Grid): string {
+  let a = 0, b = 0;
+  for (const s of g.structures.values()) if (housedBy(s.def) && residentsIn(s) > 0) { a++; b = (Math.imul(b, 31) + s.id) | 0; }
+  return `${a}:${b}`;
+}
+
+/** Every street's level on this map now, worked out again when the map, who lives on it or what is met has changed. */
 export function liveBeauty(g: Grid, net: Network): Beauty {
   // (While the map's new lanes are being built, the levels it had: the streets' looks wait for them too. @see deferLanes)
   // (By what the town is read from, not by the map's every edit. @see townKey)
   const key = townKey(g);
   if (memo.g === g && memo.value && memo.key !== key && lanesSettling(g)) return memo.value;
   const cover = liveCoverage(g, net);
-  if (memo.g !== g || memo.key !== key || memo.cover !== cover || memo.pin !== pinned || !memo.value) {
+  const lived = livedKey(g);
+  if (memo.g !== g || memo.key !== key || memo.lived !== lived || memo.cover !== cover || memo.pin !== pinned || !memo.value) {
     const streets = streetsOf(g);
     const b = beautyOf(g, streets, doorsOf(g, net), (s) => fullyServed(s, cover));
-    memo = { g, key, cover, pin: pinned, value: pinned ? pinnedBeauty(g, streets, b, pinned) : b };
+    memo = { g, key, lived, cover, pin: pinned, value: pinned ? pinnedBeauty(g, streets, b, pinned) : b };
   }
   return memo.value!;
 }

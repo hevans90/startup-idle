@@ -26,7 +26,7 @@ import { TERRAIN_NAMES } from "../terrain-names";
 import { COVER, MATURE, vegAll, vegAt } from "../vegetation/fields";
 import { FARM, claimFields, fell, plant } from "../vegetation/tend";
 import { floodReach } from "../events/flood-reach";
-import { dairy, harvestMilk } from "../farms/oat-milk";
+import { dairy, dairyOn, harvestMilk } from "../farms/oat-milk";
 import { FLOODED } from "../events/flood";
 import { RAMP, packRamp, type RampDir } from "../iso";
 import {
@@ -1330,7 +1330,8 @@ export function buildHarvest(g: Grid, material: number) {
   const farm = place(FARM, 30, ROAD - 2);
   place("cafe", 16, ROAD + 1);
   place("cafe", 35, ROAD - 1);
-  if (farm) { claimFields(g, palette, farm); harvestMilk(dairy, farm.id, 30); }
+  // (Its milk on this map: kept when the map is loaded. @see dairyOn)
+  if (farm) { claimFields(g, palette, farm); dairyOn(g); harvestMilk(dairy, farm.id, 30); }
   edited(g);
 }
 

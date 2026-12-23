@@ -101,6 +101,18 @@ describe("the arc", () => {
     expect(q().said).toEqual(["Thirsty still."]);
   });
 
+  test("a \"build one\" still running at a sale counts from the new map's buildings, not the old map's", () => {
+    useQuestStore.setState({ objective: { kind: "request", id: "park", option: 0, spec: { kind: "buildBy", def: "park", window: 300, says: "A park opens" }, elapsed: 0, progress: 0, held: 0 } });
+    step({ counts: { park: 3 } });
+    expect(q().objective?.baseline).toBe(3);
+    // Sold: a new map, with none.
+    q().newCompany();
+    step({ counts: {} });
+    expect(q().objective?.baseline).toBe(0);
+    step({ counts: { park: 1 } });
+    expect(q().objective).toBeNull();
+  });
+
   test("time away moves nothing: no window spent, nothing fired", () => {
     step({ meter: 25 });
     answer("ledger", 1);

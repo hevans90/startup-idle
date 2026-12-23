@@ -155,18 +155,6 @@ describe("keys", () => {
   });
 });
 
-describe("a highway", () => {
-  // Four cells wide, a side road off its far kerb at x = 20, another crossing it whole at x = 40 (lights).
-  grid(60, 24, [
-    ...[8, 9, 10, 11].flatMap((y) => row(y, 0, 59)),
-    ...col(20, 12, 23),
-    ...col(40, 0, 23).filter(([, y]) => y < 8 || y > 11),
-  ]);
-
-
-
-});
-
 describe("a road tile's variant", () => {
   test("a fitting or wear keeps its own; plain road is one of four, so most of a road shares a handful of textures", () => {
     for (let d = 0; d < WORN; d++) expect(variantOf(d)).toBe(d);
@@ -174,19 +162,6 @@ describe("a road tile's variant", () => {
     expect(plain.size).toBe(4);
     for (const v of plain) expect(v).toBeGreaterThanOrEqual(PLAIN);
   });
-});
-
-describe("speed roundels", () => {
-});
-
-describe("a wide road at a junction", () => {
-
-});
-
-describe("between two junctions close together", () => {
-});
-
-describe("a wide road meeting a wide road", () => {
 });
 
 describe("the paint and the traffic agree", () => {
@@ -206,14 +181,6 @@ describe("the paint and the traffic agree", () => {
       }
     }
   });
-});
-
-describe("a wide road ending at another: the head of a T", () => {
-  // Three cells wide along y 10-12, into a two-cell road down x 30-31.
-  const cells: [number, number][] = [...col(30, 0, 23), ...col(31, 0, 23)];
-  for (let x = 0; x < 30; x++) for (const y of [10, 11, 12]) cells.push([x, y]);
-  grid(40, 24, cells);
-
 });
 
 describe("a wide road that jogs a cell sideways", () => {

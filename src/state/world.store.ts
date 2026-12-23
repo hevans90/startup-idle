@@ -27,6 +27,8 @@ import { createTown, type Town } from "../world/agents/town";
 import { createArrivals, settleHousing, type Arrivals } from "../world/agents/arrivals";
 import { createEvolution, serviceOf, type Evolution } from "../world/agents/services";
 import { createTownServices, giftShop, type TownServices } from "../world/agents/town-services";
+import { closuresOn } from "../world/events/closures";
+import { farmsOn } from "../world/farms/ledger";
 import type { ServiceId } from "../world/agents/needs";
 import { ladderOf, startLadder } from "../world/agents/unlocks";
 import type { GameEvent } from "../world/events/events";
@@ -1139,6 +1141,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if (!ev || ev.phase === "over") return;
     // A CHOICE PAID FOR IS KEPT: nobody gets their money back by changing their mind.
     if (ev.choices.find((c) => c.id === ev.chosen)?.price) return;
+    // AND ONE THAT HAS BEEN DONE, free or not: what it did on the map stays done, so the other is not had as well. @see ChoiceDef.act
+    if (ev.acted !== undefined && ev.acted === ev.chosen) return;
     if (ev.choices.find((c) => c.id === choice)?.unavailable) return;
     const price = ev.choices.find((c) => c.id === choice)?.price;
     if (price) {
@@ -1382,6 +1386,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     resetTrade();
     evolution = createEvolution();
     townServices = createTownServices();
+    // And what is kept by a building's number — a strike, a farm's milk and its last pay — is this map's only. @see closuresOn, farmsOn
+    closuresOn(grid); farmsOn(grid);
     // The services it has unlocked: as saved, or caught up on the first step. @see startLadder
     if (!ladderOf(grid)) startLadder(grid);
     setWaterEdge(water, get().openEdge);          // a new field, the same world
@@ -1608,7 +1614,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const open = strokeCells(st.grid, { ...s0, brush: "line" }).filter((c) => structureAt(st.grid, c.x, c.y) < 0 && st.grid.paved[c.y * st.grid.w + c.x] === VOID_MATERIAL);
       const f = fellingFor(st.grid, st.palette, open);
       if (f) {
-        if (!canAfford(fellCost(f.trees))) { set({ stroke: null, notice: { text: `Not enough money to clear ${f.trees} trees: ${formatCurrency(fellCost(f.trees).toNumber())}`, at: Date.now() } }); return; }
+        if (!canAfford(fellCost(f.trees))) { set({ stroke: null, notice: { text: `Not enough money to clear ${f.trees} tree${f.trees === 1 ? "" : "s"}: ${formatCurrency(fellCost(f.trees).toNumber())}`, at: Date.now() } }); return; }
         payFelling(st.grid, st.palette, f, undefined, false);
         set({ stroke: null });
         return;
@@ -1839,7 +1845,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // THE TREES IN ITS WAY, on new tiles: felled as it is ordered or laid, at a price. @see payFelling
       const roadFell = st.playing && s0.tool === "paintRoad" && !aiActing() ? fellingFor(st.grid, st.palette, cells.filter((c) => st.grid.paved[c.y * st.grid.w + c.x] === VOID_MATERIAL)) : null;
       if (roadFell && !canAfford(fellCost(roadFell.trees))) {
-        set({ stroke: null, notice: { text: `Not enough money to clear ${roadFell.trees} trees: ${formatCurrency(fellCost(roadFell.trees).toNumber())}`, at: Date.now() } });
+        set({ stroke: null, notice: { text: `Not enough money to clear ${roadFell.trees} tree${roadFell.trees === 1 ? "" : "s"}: ${formatCurrency(fellCost(roadFell.trees).toNumber())}`, at: Date.now() } });
         return;
       }
       // IN THE GAME A ROAD IS ORDERED, not laid: a job along the line, built over time and opened a length at a
@@ -1980,7 +1986,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         return;
       }
       const siteRules = {
-        ...(st.playing ? playRules(st.grid) : {}),
+        ...(st.playing ? { ...playRules(st.grid), near: true } : {}),
         ...(water && (structureDef(project.structure)?.placement?.riverside || structureDef(project.structure)?.placement?.nearRiver)
           ? { rivers: mapRiver(st.grid, tileDepthOf(water.columns)) } : {}),
       };
@@ -2009,13 +2015,14 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // editor has to stay able to author a building anywhere. @see PlaceRules
     // CLICKING A BUILDING THAT HAS A NEXT TIER upgrades it, whatever is
     // selected: a seaport grows into the next seaport where it stands. @see upgradeCommand
+    // (A click, not a dragged row of lots or wall crossing it: there the cell is taken, as any other building's. @see lotLine)
     const under = structureAt(st.grid, c.x, c.y);
-    const upgrade = !demolishing && under >= 0
+    const upgrade = !demolishing && !batching && under >= 0
       ? structureDef(structureDef(st.grid.structures.get(under)?.def ?? "")?.upgradesTo ?? "")
       : null;
     const target = upgrade ?? def;
     const rules = {
-      ...(st.playing ? playRules(st.grid) : {}),
+      ...(st.playing ? { ...playRules(st.grid), near: true } : {}),
       // THE RIVERS AS THEY STAND, for a building that must be on a bank. A
       // fact about the building, so the editor obeys it too. @see riverside
       ...(water && (target?.placement?.riverside || target?.placement?.nearRiver)
@@ -2218,6 +2225,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     resetTrade();
     evolution = createEvolution();
     townServices = createTownServices();
+    // And what is kept by a building's number — a strike, a farm's milk and its last pay — is this map's only. @see closuresOn, farmsOn
+    closuresOn(grid); farmsOn(grid);
     // The services it has unlocked: as saved, or caught up on the first step. @see startLadder
     if (!ladderOf(grid)) startLadder(grid);
     // The file's boats, on the file's water. @see restoreFleet

@@ -45,6 +45,13 @@ export type Dairy = {
 export const newDairy = (): Dairy => ({ silo: new Map(), stock: new Map(), from: new Map(), vans: new Map(), wait: 0 });
 /** The session's. */
 export const dairy: Dairy = newDairy();
+/** The map its silos, stock and vans are on: another map — its farms and cafés numbered from one again — starts with none. */
+let dairyGrid: Grid | null = null;
+export function dairyOn(g: Grid): void {
+  if (dairyGrid === g) return;
+  dairyGrid = g;
+  dairy.silo.clear(); dairy.stock.clear(); dairy.from.clear(); dairy.vans.clear(); dairy.wait = 0;
+}
 
 /** A harvest's units into a farm's silo, up to its cap. Returns what went in. */
 export function harvestMilk(D: Dairy, farm: number, units: number): number {

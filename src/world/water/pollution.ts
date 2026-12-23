@@ -41,7 +41,8 @@ export function pollutionOf(columns: ColumnField): Pollution {
 /**
  * A tile's water in the open (the lowest storey): its mean depth, the mean
  * surface of its wet columns, and how fouled it is — its columns' strengths,
- * weighed by how much each holds.
+ * weighed by how much each holds. Where there is ice its water is the ice and what is parked under a sheet too:
+ * the same water, and as fouled. @see ColumnField.under
  */
 function tileWater(c: ColumnField, x: number, y: number): { depth: number; surface: number; foul: number } {
   let d = 0, s = 0, n = 0, wet = 0, m = 0;
@@ -50,7 +51,7 @@ function tileWater(c: ColumnField, x: number, y: number): { depth: number; surfa
     for (let dx = 0; dx < COLUMNS_PER_TILE; dx++) {
       const cx = cx0 + dx, cy = cy0 + dy;
       if (cx >= c.nx || cy >= c.ny) continue;
-      const i = cy * c.nx + cx, depth = c.depth[i];
+      const i = cy * c.nx + cx, depth = c.iced ? c.depth[i] + c.ice[i] + c.under[i] : c.depth[i];
       d += depth;
       m += depth * c.foul[i];
       n++;
@@ -209,7 +210,7 @@ export function setFoul(field: WaterField, x: number, y: number, strength: numbe
       const cx = x * COLUMNS_PER_TILE + dx, cy = y * COLUMNS_PER_TILE + dy;
       if (cx >= c.nx || cy >= c.ny) continue;
       const i = cy * c.nx + cx;
-      if (c.depth[i] > c.params.dryDepth) c.foul[i] = strength;
+      if ((c.iced ? c.depth[i] + c.ice[i] + c.under[i] : c.depth[i]) > c.params.dryDepth) c.foul[i] = strength;
     }
   }
   if (strength > 0) c.fouled = true;

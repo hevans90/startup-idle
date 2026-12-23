@@ -146,6 +146,23 @@ describe("the AI's streets", () => {
     expect(perform(next!)).toBe(true);
   });
 
+  test("the open end of a street still being built is not a road nobody was using", () => {
+    suburb(6, []);
+    useWorldStore.setState({ roadWorks: true });
+    expect(perform({ kind: "road", from: { x: 11, y: 7 }, to: { x: 11, y: 14 }, why: "" })).toBe(true);
+    const s = useWorldStore.getState;
+    // Its first length open, the rest to come: tile four ends the street as it stands, with nothing beside it.
+    for (let k = 0; k < 4000 && (s().grid.roadJobs[0]?.opened ?? 8) < 4; k++) s().stepRoadWorks(0.25);
+    const g = s().grid;
+    expect(g.roadJobs[0].opened).toBe(4);
+    expect(g.paved[idx(g, 11, 10)]).not.toBe(0);
+    expect(g.paved[idx(g, 11, 11)]).toBe(0);
+    for (let k = 0; k < 50; k++) {
+      const a = chooseAction(g, "manager", () => k / 50, only("lift"));
+      if (a?.kind === "lift") expect(a.at).not.toEqual({ x: 11, y: 10 });
+    }
+  });
+
   test("a street that ends at a building's wall is not an end to extend", () => {
     const g = suburb(7, [[11, 8]]);
     expect(chooseAction(g, "manager", () => 0, only("road"))).toBeNull();

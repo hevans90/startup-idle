@@ -353,6 +353,8 @@ export const AcquisitionTab = () => {
           offer={paid}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
+            // SOLD: the dialog goes with the word — no Cancel left to press while the page dissolves. @see triggerSell
+            setConfirming(false);
             triggerSell(() => performAcquisition());
           }}
         />

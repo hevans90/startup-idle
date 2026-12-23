@@ -69,7 +69,7 @@ import type { Renderer } from "pixi.js";
 import { BindGroup } from "pixi.js";
 import { nappeStepsAt } from "./render/nappe";
 import { extend, useApplication, useTick } from "@pixi/react";
-import { isPaused } from "../state/pause.store";
+import { heldNow, isPaused, playNow } from "../state/pause.store";
 import {
   Container, Graphics, RenderTexture, UPDATE_PRIORITY,
   type FederatedPointerEvent,
@@ -112,7 +112,7 @@ import { skipHiddenGroups } from "./render/skip-hidden-groups";
 import { meshRanges } from "./render/mesh-range";
 import { stripWrites } from "./render/strip-writes";
 import { LOOK_SECONDS, SOAK_SECONDS, createStranded, findStranded, soakStranded, strandedAt, type Stranded } from "./water/stranded";
-import { useCalendarStore } from "../state/calendar.store";
+import { seasonsOn, useCalendarStore } from "../state/calendar.store";
 import { CLIFF, SURFACE_FINE, cornersHeld, drawnSampler, restCorners, withCorners } from "./render/drawn";
 import { groundMode } from "./render/ground-mode";
 import { buildPaved, createPavedLayer, dressPaved, evictUnused, lodPaved, refreshLooks, snowPaved, ploughPaved, syncPaved, type PavedLayer } from "./render/paved";
@@ -218,7 +218,7 @@ const solverDue = () => heldDevice() !== null && deviceLost() === null && useWor
  * by heat, greyed out by the inspector — so the causes look apart even
  * without their glows. @see damage, conditionsOf
  */
-const DAMAGED_TINT: Record<DamageCause, number> = { flood: 0x9a8466, heat: 0xe0a080, closed: 0xa4a8ae, fire: 0x6a5c55, power: 0x707888, quake: 0xb8a690 };
+const DAMAGED_TINT: Record<DamageCause, number> = { flood: 0x9a8466, heat: 0xe0a080, closed: 0xa4a8ae, fire: 0x6a5c55, power: 0x707888, quake: 0xb8a690, dayoff: 0xa4a8ae };
 import { createBuildCursor, type BuildCursor, type Tilt, type Validator } from "./edit/cursor";
 import { gradeStroke } from "./roads/grade";
 import { createBoatLayer, type BoatLayer } from "./boats/boats-render";
@@ -275,7 +275,8 @@ import { HEIGHT_UNIT, HH, HW, bandOf, cellToWorld, pickCell, worldToCellF } from
 import { pourAt, stepWater, syncGround } from "./water/field";
 import { applyPinned, runPerfScene } from "./debug/perf-scene";
 import { allTanks, hoseFor, onMains, setHeat, stepCooling, tankFor, wateredShare } from "./projects/cooling";
-import { HEAT_THIRST, OVERHEAT_SHARE } from "./events/defs/heatwave";
+import { HEAT_THIRST, OVERHEAT_SHARE, agentsThrottled } from "./events/defs/heatwave";
+import { giftRoom } from "./agents/town-services";
 import { CLEAN_RECORD } from "./events/defs/inspector";
 import { removeConditions } from "../game/conditions";
 import { digReservoir, siteFor } from "./ai/reservoir";
@@ -2412,6 +2413,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      // (A dialog or the wiki up over the map keeps its keys: the pipe waits behind it.)
+      if (document.querySelector('[aria-modal="true"]')) return;
       const st = useWorldStore.getState(), s0 = st.stroke;
       if (!s0 || !st.playing || (s0.tool !== "pipe" && s0.tool !== "sewer")) return;
       if (ev.key === "Escape" && s0.pins) { ev.stopPropagation(); st.cancelStroke(); }
@@ -2814,6 +2817,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const cutaway = useRef(createCutaway());
   const cutFull = useRef(new Map<number, Rect>());
   const cutOutline = useRef<Graphics | null>(null);
+  /** Buildings a scene put away while they were down: the next scene draws them standing. */
+  const cutWasDown = useRef<number[]>([]);
   /** Where a building is drawn, in the overlay's space — its full height if it is down. */
   const cutBounds = useCallback((id: number): Rect | null => {
     const full = cutFull.current.get(id);
@@ -2883,14 +2888,23 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     g.zIndex = 994;
     ov.addChild(g);
     cutOutline.current = g;
-    const cut = cutaway.current, full = cutFull.current;
+    const cut = cutaway.current, full = cutFull.current, wasDown = cutWasDown.current;
+    // (What the scene before this one left down was built anew with one floor, where only the water's field or the
+    // scale changed under the same map: drawn standing again, since nothing remembers it is down.)
+    const sl = slRef.current, bl = blRef.current;
+    for (const id of wasDown.splice(0)) {
+      const m = sl?.mounted.get(id), def = m && structureDef(m.s.def);
+      if (!m || !def || !bl) continue;
+      if (def.render.kind === "tiles") m.renderer.update(m.handle, m.s, def, { bands: bl, grid: useWorldStore.getState().grid, scale });
+      else for (const p of partsOf(m.handle)) p.alpha = 1;
+    }
     return () => {
-      for (const id of cut.clear()) setCollapsed(id, false);
+      for (const id of cut.clear()) { setCollapsed(id, false); wasDown.push(id); }
       full.clear();
       g.parent?.removeChild(g); g.destroy();
       cutOutline.current = null;
     };
-  }, [grid, sceneEpoch]);
+  }, [grid, sceneEpoch, scale]);
 
   useEffect(() => {
     const cur = cursorRef.current;
@@ -2949,7 +2963,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // The same rules the click will be held to, frontage too under play rules.
       const rules = {
         ...(rivers ? { rivers } : {}),
-        ...(useWorldStore.getState().playing ? playRules(grid) : {}),
+        ...(useWorldStore.getState().playing ? { ...playRules(grid), near: true } : {}),
       };
       // OVER A BUILDING WITH A NEXT TIER, the click upgrades it, so the cursor
       // shows what it would grow into instead. @see planUpgrade
@@ -3703,7 +3717,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               }
               return best;
             })();
-            const thirsty = [...allTanks().values()].some((t) => t.demand > 0);
+            // (Throttled for an event, nothing drinks: its drinkers are still there to be thirsty when the agents are back on. @see agentsThrottled)
+            const thirsty = agentsThrottled(st.events) || [...allTanks().values()].some((t) => t.demand > 0);
             // THE OFFICES, for the inspector: the one with the most spilled by it. @see INSPECTOR
             const office = (() => {
               const tanks = tanksOf(st.grid);
@@ -3807,7 +3822,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               } : null,
               offices: office ? {
                 x: office.s.x, y: office.s.y, id: office.s.id, dirty: office.dirty,
-                close: (id: number, seconds: number) => closeFor(st.grid, id, seconds),
+                close: (id: number, seconds: number, cause?: "closed" | "dayoff") => closeFor(st.grid, id, seconds, cause),
               } : null,
               junction: junctionAt.current.at,
               // A JOINT AND A MANHOLE to break. @see BURST_MAIN, SEWER_BACKUP
@@ -3833,7 +3848,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               viral: viralCard ? { card: viralCard, name: cultureCard(viralCard).name, slotted: deck.slotted.length } : null,
               unhappy: worstHome && street.length >= STRIKE_HOMES ? {
                 x: worstHome.x, y: worstHome.y, homes: street.map((s) => s.id), who: housedBy(worstHome.def)!.id,
-                cafe: buildCost("cafe")?.toNumber() ?? 0,
+                cafe: buildCost("cafe")?.toNumber() ?? 0, room: giftRoom(st.grid, street.map((s) => s.id)),
                 gift: () => useWorldStore.getState().giftShop("cafe", { x: worstHome.x, y: worstHome.y }, street.map((s) => s.id)),
               } : null,
               datacentre: dcBuilt && useAgentsStore.getState().agents > 0 ? { x: dcBuilt.x, y: dcBuilt.y, policy: deckOpen && aiCardsLeft } : null,
@@ -3872,7 +3887,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             };
             setTownView(view);
             const on = !useSessionStore.getState().mapEventsOff;
-            const stepped = on ? stepEvents(st.events, view, EVENT_DEFS) : { events: [], ended: [], acts: [], refund: 0 };
+            // (Switched off: what is live is wound up, its refund and its ending with it. @see stepEvents)
+            const stepped = stepEvents(st.events, view, EVENT_DEFS, !on);
             let next = stepped.events;
             // THE DIRECTOR: one drawn, if one is due. (`__eventNow`, in development: that one, now.) @see pickEvent
             const live = next.some((e) => e.phase !== "over");
@@ -3899,6 +3915,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               // (A wildfire, maybe, where the dry has left a wood that would catch — and nothing else is to come. @see fireAfterDry)
               const after = outcome.next ?? fireAfterDry(event.kind, view, Math.random());
               if (after) queueFollowUp(director.current, after.kind, view.now, after.inMs);
+              if (outcome.again) queueFollowUp(director.current, outcome.again.kind, view.now, outcome.again.inMs);
               outcome.then?.();
               if (event.kind === "river-flood") evacuees.current.clear();
               if (event.kind === "heatwave") overheated.current.clear();
@@ -3966,7 +3983,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           setHeat(heatwave ? HEAT_THIRST : groundMode() === "smooth" ? Math.round(coolingThirst(useCalendarStore.getState().real()) * 20) / 20 : 1, heatwave?.chosen === "pumps" || (!!drought && drought.chosen !== "dig"));
           // A BLACKOUT whose load is shed throttles the agents just the same. @see BLACKOUT
           const blackout = st.events.find((e) => e.kind === "blackout" && e.phase === "active");
-          setThrottled(heatwave?.chosen === "throttle" || blackout?.chosen === "shed");
+          setThrottled(agentsThrottled(st.events));
           // SAT OUT: its district shut, as it was when it struck, till the power is back. @see closeFor
           if (blackout?.chosen === "wait" && blackout.endsAt !== undefined) {
             if (blackoutIds.current?.event !== blackout.id) {
@@ -4003,7 +4020,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // A FIRE LET BURN, halfway through: caught by what is next to it
           // without water, once. @see FIRE_SPREAD, spreadTargets
           const fire = st.events.find((e) => e.kind === "fire" && e.phase === "active");
-          if (fire?.chosen === "burn" && fire.endsAt !== undefined && fireAt.current && !fireAt.current.spread && Date.now() >= fire.endsAt - FIRE_MS / 2) {
+          if (fire?.chosen === "burn" && fire.endsAt !== undefined && fireAt.current && !fireAt.current.spread && heldNow() >= fire.endsAt - FIRE_MS / 2) {
             const watered = (id: number) => { const t = tankFor(id); return !!t && t.share >= OVERHEAT_SHARE; };
             fireAt.current.spread = spreadTargets(st.grid, fireAt.current.id, watered, FIRE_SPREAD);
           }
@@ -4017,7 +4034,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           if (flood && !floodBase.current && field) floodBase.current = floodBaseline(field, st.grid);
           if (flood) floodShield.current = flood.chosen === "sandbags" || flood.chosen === "evacuate" ? flood.chosen : null;
           // A DROUGHT: the river let down to nothing at its head. @see droughtDrop
-          const rise = flood?.phase === "active" && flood.endsAt !== undefined ? riseAt((Date.now() - (flood.endsAt - FLOOD_MS)) / 1000, floodPeak(st.grid))
+          const rise = flood?.phase === "active" && flood.endsAt !== undefined ? riseAt((heldNow() - (flood.endsAt - FLOOD_MS)) / 1000, floodPeak(st.grid))
             : drought ? -droughtDrop(st.grid) : 0;
           if (field && rise !== floodRise.current) {
             floodRise.current = rise;
@@ -4083,11 +4100,13 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             if (memos.length) st.setAiReport(memos.map((m) => m.text));
           }
           for (const a of [...away, ...stepAi(runner, st.grid, aiNow, dt, at)]) {
+            // SAID ALREADY, what it did while away: in the report, not again as a memo, nor heard. @see setAiReport
+            const live = !away.includes(a);
             // A TAKEOVER is announced, and the Lattice begun. @see planner "repurpose", latticeFor
             // Every takeover said when it is done, a house as well as an office. @see planner "convert"
-            if (a.kind === "convert" || (a.kind === "place" && a.def === "lattice")) st.pushAiMemo(a.why);
+            if (live && (a.kind === "convert" || (a.kind === "place" && a.def === "lattice"))) st.pushAiMemo(a.why);
             // THE LATTICE BEGUN, heard. @see lattice
-            if (a.kind === "place" && a.def === "lattice") sfx("transmission");
+            if (live && a.kind === "place" && a.def === "lattice") sfx("transmission");
             // What it put up, for an objective waiting on it. @see noteAiBuilt
             if (a.kind === "place") useQuestStore.getState().noteAiBuilt(a.def);
             // THE LATTICE BEGUN: its form, where the AI stands now, kept. @see latticeForm
@@ -4293,7 +4312,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       }
       if (vpNow) {
         vpNow.x -= shake.current.x; vpNow.y -= shake.current.y;
-        const q = st.playing ? st.events.find((e) => e.kind === "earthquake" && e.phase === "active") : undefined;
+        const q = st.playing && !isPaused() ? st.events.find((e) => e.kind === "earthquake" && e.phase === "active") : undefined;
         const left = q?.endsAt !== undefined ? Math.max(0, (q.endsAt - Date.now()) / QUAKE_MS) : 0;
         const amp = useGlobalSettingsStore.getState().motion === "calm" ? 0 : 9 * left;
         shake.current = { x: (Math.random() * 2 - 1) * amp, y: (Math.random() * 2 - 1) * amp * 0.6 };
@@ -4406,6 +4425,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       {
         const st = useWorldStore.getState(), field = st.getWaterField();
         if (field && st.grid.w * st.grid.h) {
+          // (By the game's own clock: a pause soaks nothing away. @see playNow)
+          const now = playNow();
           let S = strandedRef.current;
           if (!S || S.of.w !== st.grid.w || S.of.h !== st.grid.h) S = strandedRef.current = { s: createStranded(st.grid), of: st.grid, lookAt: now, soakAt: now };
           const held = !!floodBase.current || (field.inflowRise ?? 0) < 0;
@@ -4429,7 +4450,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           e();
         }
         // WEAR where the town goes, from a sample of where it is now. @see vegetation/wear
-        if (st.playing && now - wearAtRef.current > 2000) { wearAtRef.current = now; wearFrom(st.grid, st.palette, getTown().movers); }
+        if (st.playing && !isPaused() && now - wearAtRef.current > 2000) { wearAtRef.current = now; wearFrom(st.grid, st.palette, getTown().movers); }
         // THE WEATHER: what lies, from the calendar; and every half second its runoff into the water, by where the
         // land drains — that worked out again as the map or its water changes. @see world/weather, water/rain
         const tCal = useCalendarStore.getState().now(), R = rainRef.current;
@@ -4504,9 +4525,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         });
         if (V.changed.size) { if (tlRef.current?.ground) canopyGround(tlRef.current.ground, st.grid, st.palette, V.changed); for (const i of V.changed) grownRef.current.add(i); V.changed.clear(); }
         // (Seasons off: the year held, but the farms still cut, a season at a time. @see reapSeason)
-        const OS = offSeasonRef.current;
-        if (useCalendarStore.getState().at !== null || !st.playing || !OS.at) OS.at = now;
-        else if (now - OS.at >= (YEAR_SECONDS * 1000) / 4) { OS.at = now; reapSeason(st.grid, (OS.k++ % 4) as 0 | 1 | 2 | 3); }
+        // (Off, not stopped for a pause; and counted by the game's own clock, which a pause holds. @see seasonsOn, playNow)
+        const OS = offSeasonRef.current, played = playNow();
+        if (seasonsOn(useCalendarStore.getState()) || !st.playing || !OS.at) OS.at = played;
+        else if (played - OS.at >= (YEAR_SECONDS * 1000) / 4) { OS.at = played; reapSeason(st.grid, (OS.k++ % 4) as 0 | 1 | 2 | 3); }
         // THE HARVEST, paid as the fields are cut: each farm for its own fields, rising off it. @see game/vegetation-cost
         if (V.harvest.size) {
           for (const [id, fields] of V.harvest) {

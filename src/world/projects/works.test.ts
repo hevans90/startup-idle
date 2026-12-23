@@ -497,6 +497,16 @@ describe("what a contractor builds", () => {
     expect(wallet.money).toBeCloseTo(3800, 6);
   });
 
+  test("a site waiting for its drone is nobody's in the time away: not built, and no load bought", () => {
+    const { g, site } = ordered("lab", 1200);
+    site.build!.drone = { from: { x: 0, y: 0 }, to: { x: site.x, y: site.y }, t: 1, fly: 14 };
+    const before = { ...site.build! };
+    const wallet = { money: 5000 };
+    expect(catchUpWorks(g, {}, (n) => (wallet.money >= n ? ((wallet.money -= n), true) : false), 3600 * 1000)).toEqual([]);
+    expect(site.build).toEqual(before);
+    expect(wallet.money).toBe(5000);
+  });
+
   test("everything a contractor builds has a look to be drawn going up", () => {
     // (The project renderer's, from a model; but a port's is its own, which draws its quay going up.)
     for (const def of Object.keys(CONTRACTS)) { expect(structureDef(def), def).toBeDefined(); expect(structureDef(def)!.render, def).toEqual({ kind: "custom", rendererId: def === "seaport" ? "seaport" : "project" }); }

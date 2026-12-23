@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { COUNTERSIGNS_FROM, handOff } from "../game/founding-hold";
 import { IT_SPONSOR, itOffers, sponsorOf, stakeOffered, type Sponsor } from "../game/sponsors";
-import { termSheet, termSheetsFor } from "../game/term-sheets";
+import { forgetRerolls, noteReroll, rerollsPaid, termSheet, termSheetsFor } from "../game/term-sheets";
 import { usePrestigeStore } from "../state/prestige.store";
 import { Button, Label, Text, Tile } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
@@ -35,12 +35,6 @@ type Props = {
 /** How long the signatures take to write in — the document scrolled to them first — before the company is founded, ms. */
 const SIGN_MS = 2200;
 
-/**
- * THE REROLLS PAID FOR, by the land's seed: the Exit is spent for good, so the draw it bought is still the one on
- * offer when this step is gone back from and come to again.
- */
-const REROLLED = new Map<number, number>();
-
 const pct = (k: number) => `${Math.round(k * 100)}%`;
 const goalOf = (id: string) => termSheet(id)?.goal ?? "";
 
@@ -48,14 +42,15 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
   // FOUR SPONSORS, five with Founder Worship; a different draw for each reroll, paid for with an Exit. @see PrestigeModifiers.termSheets
   const offered = usePrestigeStore((p) => p.modifiers.termSheets);
   const exits = usePrestigeStore((p) => p.exits);
-  const [rerolls, setRerolls] = useState(() => REROLLED.get(seed) ?? 0);
+  const [rerolls, setRerolls] = useState(() => rerollsPaid(seed));
   const sheets = useMemo(() => termSheetsFor(seed, offered, rerolls), [seed, offered, rerolls]);
   const [picked, setPicked] = useState(sheets[0].id);
   const [signing, setSigning] = useState(false);
   const { calm } = useConsoleMotion();
   const reroll = () => {
     if (signing || !usePrestigeStore.getState().spendExit()) return;
-    REROLLED.set(seed, rerolls + 1);
+    // (Kept while this founding lasts, so Back does not lose what the Exit bought. @see rerollsPaid)
+    noteReroll(seed);
     setPicked(termSheetsFor(seed, offered, rerolls + 1)[0].id);
     setRerolls(rerolls + 1);
   };
@@ -63,13 +58,15 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
   // IT OFFERS TOO, from two seals; and as the sheet is signed, it has a line of its own before the company loads.
   const broken = useSeals(), its = itOffers(broken) ? sponsorOf(IT_SPONSOR) : null;
   const [leaving, setLeaving] = useState(false);
+  // (Signed: the rerolls were this company's, and the next one on the same land starts from the land's own draw.)
+  const signed = () => { forgetRerolls(); onSign(picked); };
   const sign = () => {
     if (signing) return;
     setSigning(true);
-    window.setTimeout(() => { if (!calm && handOff(broken)) setLeaving(true); else onSign(picked); }, calm ? 0 : SIGN_MS);
+    window.setTimeout(() => { if (!calm && handOff(broken)) setLeaving(true); else signed(); }, calm ? 0 : SIGN_MS);
   };
-  const founded = useRef(() => onSign(picked));
-  founded.current = () => onSign(picked);
+  const founded = useRef(signed);
+  founded.current = signed;
   const [gone] = useState(() => () => founded.current());
 
   return (

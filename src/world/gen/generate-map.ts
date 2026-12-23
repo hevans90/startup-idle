@@ -57,6 +57,39 @@ const PATCH = 9;
  */
 const JITTER = 3;
 
+/**
+ * Tiles the same two lines wander by, in POSITION.
+ *
+ * `JITTER` is in height, so it moves a line only as far as the ground takes to
+ * climb that much: many tiles on a plain, and a fraction of one on a slope —
+ * where the line was the contour again, one ruled row across the hillside with
+ * the wood ending on it. So the height is read a few tiles off, by a slow drift
+ * and a quicker one over it, and the line strays as far on a bank as on a flat.
+ * On level ground the drift reads the same height and changes nothing.
+ */
+const DRIFT = [
+  { patch: 7, tiles: 5 },
+  { patch: 3, tiles: 2.5 },
+] as const;
+
+/**
+ * The height a cell's material is judged by: its own ground, read `DRIFT` off.
+ * A pure function of the seed and the place. Off the map, or over a hole in it,
+ * the cell's own height stands.
+ */
+function driftedHeight(g: Grid, seed: number, x: number, y: number): number {
+  let dx = 0, dy = 0;
+  for (let k = 0; k < DRIFT.length; k++) {
+    const { patch, tiles } = DRIFT[k];
+    dx += (valueNoise(seed ^ (0xd1f7 + k * 0x9e37), x / patch, y / patch) - 0.5) * 2 * tiles;
+    dy += (valueNoise(seed ^ (0x51ed + k * 0x9e37), x / patch, y / patch) - 0.5) * 2 * tiles;
+  }
+  const sx = Math.max(0, Math.min(g.w - 1, Math.round(x + dx)));
+  const sy = Math.max(0, Math.min(g.h - 1, Math.round(y + dy)));
+  const j = idx(g, sx, sy);
+  return g.terrain[j] === 0 ? g.height[idx(g, x, y)] : g.height[j];
+}
+
 /** The result, so a caller can tell a good map from one worth rerolling. */
 export type GenReport = {
   seed: number;
@@ -268,8 +301,9 @@ export function paintGround(
     for (let x = 0; x < g.w; x++) {
       const i = idx(g, x, y);
       if (g.terrain[i] === 0) continue;                     // void stays void
-      const h = g.height[i];
-      // The lines wander, or they are CONTOURS. @see JITTER
+      // The lines wander, in place and in height, or they are CONTOURS.
+      // @see DRIFT, JITTER
+      const h = driftedHeight(g, seed, x, y);
       const wander = (valueNoise(seed ^ 0x5eed, x / PATCH, y / PATCH) - 0.5) * 2 * JITTER;
 
       g.terrain[i] =

@@ -552,3 +552,55 @@ describe("a drowned outfall on a sewer with an inlet too", () => {
     expect(out / 10).toBeLessThanOrEqual(most * 1.001);
   });
 });
+
+describe("a manhole put into the middle of a trunk", () => {
+  test("leaves the slop standing in the pipe where it is: none of it comes up in the street", () => {
+    const g = createGrid(40, 6);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 40; x++) setHeight(g, x, y, 4);
+    const east = (["N", "E", "S", "W"] as const).find((s) => NEIGHBOUR[s][0] === 1 && NEIGHBOUR[s][1] === 0)!;
+    const west = ({ N: "S", S: "N", E: "W", W: "E" } as const)[east];
+    for (let x = 2; x <= 34; x++) g.sewer[idx(g, x, 2)] |= (x > 2 ? DIR[west] : 0) | (x < 34 ? DIR[east] : 0);
+    g.sewerFit[idx(g, 2, 2)] = SEWER_FIT.outfall;
+    g.sewerFit[idx(g, 34, 2)] = SEWER_FIT.node;
+    g.sewer[idx(g, 34, 2)] |= SEWER_GRATE;
+    edited(g);
+    // Storm water going through it, let out at the outfall, till it stands as full as it runs.
+    const h = hooks({ standing: () => 5, drain: (_x, _y, depth) => ({ depth, strength: 1 }) });
+    for (let k = 0; k < 600; k++) stepSewers(g, new Map(), 1 / 30, h);
+    const held = slopInSewers(g);
+    expect(held).toBeGreaterThan(4);
+    // A manhole at x = 13: every spacing node beyond it moves a tile (14, 18, … become 17, 21, …).
+    g.sewerFit[idx(g, 13, 2)] = SEWER_FIT.node;
+    edited(g);
+    h.out.clear();
+    stepSewers(g, new Map(), 1e-9, { ...h, standing: () => 0 });
+    expect(sewerFillAt(g, idx(g, 14, 2))).toBeNull();
+    expect(sewerFillAt(g, idx(g, 17, 2))).toBeGreaterThan(0.5);
+    // Nothing anywhere but at the outfall, and all of it still in the pipe (but what that one moment let out).
+    expect([...h.out.keys()].filter((k) => k !== 2 * 100 + 2)).toEqual([]);
+    expect(slopInSewers(g)).toBeCloseTo(held, 4);
+  });
+
+  test("and a trunk dug up still puts what stood in it out on the ground", () => {
+    const g = createGrid(40, 6);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 40; x++) setHeight(g, x, y, 4);
+    const east = (["N", "E", "S", "W"] as const).find((s) => NEIGHBOUR[s][0] === 1 && NEIGHBOUR[s][1] === 0)!;
+    const west = ({ N: "S", S: "N", E: "W", W: "E" } as const)[east];
+    for (let x = 2; x <= 34; x++) g.sewer[idx(g, x, 2)] |= (x > 2 ? DIR[west] : 0) | (x < 34 ? DIR[east] : 0);
+    g.sewerFit[idx(g, 2, 2)] = SEWER_FIT.outfall;
+    g.sewerFit[idx(g, 34, 2)] = SEWER_FIT.node;
+    g.sewer[idx(g, 34, 2)] |= SEWER_GRATE;
+    edited(g);
+    const h = hooks({ standing: () => 5, drain: (_x, _y, depth) => ({ depth, strength: 1 }) });
+    for (let k = 0; k < 600; k++) stepSewers(g, new Map(), 1 / 30, h);
+    const held = slopInSewers(g);
+    for (let x = 2; x <= 34; x++) { g.sewer[idx(g, x, 2)] = 0; g.sewerFit[idx(g, x, 2)] = 0; }
+    edited(g);
+    h.out.clear();
+    stepSewers(g, new Map(), 1 / 30, { ...h, standing: () => 0 });
+    expect([...h.out.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(held, 6);
+    expect(slopInSewers(g)).toBe(0);
+  });
+});

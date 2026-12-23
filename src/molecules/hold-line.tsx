@@ -366,7 +366,9 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
               {TOOLS.map((t) => {
                 const picked = pick === t.kind, none = t.kind === "wall" ? s.firewalls <= 0 : s.charge < COST[t.kind];
                 return (
-                  <button key={t.kind} type="button" role="radio" aria-checked={picked} data-tool={t.kind} title={t.help} onClick={() => setPick(t.kind)}
+                  <button key={t.kind} type="button" role="radio" aria-checked={picked} data-tool={t.kind} title={t.help}
+                    // (Picked with the pointer, the keys go back to the board: Enter and Space place, and do not press this again.)
+                    onClick={(e) => { setPick(t.kind); if (e.detail > 0) box.current?.focus({ preventScroll: true }); }}
                     className={twMerge("flex cursor-pointer items-center gap-2 border px-2 py-1.5 text-left hover:bg-white/10", picked ? "border-white bg-white/10" : "border-white/20", none && "opacity-45")}>
                     <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted">{t.key}</kbd>
                     {icons[t.kind]}

@@ -222,7 +222,8 @@ export type Slider = {
  * nothing can be built on.
  */
 export const GEN_SLIDERS: readonly Slider[] = [
-  // SIXTEEN TO A HUNDRED AND TWENTY-EIGHT, both ends measured.
+  // SIXTEEN TO TWO HUNDRED AND FIFTY-SIX. The top is the biggest land a company is founded on (@see FOUNDING_SIZES):
+  // a size kept with a land has to come back through `withDefaults` as it went in. What follows was measured at 128.
   //
   // Sixteen is the smallest that still fits a street with its margins and a
   // buildable side either way. A hundred and twenty-eight is 16,384 cells and
@@ -236,7 +237,7 @@ export const GEN_SLIDERS: readonly Slider[] = [
   // (@see quadList). The second was a `RangeError` at boot that looked like it
   // scaled with the band count — it does not. It happens at 64² too, on a
   // fresh load, and has nothing to do with the size of the map.
-  { key: "size", label: "tiles", min: 16, max: 128, step: 16, group: "map",
+  { key: "size", label: "tiles", min: 16, max: 256, step: 16, group: "map",
     hint: "tiles across the map, both ways — applied by generate" },
   { key: "relief", label: "relief", min: 0, max: 48, step: 2, group: "land",
     hint: "half steps between the highest ground and the lowest" },
@@ -289,6 +290,11 @@ export const GEN_SLIDERS: readonly Slider[] = [
   { key: "woodSize", label: "wood size", min: 2, max: 20, step: 1, group: "cover",
     hint: "tiles across one stand — bigger is fewer, larger woods" },
 ];
+
+/** The sizes a company is founded on, tiles across, the smallest first — which is the one offered to begin with. @see MapSetup */
+export const FOUNDING_SIZES = [96, 128, 192, 256] as const;
+/** The founding size nearest one kept from before these were the sizes (48, 64, a thousand); the smallest for anything that is no number. */
+export const foundingSize = (n: number): number => FOUNDING_SIZES.reduce<number>((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best), FOUNDING_SIZES[0]);
 
 /** Fill in whatever a caller left out, and keep every value inside its slider. */
 export function withDefaults(p?: Partial<GenParams>): GenParams {

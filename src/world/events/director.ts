@@ -17,6 +17,8 @@ export type Director = {
   last: EventKind | null;
   /** A follow-up due, and when (ms since the epoch): it comes then, ahead of the gap. @see Outcome.next */
   next?: { kind: EventKind; at: number } | null;
+  /** The follow-ups waiting behind that one, soonest first: one queued does not put out another. @see queueFollowUp */
+  more?: { kind: EventKind; at: number }[];
 };
 
 /** People hired, every kind summed, before any event comes. */
@@ -29,7 +31,7 @@ export const GAP: readonly [number, number] = [15 * 60, 25 * 60];
 export const AGAIN = 0.25;
 
 export function createDirector(saved?: Partial<Director> | null): Director {
-  return { gap: typeof saved?.gap === "number" ? saved.gap : null, last: saved?.last ?? null, next: saved?.next ?? null };
+  return { gap: typeof saved?.gap === "number" ? saved.gap : null, last: saved?.last ?? null, next: saved?.next ?? null, ...(Array.isArray(saved?.more) && saved.more.length ? { more: [...saved.more] } : {}) };
 }
 
 /** `dt` seconds of play; the clock is started once there are `headcount` enough. */
@@ -46,14 +48,37 @@ export const OPPORTUNITIES: readonly EventKind[] = ["convoy", "hackathon", "offe
 
 /** A follow-up due now, and nothing under way: its kind, once it can come. Null without. @see Outcome.next */
 export function dueFollowUp(d: Director, v: TownView, defs: readonly EventDef[], live: boolean): EventDef | null {
-  if (!d.next || live || v.now < d.next.at) return null;
-  const def = defs.find((x) => x.kind === d.next!.kind);
-  return def?.where(v) ? def : null;
+  // (The one before it come and gone: the soonest of those waiting is the one due.)
+  if (!d.next && d.more?.length) waiting(d, d.more);
+  if (!d.next || live) return null;
+  // THE SOONEST THAT CAN COME: one due that cannot come yet does not hold up those behind it. It is put first, for
+  // whoever starts it to clear.
+  const all = [d.next, ...(d.more ?? [])];
+  for (const q of all) {
+    if (v.now < q.at) continue;
+    const def = defs.find((x) => x.kind === q.kind);
+    if (!def?.where(v)) continue;
+    if (q !== d.next) waiting(d, [q, ...all.filter((x) => x !== q)]);
+    return def;
+  }
+  return null;
 }
 
-/** A follow-up queued, to come `inMs` from `now`. */
+/**
+ * A follow-up queued, to come `inMs` from `now`. BEHIND OR AHEAD OF WHAT IS QUEUED ALREADY, by when each is due, and
+ * in place of one of its own kind: a sponsor's event coming back is not lost to an inspector's return queued after it.
+ */
 export function queueFollowUp(d: Director, kind: EventKind, now: number, inMs: number): void {
-  d.next = { kind, at: now + inMs };
+  const all = [...(d.next ? [d.next] : []), ...(d.more ?? [])].filter((q) => q.kind !== kind);
+  all.push({ kind, at: now + inMs });
+  all.sort((a, b) => a.at - b.at);
+  waiting(d, all);
+}
+/** The follow-ups a director has waiting, set: the first of them next, the rest behind it. */
+function waiting(d: Director, all: readonly { kind: EventKind; at: number }[]): void {
+  d.next = all[0] ?? null;
+  if (all.length > 1) d.more = all.slice(1);
+  else delete d.more;
 }
 
 /**

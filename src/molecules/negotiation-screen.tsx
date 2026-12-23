@@ -32,6 +32,7 @@ import { talkOwed, talkSettled } from "../game/breach-talk-now";
 import { sealAftermath } from "../home/seals";
 import { GlitchOut } from "./ascension-glitch-out";
 import { ItCutsIn } from "./it-cuts-in";
+import { useKeysKept } from "./keys-kept";
 import { AnswerRow, Dial, NatureSays, TrustBar, WeightsChange, endingColour, type Point } from "./negotiation-parts";
 
 /** The endings an Ascension closes on; any other a talk names ascends plainly. @see ascend */
@@ -253,6 +254,8 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   // LATER: put away, the AI waiting. Esc does it too.
   const later = () => { useTalkStore.getState().close(); useAscensionUiStore.getState().later(); };
   const [burning, setBurning] = useState(false);
+  // (A figure pressed at it is not a tool taken on the map underneath. @see useKeysKept)
+  useKeysKept();
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !burning) later(); };
     window.addEventListener("keydown", key);

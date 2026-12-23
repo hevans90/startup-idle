@@ -131,7 +131,7 @@ export function playDemo(steps: readonly Step[], draw: (h: Hand) => void): () =>
   // WHAT IT MAY CHANGE, as it was.
   const w0 = useWorldStore.getState();
   const was = {
-    shot: vp() ? shotOf(vp()!) : null,
+    shot: null as Shot | null,
     mood: w0.moodOverlay, earnings: w0.earningsOverlay, water: w0.waterOverlay, sewer: w0.sewerView, labels: w0.labels,
     tab: useGlobalSettingsStore.getState().sidebarTab as SidebarTab,
     landmarks: useSessionStore.getState().projectsOpen,
@@ -182,6 +182,9 @@ export function playDemo(steps: readonly Step[], draw: (h: Hand) => void): () =>
   };
 
   const run = async (s: Step): Promise<boolean> => {
+    // THE CAMERA AS IT WAS, read once there is one — before any step moves it — so it can be put back.
+    const cam = vp();
+    if (!was.shot && cam && !cam.destroyed) was.shot = shotOf(cam);
     switch (s.do) {
       case "move": {
         const p = resolve(s.to);

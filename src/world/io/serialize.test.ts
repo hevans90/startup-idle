@@ -36,6 +36,15 @@ function sample(w = 12, h = 9) {
 }
 
 describe("round trip", () => {
+  test("a demolition under way keeps its number to itself: the next job ordered after a load takes a new one", () => {
+    const g = sample();
+    g.razeJobs.push({ id: 1, structure: 7, x: 2, y: 2, t: 0, need: 20, at: 0 }, { id: 2, structure: 8, x: 6, y: 2, t: 0, need: 20, at: 0 });
+    g.nextLineJob = 3;
+    const { grid } = fromJSON(toJSON(serializeWorld(g, PAL)));
+    expect(grid.razeJobs.map((j) => j.id)).toEqual([1, 2]);
+    expect(grid.nextLineJob).toBe(3);
+  });
+
   test("a lot saved half set out — when a lot was a site — opens finished; a site of anything else stays one", () => {
     const g = sample();
     commit(g, createHistory(), placeCommand(g, structureDef("kit:intern.t0")!, 8, 2)!);

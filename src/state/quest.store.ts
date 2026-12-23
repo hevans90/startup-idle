@@ -213,7 +213,11 @@ export const useQuestStore = create<QuestState>()(
         keepBuilding: (keep) => set({ keep }),
         giveSite: (site) => set({ site }),
         setPicking: (picking) => set({ picking }),
-        newCompany: () => set({ block: null, keep: null, site: null, picking: null }),
+        // (And what a "build one" still running counts from: the new map's buildings, as they stand at its next step.)
+        newCompany: () => set((s) => ({
+          block: null, keep: null, site: null, picking: null,
+          ...(s.objective?.spec.kind === "buildBy" ? { objective: { ...s.objective, baseline: undefined } } : {}),
+        })),
 
         step: (world, dt, rand = Math.random, chapters = bookNow().chapters, requests = bookNow().requests) => {
           if (dt <= 0 || dt > LONGEST_STEP) return;

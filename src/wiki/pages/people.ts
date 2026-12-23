@@ -8,7 +8,7 @@ import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "../../stat
 import { UPGRADES, useUpgradeStore, type GeneratorEffect, type Upgrade } from "../../state/upgrades.store";
 import { getGeneratorCost } from "../../utils/generator-utils";
 import { PROJECTS } from "../../game/projects";
-import { hasLots, NO_HOUSING } from "../../game/housing";
+import { hasLots, STARTER_REMOTE_BEDS } from "../../game/housing";
 import {
   INTERN_INNOVATION_SWING,
 } from "../../game/satisfaction";
@@ -55,14 +55,14 @@ function kindPage(id: GeneratorId, kind: string, intro: string, extra: () => Blo
           ["First hire", `**${money(g.cost)}**`],
           ["Price growth", `**${times(g.costExponent)}** a hire`],
           ["Unlocked by", g.unlockConditions?.length ? and(g.unlockConditions.map((c) => `${c.requiredAmount} ${kindLink(c.requiredId, true)}`)) + (opener ? ` and the [[project-${opener.id}|${opener.name}]]` : "") : opener ? `the [[project-${opener.id}|${opener.name}]]` : "from the start"],
-          ["Housing", hasLots(id) ? `their own [[housing|lots]] in [[tool-placeStructure|Build]]; ${NO_HOUSING[id] ? `the first **${NO_HOUSING[id]}** need no bed` : "each needs a bed"}` : "the [[project-campus|Campus]]"],
+          ["Housing", hasLots(id) ? `their own [[housing|lots]] in [[tool-placeStructure|Build]]; each needs a bed${STARTER_REMOTE_BEDS[id] ? `, and a new company starts with **${STARTER_REMOTE_BEDS[id]}** off the map` : ""}` : "the [[project-campus|Campus]]"],
         ] },
         ...(st ? [{ h: "In your company now" } as Block, { stats: [
           ["Employed", `**${st.amount}**`],
           ["Next hire", `**${money(safe(() => getGeneratorCost(id, 1), 0 as never))}**`],
           ["Upgrades", `**${times(st.multiplier)}**`],
         ] as const } as Block] : []),
-        { p: `Hire *n* costs ${money(g.cost)} × ${round(g.costExponent)}ⁿ, changed by [[upgrades]], your [[founders|founder]], [[culture]] cards, [[leaders]] and [[skill-tree|the Model's]] imprints. See [[hiring]].` },
+        { p: `Hire *n* costs ${money(g.cost)} × ${round(g.costExponent)}ⁿ⁻¹, changed by [[upgrades]], your [[founders|founder]], [[culture]] cards, [[leaders]] and [[skill-tree|the Model's]] imprints. See [[hiring]].` },
         ...extra(),
         { h: "Upgrades" },
         { table: { head: ["Upgrade", "At", "Cost", "Does"], rows: ups.map((u) => [
