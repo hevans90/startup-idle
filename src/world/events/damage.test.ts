@@ -21,3 +21,25 @@ describe("a closure", () => {
     expect(stepRepairs(g, REPAIR_SECONDS, false).sort()).toEqual([1, 2]);
   });
 });
+
+describe("a closure over what is damaged already", () => {
+  test("leaves real damage to the crew, and a longer closure to its own time", () => {
+    const g = createGrid(9, 9);
+    for (const id of [1, 2, 3]) g.structures.set(id, { id, def: "office", x: id, y: 1, w: 1, h: 1 });
+    damage(g, [1], "flood");
+    closeFor(g, 2, 840);
+    // A blackout sat out, shutting all three each frame for what it has left.
+    for (const left of [30, 20, 10]) for (const id of [1, 2, 3]) closeFor(g, id, left, "power");
+    expect(damagedAs(1)).toBe("Flood damaged");
+    expect(repairedIn(1)).toBe(REPAIR_SECONDS);
+    expect(damagedAs(2)).toBe("Closed by the inspector");
+    expect(repairedIn(2)).toBe(840);
+    expect(damagedAs(3)).toBe("No power");
+    expect(repairedIn(3)).toBe(10);
+    // The power back: only what the blackout alone had shut reopens.
+    expect(stepRepairs(g, 10, true)).toEqual([3]);
+    expect(isDamaged(1)).toBe(true);
+    expect(repairedIn(2)).toBe(830);
+    stepRepairs(g, 10_000, false);
+  });
+});

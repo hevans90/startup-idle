@@ -55,7 +55,7 @@ describe("saved with the map", () => {
     const { g, field } = lake();
     expect(iceSaved(field)).toBeNull();
     const file = serializeWorld(g, { terrain: [null], paved: [null] }, field);
-    expect("ice" in file || "iceYear" in file || "pipeIce" in file || "sewerIce" in file).toBe(false);
+    expect("ice" in file || "iceYear" in file || "pipeIce" in file || "mainIce" in file || "sewerIce" in file).toBe(false);
   });
 
   test("the ice on the water comes back with the file, and no water is made or lost", () => {

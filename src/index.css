@@ -425,6 +425,7 @@ html.ui-calm .talk-line-in, html.ui-calm .talk-beacon { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .asc-rise { animation: none; }
 }
+html.ui-calm .asc-rise { animation: none; }
 
 /*
  * THE ASCENSION'S FILM: the map the whole screen, and nothing over it but the
@@ -489,10 +490,17 @@ body.asc-film [data-film="screen"] { visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   .asc-code, .asc-code-back, .asc-jitter, .asc-tear::before, .asc-tear::after { animation: none; }
 }
+/* (And calm, the game's own setting, as the system's: none of it moves. @see install.ts ui-calm) */
+html.ui-calm .asc-code, html.ui-calm .asc-code-back, html.ui-calm .asc-jitter, html.ui-calm .asc-tear::before, html.ui-calm .asc-tear::after { animation: none; }
 @keyframes asc-blink { 50% { opacity: 0; } }
 .asc-blink { animation: asc-blink 1s steps(1, end) infinite; }
 /* A RISK under the pointer: its warning sign blinks. @see Choice kind="risk" */
 .group:hover .asc-blink-hover { animation: asc-blink 0.5s steps(1, end) infinite; }
+/* (The cursor and the warning sign stand lit where nothing is to move.) */
+@media (prefers-reduced-motion: reduce) {
+  .asc-blink, .group:hover .asc-blink-hover { animation: none; }
+}
+html.ui-calm .asc-blink, html.ui-calm .group:hover .asc-blink-hover { animation: none; }
 /* A choice under the pointer, lit in the Ascension's colour. (Over its inline dark.) @see Choice */
 .asc-choice-button:hover .asc-choice:not([data-filled]),
 .asc-choice-button:focus-visible .asc-choice:not([data-filled]) {

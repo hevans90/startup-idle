@@ -107,8 +107,12 @@ export function agentBonus(agents: number): number {
   return 1 + AGENT_BOOST * sealsNow().agentWork * fusionNow().agentBoostMult * gap * c.agentBoost * (1 + SPIRE_BOOST * spires) * (powered + (c.fullPower ? 1 : UNPOWERED_SHARE) * unpowered);
 }
 
-/** How many racks stand, from the agents they can run. */
+/**
+ * How many racks stand: the map's own count of them — the AI's nodes and GPU farms give agents room, and are
+ * not racks to make the next one dearer. From the agents they can run where no count is given: a simulation.
+ */
 export function racksBuilt(): number {
-  const r = projectReading()?.racks;
+  const p = projectReading(), r = p?.racks;
+  if (p?.rackCount !== undefined) return p.rackCount;
   return r ? Math.round((r.powered + r.unpowered) / agentsARack()) : 0;
 }

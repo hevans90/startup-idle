@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+
+import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { useAgentsStore } from "../state/agents.store";
+import { useCalendarStore } from "../state/calendar.store";
+import { useGeneratorStore } from "../state/generators.store";
+import { useLinkedOutStore, type Post } from "../state/linkedout.store";
+import { usePauseStore } from "../state/pause.store";
+import { SURGE_SECONDS } from "./culture";
+import { POST_OPEN, makeApplicant } from "./linkedout";
+import { installPauseClocks, shiftClocks } from "./pause-clocks";
+
+describe("what a pause holds", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("a page closed while paused loads with the calendar running, the year where it stood", async () => {
+    installPauseClocks();
+    const cal = () => useCalendarStore.getState();
+    cal().setYear(1.5);
+    cal().setRunning(true);
+    usePauseStore.getState().hold("test");
+    try {
+      expect(cal().at).toBeNull();
+      // What a reload reads: stopped, and marked as the pause's doing.
+      expect(JSON.parse(localStorage.getItem("calendar")!).state).toMatchObject({ at: null, paused: true });
+      await useCalendarStore.persist.rehydrate();
+      expect(cal().at).not.toBeNull();
+      expect(cal().paused).toBe(false);
+      expect(cal().real()).toBeCloseTo(1.5, 3);
+    } finally {
+      usePauseStore.getState().release("test");
+    }
+    expect(cal().at).not.toBeNull();
+  });
+
+  test("Seasons switched off by the player stay off over a reload", async () => {
+    const cal = () => useCalendarStore.getState();
+    cal().setRunning(false);
+    await useCalendarStore.persist.rehydrate();
+    expect(cal().at).toBeNull();
+    cal().setRunning(true);
+  });
+
+  test("LinkedOut's posts and applicants, the racks' dark time and the deck's surge are moved on by the time it stood still", () => {
+    const t = Date.now(), ms = 11 * 60 * 1000;
+    const post: Post = { id: "post_1", role: "intern", closesAt: t + POST_OPEN * 1000, nextAt: t + 60_000, left: 3 };
+    const applicant = makeApplicant("intern", 3, t);
+    useLinkedOutStore.setState({ posts: [post], applicants: [applicant] });
+    useAgentsStore.setState({ darkUntil: t + 30_000 });
+    useGeneratorStore.getState().surgeDeck(t);
+
+    shiftClocks(ms);
+
+    const lo = useLinkedOutStore.getState();
+    expect(lo.posts[0]).toMatchObject({ closesAt: post.closesAt + ms, nextAt: post.nextAt + ms, left: 3 });
+    expect(lo.applicants[0].leavesAt).toBe(applicant.leavesAt + ms);
+    expect(useAgentsStore.getState().darkUntil).toBe(t + 30_000 + ms);
+    expect(useGeneratorStore.getState().employeeManagement.deck.surgeUntil).toBe(t + SURGE_SECONDS * 1000 + ms);
+    // The first tick after eleven minutes paused: the post still open, its applicant still waiting.
+    lo.tick(t + ms + 1000, 1, 0);
+    expect(useLinkedOutStore.getState().posts.length).toBe(1);
+    expect(useLinkedOutStore.getState().applicants.length).toBe(1);
+  });
+
+  test("racks never dark are not made dark", () => {
+    useAgentsStore.setState({ darkUntil: 0 });
+    shiftClocks(60_000);
+    expect(useAgentsStore.getState().darkUntil).toBe(0);
+  });
+});

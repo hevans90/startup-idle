@@ -289,7 +289,8 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
             <p className="text-xs text-fg-muted">Likely becoming <b className="text-ai">{becoming.name}</b> — {becoming.memo}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
-            <button type="button" onClick={later} className={twMerge("cursor-pointer text-xs uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}
+            {/* (Not once the terms are accepted and the screen is going: as Esc is not.) */}
+            <button type="button" onClick={later} disabled={burning} className={twMerge("cursor-pointer text-xs uppercase tracking-widest text-fg-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40", FOCUS)}
               title="It waits at 100%. Come back from the AI tab or the bar.">Later ✕</button>
             {/* WHAT THE ANSWERS HAVE WON OR COST. */}
             <span title="Won or lost by your answers, banked at the Ascension">

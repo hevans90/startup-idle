@@ -115,6 +115,25 @@ describe("an underground sewer", () => {
     expect(s.problems).toEqual([]);
   });
 
+  test("a dead end with no manhole lies in the ground like one with: flat ground is no dip", () => {
+    const flat = Array(14).fill(2);
+    const g = line(flat), bare = line(flat);
+    bare.sewerFit[at(bare, 13)] = 0;
+    bare.rev++;
+    const s = solveSewers(g), b = solveSewers(bare);
+    for (let x = 0; x < 14; x++) {
+      expect(b.kind[at(bare, x)]).toBe(SEWER_KIND.buried);
+      expect(b.level[at(bare, x)]).toBeCloseTo(s.level[at(g, x)]);
+      expect(bare.height[at(bare, x)] - b.level[at(bare, x)]).toBeGreaterThanOrEqual(COVER - 1e-6);
+    }
+    expect(b.problems).toEqual([]);
+    // A valley short of the bare end is still spanned.
+    const dip = line([3, 3, 0, 0, 3, 3]);
+    dip.sewerFit[at(dip, 5)] = 0;
+    dip.rev++;
+    expect([2, 3].map((x) => solveSewers(dip).kind[at(dip, x)])).toEqual([SEWER_KIND.span, SEWER_KIND.span]);
+  });
+
   test("kept till the map changes", () => {
     const g = line([2, 2, 2]);
     expect(solveSewers(g)).toBe(solveSewers(g));

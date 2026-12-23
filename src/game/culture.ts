@@ -347,7 +347,11 @@ export function cardLines(c: Card, rank: number): Line[] {
 export const says = (c: Card, rank: number): string => cardLines(c, rank).map((l) => l.text).join(" · ");
 
 /** An offer waiting: the track that dealt it, its cards, how often it has been rerolled. */
-export type Offer = { track: Track; cards: CardId[]; rerolls: number };
+export type Offer = {
+  track: Track; cards: CardId[]; rerolls: number;
+  /** An offer of the AI's own cards, whatever its track: rerolled from those. @see policyDeal */
+  policy?: true;
+};
 
 export type Deck = {
   /** Points spent, on slots and ranks: the rest of the tiers are there to spend. */
@@ -586,10 +590,14 @@ export function hackathonDeal(d: Deck, employs: ReadonlySet<GeneratorId>, rng: (
  * left. @see world/events/defs/agents
  */
 export function policyDeal(d: Deck, employs: ReadonlySet<GeneratorId>, rng: () => number = Math.random): Deck | null {
+  const cards = draw(policyPool(d, employs), OFFER_SIZE, rng);
+  return cards.length ? { ...d, offers: [...d.offers, { track: HACKATHON_TRACK, cards, rerolls: 0, policy: true }] } : null;
+}
+
+/** The cards a policy offer can deal now: the AI's own, not owned, not on an offer already. @see policyDeal */
+function policyPool(d: Deck, employs: ReadonlySet<GeneratorId>): CardId[] {
   const waiting = new Set(d.offers.flatMap((o) => o.cards));
-  const pool = CARDS.filter((c) => isAiTag(c.tag) && !d.ranks[c.id] && !waiting.has(c.id) && (!c.only || employs.has(c.only))).map((c) => c.id);
-  const cards = draw(pool, OFFER_SIZE, rng);
-  return cards.length ? { ...d, offers: [...d.offers, { track: HACKATHON_TRACK, cards, rerolls: 0 }] } : null;
+  return CARDS.filter((c) => isAiTag(c.tag) && !d.ranks[c.id] && !waiting.has(c.id) && (!c.only || employs.has(c.only))).map((c) => c.id);
 }
 
 /** TAKE a card from an offer: owned at rank 1, in a slot if one is free; the offer gone. */
@@ -609,7 +617,8 @@ export function reroll(d: Deck, offer: number, employs: ReadonlySet<GeneratorId>
   const o = d.offers[offer];
   if (!o) return d;
   const without = { ...d, offers: d.offers.filter((_, k) => k !== offer) };
-  const pool = poolFor(without, o.track, employs, ascended);
+  // (A policy offer from the AI's own cards again, not from the track it is filed under. @see policyDeal)
+  const pool = o.policy ? policyPool(without, employs) : poolFor(without, o.track, employs, ascended);
   const fresh = pool.filter((id) => !o.cards.includes(id));
   const cards = draw(fresh.length >= OFFER_SIZE ? fresh : pool, OFFER_SIZE, rng);
   const offers = [...d.offers];
@@ -658,10 +667,14 @@ export function toggleSlot(d: Deck, id: CardId): Deck {
 /** A card owned PUT IN SLOT `at`: moved there if it is in another, what was there taken out. */
 export function place(d: Deck, id: CardId, at: number): Deck {
   if (!d.ranks[id] || at < 0 || at >= d.slots) return d;
-  const slotted = d.slotted.filter((c) => c !== id);
-  const k = Math.min(at, slotted.length);
-  if (k < slotted.length) slotted[k] = id;
+  const from = d.slotted.indexOf(id);
+  if (from === at) return d;
+  // Over what is in the slot first, and only then out of its own: taken out first, every later card moved down
+  // one, and the card after the one aimed at was the one that went.
+  const slotted = [...d.slotted];
+  if (at < slotted.length) slotted[at] = id;
   else slotted.push(id);
+  if (from >= 0) slotted.splice(from, 1);
   return { ...d, slotted };
 }
 
@@ -688,7 +701,7 @@ export function readDeck(raw: unknown, oldPolicies?: Partial<Record<string, read
   for (const t of Object.keys(d.dealt) as Track[]) d.dealt[t] = Math.max(0, Math.floor(Number(r.dealt?.[t]) || 0));
   d.offers = (r.offers ?? [])
     .filter((o): o is Offer => !!o && (o.track === "agile" || o.track === "corpo" || o.track === "sales"))
-    .map((o) => ({ track: o.track, cards: (o.cards ?? []).filter((id) => isCard(id) && !d.ranks[id]), rerolls: Math.max(0, Math.floor(Number(o.rerolls) || 0)) }))
+    .map((o) => ({ track: o.track, cards: (o.cards ?? []).filter((id) => isCard(id) && !d.ranks[id]), rerolls: Math.max(0, Math.floor(Number(o.rerolls) || 0)), ...(o.policy === true ? { policy: true as const } : {}) }))
     .filter((o) => o.cards.length > 0);
   return d;
 }

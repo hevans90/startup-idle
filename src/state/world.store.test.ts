@@ -876,6 +876,35 @@ describe("derelict buildings", () => {
     expect(s().grid.structures.has(d.id)).toBe(false);
     expect(useMoneyStore.getState().money.toNumber()).toBeLessThanOrEqual(1e6 - 200);
   });
+
+  test("cost to clear once: a click on one already ordered down pays nothing more", () => {
+    const g = createGrid(20, 20);
+    fillTerrain(g, 1);
+    for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 8)] = 1;
+    s().loadGrid(g);
+    s().setTool("placeStructure");
+    s().setStructureDef("derelict");
+    s().commitStructure({ x: 5, y: 9 });
+    const d = [...s().grid.structures.values()].find((x) => x.def === "derelict")!;
+    s().setPlaying(true);
+    s().setRoadWorks(true);
+    try {
+      s().setTool("demolish");
+      useMoneyStore.setState({ money: new Decimal(1e6) });
+      s().commitStructure({ x: d.x, y: d.y });
+      // Ordered down, and standing until the gang has had its time at it.
+      expect(s().grid.razeJobs.length).toBe(1);
+      expect(s().grid.structures.has(d.id)).toBe(true);
+      const after = useMoneyStore.getState().money.toNumber();
+      expect(after).toBeLessThanOrEqual(1e6 - 200);
+      s().commitStructure({ x: d.x, y: d.y });
+      s().commitStructure({ x: d.x, y: d.y });
+      expect(s().grid.razeJobs.length).toBe(1);
+      expect(useMoneyStore.getState().money.toNumber()).toBe(after);
+    } finally {
+      s().setRoadWorks(false);
+    }
+  });
 });
 
 

@@ -25,6 +25,17 @@ export type LeaderSeat = { id: string; role: GeneratorId; placedAt?: number | nu
 export type Leaders = { seats: string[]; at: Map<string, { place: "home" | "work"; wait: number }> };
 export const createLeaders = (): Leaders => ({ seats: [], at: new Map() });
 
+/**
+ * A LEADER'S NUMBER, for their mover's job and their tag: theirs for good, whoever
+ * else comes or goes — not their place in the list, which moves when another is removed.
+ */
+const numbers = new Map<string, number>();
+export function leaderNo(id: string): number {
+  let n = numbers.get(id);
+  if (n === undefined) numbers.set(id, n = numbers.size);
+  return n;
+}
+
 /** A stable number for a string, to pick a leader's home among many. */
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
@@ -89,21 +100,23 @@ const doorAt = (places: readonly Place[], id: number) => places.find((p) => p.ki
  * A leader with no home of their kind, or nowhere to work, stays off the map.
  */
 export function stepLeaders(L: Leaders, town: Town, g: Grid, net: Network, seats: readonly LeaderSeat[], lead: Leadership, dt: number): void {
-  // WHO IS WHO: a seat a number, for the movers' jobs. Gone leaders leave the map.
+  // WHO IS WHO: a leader a number of their own, for the movers' jobs. Gone leaders leave the map. @see leaderNo
   L.seats = seats.map((s) => s.id);
   for (const id of [...L.at.keys()]) if (!L.seats.includes(id)) L.at.delete(id);
-  town.movers = town.movers.filter((m) => m.job?.role !== "leader" || m.job.site < L.seats.length);
+  const byNo = new Map(L.seats.map((id) => [leaderNo(id), id]));
+  town.movers = town.movers.filter((m) => m.job?.role !== "leader" || byNo.has(m.job.site));
 
   for (const m of town.arrived) {
     if (m.job?.role !== "leader") continue;
-    const id = L.seats[m.job.site];
+    const id = byNo.get(m.job.site);
     const was = id ? L.at.get(id) : undefined;
     if (!id || !was) continue;
     L.at.set(id, was.place === "home" ? { place: "work", wait: AT_WORK } : { place: "home", wait: AT_HOME });
   }
 
   let places: Place[] | null = null;
-  seats.forEach((seat, k) => {
+  seats.forEach((seat) => {
+    const k = leaderNo(seat.id);
     const out = town.movers.some((m) => m.job?.role === "leader" && m.job.site === k);
     if (out) return;
     const here = L.at.get(seat.id) ?? { place: "home" as const, wait: hash(seat.id) % AT_HOME };

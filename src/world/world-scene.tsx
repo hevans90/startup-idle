@@ -2022,6 +2022,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (slRef.current) clearStructureLayer(slRef.current);
       setShownStructures(null);
       if (tlRef.current?.ground) destroyGroundMesh(tlRef.current.ground);
+      // (The lit windows are the bands' children: gone before them, or their meshes are destroyed under them. @see render/lit-windows)
+      litRef.current?.destroy();
+      litRef.current = null;
       if (blRef.current) destroyBandLayer(blRef.current);
       slRef.current = null;
       flRef.current = null;
@@ -2384,6 +2387,21 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // A pipe being laid by clicks is ended by a click on it and nothing else: a button let go is not one. @see pinnedClick
       if (st.stroke && !st.stroke.pins) st.endStroke();
     };
+    /**
+     * A TOUCH THE BROWSER TOOK BACK — a system gesture, a palm, the tab switched mid-press — never comes up: Pixi
+     * listens for no cancelled pointer. The finger is let go of here, and whatever it had begun is dropped, not done.
+     */
+    const onCancel = (ev: PointerEvent) => {
+      if (!touches.delete(ev.pointerId)) return;
+      // (And the camera's own count of fingers down, which no pointerup will put right either.)
+      vp.input.remove(ev.pointerId);
+      if (endDrag) { endDrag = null; vp.plugins.resume("drag"); }
+      pinPress = null;
+      lookFrom = null;
+      const st = useWorldStore.getState();
+      if (st.stroke && !st.stroke.pins) st.cancelStroke();
+    };
+    window.addEventListener("pointercancel", onCancel);
     /** Escape drops a pipe in hand, Enter lays it as it stands, P lays a main with or without its pump. */
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
@@ -2404,6 +2422,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     vp.on("pointerup", onUp);
     vp.on("pointerupoutside", onUp);
     return () => {
+      window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("contextmenu", noMenu);
       vp.off("pointermove", onMove);
@@ -3844,7 +3863,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             };
             setTownView(view);
             const on = !useSessionStore.getState().mapEventsOff;
-            const stepped = on ? stepEvents(st.events, view, EVENT_DEFS) : { events: [], ended: [], acts: [] };
+            const stepped = on ? stepEvents(st.events, view, EVENT_DEFS) : { events: [], ended: [], acts: [], refund: 0 };
             let next = stepped.events;
             // THE DIRECTOR: one drawn, if one is due. (`__eventNow`, in development: that one, now.) @see pickEvent
             const live = next.some((e) => e.phase !== "over");
@@ -3863,6 +3882,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             }
             // WHAT A CHOICE DOES the moment it is taken. @see ChoiceDef.act
             for (const act of stepped.acts) act();
+            // A CHOICE PAID FOR in an event called off: the money back. @see stepEvents
+            if (stepped.refund) useMoneyStore.getState().increaseMoney(stepped.refund);
             // WHAT AN EVENT LEAVES BEHIND, once over. @see Outcome
             for (const { event, outcome } of stepped.ended) {
               if (outcome.money) useMoneyStore.getState().increaseMoney(outcome.money);

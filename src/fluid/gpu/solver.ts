@@ -611,12 +611,29 @@ export function createGpuWater(
    * lips: twice what was last seen, with a floor, so a burst has room.
    */
   let spawnCap = 256;
+  /**
+   * THE OUTBOX IS KEPT TILL IT HAS BEEN READ, and takes no more than will be.
+   *
+   * A drop posted has already had its water taken out of the sheet on the
+   * device, so a record the host never reads is water gone. Two ways it was
+   * not read: the frame was one of the two or three between readbacks, and
+   * the next frame started the outbox again from its first slot; or a burst
+   * ran past the head the readback copied. So the count of drops is put back
+   * to nought only in the frame after a copy of the outbox was made — the
+   * frames between go on appending to it — and the device is told how many
+   * records that copy will reach (`spawnHead`), which is where a post is
+   * refused: what cannot be posted is not shed, and stays in the sheet.
+   * `spawnHead` is fixed from one emptying to the next, so no slot under it is
+   * ever left unwritten with later ones filled. @see postSpawn, drainSpawns
+   */
+  let spawnHead = 0;
+  let spawnRead = true;
 
   /** Rows of the map, and — for what is paged — which pages: only those rows of those pages. */
   type Band = { y0: number; y1: number; p0: number; p1: number; all: number };
   let pending: {
     raw: Float32Array; red: Int32Array; carriedFull: boolean;
-    lipsFresh: boolean; band: Band; sparse: boolean; wantN: number; carry: Band | null;
+    lipsFresh: boolean; band: Band; sparse: boolean; wantN: number; carry: Band | null; spawnLen: number;
   } | null = null;
   let inFlight = 0;
   let readMs = 0;
@@ -663,7 +680,7 @@ export function createGpuWater(
     const p = pending;
     pending = null;
     if (field.nx !== state.nx || field.ny !== state.ny) return;
-    scatter(p.raw, p.red, field, p.carriedFull, p.lipsFresh, p.band, p.sparse, p.wantN, p.carry);
+    scatter(p.raw, p.red, field, p.carriedFull, p.lipsFresh, p.band, p.sparse, p.wantN, p.carry, p.spawnLen);
   };
 
   const frame: GpuFrame = {
@@ -677,7 +694,7 @@ export function createGpuWater(
   const scatter = (
     raw: Float32Array, red: Int32Array, into: ColumnField, carriedFull: boolean,
     lipsFresh: boolean, band: Band, sparse: boolean, wantN: number,
-    carry: Band | null = null,
+    carry: Band | null, spawnLen: number,
   ) => {
     // SAID PER SCATTER and not per encode, because it is a fact about what
     // just landed in the host's arrays rather than about what was asked for.
@@ -1022,12 +1039,12 @@ export function createGpuWater(
     frame.drops = 0;
     if (spawned > 0) {
       const at = state.offset.spawn;
-      // ONLY AS FAR AS THE COPY REACHED. `drainSpawns` bounds itself by the
-      // buffer it is handed, so a head is a head and not an invitation to read
-      // whatever is past it.
-      const head = Math.min(spawnCap, SPAWN_MAX) * SPAWN_STRIDE;
+      // ONLY AS FAR AS THE COPY REACHED — as it was sized when it was asked
+      // for, which is not what `spawnCap` has just been made. `drainSpawns`
+      // bounds itself by the buffer it is handed, so a head is a head and not
+      // an invitation to read whatever is past it.
       const made = drainSpawns(
-        into, raw.subarray(at, at + head), spawned,
+        into, raw.subarray(at, at + spawnLen), spawned,
       );
       frame.drops = made.made;
     }
@@ -1090,7 +1107,8 @@ export function createGpuWater(
     if (!carryNow) carryRoll = (carryRoll + 1) % CARRY_ROLL;
     const spawnRun = {
       at: state.offset.spawn,
-      len: Math.min(spawnCap, SPAWN_MAX) * SPAWN_STRIDE,
+      // As far as the device was told it may post. @see spawnHead
+      len: spawnHead * SPAWN_STRIDE,
     };
     flightWant.set(lastWant.subarray(0, lastWantN));
     flightWantN = lastWantN;
@@ -1150,6 +1168,9 @@ export function createGpuWater(
     // runs are slices of ONE buffer and this is a different one. @see SheetPass
     sheet?.copy(enc);
     device.queue.submit([enc.finish()]);
+    // The outbox as it stands is in that copy: the next frame starts it again. @see spawnHead
+    spawnRead = true;
+    const spawnLen = spawnRun.len;
     // AND ASKED FOR ONLY NOW. @see SheetPass.fetch
     sheet?.fetch();
     const t0 = performance.now();
@@ -1200,6 +1221,8 @@ export function createGpuWater(
         // Whether the lip rows in this readback are THIS frame's. @see lipsNow
         lipsFresh: lipsNow,
         band,
+        // How much of the spray's outbox is in it. @see spawnHead
+        spawnLen,
       };
       readMs = performance.now() - t0;
     } catch {
@@ -1407,7 +1430,18 @@ export function createGpuWater(
       // frame's readback answers exactly what this frame asked.
       want.n = 0;
     }
-    device.queue.writeBuffer(state.reduce, 0, reduceSeed(field.nx, field.ny));
+    // THE COUNT OF DROPS POSTED is put back to nought only once the outbox has
+    // been copied for the host; till then this frame's are added after the
+    // last's. Everything else in the reduction starts again. @see spawnHead
+    const seed = reduceSeed(field.nx, field.ny);
+    if (spawnRead) {
+      spawnRead = false;
+      spawnHead = Math.min(spawnCap, SPAWN_MAX);
+      device.queue.writeBuffer(state.reduce, 0, seed);
+    } else {
+      device.queue.writeBuffer(state.reduce, 0, seed, 0, SPAWNED_SLOT);
+      device.queue.writeBuffer(state.reduce, (SPAWNED_SLOT + 1) * 4, seed, SPAWNED_SLOT + 1);
+    }
     frame.uploadMs = performance.now() - up0;
     const enc0 = up0;
 
@@ -1510,7 +1544,7 @@ export function createGpuWater(
         slots: field.layers,
         gravity: p.gravity, breaking: p.breaking,
         room: dripRoom(field.drips), cell: field.cell, frameDt: whole,
-        arriveN, wantN,
+        arriveN, wantN, spawnMax: spawnHead,
         gusts,
         // (Ice looked at while there is some, or it is cold enough for some. @see fluid/ice)
         iced: field.iced || field.iceTemp < 0, iceTemp: field.iceTemp, iceSnow: field.iceSnow, iceSpeed: field.iceSpeed,
@@ -1766,7 +1800,7 @@ export function createGpuWater(
       if (pending) {
         scatter(
           pending.raw, pending.red, field, pending.carriedFull,
-          pending.lipsFresh, pending.band, pending.sparse, pending.wantN, pending.carry,
+          pending.lipsFresh, pending.band, pending.sparse, pending.wantN, pending.carry, pending.spawnLen,
         );
         pending = null;
       }
@@ -1778,12 +1812,12 @@ export function createGpuWater(
         // Narrowed by hand: TypeScript cannot see that `readback` assigns it.
         const got = pending as {
           raw: Float32Array; red: Int32Array; carriedFull: boolean;
-          lipsFresh: boolean; band: Band; sparse: boolean; wantN: number; carry: Band | null;
+          lipsFresh: boolean; band: Band; sparse: boolean; wantN: number; carry: Band | null; spawnLen: number;
         } | null;
         if (got) {
           scatter(
             got.raw, got.red, field, got.carriedFull, got.lipsFresh, got.band,
-            got.sparse, got.wantN, got.carry,
+            got.sparse, got.wantN, got.carry, got.spawnLen,
           );
           pending = null;
         }

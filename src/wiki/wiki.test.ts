@@ -54,6 +54,12 @@ describe("the wiki", () => {
     expect(left).toEqual([]);
   });
 
+  test("Time away says building is caught up, as Building sites does: never that the map builds nothing", () => {
+    const lines = pageById("offline")!.body().flatMap((b) => ("list" in b ? b.list : "p" in b ? [b.p] : []));
+    expect(lines.some((l) => /stands still/i.test(l))).toBe(false);
+    expect(lines.some((l) => l.includes("[[building-sites|") && /carries on/.test(l))).toBe(true);
+  });
+
   test("a handle in the game finds its page", () => {
     expect(pageForHint("hire-intern")).toBe("kind-intern");
     expect(pageById(pageForHint("upgrade-intern_upgrade_1")!)?.id).toBe("upgrades");

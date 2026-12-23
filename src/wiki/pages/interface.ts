@@ -278,7 +278,10 @@ export const INTERFACE_PAGES: Page[] = [
       { list: [
         "**Seaports** keep paying at their last rate; the [[calendar|year]] moves on; [[training]] finishes if its time is up.",
         "**The AI** stops at the next step of its story, which greets you on your return.",
-        "**The map** stands still: no building, boats, events or weather.",
+        `**Building** carries on: [[building-sites|sites]], roads and pipes on order are built for up to **${time(OFFLINE_CAP_MS)}**, each load paid for as it is sent. A job stops where the money runs out.`,
+        "**New hires** who were on their way have moved in.",
+        "**The AI's builder**, where it builds for itself, catches up on a few jobs. It takes over no building while you are away.",
+        "**The rest of the map** waits for you: no boats sail and no [[events]] strike.",
       ] },
     ],
   },

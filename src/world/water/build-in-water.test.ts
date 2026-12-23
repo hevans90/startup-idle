@@ -73,4 +73,33 @@ describe("building in water", () => {
       expect(highest).toBeLessThan(4);
     }
   });
+
+  test("a puddle under the middle of a wide building is pushed out past its walls, and so is water poured on the middle of its roof", () => {
+    const g = createGrid(24, 24);
+    fillTerrain(g, 1);
+    const def = { ...structureDef("datacentre")!, placement: undefined };
+    expect(def.footprint.w).toBeGreaterThanOrEqual(3);
+    expect(def.footprint.h).toBeGreaterThanOrEqual(3);
+    // One tile of water, where the middle of the building will be: no open ground beside it once it is built.
+    const mx = 8 + Math.floor(def.footprint.w / 2), my = 8 + Math.floor(def.footprint.h / 2);
+    const f = createWaterField(g);
+    setWaterEdge(f, false);
+    pourAt(f, mx, my, 2, 1, g);
+    const had = totalWater(f.columns);
+    expect(had).toBeCloseTo(2 * COLUMNS_PER_TILE * COLUMNS_PER_TILE, 3);
+    commit(g, createHistory(), placeCommand(g, def, 8, 8)!);
+    syncGround(f, g);
+    const c = f.columns;
+    const solid = (k: number) => {
+      const tx = Math.floor((k % c.nx) / COLUMNS_PER_TILE), ty = Math.floor(Math.floor(k / c.nx) / COLUMNS_PER_TILE);
+      return tx >= 8 && tx < 8 + def.footprint.w && ty >= 8 && ty < 8 + def.footprint.h;
+    };
+    const onTop = () => c.depth.reduce((n, d, k) => n + (solid(k) ? d : 0), 0);
+    expect(totalWater(c)).toBeCloseTo(had, 3);
+    expect(onTop()).toBe(0);
+    // And rain on the middle of the roof.
+    pourAt(f, mx, my, 1, 1, g);
+    expect(totalWater(c)).toBeCloseTo(had + COLUMNS_PER_TILE * COLUMNS_PER_TILE, 3);
+    expect(onTop()).toBe(0);
+  });
 });

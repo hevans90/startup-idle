@@ -563,6 +563,8 @@ export type ProjectReading = {
    * the Data Centre — and how many at half, further off. @see game/agents
    */
   racks?: { powered: number; unpowered: number };
+  /** The racks themselves standing, for their price: the AI's nodes and GPU farms give room and are not racks. @see racksBuilt */
+  rackCount?: number;
   /** Compute spires the AI has put up. @see SPIRE_BOOST */
   spires?: number;
   /** GPU farms standing. @see FARM_TRAINING */

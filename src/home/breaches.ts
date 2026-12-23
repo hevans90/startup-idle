@@ -58,8 +58,11 @@ export const upcomingBreach = (): number => askedBreach() ?? stageOf(breachCount
 export function nextBreach(): number {
   const asked = askedBreach();
   if (asked != null) return asked;
+  // (With all of it turned off nothing comes down: the count that is kept is not the nought read here, and is not written over.)
+  if (horrorOff()) return stageOf(0);
   const before = breachCount();
-  try { window.localStorage.setItem(BREACHES_KEY, String(before + 1)); } catch { /* as above */ }
+  // (However it went, by an answer in the game or by the logo, a seal that is broken is no longer one held. @see sealState)
+  try { window.localStorage.setItem(BREACHES_KEY, String(before + 1)); window.localStorage.removeItem("home-seal-held"); } catch { /* as above */ }
   keep(MOST_KEY, Math.max(kept(MOST_KEY), Math.min(STAGES, before + 1)));
   return stageOf(before);
 }
@@ -72,6 +75,8 @@ export const wallGone = (): boolean => askedBreach() == null && breachCount() >=
 
 /** The wall put back, every seal: the count forgotten. Whether there was anything to forget. @see EGG_LINES.rebuilt */
 export function rebuildWall(): boolean {
+  // (Turned off, there is nothing here to put back: what was counted is kept as it is. @see horrorOff)
+  if (horrorOff()) return false;
   const down = breachCount(), had = down > 0;
   if (had) {
     // (What it had been is not forgotten with the count.)

@@ -216,6 +216,10 @@ export const setRoadsFree = (on: boolean) => { roadsFree = on; };
 
 export function roadCost(tiles: number): Decimal {
   if (roadsFree) return new Decimal(0);
+  return roadPrice(tiles);
+}
+/** What so many tiles of road are priced at, a bypass or none: what pipe is priced from. @see pipeCost */
+function roadPrice(tiles: number): Decimal {
   const each = Math.max(ROAD_FLOOR, safeIncome() * ROAD_INCOME_SECONDS);
   return new Decimal(Math.round(each * tiles));
 }
@@ -233,9 +237,12 @@ export const DREDGE_FLOOR = 12;
 export const DREDGE_INCOME_SECONDS = 1.5;
 export const ROAD_INCOME_SECONDS = 0.25;
 
-/** WHAT PIPE COSTS: as road, a tile at a time, at twice the price — it is dug in. @see the Pipe tool */
+/**
+ * WHAT PIPE COSTS: as road, a tile at a time, at twice the price — it is dug in. A bypass makes road free,
+ * and pipe no cheaper. @see the Pipe tool, setRoadsFree
+ */
 export function pipeCost(tiles: number): Decimal {
-  return roadCost(tiles).times(PIPE_PER_ROAD);
+  return roadPrice(tiles).times(PIPE_PER_ROAD);
 }
 export const PIPE_PER_ROAD = 2;
 /** What widening a main's bore costs, for its tiles not yet widened: twice laying them. */

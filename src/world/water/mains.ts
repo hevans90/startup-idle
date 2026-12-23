@@ -184,6 +184,18 @@ type Solved = {
   ice?: Float64Array;
   base?: WaterModel;
   iceSig?: string;
+  /** Each link's own pipe, a joint between two tiles at a time: what its ice is kept by when the map is made again. @see jointsOf */
+  joints?: number[][];
+};
+/**
+ * THE PIPE OF A RUN, as the joints between its tiles — each the lower of its two tiles, twice, and one more where
+ * the other is the tile below it, not the tile beside. A tile where runs meet is every one's; a joint is one
+ * run's alone, so ice kept by joint is never one run's taken for another's.
+ */
+const jointsOf = (cells: readonly number[]): number[] => {
+  const out: number[] = [];
+  for (let k = 1; k < cells.length; k++) { const lo = Math.min(cells[k - 1], cells[k]), hi = Math.max(cells[k - 1], cells[k]); out.push(lo * 2 + (hi - lo === 1 ? 0 : 1)); }
+  return out;
 };
 /**
  * ICE IN A MAIN. Water stands in a pipe (@see WaterState.held), every main is above ground, and standing water
@@ -288,24 +300,24 @@ function stormDrains(g: Grid): number[] {
   return out;
 }
 /**
- * THE MAINS' ICE, SAVED WITH THE MAP: by the tile of each pipe that has any, the most of the runs meeting there —
- * or none; and as a file read it, kept with its grid until its mains are first worked out, taken through the
- * cold and the warmth since it was saved (`temps`, one each `dt` seconds). @see serializeWorld, awayTemps
+ * THE MAINS' ICE, SAVED WITH THE MAP: by the joint (@see jointsOf) of each pipe that has any — or none; and as a
+ * file read it, kept with its grid until its mains are first worked out, taken through the cold and the warmth
+ * since it was saved (`temps`, one each `dt` seconds). A file from before ice was kept by joint has it by TILE,
+ * the most of the runs meeting there (`byTile`): read as it was written. @see serializeWorld, awayTemps
  */
 export function mainsIceSaved(g: Grid): [number, number][] {
   const at = new Map<number, number>();
   for (const s of solvedFor.get(g)?.nets.values() ?? []) s.ice?.forEach((v, k) => {
     if (!(v > 0)) return;
-    const l = (s.base ?? s.model).links[k];
-    for (const c of [s.model.cells[l.a], s.model.cells[l.b]]) at.set(c, Math.max(at.get(c) ?? 0, v));
+    for (const j of s.joints?.[k] ?? []) at.set(j, Math.max(at.get(j) ?? 0, v));
   });
-  return [...at].map(([c, v]) => [c, Math.round(v * 1000) / 1000]);
+  return [...at].map(([j, v]) => [j, Math.round(v * 1000) / 1000]);
 }
-const iceStashed = new WeakMap<Grid, Map<number, number>>();
-export function stashMainsIce(g: Grid, ice: readonly (readonly [number, number])[], temps: readonly number[], dt: number) {
+const iceStashed = new WeakMap<Grid, { ice: Map<number, number>; byTile: boolean }>();
+export function stashMainsIce(g: Grid, ice: readonly (readonly [number, number])[], temps: readonly number[], dt: number, byTile = false) {
   const out = new Map<number, number>();
   for (const [c, v0] of ice) { const v = iceAfter(v0, temps, dt, PIPE_FREEZE, PIPE_THAW, Infinity, 1); if (v > 0) out.set(c, v); }
-  if (out.size) iceStashed.set(g, out);
+  if (out.size) iceStashed.set(g, { ice: out, byTile });
 }
 const solvedFor = new WeakMap<Grid, { rev: number; nets: Map<number, Solved>; packed?: Packed | null; where?: Where; grates?: number }>();
 let packs = 0;
@@ -325,13 +337,15 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
   const carried = new Map<number, number>();
   /** How fouled the water each tile's pipe held was: a network cut or joined keeps what was in it. */
   const foulAt = new Map<number, number>();
-  /** And the ice each tile's pipe had in it. */
-  const iceAt = new Map<number, number>(was ? [] : iceStashed.get(g) ?? []);
+  /** And the ice each joint of pipe had in it: a run's own, not that of the runs it meets. */
+  const stashed = was ? undefined : iceStashed.get(g);
+  const iceAt = new Map<number, number>(stashed && !stashed.byTile ? stashed.ice : []);
+  /** (From a file that kept it by tile: all that can be told there is what both a run's ends had.) */
+  const iceByTile = stashed?.byTile ? stashed.ice : null;
   if (!was) iceStashed.delete(g);
   if (was) for (const s of was.nets.values()) s.ice?.forEach((v, k) => {
     if (!(v > 0)) return;
-    const l = (s.base ?? s.model).links[k];
-    for (const c of [s.model.cells[l.a], s.model.cells[l.b]]) iceAt.set(c, Math.max(iceAt.get(c) ?? 0, v));
+    for (const j of s.joints?.[k] ?? []) iceAt.set(j, Math.max(iceAt.get(j) ?? 0, v));
   });
   if (was) for (const s of was.nets.values()) s.state?.held.forEach((v, k) => {
     if (!(v > 0)) return;
@@ -360,10 +374,14 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
       });
       if (water > 0) foul = fouling / water;
     }
-    // (A link keeps the ice both its ends had: one newly laid has none.)
+    // (A link keeps the ice its own pipe had, the most of it where two runs have become one: one newly laid has
+    // none, and a clear run between two frozen ones stays clear.)
+    const joints = model.links.map((l) => jointsOf(graph.links[l.graph].cells));
     let ice: Float64Array | undefined;
-    if (iceAt.size) { ice = Float64Array.from(model.links, (l) => Math.min(iceAt.get(model.cells[l.a]) ?? 0, iceAt.get(model.cells[l.b]) ?? 0)); if (!ice.some((v) => v > 0)) ice = undefined; }
-    nets.set(net.cells[0], ice ? { model: iced(model, ice), base: model, ice, state, steady: null, foul } : { model, state, steady: null, foul });
+    if (iceAt.size) ice = Float64Array.from(joints, (run) => Math.max(0, ...run.map((j) => iceAt.get(j) ?? 0)));
+    else if (iceByTile) ice = Float64Array.from(model.links, (l) => Math.min(iceByTile.get(model.cells[l.a]) ?? 0, iceByTile.get(model.cells[l.b]) ?? 0));
+    if (ice && !ice.some((v) => v > 0)) ice = undefined;
+    nets.set(net.cells[0], ice ? { model: iced(model, ice), base: model, ice, state, steady: null, foul, joints } : { model, state, steady: null, foul, joints });
   }
   const mid = Math.floor(COLUMNS_PER_TILE / 2);
   for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v);

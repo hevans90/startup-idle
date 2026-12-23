@@ -138,6 +138,11 @@ fn pHeadOf(node: i32) -> f32 {
   if (held <= full) { return base + P_TALL * (held / full); }
   return base + P_TALL + (held - full) / P_SLOT;
 }
+/** What an intake may draw on in a column: its water, and under a sheet of ice what is parked there. As the host's "standing". */
+fn pStanding(col: i32) -> f32 {
+  if (icedOn()) { return depthAt(col) + underAt(col); }
+  return depthAt(col);
+}
 /** Add to a count kept whole and part, so a long game's total stays exact in floats. */
 fn pCount(at: i32, v: f32) {
   let part = pipes[at + 1] + v;
@@ -163,14 +168,18 @@ fn main() {
       for (var c = 0; c < ${INTAKE_CANDIDATES}; c++) {
         let col = i32(pipes[at + 3 + c]);
         if (col < 0) { continue; }
-        let d = depthAt(col);
+        let d = pStanding(col);
         if (d >= P_WET && (best < 0 || d > deep)) { best = col; deep = d; }
       }
       let on = pipes[pFrame() + t] > 0.0;
       pipes[pSrcCol() + t] = f32(best);
       if (best >= 0) {
         // A pump lifts, and moves only so much; unpaid, it is an intake like any other.
-        pipes[pSrcHead() + t] = groundAt(best) + depthAt(best) + select(0.0, pipes[at + 2], on);
+        // (Under a sheet of ice the water is parked, and an intake draws on it as on any: its level is the sheet's
+        // top. As the host's intakeWater.)
+        var level = groundAt(best) + depthAt(best);
+        if (icedOn()) { level += iceAt(best) + underAt(best); }
+        pipes[pSrcHead() + t] = level + select(0.0, pipes[at + 2], on);
         pipes[pSrcMost() + t] = select(P_BIG, pipes[at + 1], on);
       }
     }
@@ -180,21 +189,45 @@ fn main() {
       else { pipes[pHead() + i] = pHeadOf(i); }
       pipes[pLeaving() + i] = 0.0;
     }
+    // A PUMP moves only so much, BY ALL ITS RUNS TOGETHER: where they would take more at its lift, it stands
+    // at the head that lets just its most out. Each run's flow this step is a straight line in that head, so
+    // the head is found outright — again for each run it shuts, and a node has four at most.
+    for (var t = 0; t < I; t++) {
+      let most = pipes[pSrcMost() + t];
+      if (pipes[pSrcCol() + t] < 0.0 || most >= P_BIG) { continue; }
+      let node = i32(pipes[pIntakes() + t * ${INTAKE_WORDS}]);
+      for (var turn = 0; turn < 4; turn++) {
+        var whole = 0.0; var still = 0.0; var rise = 0.0;
+        for (var k = 0; k < L; k++) {
+          let at = pLinks() + k * ${LINK_WORDS};
+          let a = i32(pipes[at]); let b = i32(pipes[at + 1]);
+          if (a != node && b != node) { continue; }
+          let other = select(a, b, a == node);
+          let was = select(-pipes[pFlow() + k], pipes[pFlow() + k], a == node);
+          // Nothing goes from one intake into another.
+          if (pIntakeOf(other) >= 0) { continue; }
+          let stiff = 1.0 + h * P_INERTIA * pipes[at + 2] * abs(was);
+          let q = (was + h * P_INERTIA * (pipes[pHead() + node] - pipes[pHead() + other])) / stiff;
+          if (q <= 0.0) { continue; }
+          whole += q;
+          still += (was - h * P_INERTIA * pipes[pHead() + other]) / stiff;
+          rise += (h * P_INERTIA) / stiff;
+        }
+        if (whole <= most) { break; }
+        pipes[pHead() + node] = (most - still) / rise;
+      }
+    }
     // THE LINKS: pushed by the head across, held back by the square of the flow.
     for (var k = 0; k < L; k++) {
       let at = pLinks() + k * ${LINK_WORDS};
       let a = i32(pipes[at]); let b = i32(pipes[at + 1]); let loss = pipes[at + 2];
       let was = pipes[pFlow() + k];
       var q = (was + h * P_INERTIA * (pipes[pHead() + a] - pipes[pHead() + b])) / (1.0 + h * P_INERTIA * loss * abs(was));
-      // No more through an intake than it moves, and none back into one.
+      // None back into an intake, and none out of a dry one.
       let ta = pIntakeOf(a);
-      if (ta >= 0) {
-        if (pipes[pSrcCol() + ta] < 0.0 || q < 0.0) { q = 0.0; } else { q = min(q, pipes[pSrcMost() + ta]); }
-      }
+      if (ta >= 0 && (pipes[pSrcCol() + ta] < 0.0 || q < 0.0)) { q = 0.0; }
       let tb = pIntakeOf(b);
-      if (tb >= 0) {
-        if (pipes[pSrcCol() + tb] < 0.0 || q > 0.0) { q = 0.0; } else { q = max(q, -pipes[pSrcMost() + tb]); }
-      }
+      if (tb >= 0 && (pipes[pSrcCol() + tb] < 0.0 || q > 0.0)) { q = 0.0; }
       pipes[pFlow() + k] = q;
       if (q > 0.0) { pipes[pLeaving() + a] += q * h; } else { pipes[pLeaving() + b] += -q * h; }
     }
@@ -237,11 +270,13 @@ fn main() {
         else if (i32(pipes[at + 1]) == node) { draw -= pipes[pFlow() + k]; }
       }
       if (draw <= 0.0) { continue; }
-      let there = depthAt(col);
-      let got = min(draw * h, there);
+      let got = min(draw * h, pStanding(col));
       if (got > 0.0) {
-        let left = there - got;
+        // What stands on top first, and then from under the sheet. As addWater.
+        let above = depthAt(col);
+        let left = max(0.0, above - got);
         setDepth(col, left);
+        if (got > above) { setUnder(col, max(0.0, underAt(col) - (got - above))); }
         if (left <= 0.0) { setMaterial(col, 0.0); }
         pCount(pDrawn() + 2 * t, got);
       }

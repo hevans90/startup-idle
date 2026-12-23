@@ -22,6 +22,11 @@ type CalendarState = {
   /** Seasons on or off: off holds the year where it is. */
   setRunning: (on: boolean, wall?: number) => void;
   /**
+   * STOPPED FOR A PAUSE, not by the player: saved with it, so a page closed while paused does not come back with
+   * Seasons off — a load is never paused, and the calendar runs again from it. @see installPauseClocks
+   */
+  paused: boolean;
+  /**
    * TIME AWAY: the calendar as it stood when the player was last seen, moved on by the time credited for being
    * away (the economy's, capped), and running from now — not by the whole of a long absence.
    */
@@ -48,8 +53,9 @@ export const useCalendarStore = create<CalendarState>()(
       },
       setRunning: (on, wall = Date.now()) => {
         const t = get().real(wall);
-        set({ t0: t, at: on ? wall : null });
+        set({ t0: t, at: on ? wall : null, paused: false });
       },
+      paused: false,
       catchUp: (lastSeen, creditedMs, wall = Date.now()) => {
         const { t0, at } = get();
         if (at === null) return;
@@ -59,9 +65,17 @@ export const useCalendarStore = create<CalendarState>()(
     }),
     {
       name: "calendar",
-      partialize: (s) => ({ t0: s.t0, at: s.at }),
+      partialize: (s) => ({ t0: s.t0, at: s.at, paused: s.paused }),
+      // (Stopped for a pause when the page went: running again from the load, the year where it stood.)
       // (Asked for in the address: held there, whatever was saved.)
-      merge: (persisted, current) => ({ ...current, ...(persisted as object), ...(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null } : {}) }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Pick<CalendarState, "t0" | "at" | "paused">>;
+        return {
+          ...current, ...p, paused: false,
+          ...(p.paused && p.at === null ? { at: Date.now() } : {}),
+          ...(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null } : {}),
+        };
+      },
     },
   ),
 );

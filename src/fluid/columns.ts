@@ -1094,8 +1094,10 @@ export function addWater(
   }
   const next = Math.max(0, f.depth[i] + amount);
   if (amount > 0 && next > 0) {
-    // WHAT ARRIVES MIXES IN: the fouling material at full strength, the clean one at none.
-    const c = (f.foul[i] * f.depth[i] + foulOf(material, f.foul[i]) * amount) / next;
+    // WHAT ARRIVES MIXES IN: the fouling material at full strength, the clean one at none — with all of the
+    // column's water, its ice and what is parked under a sheet too, which is that water and as fouled.
+    const had = f.depth[i] + f.ice[i] + f.under[i];
+    const c = (f.foul[i] * had + foulOf(material, f.foul[i]) * amount) / (had + amount);
     f.foul[i] = c;
     if (c > 0) f.fouled = true;
   }
@@ -1107,7 +1109,8 @@ export function addWater(
   f.depth[i] = next;
   // (Poured on ice, it breaks through. @see iceBroken)
   if (came > 0 && f.iced && f.ice[i] > 0) ontoIce(f, i, came, false);
-  if (next <= 0) { f.material[i] = 0; f.foul[i] = 0; }
+  // (Dry on top of a sheet, or frozen to the bed, it still has water, and that water its fouling.)
+  if (next <= 0) { f.material[i] = 0; if (!(f.ice[i] > 0 || f.under[i] > 0)) f.foul[i] = 0; }
   if (next > 0) include(f, x, y);
   if (next > f.deepest) f.deepest = next;
 }
@@ -1467,8 +1470,10 @@ export function applyLandings(f: ColumnField) {
     if (landing[i] <= 0) continue;
     if (landMat[i] && depth[i] <= params.dryDepth) material[i] = landMat[i];
     // What landed mixes with what stood there. @see ColumnField.foul
+    // (With its ice and what is parked under a sheet: that is its water too. @see applyDepths)
     if (landFoul[i] > 0 || foul[i] > 0) {
-      foul[i] = Math.min(1, (foul[i] * depth[i] + landFoul[i]) / (depth[i] + landing[i]));
+      const had = depth[i] + f.ice[i] + f.under[i];
+      foul[i] = Math.min(1, (foul[i] * had + landFoul[i]) / (had + landing[i]));
       landFoul[i] = 0;
     }
     depth[i] += landing[i];
@@ -2631,8 +2636,9 @@ export function applyDepths(f: ColumnField, c: PassConsts) {
           if (top > 0 || over[ia] > 0) { over[ia] = top; if (top > 0) anyOver = true; }
         }
         if (fouled) {
-          // THE MIX: what stayed keeps its strength, what came in brought its own.
-          const d = depth[ia];
+          // THE MIX: what stayed keeps its strength, what came in brought its own. FROZEN, OR PARKED UNDER A
+          // SHEET, IT IS STILL THAT WATER and as fouled: a lake that freezes over keeps its fouling for the thaw.
+          const d = iced ? depth[ia] + ice[ia] + under[ia] : depth[ia];
           let s = foul[ia];
           if (d <= 0) s = 0;
           else if (volIn[ia] > 0) s = (s * Math.max(0, d - volIn[ia]) + foulIn[ia]) / d;

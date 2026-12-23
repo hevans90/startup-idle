@@ -39,6 +39,7 @@ import { desireAt, liveDesireMaps } from "../agents/desirability";
 import { liveMoods } from "../agents/mood";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { connects, isPaved } from "../roads/mask";
+import { plannedGrid } from "../roads/jobs";
 import { RACK_RANGE } from "../../game/agents";
 import { isAiBuilding, structureDef } from "../structures/def";
 import { validatePlacement } from "../structures/place";
@@ -451,14 +452,20 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
       return { kind: "convert", at: { x: s.x, y: s.y }, into: "gpu-farm", why: `I have repurposed the ${name.toLowerCase()} as a GPU farm. Its previous function has been deprecated.` };
     }
     case "road": {
-      const ends = deadEnds(g).filter((e) => mine(e.at) && fronted(g, e.at.x, e.at.y));
-      if (!ends.length) return null;
-      const e = pick(ends);
       // A ZONER lays its streets long and straight: a grid, block by block.
       const zoner = aiTraitNow().id === "zoner";
+      // THE WAY ON, CLEAR: on the map, with nothing built on it for `n` tiles — a street that ends at a building's wall is no end to extend.
+      const clear = (e: { at: Cell; dx: number; dy: number }, n: number) => {
+        for (let k = 1; k <= n; k++) { const x = e.at.x + e.dx * k, y = e.at.y + e.dy * k; if (!inBounds(g, x, y) || structureAt(g, x, y) >= 0) return false; }
+        return true;
+      };
+      // THE STREETS AS THEY WILL BE: an end whose extension is ordered and not yet built is no end; where that one will stop is. @see plannedGrid
+      const ends = deadEnds(plannedGrid(g)).filter((e) => mine(e.at) && fronted(g, e.at.x, e.at.y) && clear(e, zoner ? 8 : 4));
+      if (!ends.length) return null;
+      const e = pick(ends);
       const len = zoner ? 8 : 4 + Math.floor(rand() * 4);
       const to = { x: e.at.x + e.dx * len, y: e.at.y + e.dy * len };
-      if (!inBounds(g, to.x, to.y) || !mine(to)) return null;
+      if (!clear(e, len) || !mine(to)) return null;
       return { kind: "road", from: { x: e.at.x + e.dx, y: e.at.y + e.dy }, to, why: zoner ? "I have extended the street eight tiles, exactly. The grid requires it." : "I have extended the street. It was going nowhere." };
     }
     case "lift": {
@@ -476,8 +483,11 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
         const i = idx(g, x, y);
         if (g.pool[i] || structureAt(g, x, y) >= 0 || isPaved(g, x, y)) continue;
         const h = g.height[i];
-        if (Math.abs(g.height[idx(g, x + 1, y)] - h) < 2 && Math.abs(g.height[idx(g, x, y + 1)] - h) < 2) continue;
-        return { kind: "flatten", from: { x: x - 1, y }, to: { x: x + 1, y }, why: "The ground here was inefficient. I have corrected it." };
+        const east = Math.abs(g.height[idx(g, x + 1, y)] - h) >= 2, south = Math.abs(g.height[idx(g, x, y + 1)] - h) >= 2;
+        if (!east && !south) continue;
+        // ACROSS THE STEP: along the row for one to the east, down the column for one to the south — a row beside a step between rows is level already.
+        const [dx, dy] = east ? [1, 0] : [0, 1];
+        return { kind: "flatten", from: { x: x - dx, y: y - dy }, to: { x: x + dx, y: y + dy }, why: "The ground here was inefficient. I have corrected it." };
       }
       return null;
     }

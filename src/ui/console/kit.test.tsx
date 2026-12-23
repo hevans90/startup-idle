@@ -64,6 +64,22 @@ describe("the console's kit", () => {
     await moving.unmount();
   });
 
+  test("a number that changes after it has counted up is shown as it is, not counted again from nought", async () => {
+    jest.useRealTimers();
+    let set!: (n: number) => void;
+    function Live() {
+      const [n, setN] = useState(500);
+      set = setN;
+      return <CountUp to={n} format={(v) => String(Math.round(v))} />;
+    }
+    const { host, unmount } = await render(<Live />, { calm: false });
+    await act(async () => { await new Promise((r) => setTimeout(r, 1000)); });
+    expect(host.textContent).toBe("500");
+    await act(async () => set(520));
+    expect(host.textContent).toBe("520");
+    await unmount();
+  });
+
   test("a crash shows the error screen, with a reload, not a blank page", async () => {
     const Boom = () => { throw new Error("the kettle exploded"); };
     const quiet = console.error;

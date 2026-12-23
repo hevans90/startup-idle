@@ -3,8 +3,8 @@
  * moving water, that nothing leaves a column frozen to its bed, and that a thaw gives back what froze.
  */
 import { describe, expect, test } from "bun:test";
-import { FLOW_DEFAULTS, addWater, createColumnField, stepFlow, totalWater, type ColumnField } from "./columns";
-import { FILM_COLD, ICE_BREAK, thawPatch, SNOW_DEEP, onSnow, INSULATE, LOCK, SKIN, WEAR, coverOf, driftOf, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
+import { CLEAN_MATERIAL, FLOW_DEFAULTS, FOUL_MATERIAL, addWater, createColumnField, stepFlow, totalWater, type ColumnField } from "./columns";
+import { FILM_COLD, ICE_BREAK, thawPatch, SNOW_DEEP, onSnow, INSULATE, LOCK, SKIN, coverOf, driftOf, freezeRate, iceBroken, iceCarried, stiffOf, stillOf, thawRate } from "./ice";
 
 const CALM = { ...FLOW_DEFAULTS, wind: 0 };
 const flat = (nx = 16, ny = 16) => { const f = createColumnField(nx, ny, CALM, 0.5); f.ground.fill(0); return f; };
@@ -40,6 +40,29 @@ describe("ice in the solver", () => {
     expect(f.iced).toBe(false);
     // (To a part in ten thousand of what froze and thawed: each step's sliver is rounded into a 32-bit number.)
     expect(Math.abs(totalWater(f) - before)).toBeLessThan(0.03);
+  });
+
+  test("a fouled pond frozen over is still fouled, under the ice and when it thaws", () => {
+    const n = 16, f = flat(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (x === 0 || y === 0 || x === n - 1 || y === n - 1) f.ground[y * n + x] = 50; else addWater(f, x, y, 3, FOUL_MATERIAL); }
+    const mid = 8 * n + 8;
+    run(f, 2, 10);
+    expect(f.foul[mid]).toBeCloseTo(1, 6);
+    run(f, 60, -6);
+    // A sheet: nothing liquid on it, all of it ice and what is parked under.
+    expect(f.ice[mid]).toBeGreaterThanOrEqual(LOCK);
+    expect(f.depth[mid]).toBe(0);
+    expect(f.under[mid]).toBeGreaterThan(2);
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) expect(f.foul[y * n + x]).toBeCloseTo(1, 6);
+    expect(f.fouled).toBe(true);
+    // Clean rain on the sheet thins it by what it is of the whole, and no more.
+    addWater(f, 8, 8, 0.3, CLEAN_MATERIAL);
+    expect(f.foul[mid]).toBeGreaterThan(0.85);
+    run(f, 600, 8);
+    expect(iceIn(f)).toBe(0);
+    expect(f.depth[mid]).toBeGreaterThan(2.5);
+    expect(f.foul[mid]).toBeGreaterThan(0.85);
+    expect(f.foul[2 * n + 2]).toBeGreaterThan(0.95);
   });
 
   test("starts no current: a still pond freezing stays still", () => {

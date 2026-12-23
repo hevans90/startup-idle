@@ -125,8 +125,9 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
       // (With every seal broken its own colour is gone: all of it is its red.)
       root.current?.style.setProperty("--asc-hot", seals >= STAGES ? IT_RED : hot(b.breach));
       if (edge.current) edge.current.style.opacity = String(0.35 + 0.65 * b.dim);
-      if (redEdge.current) redEdge.current.style.opacity = String(b.breach * (0.7 + 0.3 * Math.sin(t * 2.3)));
-      if (scan.current) scan.current.style.transform = `translateY(${((t * 0.25) % 1) * 110 - 5}vh)`;
+      // (Calm: the red edge is steady, and no band rolls down.)
+      if (redEdge.current) redEdge.current.style.opacity = String(b.breach * (calm ? 0.85 : 0.7 + 0.3 * Math.sin(t * 2.3)));
+      if (scan.current) { scan.current.style.display = calm ? "none" : ""; scan.current.style.transform = `translateY(${((t * 0.25) % 1) * 110 - 5}vh)`; }
       // THE PICTURE SHAKES at a cut and at the flash.
       if (map) {
         const shake = calm ? 0 : 14 * b.cut + 8 * b.flash;
@@ -142,7 +143,8 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
         // ITS SHARE OF THE TEARS: dark bars and blocks of its red, in coarse steps, held a moment. @see EntityGlitch
         const mine = hash(k * 13 + 5) < share;
         const sd = (mine ? held : cut) * 31 + k * 7;
-        const on = hash(sd) < (mine ? Math.max(level, 0.05 + 0.12 * share) : level) * (k < 4 ? 1 : 0.6);
+        // (Calm, none of them: its own are not exempt.)
+        const on = !calm && hash(sd) < (mine ? Math.max(level, 0.05 + 0.12 * share) : level) * (k < 4 ? 1 : 0.6);
         if (!on) { el.style.display = "none"; return; }
         const kind = hash(sd + 1);
         el.style.display = "block";
@@ -173,7 +175,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
         }
         const asks = k === seals && (done || p > 0.7) && !calm;
         el.style.background = asks && tick % 4 < 2 ? IT_RED : "var(--asc-hot)";
-        el.style.opacity = asks ? "0.9" : k < lit ? "1" : k === lit && tick % 2 ? "0.8" : "0.15";
+        el.style.opacity = asks ? "0.9" : k < lit ? "1" : k === lit && (calm || tick % 2) ? "0.8" : "0.15";
       });
       const k = done ? -1 : LINE_AT.reduce((n, at, i) => (p >= at ? i : n), -1);
       setSaid((was) => (was === k ? was : k));

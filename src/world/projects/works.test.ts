@@ -17,6 +17,7 @@ import {
 import { placesOf } from "../agents/roads";
 import { setHaulageReader } from "../../game/site-trucks";
 import { CONTRACTS, contractBuild } from "./contracts";
+import { addCondition, loadConditions } from "../../game/conditions";
 
 const STUDIO = projectDef("studio")!;
 
@@ -498,5 +499,23 @@ describe("what a contractor builds", () => {
   test("everything a contractor builds has a look to be drawn going up", () => {
     // (The project renderer's, from a model; but a port's is its own, which draws its quay going up.)
     for (const def of Object.keys(CONTRACTS)) { expect(structureDef(def), def).toBeDefined(); expect(structureDef(def)!.render, def).toEqual({ kind: "custom", rendererId: def === "seaport" ? "seaport" : "project" }); }
+  });
+});
+
+describe("work done ahead of the loads", () => {
+  afterEach(() => loadConditions([]));
+
+  test("is kept through the time away, with no money for a load", () => {
+    addCondition({ source: "test", effects: { noMaterialWait: true }, until: null });
+    const { g, history } = town();
+    commit(g, history, startSiteCommand(g, STUDIO, 12, 6, { needsRoad: true }, 0)!);
+    const b = siteOf(g, STUDIO)!.build!;
+    // Nine tenths built on a fifth of its loads, as the rule lets a crew.
+    b.delivered = Math.max(1, Math.floor(b.deliveries / 5));
+    b.done = b.need * 0.9;
+    const delivered = b.delivered;
+    catchUpWorks(g, { intern: 10 }, () => false, 60_000);
+    expect(b.done).toBeCloseTo(b.need * 0.9, 6);
+    expect(b.delivered).toBe(delivered);
   });
 });

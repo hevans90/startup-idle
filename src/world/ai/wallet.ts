@@ -21,7 +21,7 @@ import { runningAgents } from "../../state/agents.store";
 import { WALLET_DEEPER, WALLET_FASTER } from "../../game/training";
 import { getGeneratorCost } from "../../utils/generator-utils";
 import { idx, inBounds, type Grid } from "../grid";
-import { isPaved } from "../roads/mask";
+import { plannedGrid } from "../roads/jobs";
 import type { AiAction } from "./planner";
 
 /** The most of income it may be given, the step the slider moves in, and what a company starts with. */
@@ -76,11 +76,12 @@ export function creditWallet(seconds: number): void {
   if (next !== s.aiWallet) s.setAiWallet({ aiWallet: Math.max(0, next) });
 }
 
-/** Tiles of a straight run of road not yet paved: what laying it costs. */
+/** Tiles of a straight run of road not yet paved, nor on order: what laying it costs. A street being built is paid for already. @see plannedGrid */
 function freshRoad(g: Grid, from: { x: number; y: number }, to: { x: number; y: number }): number {
   let n = 0;
+  const P = plannedGrid(g);
   for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++)
-    for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) if (inBounds(g, x, y) && !isPaved(g, x, y) && !g.pool[idx(g, x, y)]) n++;
+    for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) if (inBounds(g, x, y) && !P.paved[idx(g, x, y)] && !g.pool[idx(g, x, y)]) n++;
   return n;
 }
 

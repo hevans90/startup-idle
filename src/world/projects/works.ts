@@ -623,7 +623,8 @@ export function catchUpWorks(
     let left = Math.min(maxSeconds, Math.max(0, (now - b.updatedAt) / 1000));
     const crew = (p ? plan.get(s.id)?.want ?? 0 : contract!.gang) * cultureNow().buildSpeed;
     while (left > 0 && crew > 0) {
-      const cap = materialCap(b);
+      // (Never back from work done ahead of the loads, under Ship It Fridays' rule. @see stepWorks)
+      const cap = Math.max(materialCap(b), b.done);
       const toCap = (cap - b.done) / crew;
       if (toCap > left) { b.done += crew * left; left = 0; break; }
       b.done = cap;

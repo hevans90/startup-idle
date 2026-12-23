@@ -67,7 +67,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (d > 0.0 && next > 0.0) {
     let was = foulAt(i);
     let came = select(select(was, 0.0, mat == 1.0), 1.0, mat == 2.0);
-    setFoul(i, (was * depthAt(i) + came * d) / next);
+    // (With all of the column's water, its ice and what is parked under a sheet too. As addWater.)
+    var had = depthAt(i);
+    if (icedOn()) { had = had + iceAt(i) + underAt(i); }
+    setFoul(i, (was * had + came * d) / (had + d));
   }
   if (d > 0.0 && mat != 0.0) { setMaterial(i, mat); }
   // (Poured on a sheet it lies on top, on less it breaks through: what actually came, as the host counts it.
@@ -82,7 +85,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (came > 0.0) { into = depthAt(i) + ontoIce(i, came, false); }
   setDepth(i, into);
   // (A column emptied — something solid put where its water was — loses its ice with it. See emptyColumn.)
-  if (next <= 0.0) { setFoul(i, 0.0); if (d <= -1.0e5) { setIce(i, 0.0); setUnder(i, 0.0); } if (d <= -1.0e5 || !icedOn() || iceAt(i) <= 0.0) { setMaterial(i, 0.0); } }
+  // (Dry on top of a sheet, or frozen to the bed, it still has water, and that water its fouling.)
+  if (next <= 0.0) { if (d <= -1.0e5 || !icedOn() || (iceAt(i) <= 0.0 && underAt(i) <= 0.0)) { setFoul(i, 0.0); } if (d <= -1.0e5) { setIce(i, 0.0); setUnder(i, 0.0); } if (d <= -1.0e5 || !icedOn() || iceAt(i) <= 0.0) { setMaterial(i, 0.0); } }
   // (What is drawn of it, again, now its ice is settled. See setDepth.)
   if (d <= -1.0e5) { setDepth(i, next); }
 

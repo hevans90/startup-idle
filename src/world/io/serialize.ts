@@ -171,8 +171,12 @@ export type WorldFile<L = string> = {
    * ICE: on the water a tile at a time (base64 Float32Array, the mean of its columns), in the mains and in the
    * sewers by the tile of each pipe that has any, and the year by the calendar it was saved in — a map opened
    * later has its ice taken through the time between. OPTIONAL; only written when there is any. @see world/water/ice
+   * The mains' is kept by the JOINT between two tiles (`mainIce`), so one run's is not taken for another's
+   * where they meet; `pipeIce` is the same by tile, as files had it before, read and no longer written.
+   * @see mainsIceSaved
    */
   ice?: L;
+  mainIce?: [number, number][];
   pipeIce?: [number, number][];
   sewerIce?: [number, number][];
   iceYear?: number;
@@ -299,7 +303,7 @@ function vegSaved<L>(grid: Grid, palette: readonly (string | null)[], enc: Encod
 function iceOf<L>(grid: Grid, water: WaterField | null | undefined, enc: Encoder<L>) {
   const ice = water ? iceSaved(water) : null, pipes = mainsIceSaved(grid), sewers = sewerIceSaved(grid);
   if (!ice && !pipes.length && !sewers.length) return {};
-  return { ...(ice ? { ice: enc(ice) } : {}), ...(pipes.length ? { pipeIce: pipes } : {}), ...(sewers.length ? { sewerIce: sewers } : {}), iceYear: iceYear() };
+  return { ...(ice ? { ice: enc(ice) } : {}), ...(pipes.length ? { mainIce: pipes } : {}), ...(sewers.length ? { sewerIce: sewers } : {}), iceYear: iceYear() };
 }
 
 export function serializeWorld(
@@ -516,12 +520,13 @@ export function deserializeWorld(
   if (isLayer(f.pollution)) stashPollution(grid, decodeF32(f.pollution, n));
   {
     const year = typeof f.iceYear === "number" && Number.isFinite(f.iceYear) ? f.iceYear : iceYear();
-    const pairs = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is [number, number] => Array.isArray(p) && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < n && typeof p[1] === "number" && p[1] > 0 && p[1] <= 1) : []);
+    const pairs = (v: unknown, keys = n) => (Array.isArray(v) ? v.filter((p): p is [number, number] => Array.isArray(p) && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < keys && typeof p[1] === "number" && p[1] > 0 && p[1] <= 1) : []);
     if (isLayer(f.ice)) stashIce(grid, decodeF32(f.ice, n), year);
-    const mains = pairs(f.pipeIce), sewers = pairs(f.sewerIce);
+    // The mains' by joint, two to a tile; by tile in a file from before that.
+    const joints = pairs(f.mainIce, 2 * n), mains = joints.length ? joints : pairs(f.pipeIce), sewers = pairs(f.sewerIce);
     if (mains.length || sewers.length) {
       const { temps, dt } = awayTemps(year);
-      if (mains.length) stashMainsIce(grid, mains, temps, dt);
+      if (mains.length) stashMainsIce(grid, mains, temps, dt, !joints.length);
       if (sewers.length) stashSewerIce(grid, sewers, temps, dt);
     }
   }

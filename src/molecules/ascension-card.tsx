@@ -91,7 +91,8 @@ export function AscensionCard() {
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
   const sealing = useRef(false);
   const [, sealed] = useState(0);
-  useHorrorOff();
+  // (All of it turned off, there is no ask to see through: one begun before is dropped, and asked afresh if it is turned back on.)
+  if (useHorrorOff()) sealing.current = false;
   if (cutting) return <HoldLine onDone={ended} />;
   if (value < 100 || !founder || waiting || talking) return null;
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic

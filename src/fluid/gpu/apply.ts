@@ -283,9 +283,13 @@ fn cell(x: i32, y: i32, li: u32) {
 
     // THE MIX: what stayed keeps its strength, what came in brought its own.
     // Mostly clean, it settles out; mostly fouling, it is sludge and stays.
+    // FROZEN, OR PARKED UNDER A SHEET, IT IS STILL THAT WATER and as fouled: a lake that freezes over keeps its
+    // fouling for the thaw. As applyDepths has it.
     var s = foulAt(ia);
-    if (d <= 0.0) { s = 0.0; }
-    else if (volInAt(ia) > 0.0) { s = (s * max(0.0, d - volInAt(ia)) + foulInAt(ia)) / d; }
+    var whole = dl;
+    if (icedOn()) { whole = dl + ic + underAt(ia); }
+    if (whole <= 0.0) { s = 0.0; }
+    else if (volInAt(ia) > 0.0) { s = (s * max(0.0, whole - volInAt(ia)) + foulInAt(ia)) / whole; }
     if (s > 0.0 && s < 0.5) { s = s * exp(-dt() / ${f(FOUL_SETTLE)}); }
     s = clamp(s, 0.0, 1.0);
     setFoul(ia, s);

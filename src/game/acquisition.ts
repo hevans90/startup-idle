@@ -79,8 +79,9 @@ export function equityForAccrued(accrued: Decimal): Decimal {
 export function accruedForEquity(targetEquity: number): Decimal {
   if (targetEquity <= 0) return new Decimal(0);
   const eq = computeEquityMultipliers();
+  const mandateEquityBoost = useValuationStore.getState().getEconomyMultipliers().equityBoost;
   const ratio = Math.pow(
-    targetEquity / (EQUITY_BASE * eq.prestige * (1 + eq.juice) * (1 + townBonusNow()) * (1 + termBonusNow()) * sponsorSaleMult() * diligenceNow()),
+    targetEquity / (EQUITY_BASE * eq.prestige * (1 + eq.juice) * mandateEquityBoost * (1 + townBonusNow()) * (1 + termBonusNow()) * sponsorSaleMult() * diligenceNow()),
     1 / EQUITY_EXP,
   );
   return new Decimal(ACQUISITION_THRESHOLD * ratio);
@@ -174,6 +175,22 @@ export function offerPremiumNow(now = Date.now()): number {
 }
 /** When the premium on the table lapses, ms since the epoch, or null for none. */
 export const offerPremiumUntil = (now = Date.now()) => (premium && now < premium.until ? premium.until : null);
+
+/**
+ * THE SALE'S CONFIRMATION ASKED FOR from the map, kept a moment for an
+ * Acquisition tab not yet shown: it takes it as it is put up, once. Left
+ * longer than `SALE_ASK_MS` it is dropped, so a tab opened later asks nothing.
+ * @see answerOffer, AcquisitionTab
+ */
+export const SALE_ASK_MS = 5000;
+let saleAsked: number | null = null;
+export function askSaleConfirm(now = Date.now()): void { saleAsked = now; }
+/** Whether it was asked for just now; and no longer, having been taken. */
+export function takeSaleAsk(now = Date.now()): boolean {
+  const asked = saleAsked !== null && now - saleAsked <= SALE_ASK_MS;
+  saleAsked = null;
+  return asked;
+}
 
 /**
  * Accept the acquisition offer: bank the Equity, then soft-reset the run —

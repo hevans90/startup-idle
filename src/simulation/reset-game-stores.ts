@@ -24,6 +24,7 @@ import { useValuationStore } from "../state/valuation.store";
 import { useTutorialStore } from "../state/tutorial.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { retireRunSave } from "../world/io/world-save";
+import { runOver } from "../home/seals";
 
 /**
  * Resets a single RUN — everything that should start fresh when you get
@@ -105,6 +106,9 @@ export function resetAllGameStores(): void {
   useQuestStore.getState().reset();
   // And LinkedOut, connections and all.
   useLinkedOutStore.getState().reset();
+  // And what the run had of the seals: whether one was answered, what was owed for it, what It had yet to say of it.
+  // (The seals themselves are the machine's, and a new game does not put them back.) @see runOver
+  runOver();
 }
 
 /**

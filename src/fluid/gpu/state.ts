@@ -616,6 +616,8 @@ export type Paging = {
 };
 
 export type PassUniforms = {
+  /** Records of spray the outbox takes before a post is refused. Left out: all it holds. @see postSpawn, SPAWN_MAX */
+  spawnMax?: number;
   /** Whether any ice is looked at this step, and the warmth over the water, °C. Left out: none, and mild. @see fluid/ice */
   iced?: boolean; iceTemp?: number; iceSnow?: number; iceSpeed?: number;
   /** The gusts, for a device that works the wind out itself: left out, it reads the wind it was sent. @see gustsNow */
@@ -1577,7 +1579,7 @@ export function writeConsts(
   i32[43] = o.shed;
   i32[44] = o.throwX; i32[45] = o.throwY; i32[46] = o.cliff; i32[47] = u.cliffN;
   f32[48] = u.diffScale; f32[49] = u.room; f32[50] = u.cell;
-  i32[52] = o.spawn; i32[53] = SPAWN_MAX; i32[54] = SPAWN_STRIDE;
+  i32[52] = o.spawn; i32[53] = Math.max(0, Math.min(SPAWN_MAX, u.spawnMax ?? SPAWN_MAX)); i32[54] = SPAWN_STRIDE;
   i32[56] = o.kickX; i32[57] = o.kickY; i32[58] = o.capX; i32[59] = o.capY;
   i32[60] = o.cliffCol;
   i32[61] = o.arrive; i32[62] = u.arriveN; i32[63] = ARRIVE_STRIDE;

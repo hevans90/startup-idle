@@ -39,6 +39,8 @@ type LinkedOutState = {
   post: (role: GeneratorId) => boolean;
   /** Applicants arriving and leaving, and the morale remembered: `avgMorale` the company's now. */
   tick: (now: number, seconds: number, avgMorale: number) => void;
+  /** A pause, over: every post's and applicant's time moved on by the time it stood still. @see shiftClocks */
+  shiftClocks: (ms: number) => void;
   /** Pay for a background check: the flag, or that there is none, known. */
   check: (id: string) => boolean;
   /** Take an applicant on as their kind's leader, for innovation; whoever led it goes. */
@@ -113,6 +115,15 @@ export const useLinkedOutStore = create<LinkedOutState>()(
         }
         const changed = applicants.length !== s.applicants.length || posts.length !== s.posts.length || posts.some((p, i) => p.left !== s.posts[i]?.left);
         set(changed ? { moraleRemembered, applicants, posts } : { moraleRemembered });
+      },
+
+      shiftClocks: (ms) => {
+        const s = get();
+        if (!s.posts.length && !s.applicants.length) return;
+        set({
+          posts: s.posts.map((p) => ({ ...p, closesAt: p.closesAt + ms, nextAt: p.nextAt + ms })),
+          applicants: s.applicants.map((a) => ({ ...a, arrivedAt: a.arrivedAt + ms, leavesAt: a.leavesAt + ms })),
+        });
       },
 
       check: (id) => {

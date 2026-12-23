@@ -159,7 +159,8 @@ function solve(g: Grid): SewerSolve {
       }
       const pinned = isExit(g, i) || g.sewerFit[i] === SEWER_FIT.node;
       const run = 1 + Math.max(0, ...kids.filter((c) => !lifted.has(c)).map((c) => spanned.get(c) ?? 0));
-      if (!pinned && above - own > SPAN_DIP && run <= SPAN_MOST) {
+      // A dead end has nothing above it to want a level: no dip there, whatever fitting it has or lacks.
+      if (!pinned && above < Infinity && above - own > SPAN_DIP && run <= SPAN_MOST) {
         high.set(i, above);
         spanned.set(i, run);
       } else high.set(i, Math.min(own, above));

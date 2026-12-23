@@ -9,7 +9,7 @@ import { rackReading } from "../world/projects/racks";
 import { structureDef } from "../world/structures/def";
 import { placeCommand } from "../world/structures/place";
 import {
-  AGENT_BOOST, AGENTS_A_RACK, AGENT_COST_GROWTH, UNPOWERED_SHARE, agentBonus, agentCost, agentsAtWork, agentsOpen, rackRoom,
+  AGENT_BOOST, AGENTS_A_RACK, AGENT_COST_GROWTH, UNPOWERED_SHARE, agentBonus, agentCost, agentsAtWork, agentsOpen, rackRoom, racksBuilt,
 } from "./agents";
 import { setProjectReader } from "./projects";
 
@@ -50,6 +50,20 @@ describe("AI agents", () => {
     commit(g, h, placeCommand(g, structureDef("rack")!, 10, 5)!);
     commit(g, h, placeCommand(g, structureDef("rack")!, 35, 35)!);
     expect(rackReading(g)).toEqual({ powered: AGENTS_A_RACK, unpowered: AGENTS_A_RACK });
+  });
+
+  test("the racks standing are the racks: the AI's nodes and GPU farms give room, and make the next rack no dearer", () => {
+    // Six nodes and a GPU farm: eight racks' room, and no rack.
+    const room = { powered: 8 * AGENTS_A_RACK, unpowered: 0 };
+    stop = setProjectReader(() => ({ built: new Set(["datacentre"]) as never, away: {}, racks: room, rackCount: 0 }));
+    expect(rackRoom()).toBe(8 * AGENTS_A_RACK);
+    expect(racksBuilt()).toBe(0);
+    stop();
+    stop = setProjectReader(() => ({ built: new Set(["datacentre"]) as never, away: {}, racks: room, rackCount: 2 }));
+    expect(racksBuilt()).toBe(2);
+    // With no count given — a simulation — from the room, as before.
+    map(8, 4);
+    expect(racksBuilt()).toBe(3);
   });
 });
 

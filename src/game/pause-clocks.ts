@@ -4,7 +4,10 @@
  * it stood still — an event's warning and its end, a training run, a takeover's
  * minute, an acquirer's premium. Installed once. @see usePauseStore
  */
+import { useAgentsStore } from "../state/agents.store";
 import { useCalendarStore } from "../state/calendar.store";
+import { useGeneratorStore } from "../state/generators.store";
+import { useLinkedOutStore } from "../state/linkedout.store";
 import { onPause, onResume } from "../state/pause.store";
 import { useWorldStore } from "../state/world.store";
 import { getAiRunner } from "../world/ai/ai-runner";
@@ -20,7 +23,8 @@ export function installPauseClocks(): void {
   onPause((now) => {
     const c = useCalendarStore.getState();
     stopped = c.at !== null;
-    if (stopped) c.setRunning(false, now);
+    // (Marked as the pause's doing, and saved so: a page closed now must not load with Seasons off. @see CalendarState.paused)
+    if (stopped) { c.setRunning(false, now); useCalendarStore.setState({ paused: true }); }
   });
   onResume((ms, now) => {
     if (stopped) useCalendarStore.getState().setRunning(true, now);
@@ -38,4 +42,9 @@ export function shiftClocks(ms: number): void {
   }
   for (const p of getAiRunner().pending) p.until += ms;
   shiftOfferPremium(ms);
+  // LinkedOut's posts and who answered them; the racks' dark time after a shutdown; the deck's surge and Hire Freeze's fall.
+  useLinkedOutStore.getState().shiftClocks(ms);
+  const { darkUntil } = useAgentsStore.getState();
+  if (darkUntil > 0) useAgentsStore.setState({ darkUntil: darkUntil + ms });
+  useGeneratorStore.getState().shiftClocks(ms);
 }

@@ -115,6 +115,8 @@ export function plant(g: Grid, palette: Palette, cells: readonly Cell[], what: P
     V.density[i] = what === "woods" || what === "row" ? 1 : 0;
     // (A bed is in flower from the first year; trees and a hedge grow.)
     V.age[i] = what === "bed" ? MATURE : 0;
+    // (New stock, in good health: not what a sick wood felled there left behind. @see ./stress)
+    V.health[i] = 255;
     V.changed.add(i);
   }
   V.rev++;

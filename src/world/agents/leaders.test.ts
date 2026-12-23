@@ -36,6 +36,40 @@ describe("team leaders on the map", () => {
     expect(AT_WORK).toBeGreaterThan(0);
   });
 
+  test("a leader removed leaves the others' walks theirs: nobody is sent out twice, and nobody's place is flipped by another's arrival", () => {
+    const g = createGrid(30, 12);
+    fillTerrain(g, 1);
+    for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 5)] = 1;
+    const history = createHistory();
+    commit(g, history, placeCommand(g, structureDef("kit:intern.t1")!, 3, 4)!);
+    commit(g, history, placeCommand(g, structureDef("garage")!, 18, 2)!);
+    for (const s of g.structures.values()) if (s.def.startsWith("kit")) s.residents = 3;
+    const net = createNetwork(g), town = createTown(), L = createLeaders();
+    const garage = [...g.structures.values()].find((s) => s.def === "garage")!.id;
+    const all = ["rm_a", "rm_b", "rm_c"].map((id) => ({ id, role: "intern" as const, placedAt: garage }));
+    const lead = leadershipOf(g, placesOf(g, net), all, new Map());
+    const out = () => town.movers.filter((m) => m.job?.role === "leader");
+    // B and C sent out; A held at home.
+    L.at.set("rm_a", { place: "home", wait: 1e6 });
+    L.at.set("rm_b", { place: "home", wait: 0 });
+    L.at.set("rm_c", { place: "home", wait: 0 });
+    stepLeaders(L, town, g, net, all, lead, 1 / 30);
+    const walking = out();
+    expect(walking.length).toBe(2);
+    const sites = walking.map((m) => m.job!.site);
+    // A is removed: both walkers are still out, the same two, and nobody else is sent.
+    const left = all.slice(1);
+    for (let k = 0; k < 5; k++) { stepLeaders(L, town, g, net, left, lead, 1 / 30); town.arrived.length = 0; }
+    expect(out()).toEqual(walking);
+    // B's mover arriving is B's arrival, not C's.
+    town.movers = town.movers.filter((m) => m !== walking[0]);
+    town.arrived.push(walking[0]);
+    stepLeaders(L, town, g, net, left, lead, 1 / 30);
+    expect(L.at.get("rm_b")?.place).toBe("work");
+    expect(L.at.get("rm_c")?.place).toBe("home");
+    expect(out().map((m) => m.job!.site)).toEqual([sites[1]]);
+  });
+
   test("a leader gone leaves the map", () => {
     const g = createGrid(10, 10), net = createNetwork(g), town = createTown(), L = createLeaders();
     L.at.set("gone", { place: "home", wait: 1 });

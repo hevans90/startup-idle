@@ -72,3 +72,22 @@ describe("build drones", () => {
     expect(j.opened).toBe(0);
   });
 });
+
+describe("a road under a drone, after a reload", () => {
+  test("is worked on: a save keeps the landed drone and not its crews, and they are put back", () => {
+    useGenerationStore.setState({ generation: 2 });
+    const g = town(), before = worksOn(g);
+    const j = order(g);
+    sendDrones(g, before);
+    for (let k = 0; k < 200 && j.drone!.t < j.drone!.fly; k++) stepBuildDrones(g, 0.1, () => true);
+    expect(j.drone!.t).toBe(j.drone!.fly);
+    // As a load leaves it: `gangs` stripped, `drone` kept. @see deserializeWorld
+    delete j.gangs;
+    stepBuildDrones(g, 0.1, () => true);
+    expect(Object.keys(j.gangs ?? {}).length).toBe(5);
+    // Under crews it is every crew's, there already: it goes on, and opens.
+    const on = (job: typeof j, crew: "survey" | "earth" | "base" | "tar" | "line") => job.gangs?.[crew]?.plant === false;
+    for (let t = 0; t < 600 && g.roadJobs.length; t += 0.1) stepRoadJobs(g, 0.1, { on, over: () => true });
+    expect(g.roadJobs.length).toBe(0);
+  });
+});

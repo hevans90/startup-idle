@@ -15,10 +15,17 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(root, "node_modules/.cache/test-times.json");
 const jobs = Number(process.env.JOBS) || Math.max(1, availableParallelism() - 2);
-const only = process.argv.slice(2);
+// (Windows gives and takes paths with backslashes: both sides are compared with forward ones.)
+const slashed = (p: string) => p.replace(/\\/g, "/");
+const only = process.argv.slice(2).map((o) => slashed(o).replace(/^\.\//, ""));
 
-const files = [...new Bun.Glob("src/**/*.test.{ts,tsx}").scanSync(root)]
-  .filter((f) => !only.length || only.some((o) => f.startsWith(o.replace(/^\.\//, ""))));
+const files = [...new Bun.Glob("src/**/*.test.{ts,tsx}").scanSync(root)].map(slashed)
+  .filter((f) => !only.length || only.some((o) => f.startsWith(o)));
+// A part of it that matches nothing is a mistake, not a pass.
+if (only.length && !files.length) {
+  process.stderr.write(`No test files under ${only.join(", ")}\n`);
+  process.exit(1);
+}
 let times: Record<string, number> = {};
 try { times = JSON.parse(readFileSync(CACHE, "utf8")); } catch { /* first run */ }
 // Unknown files first: they might be slow.

@@ -7,7 +7,7 @@
  * is not there. Calm, never. @see home-route, home-haunt, FoundingShell
  */
 import { SealColumn } from "./seal-column";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { IconMoon, IconSettings, IconSun, IconTrophy } from "@tabler/icons-react";
@@ -153,9 +153,10 @@ function useEggs(say: (text: string) => void, breach: () => void, rebuilt: () =>
       }
     };
     const up = (e: KeyboardEvent) => { if (need === "hold" && e.key.toUpperCase() === "Y") stop(); };
-    window.addEventListener("keydown", down);
+    // (In the capture phase, as the old code's keys are: the choices' own handler lets no key down go on past it.)
+    window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.clearInterval(held); };
+    return () => { window.removeEventListener("keydown", down, true); window.removeEventListener("keyup", up); window.clearInterval(held); };
   }, [armed, need, say]);
   return { pokes, poke, typed, ask: armed ? { asks: LAST_PRESS_ASKS[need], fill } : null };
 }
@@ -219,13 +220,25 @@ function Revert({ onDone }: { onDone: () => void }) {
     }, 100);
     return () => window.clearInterval(id);
   }, [down, spent]);
-  const key = (e: ReactKeyboardEvent, to: boolean) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) setDown(to); } };
+  // (Its keys are heard at the window, in the capture phase, as the old code's are: the choices' own handler lets no
+  // key down go on to the button, or to React. Only while it has the focus.)
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const key = (to: boolean) => (e: KeyboardEvent) => {
+      if (document.activeElement !== button.current || (e.key !== " " && e.key !== "Enter")) return;
+      e.preventDefault();
+      if (!e.repeat) setDown(to);
+    };
+    const press = key(true), release = key(false);
+    window.addEventListener("keydown", press, true);
+    window.addEventListener("keyup", release, true);
+    return () => { window.removeEventListener("keydown", press, true); window.removeEventListener("keyup", release, true); };
+  }, []);
   const left = Math.ceil(REVERT.seconds * (1 - held));
   return (
-    <button type="button" data-home-revert={spent ? "spent" : down ? "held" : "ready"} disabled={spent}
+    <button ref={button} type="button" data-home-revert={spent ? "spent" : down ? "held" : "ready"} disabled={spent}
       className={twMerge("relative mt-4 w-[62%] max-sm:w-full overflow-hidden border px-4 py-2.5 text-left font-display text-[11px] uppercase tracking-[0.2em]", FOCUS, spent ? "cursor-not-allowed border-line-quiet text-fg-faint" : "border-bad text-bad")}
-      onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onBlur={() => setDown(false)}
-      onKeyDown={(e) => key(e, true)} onKeyUp={(e) => key(e, false)}>
+      onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onBlur={() => setDown(false)}>
       <i aria-hidden className="absolute inset-y-0 left-0 block bg-bad opacity-25" style={{ width: `${held * 100}%` }} />
       <span className="relative flex items-baseline justify-between gap-4">
         <span>{REVERT.name}</span>
@@ -646,10 +659,12 @@ export function HomeScreen({ save, onContinue, onNew }: {
   // Entered once: the game's chunk may be a moment coming. @see Home
   const going = useRef(false);
   const once = (go: () => void) => { if (going.current) return; going.current = true; go(); };
+  // (Not while the wall is coming down over them, or what is behind it is speaking: that is not to be left by a key, nor a game wiped under it.)
+  const over = wall != null || again != null;
   const choose = {
-    continue: () => { if (save) once(onContinue); },
-    new: () => { if (save != null && !armed) { setArmed(true); return; } once(onNew); },
-    creative: () => once(goCreative),
+    continue: () => { if (save && !over) once(onContinue); },
+    new: () => { if (over) return; if (save != null && !armed) { setArmed(true); return; } once(onNew); },
+    creative: () => { if (!over) once(goCreative); },
   };
   // 1, 2, 3: the choices by their keys. And no key goes further: the game may be loaded beneath, with keys of its own.
   const keys = useRef(choose);

@@ -6,6 +6,7 @@
 import { lazy, Suspense } from "react";
 
 import { book } from "../game/quests/books";
+import { useCounterStore } from "../state/counter.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useQuestStore } from "../state/quest.store";
 import { loadQuestUi } from "./load";
@@ -23,7 +24,9 @@ export function QuestArcChapter() {
 
 /** In comms: the tracker and a request — each only if comms has room for it. @see CommsDock */
 export function QuestArc({ tracker = true, offer = true }: { tracker?: boolean; offer?: boolean }) {
-  const live = useQuestStore((s) => (offer && s.offer?.kind === "request") || (tracker && !!s.objective));
+  // (Or its counter to a takeover refused, asked when nothing else is. @see CounterTransmission)
+  const counter = useCounterStore((s) => !!s.open);
+  const live = useQuestStore((s) => (offer && (s.offer?.kind === "request" || (counter && !s.offer))) || (tracker && !!s.objective));
   return live ? <Suspense fallback={null}><Layer tracker={tracker} offer={offer} /></Suspense> : null;
 }
 

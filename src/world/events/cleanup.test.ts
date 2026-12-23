@@ -58,3 +58,20 @@ describe("mopping up", () => {
     expect(stepCleanup(c, town, g, net, field, [studio], 3, [studio.id], 1 / 30)).toBe(3);
   });
 });
+
+describe("sludge nobody can reach", () => {
+  test("is mopped up anyway, every frame, at the crew's whole rate", () => {
+    const { g, studio, field } = spill();
+    // No road at all: nobody can be sent.
+    g.paved.fill(0);
+    const net = createNetwork(g), town = createTown(), c = createCleanup();
+    // Eight away over four tiles at 0.6: dry in ten seconds or so, not minutes.
+    for (let k = 0; k < 30 * 12; k++) {
+      stepTown(town, g, net, 0, 1 / 30);
+      stepCleanup(c, town, g, net, field, [studio], 60, [studio.id], 1 / 30);
+      town.arrived.length = 0;
+    }
+    for (const [x, y] of [[17, 8], [17, 9], [21, 8], [19, 10]]) expect(sludgeAt(field, x, y)).toBeLessThanOrEqual(CLEAN_MIN);
+    expect(c.away).toBe(0);
+  });
+});

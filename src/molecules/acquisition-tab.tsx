@@ -9,6 +9,7 @@ import {
   offerPremiumUntil,
   townBonusNow,
   performAcquisition,
+  takeSaleAsk,
 } from "../game/acquisition";
 import { termStatus } from "../game/term-sheets";
 import { sponsorSaleMult } from "../game/sponsors";
@@ -221,7 +222,9 @@ export const AcquisitionTab = () => {
   const [confirming, setConfirming] = useState(false);
   // AN ACQUIRER'S OFFER, looked at from the map: straight to the confirmation. @see answerOffer
   useEffect(() => {
-    const ask = () => { if (canAcquire()) setConfirming(true); };
+    const ask = () => { if (takeSaleAsk() && canAcquire()) setConfirming(true); };
+    // Asked before this tab was up: taken now. @see askSaleConfirm
+    ask();
     window.addEventListener("startup:confirm-sale", ask);
     return () => window.removeEventListener("startup:confirm-sale", ask);
   }, []);

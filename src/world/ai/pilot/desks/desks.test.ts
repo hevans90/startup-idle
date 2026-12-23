@@ -83,6 +83,27 @@ describe("the Machine desk", () => {
   test("has nothing to do before the Data Centre stands", () => {
     expect(machineDesk().propose(purse({ innovation: 1e9 }))).toEqual([]);
   });
+
+  test("what had nowhere to go is offered again once the map has somewhere", async () => {
+    const { useFounderStore } = await import("../../../../state/founder.store");
+    const { commit, createHistory } = await import("../../../edit/commands");
+    const { placeCommand } = await import("../../../structures/place");
+    useFounderStore.setState({ selectedFounderId: "model" as never });
+    // A Data Centre and no street: nothing of its own can stand anywhere.
+    const g0 = createGrid(30, 16);
+    fillTerrain(g0, 1);
+    commit(g0, createHistory(), placeCommand(g0, { ...structureDef("datacentre")!, placement: undefined }, 10, 2)!);
+    useWorldStore.getState().loadGrid(g0, [null]);
+    const g = useWorldStore.getState().grid, desk = machineDesk();
+    const farm = () => desk.propose(purse()).find((j) => j.id === "machine:gpu-farm");
+    expect(farm()!.run()).toMatchObject({ ok: false, because: "nowhere within reach of the Data Centre" });
+    for (let k = 0; k < 8; k++) expect(farm()).toBeUndefined();
+    // A street laid by it: the same grid, changed. It is looked at again, and the farm offered.
+    for (let x = 0; x < g.w; x++) setPaved(g, x, 5, 1);
+    let again;
+    for (let k = 0; k < 8 && !again; k++) again = farm();
+    expect(again?.at).toBeDefined();
+  });
 });
 
 describe("a road to the water's edge", () => {

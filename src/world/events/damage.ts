@@ -51,9 +51,15 @@ export function firstOverheated(g: Grid): number | null {
   return null;
 }
 
-/** A building shut for `seconds`, whatever else is going on: no crew needed. */
+/**
+ * A building shut for `seconds`, whatever else is going on: no crew needed.
+ * One really damaged stays so, in its place in the crew's queue; and one shut
+ * for longer by something else stays shut for that.
+ */
 export function closeFor(g: Grid, id: number, seconds: number, cause: DamageCause = "closed") {
   if (damagedOn !== g) { damaged.clear(); damagedOn = g; }
+  const was = damaged.get(id);
+  if (was && (!was.timed || (was.cause !== cause && was.left >= seconds))) return;
   damaged.set(id, { left: seconds, cause, timed: true });
 }
 

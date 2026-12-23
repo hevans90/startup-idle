@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { PERSONALITIES } from "../../game/leaders";
 import { useTeamLeadersEmployeesStore } from "../../state/team-leaders.store";
 import { getTown, useWorldStore } from "../../state/world.store";
+import { leaderNo } from "../agents/leaders";
 import { cellToWorld } from "../iso";
 
 export function LeaderTags() {
@@ -35,8 +36,8 @@ export function LeaderTags() {
   if (!labels) return null;
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {leaders.map((l, k) => (
-        <div key={l.id} ref={(el) => { if (el) els.current.set(k, el); else els.current.delete(k); }}
+      {leaders.map((l) => (
+        <div key={l.id} ref={(el) => { if (el) els.current.set(leaderNo(l.id), el); else els.current.delete(leaderNo(l.id)); }}
           className="invisible absolute left-0 top-0 whitespace-nowrap border border-l-2 border-line-quiet border-l-warn bg-surface-2/90 px-1.5 py-0.5 text-[10px] text-fg">
           <b>{l.name}</b> · {PERSONALITIES[l.personality]?.name} · rank {l.rank}
         </div>

@@ -186,11 +186,13 @@ export function projectReader() {
     // Before the first drink — time away, credited on load — the tanks are full.
     const hot = Math.min(racks.powered, Math.round(hotAgents()));
     const cooled = hot ? { powered: racks.powered - hot, unpowered: racks.unpowered + hot } : racks;
-    let spires = 0, farms = 0, landFarms = 0, monolith = false;
+    let spires = 0, farms = 0, landFarms = 0, monolith = false, rackCount = 0;
     // AND THE SLOP PROCESSORS standing, by kind, for their prices. @see game/processors
     const processors: Partial<Record<ProcessorKind, number>> = {};
     for (const s of st.grid.structures.values()) {
       if (s.build) continue;
+      // (The racks themselves, for the next one's price: a node or a GPU farm is not one. @see racksBuilt)
+      if (s.def === "rack") rackCount++;
       if (s.def === "compute-spire") spires++;
       if (s.def === "gpu-farm") farms++;
       if (s.def === "farm") landFarms++;
@@ -200,6 +202,6 @@ export function projectReader() {
     }
     // AT HOME: the share of each kind with every need met. @see needsBonus
     const needs = net ? needsShare(st.grid, liveMoods(st.grid, net)) : undefined;
-    return { built, away, commute, labs, racks: cooled, desks, teams, needs, processors, spires: allTanks().size ? cooledSpires() : spires, farms, landFarms, monolith };
+    return { built, away, commute, labs, racks: cooled, rackCount, desks, teams, needs, processors, spires: allTanks().size ? cooledSpires() : spires, farms, landFarms, monolith };
   };
 }

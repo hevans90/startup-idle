@@ -13,7 +13,7 @@ import { useWorldStore } from "../../state/world.store";
 import { cellToWorld } from "../iso";
 import { idx, inBounds } from "../grid";
 import type { GameEvent } from "../events/events";
-import { clearOfferPremium, offerPremium, setOfferPremium } from "../../game/acquisition";
+import { askSaleConfirm, clearOfferPremium, offerPremium, setOfferPremium } from "../../game/acquisition";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { Button, Card, Tile, WikiBook } from "../../ui/console";
 import { useAiDriving } from "../../hooks/use-ai-driving";
@@ -30,6 +30,8 @@ function answerOffer(e: GameEvent, choice: string) {
   if (choice !== "accept") return;
   const until = e.endsAt ?? (e.strikesAt ?? Date.now()) + 120_000;
   setOfferPremium(offerPremium(), until);
+  // (Kept for a tab not yet shown, which cannot hear the event. @see askSaleConfirm)
+  askSaleConfirm();
   useGlobalSettingsStore.getState().setSidebarTab("acquisition");
   window.dispatchEvent(new CustomEvent("startup:show-company"));
   window.dispatchEvent(new CustomEvent("startup:confirm-sale"));

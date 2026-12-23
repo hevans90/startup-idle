@@ -87,6 +87,8 @@ export function setLatticeReader(read: () => boolean): () => void {
  */
 let awayHold: number | null = null;
 export const holdWhileAway = (at: number | null): void => { awayHold = at; };
+/** Whether the away hold is on: time away is being replayed. */
+export const awayHeld = (): boolean => awayHold !== null;
 /** The most the meter may reach now: all the way, or, the Lattice unfinished, its hold; or the away hold — never below where it is. */
 export const meterCap = (cur: number): number =>
   Math.max(cur, Math.min(!latticeReader || latticeReader() ? 100 : LATTICE_AT, awayHold ?? 100));

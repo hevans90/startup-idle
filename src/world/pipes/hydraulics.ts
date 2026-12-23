@@ -160,15 +160,25 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
     head[i] = k >= 0 && src[k] ? src[k]!.head : was !== undefined && !Number.isNaN(was) ? Math.min(top, Math.max(low, was)) : top;
   }
 
-  /** A link's flow from `a` to `b` at the heads given: a pump's link no more than it moves, and none back into an intake. */
+  /**
+   * A PUMP AT ITS LIMIT. A pump moves only so much, BY ALL ITS RUNS TOGETHER:
+   * where they would take more, the head it stands at is no longer its lift's
+   * but whatever lets just its most out, shared among its runs by what each
+   * will carry. Such a pump is solved as a node like any other, with its most
+   * coming into it. Found by solving, looking, and solving again.
+   */
+  const limited = new Uint8Array(m.intakes.length);
+  /** Whether a node's head is given: an intake in water, not a pump at its limit. */
+  const given = (i: number) => m.intakeAt[i] >= 0 && !!src[m.intakeAt[i]] && !limited[m.intakeAt[i]];
+  /** The highest a node's head may stand: a pump's own lift, for one at its limit. */
+  const cap = (i: number) => (m.intakeAt[i] >= 0 && src[m.intakeAt[i]] ? src[m.intakeAt[i]]!.head : top);
+  /** A link's flow from `a` to `b` at the heads given: none out of a dry intake, and none back into one. */
   const linkFlow = (k: number, ha: number, hb: number) => {
     const l = m.links[k];
     let q = through(ha - hb, l.loss);
     for (const [end, sign] of [[l.a, 1], [l.b, -1]] as const) {
       if (m.intakeAt[end] < 0) continue;
-      const s = src[m.intakeAt[end]], leaving = q * sign;
-      if (!s || leaving < 0) q = 0;                       // dry, or flowing back: shut
-      else if (leaving > s.most) q = s.most * sign;
+      if (!src[m.intakeAt[end]] || q * sign < 0) q = 0;   // dry, or flowing back: shut
     }
     return q;
   };
@@ -181,6 +191,7 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
       q += l.a === i ? -linkFlow(k, h, head[l.b]) : linkFlow(k, head[l.a], h);
     }
     for (const k of outletsOf[i]) q -= outFlow(k, h);
+    if (m.intakeAt[i] >= 0 && limited[m.intakeAt[i]]) q += src[m.intakeAt[i]]!.most;
     return q;
   };
   // DEAD ENDS FIRST: a branch that neither draws nor delivers carries nothing
@@ -209,9 +220,9 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
   const round = (): number => {
     let moved = 0;
     for (let i = 0; i < n; i++) {
-      if (idle[i] || (m.intakeAt[i] >= 0 && src[m.intakeAt[i]])) continue;
+      if (idle[i] || given(i)) continue;
       // The gain falls as the head rises: halve between the lowest it could be and the highest.
-      let lo = low, hi = top;
+      let lo = low, hi = cap(i);
       for (let it = 0; it < 48; it++) {
         const mid = (lo + hi) / 2;
         if (gain(i, mid) > 0) lo = mid; else hi = mid;
@@ -230,9 +241,10 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
   const EPS = 1e-10;
   const soft = (dh: number, loss: number) => dh / Math.sqrt(loss * (Math.abs(dh) + EPS));
   const slope = (dh: number, loss: number) => (Math.abs(dh) / 2 + EPS) / (Math.sqrt(loss) * Math.pow(Math.abs(dh) + EPS, 1.5));
+  for (;;) {
   const at = new Int32Array(n).fill(-1);
   const free: number[] = [];
-  for (let i = 0; i < n; i++) if (!idle[i] && !(m.intakeAt[i] >= 0 && src[m.intakeAt[i]])) { at[i] = free.length; free.push(i); }
+  for (let i = 0; i < n; i++) if (!idle[i] && !given(i)) { at[i] = free.length; free.push(i); }
   const u = free.length;
   let settled = u === 0;
   if (u > 0 && u <= 400) {
@@ -247,8 +259,7 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
         let q = soft(h[l.a] - h[l.b], l.loss), d = slopes ? slope(h[l.a] - h[l.b], l.loss) : 0;
         for (const [end, sign] of [[l.a, 1], [l.b, -1]] as const) {
           if (m.intakeAt[end] < 0) continue;
-          const x = src[m.intakeAt[end]], leaving = q * sign;
-          if (!x || leaving < 0) { q = 0; d = 0; } else if (leaving > x.most) { q = x.most * sign; d = 0; }
+          if (!src[m.intakeAt[end]] || q * sign < 0) { q = 0; d = 0; }
         }
         const a = at[l.a], b = at[l.b];
         if (a >= 0) F[a] -= q;
@@ -265,6 +276,8 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
         if (q >= m.outlets[k].most) F[i] -= m.outlets[k].most;
         else { F[i] -= q; if (slopes) J[i * u + i] -= slope(over, m.outlets[k].loss); }
       }
+      // A pump at its limit: its most comes into it, whatever its head.
+      for (let t = 0; t < m.intakes.length; t++) if (limited[t] && at[m.intakes[t].node] >= 0) F[at[m.intakes[t].node]] += src[t]!.most;
       let worst = 0;
       for (let i = 0; i < u; i++) worst = Math.max(worst, Math.abs(F[i]));
       return worst;
@@ -295,7 +308,7 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
       let took = false;
       for (let t = 1; t > 1e-6; t /= 2) {
         trial.set(head);
-        for (let i = 0; i < u; i++) trial[free[i]] = Math.min(top, Math.max(low, head[free[i]] + t * step[i]));
+        for (let i = 0; i < u; i++) trial[free[i]] = Math.min(cap(free[i]), Math.max(low, head[free[i]] + t * step[i]));
         if (gains(trial, false) < worst) { head.set(trial); took = true; break; }
       }
       // Stalled, at a pump's limit or an outlet's: a round node by node moves it off, and Newton goes on.
@@ -305,6 +318,17 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
   }
   // Round and round, node by node, for whatever Newton did not settle.
   for (let k = 0; k < 2000 && !settled; k++) if (round() < 1e-10) break;
+  // Any pump whose runs take more between them than it moves is at its limit: solved again so.
+  let over = false;
+  for (let t = 0; t < m.intakes.length; t++) {
+    const s = src[t], i = m.intakes[t].node;
+    if (!s || limited[t] || idle[i] || s.most === Infinity) continue;
+    let draw = 0;
+    for (const k of linksOf[i]) draw += m.links[k].a === i ? linkFlow(k, head[i], head[m.links[k].b]) : -linkFlow(k, head[m.links[k].a], head[i]);
+    if (draw > s.most) { limited[t] = 1; over = true; }
+  }
+  if (!over) break;
+  }
   // A dead end stands at the head of what it hangs off; one hanging off nothing has no water.
   for (let k = pruned.length - 1; k >= 0; k--) head[pruned[k]] = parent[pruned[k]] >= 0 ? head[parent[pruned[k]]] : NaN;
   m.links.forEach((l, k) => { flow[k] = live(k) ? linkFlow(k, head[l.a], head[l.b]) : 0; });
@@ -312,6 +336,8 @@ export function steadyFlow(m: WaterModel, env: WaterEnv, from?: Steady): Steady 
   m.intakes.forEach((t, k) => {
     for (const j of linksOf[t.node]) into[k] += m.links[j].a === t.node ? flow[j] : -flow[j];
   });
+  // (A pump's head as it is told is its lift's, as an intake's is its water's: what it stands at under its limit is the solver's own.)
+  for (let t = 0; t < m.intakes.length; t++) if (limited[t]) head[m.intakes[t].node] = src[t]!.head;
   // PUMPED, where a pump's lift is the highest head on offer.
   let lifted = -Infinity, plain = -Infinity;
   for (const x of src) if (x) { if (x.pumped) lifted = Math.max(lifted, x.head); else plain = Math.max(plain, x.head); }
@@ -388,6 +414,30 @@ export function stepWater(
       const k = m.intakeAt[i];
       head[i] = k >= 0 && src[k] ? src[k]!.head : headOf(st.held[i], m.full[i], floor);
     }
+    // A PUMP moves only so much, BY ALL ITS RUNS TOGETHER: where they would take more at its lift, it stands
+    // at the head that lets just its most out. Each run's flow this step is a straight line in that head, so
+    // the head is found outright — again for each run it shuts, and a node has four at most.
+    for (let t = 0; t < m.intakes.length; t++) {
+      const s = src[t], node = m.intakes[t].node;
+      if (!s || s.most === Infinity) continue;
+      for (let turn = 0; turn < 4; turn++) {
+        let all = 0, fixed = 0, slope = 0;
+        for (let k = 0; k < m.links.length; k++) {
+          const l = m.links[k];
+          if (l.a !== node && l.b !== node) continue;
+          const far = l.a === node ? l.b : l.a, was = l.a === node ? st.flow[k] : -st.flow[k];
+          if (m.intakeAt[far] >= 0) continue;               // nothing goes from one intake into another
+          const stiff = 1 + h * INERTIA * l.loss * Math.abs(was);
+          const q = (was + h * INERTIA * (head[node] - head[far])) / stiff;
+          if (q <= 0) continue;
+          all += q;
+          fixed += (was - h * INERTIA * head[far]) / stiff;
+          slope += (h * INERTIA) / stiff;
+        }
+        if (all <= s.most) break;
+        head[node] = (s.most - fixed) / slope;
+      }
+    }
     // THE LINKS: pushed by the head across, held back by the square of the flow.
     for (let k = 0; k < m.links.length; k++) {
       const l = m.links[k];
@@ -397,7 +447,6 @@ export function stepWater(
         if (t < 0) continue;
         const s = src[t], go = q * sign;
         if (!s || go < 0) q = 0;
-        else if (go > s.most) q = s.most * sign;
       }
       st.flow[k] = q;
     }

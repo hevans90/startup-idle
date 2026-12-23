@@ -536,6 +536,10 @@ const DISPLACE_REACH = 8192;
  * and bursting out again. In what there was most of. Through `addWater`, so
  * the device is told too.
  *
+ * FROM UNDER THE MIDDLE OF A BUILDING it goes out through the building's own
+ * columns to the open ones past its walls: the walk crosses the buildings the
+ * water was under, and puts water only where it is open.
+ *
  * Nothing open beside it at all — a building filling a basin wall to wall —
  * and the water has nowhere to go and is lost, which is the only way that
  * can end.
@@ -544,13 +548,17 @@ function displace(field: WaterField, grid: Grid, cols: readonly number[], volume
   const { columns } = field;
   const { nx, ny } = columns;
   const seen = new Set(cols);
-  const open = (cx: number, cy: number) => {
-    if (cx < 0 || cy < 0 || cx >= nx || cy >= ny) return false;
+  /** The building over a column, −1 for open ground or a pit; null off the map. */
+  const over = (cx: number, cy: number) => {
+    if (cx < 0 || cy < 0 || cx >= nx || cy >= ny) return null;
     const tx = tileOf(cx), ty = tileOf(cy);
-    if (!inBounds(grid, tx, ty)) return false;
+    if (!inBounds(grid, tx, ty)) return null;
     const sid = structureAt(grid, tx, ty);
-    return sid < 0 || basinOf(grid, sid) > 0;
+    return sid < 0 || basinOf(grid, sid) > 0 ? -1 : sid;
   };
+  /** The buildings the water was under: theirs are the columns it may cross on its way out. */
+  const own = new Set<number>();
+  for (const i of cols) { const sid = over(i % nx, (i / nx) | 0); if (sid !== null && sid >= 0) own.add(sid); }
   // Outward from the building a ring at a time, until there is room enough.
   const want = Math.min(DISPLACE_REACH, Math.ceil(volume / DISPLACE_RISE));
   const into: number[] = [];
@@ -561,12 +569,14 @@ function displace(field: WaterField, grid: Grid, cols: readonly number[], volume
       const cx = i % nx, cy = (i / nx) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const j = (cy + dy) * nx + cx + dx;
-        if (seen.has(j) || !open(cx + dx, cy + dy)) continue;
+        if (seen.has(j)) continue;
+        const sid = over(cx + dx, cy + dy);
+        if (sid === null || (sid >= 0 && !own.has(sid))) continue;
         seen.add(j);
         next.push(j);
+        if (sid < 0) into.push(j);
       }
     }
-    into.push(...next);
     ring = next;
   }
   if (into.length === 0) return;

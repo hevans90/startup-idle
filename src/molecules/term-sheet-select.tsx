@@ -35,6 +35,12 @@ type Props = {
 /** How long the signatures take to write in — the document scrolled to them first — before the company is founded, ms. */
 const SIGN_MS = 2200;
 
+/**
+ * THE REROLLS PAID FOR, by the land's seed: the Exit is spent for good, so the draw it bought is still the one on
+ * offer when this step is gone back from and come to again.
+ */
+const REROLLED = new Map<number, number>();
+
 const pct = (k: number) => `${Math.round(k * 100)}%`;
 const goalOf = (id: string) => termSheet(id)?.goal ?? "";
 
@@ -42,15 +48,16 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
   // FOUR SPONSORS, five with Founder Worship; a different draw for each reroll, paid for with an Exit. @see PrestigeModifiers.termSheets
   const offered = usePrestigeStore((p) => p.modifiers.termSheets);
   const exits = usePrestigeStore((p) => p.exits);
-  const [rerolls, setRerolls] = useState(0);
+  const [rerolls, setRerolls] = useState(() => REROLLED.get(seed) ?? 0);
   const sheets = useMemo(() => termSheetsFor(seed, offered, rerolls), [seed, offered, rerolls]);
   const [picked, setPicked] = useState(sheets[0].id);
   const [signing, setSigning] = useState(false);
   const { calm } = useConsoleMotion();
   const reroll = () => {
     if (signing || !usePrestigeStore.getState().spendExit()) return;
+    REROLLED.set(seed, rerolls + 1);
     setPicked(termSheetsFor(seed, offered, rerolls + 1)[0].id);
-    setRerolls((r) => r + 1);
+    setRerolls(rerolls + 1);
   };
   const sponsor = sponsorOf(picked)!;
   // IT OFFERS TOO, from two seals; and as the sheet is signed, it has a line of its own before the company loads.

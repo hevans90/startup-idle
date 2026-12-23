@@ -65,6 +65,8 @@ export function machineDesk(): Desk {
     if (!seen || seen.grid !== g) failed.clear();
     if (!seen || seen.grid !== g || (seen.rev !== g.rev && since >= LOOK_AGAIN)) { seen = { grid: g, rev: g.rev }; since = 0; sites.clear(); }
     const siteOf = (def: string) => { if (!sites.has(def)) sites.set(def, aiBuildingSite(g, def, dc)); return sites.get(def) ?? null; };
+    // THE MAP CHANGED, and looked at again: what had nowhere to go is offered again once there is somewhere.
+    if (since === 0) for (const def of [...failed]) if (siteOf(def)) failed.delete(def);
     const count = (def: string) => all.filter((s) => s.def === def).length;
     const income = Math.max(purse.income, 1), model = useFounderStore.getState().selectedFounderId === "model";
     const short = coolingState(g) === "short";

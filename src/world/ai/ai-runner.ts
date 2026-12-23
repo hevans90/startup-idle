@@ -231,6 +231,8 @@ export function catchUpAi(r: AiRunner, g: Grid, ai: AiNow, since: number, now: n
   const memos: AiMemo[] = [];
   // Its allowance for the time away first, up to its cap. @see creditWallet
   creditWallet((now - since) / 1000);
+  // THE ENGINE builds nothing of its own, away as here. @see stepAi
+  if (natureLevel("engine") > 0) return memos;
   for (let k = 0; k < n; k++) {
     // Never a takeover while away: it has to be announced, and seen. @see announce
     const a = chooseAction(g, ai.stage, rand, (x) => x.kind !== "convert" && walletCovers(g, x));

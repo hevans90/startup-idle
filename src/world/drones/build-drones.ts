@@ -91,6 +91,9 @@ export function sendDrones(g: Grid, before: ReturnType<typeof worksOn>): number 
   return n;
 }
 
+/** Every crew of a road there at once, with nothing to drive: a job under a landed drone. */
+const crewed = (): NonNullable<RoadJob["gangs"]> => Object.fromEntries(ROAD_CREWS.map((c) => [c, { plant: false }]));
+
 /** What is left of a job's materials to pay for, at its price. */
 const owedRoad = (j: RoadJob) => (j.deliveries > 0 ? j.cost * (1 - j.delivered / j.deliveries) : 0);
 const owedSite = (b: Build) => (b.deliveries > 0 ? b.cost * (1 - b.delivered / b.deliveries) : 0);
@@ -103,13 +106,15 @@ export function stepBuildDrones(g: Grid, dt: number, pay: (amount: number) => bo
   let landed = false;
   for (const j of g.roadJobs) {
     const d = j.drone;
-    if (!d || d.t >= d.fly) continue;
+    if (!d) continue;
+    // LANDED BEFORE A RELOAD: a save keeps the drone and not the crews it stands for, so they are put back — or nothing works the road again.
+    if (d.t >= d.fly) { j.gangs ??= crewed(); continue; }
     d.t = Math.min(d.fly, d.t + dt);
     if (d.t < d.fly) continue;
     if (!pay(owedRoad(j))) { d.t = d.fly - 1e-3; continue; }
     j.delivered = j.deliveries;
     j.overland = [];
-    j.gangs = Object.fromEntries(ROAD_CREWS.map((c) => [c, { plant: false }]));
+    j.gangs = crewed();
     landed = true;
   }
   for (const s of g.structures.values()) {

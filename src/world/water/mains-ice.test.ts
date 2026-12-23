@@ -88,6 +88,54 @@ describe("ice in a main", () => {
     expect(mainReportAt(loaded, 10, 5)!.ice!).toBeCloseTo(was, 2);
   });
 
+  test("a map edit leaves a clear run clear, though the stubs at both its ends are frozen shut", async () => {
+    const { mainLiveAt } = await import("./mains");
+    const { fromJSON, serializeWorld, toJSON } = await import("../io/serialize");
+    const { g, dc } = lakeside(5);
+    lay(g);
+    // Two dead ends off the run, two tiles apart: water stands in them, and moves in the run between.
+    for (const x of [8, 10]) {
+      const p = planMain(g, [5, 6, 7, 8].map((y) => ({ x, y })), (cx, cy) => g.pool[idx(g, cx, cy)] > 0, false);
+      if ("refused" in p) throw new Error(p.refused);
+      layMain(g, p.cells);
+    }
+    const field = createWaterField(g);
+    stepCooling(g, 10, false, 0.01);
+    run(g, field, dc.id, 20, 10, true);
+    run(g, field, dc.id, 400, -4, true);
+    for (const x of [8, 10]) expect(mainLiveAt(g, idx(g, x, 7))!.ice).toBeGreaterThanOrEqual(0.98);
+    expect(mainLiveAt(g, idx(g, 9, 5))!.ice).toBeLessThan(0.05);
+    // Anything on the map changed: the networks are made again, each run with its own ice and no other's.
+    g.rev++;
+    field.columns.iceTemp = 0;
+    runMains(field, g, 0.1);
+    for (const x of [8, 10]) expect(mainLiveAt(g, idx(g, x, 7))!.ice).toBeGreaterThanOrEqual(0.98);
+    expect(mainLiveAt(g, idx(g, 9, 5))!.ice).toBeLessThan(0.05);
+    // The building at the run's end is still fed.
+    tankFor(dc.id)!.level = 0;
+    for (let t = 0; t < 20; t++) runMains(field, g, 0.1);
+    expect(mainReportAt(g, 10, 5)!.state).not.toBe("frozen");
+    expect(tankFor(dc.id)!.level).toBeGreaterThan(0.2);
+    // And the same through a file.
+    const loaded = fromJSON(toJSON(serializeWorld(g, { terrain: [null], paved: [null] }, field))).grid;
+    const next = createWaterField(loaded);
+    next.columns.iceTemp = 0;
+    runMains(next, loaded, 0.1);
+    for (const x of [8, 10]) expect(mainLiveAt(loaded, idx(loaded, x, 7))!.ice).toBeGreaterThanOrEqual(0.98);
+    expect(mainLiveAt(loaded, idx(loaded, 9, 5))!.ice).toBeLessThan(0.05);
+  });
+
+  test("a file from before ice was kept by joint has it by tile, and is read so", async () => {
+    const { mainLiveAt, stashMainsIce } = await import("./mains");
+    const { g } = lakeside(5);
+    lay(g);
+    stashMainsIce(g, Array.from({ length: 30 }, (_, x): [number, number] => [idx(g, x, 5), 0.6]).filter(([c]) => g.main[c] !== 0), [], 1, true);
+    const field = createWaterField(g);
+    field.columns.iceTemp = 0;
+    runMains(field, g, 0.1);
+    expect(mainLiveAt(g, idx(g, 10, 5))!.ice).toBeCloseTo(0.6, 2);
+  });
+
   test("a main kept flowing through the same cold stays clear", () => {
     const { g, dc } = lakeside(5);
     lay(g);

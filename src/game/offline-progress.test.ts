@@ -4,6 +4,8 @@ import { useGeneratorStore } from "../state/generators.store";
 import { useAgentsStore } from "../state/agents.store";
 import { LATTICE_AT, RATE_PER_AGENT, meterCap, nextQuestStep, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useGenerationStore } from "../state/generation.store";
+import { useInnovationStore } from "../state/innovation.store";
+import { useMoneyStore } from "../state/money.store";
 import { useQuestStore } from "../state/quest.store";
 import { useSessionStore } from "../state/session.store";
 import { useTrainingStore } from "../state/training.store";
@@ -101,6 +103,23 @@ describe("computeOfflineProgress", () => {
     expect(gap).toBeLessThan(1000);
   });
 
+  test("the time on the founding screens is not paid: a company's clocks start when it is founded", () => {
+    resetAllGameStores();
+    // Sold five minutes ago; the founder, term sheet and map chosen since.
+    const sold = Date.now() - 5 * 60 * 1000;
+    useGeneratorStore.setState({
+      globalLastTick: sold,
+      generators: useGeneratorStore.getState().generators.map((g) => (g.id === "intern" ? { ...g, amount: 25 } : g)),
+    });
+    useInnovationStore.setState({ globalLastTick: sold });
+    useFounderStore.getState().chooseFounder("bootstrapper");
+    expect(Date.now() - useGeneratorStore.getState().globalLastTick).toBeLessThan(1000);
+    expect(Date.now() - useInnovationStore.getState().globalLastTick).toBeLessThan(1000);
+    const money = useMoneyStore.getState().money.toNumber();
+    useGeneratorStore.getState().tickGenerators();
+    expect(useMoneyStore.getState().money.toNumber()).toBe(money);
+  });
+
   test("OFFLINE_CAP_MS is 2 days", () => {
     expect(OFFLINE_CAP_MS).toBe(2 * 24 * 60 * 60 * 1000);
   });
@@ -171,6 +190,17 @@ describe("computeOfflineProgress", () => {
       startRunningGame(50);
       useSessionStore.setState({ lastSeenAt: Date.now() - HOUR });
       computeOfflineProgress();
+      expect(meterCap(10)).toBe(100);
+    });
+
+    test("a long gap with the page open stops at the next quest step too, and the hold is let go after", () => {
+      startRunningGame(50);
+      useAgentsStore.setState({ agents: 20, running: null });
+      useAiSingularityStore.setState({ value: 5 });
+      // The lid shut for eight hours, the tab still open: one live tick takes the whole gap.
+      useGeneratorStore.setState({ globalLastTick: Date.now() - 8 * HOUR });
+      useGeneratorStore.getState().tickGenerators();
+      expect(useAiSingularityStore.getState().value).toBe(20);
       expect(meterCap(10)).toBe(100);
     });
 

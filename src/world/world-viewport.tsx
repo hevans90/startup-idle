@@ -24,23 +24,52 @@ const ARROWS: Record<string, [number, number]> = {
 /** Per second, how quickly the arrow pan takes up the speed asked of it, and lets it go. */
 const KEY_EASE = 10;
 
+/** The roles that move within themselves by the arrow keys. */
+const ARROW_ROLES = new Set(["listbox", "menu", "menubar", "tablist", "radiogroup", "slider", "spinbutton", "tree", "grid", "combobox"]);
+
+/** As much of an element as {@link arrowIsElsewhere} reads. */
+type KeyTarget = { tagName: string; isContentEditable?: boolean; parentElement: KeyTarget | null; getAttribute(name: string): string | null };
+
+/** Whether an element has further to scroll the way an arrow goes: up and down, or (`across`) left and right. */
+const scrollsBy = (el: KeyTarget, across: boolean) => {
+  const e = el as unknown as HTMLElement, s = getComputedStyle(e);
+  return across
+    ? /auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth
+    : /auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight;
+};
+
+/**
+ * WHETHER AN ARROW KEY IS SOMETHING ELSE'S, pressed where it was (`t`, the key's target): a field being typed in, a
+ * list, menu, tabs or slider that moves by it, or a panel that scrolls that way — the key's own or any it is in.
+ * Not the map's canvas, nor the page with nothing in focus: there it pans.
+ */
+export function arrowIsElsewhere(t: KeyTarget | null, key: string, scrolls: (el: KeyTarget, across: boolean) => boolean = scrollsBy): boolean {
+  const across = key === "ArrowLeft" || key === "ArrowRight";
+  // (The window or the document, as a target, is no element: it has no tag.)
+  for (let el = t; el?.tagName && el.tagName !== "BODY" && el.tagName !== "HTML"; el = el.parentElement) {
+    if (el.tagName === "CANVAS") return false;
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable) return true;
+    if (ARROW_ROLES.has(el.getAttribute("role") ?? "") || scrolls(el, across)) return true;
+  }
+  return false;
+}
+
 /**
  * THE ARROW KEYS PAN THE MAP, for as long as they are held: easing up to a steady speed
  * on screen whatever the zoom, so the map moves the same distance under the
  * eye zoomed in or out, and on the ticker rather than on key repeat, which
  * starts after a pause and stutters; and easing to a stop when let go. Not while typing in a field, and not
- * with a modifier held, which leaves the browser's own shortcuts alone.
+ * with a modifier held, which leaves the browser's own shortcuts alone; nor while the map is out of sight, a
+ * dialog is up, or the key is pressed in something that moves or scrolls by it. @see arrowIsElsewhere
  */
 function useArrowPan(vp: React.RefObject<Viewport | null>, ticker: Ticker | undefined) {
   useEffect(() => {
     if (!ticker) return;
     const held = new Set<string>();
-    const typing = (ev: KeyboardEvent) => {
-      const t = ev.target as HTMLElement | null;
-      return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-    };
     const down = (ev: KeyboardEvent) => {
-      if (!(ev.key in ARROWS) || typing(ev) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (!(ev.key in ARROWS) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (useWorldStore.getState().mapHidden || document.querySelector('[aria-modal="true"]')) return;
+      if (arrowIsElsewhere(ev.target as HTMLElement | null, ev.key)) return;
       ev.preventDefault();
       held.add(ev.key);
     };

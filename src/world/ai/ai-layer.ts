@@ -367,8 +367,105 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
       }
 
       }
+      // WHAT FLIES AND STANDS IN AI MODE, drawn with a Data Centre or without: none of it comes from one.
+      const flying = () => {
+      const t = now / 1000;
+      // THE DRONES: a dark body and a violet light, high up; a beam down while they scan.
+      for (const [k, d] of (view.drones ?? []).entries()) {
+        const z = ground(g, Math.round(d.x), Math.round(d.y));
+        const hover = 5 + Math.sin(t * 6 + k) * 0.15;
+        const [x, y] = P(sc, d.x, d.y, z + hover);
+        if (d.scanning) {
+          const [bx, by] = P(sc, d.x, d.y, z);
+          gfx.poly([x - 2 * sc, y, x + 2 * sc, y, bx + 14 * sc, by, bx - 14 * sc, by]);
+          gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.18 + 0.12 * Math.sin(t * 10) });
+        }
+        gfx.ellipse(x, y, 6 * sc, 2.4 * sc);
+        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
+        for (const s of [-1, 1]) {
+          gfx.ellipse(x + s * 6 * sc, y - 1.5 * sc, 3.5 * sc, 1 * sc);
+          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + s) });
+        }
+        gfx.circle(x, y - 0.5 * sc, 1.4 * sc);
+        gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.9 });
+      }
+
+      // THE HOLO-CONCIERGES, one at each service's door: a violet figure of
+      // light, flickering a little, its head turning to passers-by.
+      for (const [k, c] of (view.concierges ?? []).entries()) {
+        const z = ground(g, c.x, c.y);
+        const flick = 0.55 + 0.25 * Math.sin(t * 7 + k * 3.1);
+        const [fx, fy] = P(sc, c.x, c.y, z);
+        gfx.ellipse(fx, fy, 3 * sc, 1.2 * sc);
+        gfx.fill({ color: C.stage.overseer, alpha: 0.35 });
+        gfx.rect(fx - 1.3 * sc, fy - 7 * sc, 2.6 * sc, 6.5 * sc);
+        gfx.fill({ color: C.stage.ascension, alpha: flick });
+        gfx.circle(fx + Math.sin(t * 0.8 + k) * 0.4 * sc, fy - 8.6 * sc, 1.5 * sc);
+        gfx.fill({ color: C.stage.ascension, alpha: flick });
+      }
+
+      // THE CARGO DRONES of Drone Airlift: four rotors, a crate swinging on a
+      // tether under them, their shadow tracking along the ground. @see Airlift
+      for (const [k, a] of (view.airlifts ?? []).entries()) {
+        const z = ground(g, Math.round(a.x), Math.round(a.y));
+        const hover = 6.5 + Math.sin(t * 5 + k) * 0.12, sway = Math.sin(t * 3 + k * 1.7) * 0.6;
+        const [x, y] = P(sc, a.x, a.y, z + hover);
+        // Heavy-lift: half as big again as the AI's own drones.
+        const S = 1.5 * sc;
+        const [sx, sy] = P(sc, a.x, a.y, z);
+        gfx.ellipse(sx, sy, 8 * S, 3 * S);
+        gfx.fill({ color: 0x000000, alpha: 0.18 });
+        const cy = y + 9 * S;
+        gfx.moveTo(x, y).lineTo(x + sway * S, cy);
+        gfx.stroke({ color: 0x2a2440, width: Math.max(1, 0.6 * S), alpha: 0.9 });
+        gfx.rect(x + sway * S - 3 * S, cy, 6 * S, 4.5 * S);
+        gfx.fill({ color: 0x9a7b4f, alpha: 1 });
+        gfx.rect(x - 7 * S, y - 1.4 * S, 14 * S, 2.8 * S);
+        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
+        for (const [dx, dy] of [[-7, -2.5], [7, -2.5], [-5, 1.5], [5, 1.5]]) {
+          gfx.ellipse(x + dx * S, y + dy * S, 3.2 * S, 0.9 * S);
+          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + dx) });
+        }
+        gfx.circle(x, y, 1.3 * S);
+        gfx.fill({ color: C.stage.overseer, alpha: 0.9 });
+      }
+
+      // THE DRONE PORT, in the garage's yard: a pad, its ring lit. @see build-drones
+      if (view.dronePort) {
+        const p = view.dronePort, z = ground(g, Math.round(p.x), Math.round(p.y));
+        const [px, py] = P(sc, p.x, p.y, z + 0.05);
+        gfx.ellipse(px, py, 9 * sc, 4.5 * sc);
+        gfx.fill({ color: 0x1b1530, alpha: 0.9 });
+        gfx.ellipse(px, py, 7 * sc, 3.5 * sc);
+        gfx.stroke({ color: STAGE_COLOUR.tool, width: Math.max(1, 0.8 * sc), alpha: 0.6 + 0.3 * Math.sin(t * 2) });
+        gfx.rect(px - 2.5 * sc, py - 0.4 * sc, 5 * sc, 0.8 * sc);
+        gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.8 });
+      }
+      // ITS BUILD DRONES: out to the work, then low over it, a beam down while it goes up.
+      for (const [k, a] of (view.buildDrones ?? []).entries()) {
+        const z = ground(g, Math.round(a.x), Math.round(a.y));
+        const hover = (a.landed ? 4 : 6.5) + Math.sin(t * 5 + k) * 0.12;
+        const [x, y] = P(sc, a.x, a.y, z + hover);
+        const S = 1.2 * sc;
+        const [sx, sy] = P(sc, a.x, a.y, z);
+        gfx.ellipse(sx, sy, 7 * S, 2.6 * S);
+        gfx.fill({ color: 0x000000, alpha: 0.18 });
+        if (a.landed) {
+          gfx.poly([x - 1.5 * S, y + 1.5 * S, x + 1.5 * S, y + 1.5 * S, sx + 6 * S, sy, sx - 6 * S, sy]);
+          gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.18 + 0.1 * Math.sin(t * 9 + k) });
+        }
+        gfx.rect(x - 6 * S, y - 1.2 * S, 12 * S, 2.4 * S);
+        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
+        for (const [dx, dy] of [[-6, -2.2], [6, -2.2], [-4.5, 1.3], [4.5, 1.3]]) {
+          gfx.ellipse(x + dx * S, y + dy * S, 2.8 * S, 0.8 * S);
+          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + dx) });
+        }
+        gfx.circle(x, y, 1.2 * S);
+        gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.95 });
+      }
+      };
       const dc = structures.find((s) => s.def === "datacentre" && !s.build);
-      if (!dc) { holos = []; return; }
+      if (!dc) { holos = []; flying(); return; }
       if (!dcTop || dcTop.def !== dc.def) dcTop = { def: dc.def, z: topOf(lookOf(dc.def, { w: dc.w, h: dc.h })) };
       const t = now / 1000;
       const asc = view.ascension;
@@ -508,99 +605,7 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
         gfx.fill({ color: C.stage.ascension, alpha: 0.25 + 0.4 * asc });
       }
 
-      // THE DRONES: a dark body and a violet light, high up; a beam down while they scan.
-      for (const [k, d] of (view.drones ?? []).entries()) {
-        const z = ground(g, Math.round(d.x), Math.round(d.y));
-        const hover = 5 + Math.sin(t * 6 + k) * 0.15;
-        const [x, y] = P(sc, d.x, d.y, z + hover);
-        if (d.scanning) {
-          const [bx, by] = P(sc, d.x, d.y, z);
-          gfx.poly([x - 2 * sc, y, x + 2 * sc, y, bx + 14 * sc, by, bx - 14 * sc, by]);
-          gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.18 + 0.12 * Math.sin(t * 10) });
-        }
-        gfx.ellipse(x, y, 6 * sc, 2.4 * sc);
-        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
-        for (const s of [-1, 1]) {
-          gfx.ellipse(x + s * 6 * sc, y - 1.5 * sc, 3.5 * sc, 1 * sc);
-          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + s) });
-        }
-        gfx.circle(x, y - 0.5 * sc, 1.4 * sc);
-        gfx.fill({ color: view.droneLight ?? C.stage.overseer, alpha: 0.9 });
-      }
-
-      // THE HOLO-CONCIERGES, one at each service's door: a violet figure of
-      // light, flickering a little, its head turning to passers-by.
-      for (const [k, c] of (view.concierges ?? []).entries()) {
-        const z = ground(g, c.x, c.y);
-        const flick = 0.55 + 0.25 * Math.sin(t * 7 + k * 3.1);
-        const [fx, fy] = P(sc, c.x, c.y, z);
-        gfx.ellipse(fx, fy, 3 * sc, 1.2 * sc);
-        gfx.fill({ color: C.stage.overseer, alpha: 0.35 });
-        gfx.rect(fx - 1.3 * sc, fy - 7 * sc, 2.6 * sc, 6.5 * sc);
-        gfx.fill({ color: C.stage.ascension, alpha: flick });
-        gfx.circle(fx + Math.sin(t * 0.8 + k) * 0.4 * sc, fy - 8.6 * sc, 1.5 * sc);
-        gfx.fill({ color: C.stage.ascension, alpha: flick });
-      }
-
-      // THE CARGO DRONES of Drone Airlift: four rotors, a crate swinging on a
-      // tether under them, their shadow tracking along the ground. @see Airlift
-      for (const [k, a] of (view.airlifts ?? []).entries()) {
-        const z = ground(g, Math.round(a.x), Math.round(a.y));
-        const hover = 6.5 + Math.sin(t * 5 + k) * 0.12, sway = Math.sin(t * 3 + k * 1.7) * 0.6;
-        const [x, y] = P(sc, a.x, a.y, z + hover);
-        // Heavy-lift: half as big again as the AI's own drones.
-        const S = 1.5 * sc;
-        const [sx, sy] = P(sc, a.x, a.y, z);
-        gfx.ellipse(sx, sy, 8 * S, 3 * S);
-        gfx.fill({ color: 0x000000, alpha: 0.18 });
-        const cy = y + 9 * S;
-        gfx.moveTo(x, y).lineTo(x + sway * S, cy);
-        gfx.stroke({ color: 0x2a2440, width: Math.max(1, 0.6 * S), alpha: 0.9 });
-        gfx.rect(x + sway * S - 3 * S, cy, 6 * S, 4.5 * S);
-        gfx.fill({ color: 0x9a7b4f, alpha: 1 });
-        gfx.rect(x - 7 * S, y - 1.4 * S, 14 * S, 2.8 * S);
-        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
-        for (const [dx, dy] of [[-7, -2.5], [7, -2.5], [-5, 1.5], [5, 1.5]]) {
-          gfx.ellipse(x + dx * S, y + dy * S, 3.2 * S, 0.9 * S);
-          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + dx) });
-        }
-        gfx.circle(x, y, 1.3 * S);
-        gfx.fill({ color: C.stage.overseer, alpha: 0.9 });
-      }
-
-      // THE DRONE PORT, in the garage's yard: a pad, its ring lit. @see build-drones
-      if (view.dronePort) {
-        const p = view.dronePort, z = ground(g, Math.round(p.x), Math.round(p.y));
-        const [px, py] = P(sc, p.x, p.y, z + 0.05);
-        gfx.ellipse(px, py, 9 * sc, 4.5 * sc);
-        gfx.fill({ color: 0x1b1530, alpha: 0.9 });
-        gfx.ellipse(px, py, 7 * sc, 3.5 * sc);
-        gfx.stroke({ color: STAGE_COLOUR.tool, width: Math.max(1, 0.8 * sc), alpha: 0.6 + 0.3 * Math.sin(t * 2) });
-        gfx.rect(px - 2.5 * sc, py - 0.4 * sc, 5 * sc, 0.8 * sc);
-        gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.8 });
-      }
-      // ITS BUILD DRONES: out to the work, then low over it, a beam down while it goes up.
-      for (const [k, a] of (view.buildDrones ?? []).entries()) {
-        const z = ground(g, Math.round(a.x), Math.round(a.y));
-        const hover = (a.landed ? 4 : 6.5) + Math.sin(t * 5 + k) * 0.12;
-        const [x, y] = P(sc, a.x, a.y, z + hover);
-        const S = 1.2 * sc;
-        const [sx, sy] = P(sc, a.x, a.y, z);
-        gfx.ellipse(sx, sy, 7 * S, 2.6 * S);
-        gfx.fill({ color: 0x000000, alpha: 0.18 });
-        if (a.landed) {
-          gfx.poly([x - 1.5 * S, y + 1.5 * S, x + 1.5 * S, y + 1.5 * S, sx + 6 * S, sy, sx - 6 * S, sy]);
-          gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.18 + 0.1 * Math.sin(t * 9 + k) });
-        }
-        gfx.rect(x - 6 * S, y - 1.2 * S, 12 * S, 2.4 * S);
-        gfx.fill({ color: 0x1b1530, alpha: 0.95 });
-        for (const [dx, dy] of [[-6, -2.2], [6, -2.2], [-4.5, 1.3], [4.5, 1.3]]) {
-          gfx.ellipse(x + dx * S, y + dy * S, 2.8 * S, 0.8 * S);
-          gfx.fill({ color: 0x8a86a0, alpha: 0.5 + 0.3 * Math.sin(t * 40 + dx) });
-        }
-        gfx.circle(x, y, 1.2 * S);
-        gfx.fill({ color: STAGE_COLOUR.tool, alpha: 0.95 });
-      }
+      flying();
 
       // HOLOGRAMS: one a rack from the Assistant on, more at the Ascension.
       const want = view.airGap || (view.stage === "tool" && asc === 0) ? 0 : Math.min(HOLOGRAMS, Math.max(1, racks.length) * (asc > 0 ? 3 : 1));

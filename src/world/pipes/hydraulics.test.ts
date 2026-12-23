@@ -129,6 +129,54 @@ describe("what the one formula had wrong, put right", () => {
   });
 });
 
+/** A pump in the middle with a run of ten tiles to an outlet on each side of it, and a third down if asked. */
+function forked(third = false) {
+  const g = createGrid(26, 16);
+  run(g, along(2, 3, 12, 3));
+  run(g, along(12, 3, 22, 3));
+  end(g, 2, 3, MAIN_END.outlet);
+  end(g, 22, 3, MAIN_END.outlet);
+  if (third) { run(g, along(12, 3, 12, 13)); end(g, 12, 13, MAIN_END.outlet); }
+  end(g, 12, 3, MAIN_END.pump);
+  return waterModel(pipeGraph(g), 0);
+}
+
+describe("a pump with more than one run leaving it", () => {
+  test("is still one pump: its runs carry its most between them, settled", () => {
+    for (const third of [false, true]) {
+      const m = forked(third), e = env([-4], m.outlets.map(() => 0));
+      expect(m.intakes.length).toBe(1);
+      expect(m.links.filter((l) => m.intakeAt[l.a] >= 0 || m.intakeAt[l.b] >= 0).length).toBe(third ? 3 : 2);
+      const s = steadyFlow(m, e);
+      expect(s.in[0]).toBeCloseTo(PUMP_MOST, 6);
+      expect(total(s.out)).toBeCloseTo(PUMP_MOST, 6);
+      // Runs alike are fed alike.
+      for (const q of s.out) expect(q).toBeCloseTo(PUMP_MOST / m.outlets.length, 6);
+    }
+  });
+
+  test("a run with a higher floor at its end takes the smaller part, and the whole is the pump's most", () => {
+    const m = forked(), s = steadyFlow(m, env([-4], [0, 0.1]));
+    expect(total(s.out)).toBeCloseTo(PUMP_MOST, 6);
+    expect(s.out[1]).toBeGreaterThan(0);
+    expect(s.out[1]).toBeLessThan(s.out[0]);
+    // One run shut, the other has the pump to itself.
+    expect(steadyFlow(m, env([-4], [0, 0], [true, false])).out[0]).toBeCloseTo(PUMP_MOST, 6);
+  });
+
+  test("and moving: no more is drawn a second than one pump moves", () => {
+    const m = forked(), e = env([-4], [0, 0]), st = emptyWater(m);
+    let taken = 0, given = 0;
+    for (let f = 0; f < 60 * 20; f++) {
+      const r = stepWater(m, st, e, 1 / 60, (_, a) => { if (f >= 60 * 10) taken += a; return a; }, (_, a) => a);
+      if (f >= 60 * 10) given += total(r.out);
+      expect(total(r.in) * 60).toBeLessThanOrEqual(PUMP_MOST + 1e-9);
+    }
+    expect(taken / 10).toBeCloseTo(PUMP_MOST, 3);
+    expect(given / 10).toBeCloseTo(PUMP_MOST, 2);
+  });
+});
+
 describe("water moving through it", () => {
   /** Run a system for `seconds` at 60 frames a second, out of a lake with no bottom into tanks with no top. */
   function play(m: ReturnType<typeof straight>, e: WaterEnv, seconds: number, st = emptyWater(m)) {

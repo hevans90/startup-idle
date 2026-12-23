@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useCommsStore, type CommsEntry } from "../../state/comms.store";
+import { useCounterStore } from "../../state/counter.store";
 import { useQuestStore } from "../../state/quest.store";
 import { useWorldStore } from "../../state/world.store";
 import { QuestArc } from "../../quest-ui/arc";
@@ -98,7 +99,9 @@ function wikiOf(key: string): string | undefined {
 /** How many cards: `DOCK_MOST`, or on a phone one, its "+n" the rest. */
 export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
   const objective = useQuestStore((s) => !!s.objective);
-  const offer = useQuestStore((s) => s.offer?.kind === "request");
+  // (Its counter to a takeover refused is asked in the same slot, when nothing else is. @see CounterTransmission)
+  const counter = useCounterStore((s) => !!s.open);
+  const offer = useQuestStore((s) => s.offer?.kind === "request" || (counter && !s.offer));
   const events = liveEvents(useWorldStore((s) => s.events));
   const reports = useCommsStore((s) => s.live).filter((e) => e.kind === "report").reverse();
   const logged = useCommsStore((s) => s.log.length);

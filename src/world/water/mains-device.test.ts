@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { PUMP_HEAD } from "../../game/cooling";
+import { PUMP_MOST } from "../../game/mains";
 import { shaderTwin, type Twin } from "../../fluid/gpu/pipes.test-kit";
 import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
@@ -37,9 +38,24 @@ function rig(run: number, rise: number, pump: boolean): { g: Grid; f: WaterField
   return { g, f, dc };
 }
 
+/** Freeze a sheet of `ice` out of every wet column, the rest of its water parked under it. As the solver leaves a lake frozen over. */
+function freezeOver(f: WaterField, ice: number) {
+  const c = f.columns;
+  for (let i = 0; i < c.depth.length; i++) if (c.depth[i] > ice) { c.under[i] = c.depth[i] - ice; c.ice[i] = ice; c.depth[i] = 0; }
+  c.iced = true;
+  c.iceTemp = 0;
+}
+
 /** Water a second into a tank kept emptied, on the device's twin or the host. */
-function flow(rise: number, pump: boolean, device: boolean, late = 0): number {
+function flow(rise: number, pump: boolean, device: boolean, late = 0, frozen = false): number {
   const { g, f, dc } = rig(20, rise, pump);
+  if (frozen) {
+    freezeOver(f, 0.5);
+    // A sheet over the lake: nothing liquid stands on it, and what there is of it is parked under.
+    const lake = (5 * 4 + 2) * f.columns.nx + 6;
+    expect(f.columns.depth[lake]).toBe(0);
+    expect(f.columns.under[lake]).toBeGreaterThan(3);
+  }
   if (device) f.columns.pipes = shaderTwin(f.columns, late).port;
   const t = tankFor(dc)!;
   let got = 0;
@@ -69,6 +85,39 @@ describe("the mains on the device", () => {
     expect(host).toBeGreaterThan(0.2);
     expect(device / host).toBeCloseTo(1, 2);
   }, 30_000);
+
+  test("an intake under a sheet of ice draws on, as the host's does", () => {
+    const host = flow(5, false, false, 0, true), device = flow(5, false, true, 2, true);
+    expect(host).toBeGreaterThan(0.5);
+    expect(device / host).toBeCloseTo(1, 1);
+  }, 30_000);
+
+  test("a pump with two runs leaving it draws what one pump moves, as the host's does", () => {
+    const drawn = (device: boolean) => {
+      const { g, f } = rig(20, -(PUMP_HEAD / 2), true);
+      // A second run off the pump's own tile, to a second Data Centre.
+      commit(g, createHistory(), placeCommand(g, { ...structureDef("datacentre")!, placement: undefined }, 10, 6)!);
+      const plan = planMain(g, [...[5, 6, 7, 8].map((y) => ({ x: 4, y })), ...Array.from({ length: 8 }, (_, k) => ({ x: 4 + k, y: 9 }))], (x, y) => g.pool[idx(g, x, y)] > 0, true);
+      if ("refused" in plan) throw new Error(plan.refused);
+      layMain(g, plan.cells);
+      stepCooling(g, 0, false, 0);
+      const tanks = [...g.structures.values()].filter((s) => s.def === "datacentre").map((s) => tankFor(s.id)!);
+      expect(tanks.length).toBe(2);
+      if (device) f.columns.pipes = shaderTwin(f.columns, 2).port;
+      let got = 0;
+      for (let n = 0; n < 60 * 30; n++) {
+        for (const t of tanks) { if (n >= 60 * 10) got += t.level; t.capacity = 1e9; t.level = 0; }
+        runMains(f, g, 1 / 60);
+        stepWater(f, 1 / 60);
+      }
+      expect([...mainReportsFor(g).values()].filter((r) => r.outlets.length === 2).length).toBe(1);
+      return got / 20;
+    };
+    const host = drawn(false), device = drawn(true);
+    expect(host).toBeGreaterThan(0.2);
+    expect(host).toBeLessThanOrEqual(PUMP_MOST * 1.02);
+    expect(device / host).toBeCloseTo(1, 1);
+  }, 60_000);
 
   test("a tank is given what it has room for and no more, however late the answers", () => {
     const { g, f, dc } = rig(20, 5, false);

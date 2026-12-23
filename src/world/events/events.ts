@@ -308,12 +308,14 @@ export function startEvent(d: EventDef, v: TownView, id: number): GameEvent | nu
 /**
  * One look at the town: every event moved on, and those long over put away.
  * Returns the list as it should now be, what each that ended came to — for
- * the scene to pay out — and the acts of choices just taken, for it to do.
+ * the scene to pay out — the acts of choices just taken, for it to do — and
+ * the money to give back for choices paid for in events called off.
  * @see Outcome, ChoiceDef.act
  */
 export function stepEvents(
   events: readonly GameEvent[], v: TownView, defs: Readonly<Partial<Record<EventKind, EventDef>>>,
-): { events: GameEvent[]; ended: { event: GameEvent; outcome: Outcome }[]; acts: (() => void)[] } {
+): { events: GameEvent[]; ended: { event: GameEvent; outcome: Outcome }[]; acts: (() => void)[]; refund: number } {
+  let refund = 0;
   const ended: { event: GameEvent; outcome: Outcome }[] = [];
   const acts: (() => void)[] = [];
   const out: GameEvent[] = [];
@@ -336,8 +338,11 @@ export function stepEvents(
       Object.assign(e, { phase: "over", overAt: v.now, outcome: o.text });
       ended.push({ event: e, outcome: o });
     };
-    if (!at) Object.assign(e, { phase: "over", overAt: v.now, outcome: d.calledOff ?? "Called off." });
-    else if (e.phase === "warning" && e.strikesAt !== null && v.now >= e.strikesAt) {
+    if (!at) {
+      Object.assign(e, { phase: "over", overAt: v.now, outcome: d.calledOff ?? "Called off." });
+      // PAID FOR, AND CALLED OFF with nothing to show for it: the money back — unless what was paid for is done already.
+      if (e.chosen !== undefined && e.acted !== e.chosen) refund += e.choices.find((c) => c.id === e.chosen)?.price ?? 0;
+    } else if (e.phase === "warning" && e.strikesAt !== null && v.now >= e.strikesAt) {
       // UNANSWERED: the event's default, taken for the player.
       e.chosen ??= d.default;
       if (d.goesAhead && !d.goesAhead(e)) end();
@@ -351,5 +356,5 @@ export function stepEvents(
     if (act) { e.acted = e.chosen; acts.push(() => act(v)); }
     out.push(e);
   }
-  return { events: out, ended, acts };
+  return { events: out, ended, acts, refund };
 }

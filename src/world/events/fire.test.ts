@@ -103,3 +103,29 @@ describe("a fire let burn spreads", () => {
     expect(spreadTargets(g, 1, () => false, 5)).not.toContain(5);
   });
 });
+
+describe("a choice paid for in an event called off", () => {
+  test("is given back, the crew having got there before the brigade", () => {
+    const evs = [startEvent(EVENT_DEFS.fire, town(0, { smoking: smoking(true) }), 1)!];
+    const price = evs[0].choices.find((c) => c.id === "brigade")!.price!;
+    expect(price).toBeGreaterThan(0);
+    const off = step([{ ...evs[0], chosen: "brigade" }], town(1000));
+    expect(off.events[0]).toMatchObject({ phase: "over", outcome: "The crew cooled it in time." });
+    expect(off.refund).toBe(price);
+    expect(off.ended).toEqual([]);
+    // Nothing paid, nothing back; and nothing twice, once it is over.
+    expect(step(evs, town(1000)).refund).toBe(0);
+    expect(step(off.events, town(2000)).refund).toBe(0);
+  });
+
+  test("is not, when what it paid for is done already", () => {
+    let dug = 0;
+    const dry = (now: number, there = true) => town(now, { river: there ? { x: 0, y: 9 } : null, drinkers: { x: 2, y: 2, dig: () => { dug++; } } });
+    const started = startEvent(EVENT_DEFS.drought, dry(0), 2);
+    if (!started) throw new Error("no drought to start");
+    const taken = step([{ ...started, chosen: "dig" }], dry(1000));
+    for (const act of taken.acts) act();
+    expect(dug).toBe(1);
+    expect(step(taken.events, dry(2000, false))).toMatchObject({ refund: 0, events: [{ phase: "over" }] });
+  });
+});

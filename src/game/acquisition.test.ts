@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
-import {
-  resetAllGameStores,
-  resetRunStores,
-} from "../simulation/reset-game-stores";
+import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useFounderStore } from "../state/founder.store";
 import { useMoneyStore } from "../state/money.store";
 import { usePrestigeStore } from "../state/prestige.store";
@@ -11,14 +8,12 @@ import { useValuationStore } from "../state/valuation.store";
 import {
   ACQUISITION_THRESHOLD,
   accruedForEquity,
+  askSaleConfirm,
   canAcquire,
   equityForAccrued,
-  OFFER_PREMIUM,
-  offerPremiumNow,
   performAcquisition,
-  setOfferPremium,
-  setTownBonusReader,
-  townBonusNow,
+  SALE_ASK_MS,
+  takeSaleAsk,
 } from "./acquisition";
 
 describe("accruedForEquity (inverse of equityForAccrued)", () => {
@@ -38,6 +33,29 @@ describe("accruedForEquity (inverse of equityForAccrued)", () => {
 
   test("is monotonic in the target", () => {
     expect(accruedForEquity(100).gt(accruedForEquity(30))).toBe(true);
+  });
+
+  test("with the Acqui-hire premium mandate owned, it is still the inverse: the offer now is reached, the next is not", () => {
+    const v = useValuationStore.getState();
+    useValuationStore.setState({ mandateLevels: { ...v.mandateLevels, acquihire_premium: 10 } });
+    expect(useValuationStore.getState().getEconomyMultipliers().equityBoost).toBeGreaterThan(1);
+    const accrued = new Decimal(ACQUISITION_THRESHOLD * 40);
+    const offer = equityForAccrued(accrued).toNumber();
+    expect(accruedForEquity(offer).lte(accrued)).toBe(true);
+    expect(accruedForEquity(offer + 1).gt(accrued)).toBe(true);
+    for (const n of [30, 100]) expect(equityForAccrued(accruedForEquity(n).mul(1.001)).toNumber()).toBeGreaterThanOrEqual(n);
+    useValuationStore.getState().clearMandates();
+  });
+});
+
+describe("a sale's confirmation asked for from the map", () => {
+  test("is kept for a tab not yet shown, taken once, and dropped if left too long", () => {
+    expect(takeSaleAsk(0)).toBe(false);
+    askSaleConfirm(1000);
+    expect(takeSaleAsk(1200)).toBe(true);
+    expect(takeSaleAsk(1300)).toBe(false);
+    askSaleConfirm(1000);
+    expect(takeSaleAsk(1000 + SALE_ASK_MS + 1)).toBe(false);
   });
 });
 

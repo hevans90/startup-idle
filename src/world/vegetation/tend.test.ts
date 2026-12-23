@@ -5,7 +5,8 @@ import { deserializeWorld, serializeWorld } from "../io/serialize";
 import { forestTrees } from "../render/forest";
 import { COVER, MATURE, setDroneFarming, vegAll, vegAt } from "./fields";
 import { CROPS, HARVEST_AT, cropAt, cropHash, nextHarvest } from "./crops";
-import { stepVegetation } from "./step";
+import { stepVegetation, VEG_DT } from "./step";
+import { stressStep } from "./stress";
 import { FARM, claimFields, fell, fellingOf, fieldsBy, harvestable, plant, plantable } from "./tend";
 
 /** WHAT THE PLAYER DOES TO WHAT GROWS: felling, planting, farming. @see tend */
@@ -214,5 +215,17 @@ describe("the farms fixture", () => {
     expect(count(COVER.reeds)).toBeGreaterThan(5);
     expect(g.veg.age[idx(g, 20, 8)]).toBe(70);
     expect(harvestable(g)).toBe(count(COVER.field));
+  });
+});
+
+describe("planting where a sick wood stood", () => {
+  test("is new stock in good health, and lives", () => {
+    const g = meadow(), at = { x: 13, y: 13 }, i = vegAt(g, palette, at.x, at.y);
+    g.veg.health[i] = 20;
+    fell(g, palette, [at]);
+    plant(g, palette, plantable(g, palette, [at], "hedge"), "hedge");
+    expect(g.veg.health[i]).toBe(255);
+    stressStep(g, palette, VEG_DT, 0.5, 0);
+    expect(coverAt(g, at.x, at.y)).toBe(COVER.hedge);
   });
 });

@@ -5,7 +5,7 @@ import { useInnovationStore } from "../state/innovation.store";
 import {
   CARDS, buySlot, cardLines, pivot, place, cardAt, cultureEffects, deal, emptyDeck, pointsLeft, rankPrice, rankUp, readDeck, reroll, take, toggleSlot,
   TRACK_PACE, hallucination, inForce, isAiTag, poolFor, rankNow, setSteps, tagCounts, workMorale, type CardId, type Deck,
-  HACKATHON_TRACK, MAX_RANK, TRACK_TAGS, card, hackathonDeal,
+  HACKATHON_TRACK, MAX_RANK, TRACK_TAGS, card, hackathonDeal, policyDeal,
 } from "./culture";
 
 const all = new Set<GeneratorId>(["intern", "vibe_coder", "10x_dev"]);
@@ -137,6 +137,32 @@ describe("the culture deck", () => {
     expect(place(place(d, "lunch", 1), "lunch", 0).slotted).toEqual(["lunch"]);
     expect(place(d, "freeze", 1)).toBe(d);
     expect(place(d, "lunch", 2)).toBe(d);
+  });
+
+  test("placing a slotted card on a later slot: the card there goes out, the others stay", () => {
+    const d: Deck = { ...emptyDeck(), slots: 3, ranks: { crunch: 1, lunch: 1, stack: 1 }, slotted: ["crunch", "lunch", "stack"] };
+    expect(place(d, "crunch", 1).slotted).toEqual(["crunch", "stack"]);
+    expect(place(d, "crunch", 2).slotted).toEqual(["lunch", "crunch"]);
+    expect(place(d, "stack", 0).slotted).toEqual(["stack", "lunch"]);
+    // Onto its own slot: nothing moves.
+    expect(place(d, "lunch", 1)).toBe(d);
+    // To an empty slot past the last: moved to the end.
+    const two: Deck = { ...d, slotted: ["crunch", "lunch"] };
+    expect(place(two, "crunch", 2).slotted).toEqual(["lunch", "crunch"]);
+  });
+
+  test("a policy offer rerolled is the AI's cards still, and is still one after a save", () => {
+    const d = policyDeal(emptyDeck(), all, first)!;
+    expect(d.offers[0].cards.every((id) => isAiTag(card(id).tag))).toBe(true);
+    for (const ascended of [false, true]) {
+      const r = reroll(d, 0, all, first, ascended);
+      expect(r.offers[0].rerolls).toBe(1);
+      expect(r.offers[0].cards.length).toBe(3);
+      expect(r.offers[0].cards.every((id) => isAiTag(card(id).tag))).toBe(true);
+      expect(r.offers[0].cards.some((id) => d.offers[0].cards.includes(id))).toBe(false);
+    }
+    const back = readDeck(JSON.parse(JSON.stringify(d)));
+    expect(reroll(back, 0, all, first).offers[0].cards.every((id) => isAiTag(card(id).tag))).toBe(true);
   });
 
   test("a card's face: gains first, each line marked", () => {

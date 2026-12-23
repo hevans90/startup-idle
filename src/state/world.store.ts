@@ -2040,7 +2040,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       if (s && (useSessionStore.getState().aiTaken ?? []).some((c) => c.x === s.x && c.y === s.y)) { refuse("It is the AI's"); return; }
     }
     // A DERELICT costs to clear. @see DERELICT
-    if (st.playing && !relaying && demolishing && st.grid.structures.get(under)?.def === "derelict") {
+    // (Once: ordered down already and the gang still at it, another click orders nothing, and pays nothing.)
+    const ordered = st.roadWorks && !aiActing() && st.grid.razeJobs.some((j) => j.structure === st.grid.structures.get(under)?.id);
+    if (st.playing && !relaying && demolishing && !ordered && st.grid.structures.get(under)?.def === "derelict") {
       const price = new Decimal(clearingPrice());
       if (!spendForBuild(price)) { refuse(`Not enough money to clear it: ${formatCurrency(price.toNumber())}`); return; }
     }

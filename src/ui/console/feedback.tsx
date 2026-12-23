@@ -26,11 +26,12 @@ export function Num({ children, role, className }: { children: ReactNode; role?:
 /**
  * A NUMBER COUNTING UP to what it is, over the entrance's budget, on a timer
  * (a hidden tab's frames stop); at once when calm. A `Decimal` counts as one.
+ * Counted once, as it is put up: a figure that changes after is shown as it
+ * is, not counted again from nought.
  */
 export function CountUp<T extends number | Decimal>({ to, format, role, className }: { to: T; format: (v: T) => string; role?: Role; className?: string }) {
   const { calm } = useConsoleMotion();
   const [t, setT] = useState(calm ? 1 : 0);
-  const key = String(to);
   useEffect(() => {
     if (calm) { setT(1); return; }
     const start = Date.now(), ms = ENTER_MOST * 1000;
@@ -41,7 +42,7 @@ export function CountUp<T extends number | Decimal>({ to, format, role, classNam
       if (k >= 1) window.clearInterval(id);
     }, 40);
     return () => window.clearInterval(id);
-  }, [calm, key]);
+  }, [calm]);
   // Eased out: fast, then settling on it.
   const e = 1 - (1 - t) ** 3;
   const v = (typeof to === "number" ? to * e : (to as Decimal).mul(e)) as T;

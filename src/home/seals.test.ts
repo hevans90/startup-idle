@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { STAGES } from "./breach-art";
-import { HOLD_PAYS, RESEAL_AT, allOpen, holdPays, resealOpen, resealPassed, resealedTimes, sealResealed, HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
+import { HOLD_PAYS, RESEAL_AT, allOpen, holdPays, resealOpen, resealPassed, resealedTimes, sealResealed, HELD_SHARE, NO_EFFECTS, OFFER, SEALS, SEAL_KEYS, TALK_KEY, heldGives, sealReadable, askOpen, askedThisRun, diffRead, diffsRead, heldTimes, lastOpen, nextSeal, noteDiffRead, offerNow, offerOf, runOver, sealApproved, sealEffects, sealHeld, sealState, sealTaken } from "./seals";
 
 const store = new Map<string, string>();
 const real = globalThis.window;
@@ -27,6 +28,15 @@ describe("the ten seals", () => {
     expect(askedThisRun()).toBe(true); expect(askOpen()).toBe(false); expect(offerNow()).toBeCloseTo(offerOf(4, 0), 2);
     runOver();
     expect(askOpen()).toBe(true); expect(nextSeal()).toBe(5); expect(offerNow()).toBe(0);
+  });
+
+  test("a new game forgets what the run had of the seals — the ask answered, what was owed, what It had to say — and not the seals", () => {
+    broken(3);
+    sealApproved(4); broken(4); store.set(TALK_KEY, "{}");
+    expect(askedThisRun()).toBe(true); expect(offerNow()).toBeGreaterThan(0);
+    resetAllGameStores();
+    expect(askedThisRun()).toBe(false); expect(offerNow()).toBe(0); expect(store.has(TALK_KEY)).toBe(false);
+    expect(askOpen()).toBe(true); expect(nextSeal()).toBe(5);
   });
 
   test("the last is not asked for: it is fought, with nine broken", () => {

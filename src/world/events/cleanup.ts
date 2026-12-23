@@ -34,7 +34,7 @@ export const setCleanupAway = (n: number) => { away = n; };
 export const cleanupAway = () => away;
 
 /** Live state: the crew out, and when the next walker may set off. Not saved. */
-export type Cleanup = { away: number; untilSend: number; /** The tiles under sludge as last looked for, and how long ago, s. @see WET_EVERY */ wet?: { x: number; y: number }[]; wetAge?: number };
+export type Cleanup = { away: number; untilSend: number; /** Nobody could be sent, the last time one was tried. @see stepCleanup */ stuck?: boolean;/** The tiles under sludge as last looked for, and how long ago, s. @see WET_EVERY */ wet?: { x: number; y: number }[]; wetAge?: number };
 /** Seconds between looks for the tiles under sludge: it spreads and dries over seconds, and every tile near every workplace asked each frame was half a millisecond of it. */
 const WET_EVERY = 0.2;
 export const createCleanup = (): Cleanup => ({ away: 0, untilSend: 0 });
@@ -119,6 +119,7 @@ export function stepCleanup(
 
   // DONE: everybody back to work.
   if (!wet.length) {
+    c.stuck = false;
     if (crew.length) {
       const home = places.find((p) => p.kind === "door" && workplaces.includes(p.structure ?? -1));
       town.movers = town.movers.filter((m) => !isCleaner(m));
@@ -134,8 +135,8 @@ export function stepCleanup(
   // vibe coder's workplace, along the roads, to the door nearest the sludge.
   c.untilSend -= dt;
   const want = Math.min(MAX_WALKERS, wet.length, c.away);
-  let stuck = false;
   if (crew.length < want && c.untilSend <= 0) {
+    c.stuck = false;
     c.untilSend = SEND_GAP;
     const from = places.find((p) => p.kind === "door" && workplaces.includes(p.structure ?? -1))
       ?? places.find((p) => p.kind === "gateway");
@@ -145,12 +146,13 @@ export function stepCleanup(
       const m = sendOnJob(town, g, "person", from, to, { site: idx(g, target.x, target.y), role: "clean-go" });
       // Already at the door: straight over.
       if (!m) walkInto(town, g, to, target, site).job = { site: idx(g, target.x, target.y), role: "clean" };
-    } else stuck = true;
+    } else c.stuck = true;
   }
 
   // NOBODY CAN GET THERE — no road to it, or none from work — and it is
   // mopped up anyway by whoever is out: the sludge must not stay for ever.
-  if (!crew.length && c.away > 0 && stuck) {
+  // (Every frame until somebody can be sent, not only the frame one was tried.)
+  if (!crew.length && c.away > 0 && c.stuck) {
     for (const t of wet) drainAt(field, t.x, t.y, (CLEAN_RATE * c.away * dt) / wet.length);
   }
   return c.away;

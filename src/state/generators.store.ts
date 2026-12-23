@@ -45,7 +45,7 @@ import {
   getGeneratorCost,
   getUnlockedGeneratorIds,
 } from "../utils/generator-utils";
-import { useAiSingularityStore } from "./ai-singularity.store";
+import { awayHeld, awayHoldFrom, holdWhileAway, useAiSingularityStore } from "./ai-singularity.store";
 import { useFounderStore } from "./founder.store";
 import { getManagementTierTotal, useInnovationStore } from "./innovation.store";
 import { useMoneyStore } from "./money.store";
@@ -189,6 +189,8 @@ type GeneratorState = {
   rerollOffer: (offer: number) => void;
   /** Self-Improving's rule: every card a rank up, from now for `SURGE_SECONDS`. */
   surgeDeck: (now?: number) => void;
+  /** A pause, over: the surge's end and Hire Freeze's start moved on by the time it stood still. @see shiftClocks */
+  shiftClocks: (ms: number) => void;
   /** Buy a slot, or a card's next rank, with points. */
   buySlot: () => void;
   rankUpCard: (id: CardId) => void;
@@ -243,6 +245,8 @@ const GENERATOR_PERSIST_KEY = "generators";
 const EMPLOYEE_MGMT_STORAGE_KEY = "employeeManagement";
 /** The most a gap in the clock is made up for, with the game open: as much as with it closed. @see OFFLINE_CAP_MS */
 const MAX_CATCH_UP_MS = 2 * 24 * 60 * 60 * 1000;
+/** A gap in the clock this long, with the game open, is time away: the least that is credited as it with it closed. @see MIN_OFFLINE_MS */
+const AWAY_GAP_MS = 10 * 1000;
 
 /** The scale saved scores are on, saved beside them: before it was saved, ±100. @see TO_MORALE */
 const MORALE_SCALE = SATISFACTION_MAX;
@@ -545,6 +549,12 @@ export const useGeneratorStore = create<GeneratorState>()(
 
         surgeDeck: (now = Date.now()) => setDeck({ ...get().employeeManagement.deck, surgeUntil: now + culture.SURGE_SECONDS * 1000 }),
 
+        shiftClocks: (ms) => {
+          if (frozeAt !== null) frozeAt += ms;
+          const d = get().employeeManagement.deck;
+          if (d.surgeUntil) setDeck({ ...d, surgeUntil: d.surgeUntil + ms });
+        },
+
         buySlot: () => setDeck(culture.buySlot(get().employeeManagement.deck, deckTiers())),
 
         rankUpCard: (id) => setDeck(culture.rankUp(get().employeeManagement.deck, id, deckTiers())),
@@ -703,7 +713,15 @@ export const useGeneratorStore = create<GeneratorState>()(
           const m = computeModifiers({ totalEmployees, emUnlocked, rawScores: satisfactionScores, owned: amounts });
 
           // ── 3. AI singularity: the agents running push it. @see singularityRate
-          useAiSingularityStore.getState().tick(seconds);
+          // A LONG GAP WITH THE PAGE OPEN — the machine asleep, the tab frozen — is time away, paid in this one
+          // tick: the meter stops at the next quest step, as it does for time away with the page shut. @see holdWhileAway
+          const away = rawInterval >= AWAY_GAP_MS && !awayHeld();
+          if (away) holdWhileAway(awayHoldFrom(useAiSingularityStore.getState().value));
+          try {
+            useAiSingularityStore.getState().tick(seconds);
+          } finally {
+            if (away) holdWhileAway(null);
+          }
 
           // ── 4. Income accrual (side effects only) ────────────────────────────
           // SLOP, made by each vibe coder at a desk, for the map's tanks to fill by.
@@ -1030,7 +1048,16 @@ export const useGeneratorStore = create<GeneratorState>()(
 // Re-sync the buildable roster whenever the chosen founder changes (e.g. the
 // Agentic Delusionist restricting it to vibe coders, or a reset clearing it).
 // One-directional dependency (generators → founder) avoids an import cycle.
-useFounderStore.subscribe(() => syncUnlockedGenerators());
+useFounderStore.subscribe((s, prev) => {
+  // A COMPANY FOUNDED: its clocks start now. They were last stamped at the sale, and the time on the founding
+  // screens since was paid as income to the interns a new company starts with. @see resetRunStores
+  if (s.selectedFounderId && !prev.selectedFounderId) {
+    const now = Date.now();
+    useGeneratorStore.setState({ globalLastTick: now });
+    useInnovationStore.setState({ globalLastTick: now });
+  }
+  syncUnlockedGenerators();
+});
 
 // The map's systems read the deck from here. @see cultureNow
 setDeckReader(() => useGeneratorStore.getState().employeeManagement.deck);
