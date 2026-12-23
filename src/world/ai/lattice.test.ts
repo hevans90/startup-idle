@@ -78,6 +78,25 @@ describe("the Lattice", () => {
     expect(again?.kind === "place" && again.def === "lattice").toBe(false);
   });
 
+  test("is begun once where it goes up as a building site", () => {
+    town();
+    useWorldStore.setState({ roadWorks: true });
+    useAiSingularityStore.setState({ value: LATTICE_AT });
+    useSessionStore.getState().setAiFocus("grow");
+    try {
+      const a = chooseAction(useWorldStore.getState().grid, "overseer", rand)!;
+      expect(a.kind === "place" && a.def).toBe("lattice");
+      expect(perform(a)).toBe(true);
+      const sites = () => [...useWorldStore.getState().grid.structures.values()].filter((s) => s.def === "lattice").length;
+      expect(sites()).toBe(1);
+      for (let k = 0; k < 4; k++) {
+        const again = chooseAction(useWorldStore.getState().grid, "overseer", rand);
+        expect(again?.kind === "place" && again.def === "lattice").toBe(false);
+      }
+      expect(sites()).toBe(1);
+    } finally { useWorldStore.setState({ roadWorks: false }); }
+  });
+
   test("charges only with the Data Centre and itself cooled and enough agents running", () => {
     const g = town();
     commit(g, createHistory(), placeCommand(g, { ...structureDef("lattice")!, placement: undefined }, 24, 14)!);

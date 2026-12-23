@@ -21,6 +21,10 @@ describe("what a drinker wants", () => {
 });
 
 describe("drinking", () => {
+  test("a frame of no time drinks nothing and leaves the share as it was", () => {
+    expect(drink(1, 0.5, 0.2, 0)).toEqual({ level: 1, share: 0.5 });
+    expect(drink(0, 0.5, 0.2, 0)).toEqual({ level: 0, share: 0.5 });
+  });
   test("a full tank meets its demand, an empty one meets none, and the share comes round", () => {
     let t = { level: 10, share: 1 };
     for (let k = 0; k < 10; k++) t = drink(t.level, t.share, 1, 0.5);

@@ -272,6 +272,7 @@ describe("traffic on the lanes", () => {
     // (Streets 11: a frame of a bus's tail swung over a car stood at the end of a street a cell wide, turning into it. @see town swingOf)
     expect(r.overlaps).toBeLessThanOrEqual(id === "streets" ? 1 : 0);
     expect(r.gone).toBe(0);
-    expect(r.longest).toBeLessThan(35);
+    // (Nine seconds over what it was: a bus that people get on stands at its stop that long, with what is behind it.)
+    expect(r.longest).toBeLessThan(44);
   });
 });

@@ -18,7 +18,7 @@ import { TEMPER_SECONDS, WARN_MS, announce, answerCounter, counterSays, createAi
 import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../../state/counter.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useTrainingStore } from "../../state/training.store";
-import { FULL_ENOUGH, chooseAction, coolingState, takeoverCandidate, type AiAction } from "./planner";
+import { FULL_ENOUGH, chooseAction, coolingState, perform, takeoverCandidate, type AiAction } from "./planner";
 
 /** Water down column 1, a road along row 12, a Data Centre north of it; `more` placed too. */
 function town(more: [string, number, number][] = []) {
@@ -45,6 +45,18 @@ afterEach(() => {
   resetCooling();
   useWorldStore.setState({ playing: false });
   resetAllGameStores();
+});
+
+describe("a takeover puts something up", () => {
+  test("an office with its road to the south is not pulled down for nothing", () => {
+    // The office on rows 10 and 11, the street on row 12: no road beside its top-left corner.
+    town([["office-intern", 18, 10]]);
+    expect(perform({ kind: "convert", at: { x: 18, y: 10 }, into: "gpu-farm", why: "" })).toBe(true);
+    const g = useWorldStore.getState().grid;
+    const there = [...g.structures.values()].filter((s) => s.x >= 18 && s.x <= 19 && s.y >= 10 && s.y <= 11).map((s) => s.def);
+    expect(there.length).toBe(1);
+    expect(["gpu-farm", "ai-node"]).toContain(there[0]);
+  });
 });
 
 describe("the AI cools before it builds", () => {

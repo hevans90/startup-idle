@@ -205,6 +205,8 @@ function reservoirFor(g: Grid, district: District | null): AiAction | null {
 /** Where the Lattice goes: in the district, as near the Data Centre as it fits; null if it stands, or will not fit. */
 function latticeFor(g: Grid, district: District | null): AiAction | null {
   if (!district || latticeOf(g)) return null;
+  // ONE A MAP, begun or done: with road works on it is a site for a while, and a site is not one standing. @see latticeOf
+  for (const s of g.structures.values()) if (s.def === "lattice") return null;
   // ON ITS SITE, if it was given one and the Lattice fits there. @see aiSite
   const site = aiSite();
   if (site && validatePlacement(g, structureDef("lattice")!, site.x, site.y, playRules(g)).ok) {
@@ -624,6 +626,26 @@ export function takeoverCandidate(g: Grid, stage: Stage, rand: () => number = Ma
   return null;
 }
 
+/**
+ * A TAKEOVER: what stood is taken down and the AI's own put up where it was. WHERE IT FITS IN WHAT WAS THERE — what
+ * goes up is smaller than what came down, and it needs a road beside it: at the corner it stood on first, then each
+ * other tile of the old footprint; a node, the same, if what was meant fits nowhere. So a building with its road to
+ * the south or the east is not pulled down for nothing.
+ */
+function convert(a: Extract<AiAction, { kind: "convert" }>): boolean {
+  const before = useWorldStore.getState().grid, was = before.structures.get(structureAt(before, a.at.x, a.at.y));
+  const cells: Cell[] = [a.at];
+  if (was) for (let y = was.y; y < was.y + was.h; y++) for (let x = was.x; x < was.x + was.w; x++) if (x !== a.at.x || y !== a.at.y) cells.push({ x, y });
+  if (!demolishAt(a.at)) return false;
+  const g = useWorldStore.getState().grid;
+  for (const id of [a.into, "ai-node"]) {
+    const def = structureDef(id);
+    if (!def) continue;
+    for (const c of cells) if (validatePlacement(g, def, c.x, c.y, playRules(g)).ok && placeStructure(id, c)) return true;
+  }
+  return false;
+}
+
 /** Do it, through the player's own actions. Whether anything happened. */
 export function perform(a: AiAction): boolean {
   switch (a.kind) {
@@ -632,7 +654,7 @@ export function perform(a: AiAction): boolean {
     case "pipe": return layRoute(a.route);
     case "widen": return widenMain(a.at);
     // Taken down, then its own put up; a node if what it meant will not fit where it stood.
-    case "convert": return demolishAt(a.at) && (placeStructure(a.into, a.at) || placeStructure("ai-node", a.at));
+    case "convert": return convert(a);
     case "road": return paveRoad(a.from, a.to);
     case "lift": return liftRoad(a.at, a.at);
     case "flatten": return reshape("flatten", a.from, a.to);

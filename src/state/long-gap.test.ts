@@ -11,6 +11,25 @@ import { MANGER_TICK_INTERVAL, PROGRESS_THRESHOLD, useInnovationStore } from "./
 import { useMoneyStore } from "./money.store";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 
+describe("income over a tick that is not a whole number of seconds", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("the part of a second is paid: a second and a half pays half of three", () => {
+    const paid = (ms: number) => {
+      resetAllGameStores();
+      useGeneratorStore.setState({ generators: useGeneratorStore.getState().generators.map((g) => (g.id === "intern" ? { ...g, amount: 10 } : g)) });
+      useMoneyStore.setState({ money: new Decimal(0) });
+      useGeneratorStore.setState({ globalLastTick: Date.now() - ms });
+      useGeneratorStore.getState().tickGenerators();
+      return useMoneyStore.getState().money.toNumber();
+    };
+    const three = paid(3000), oneAndAHalf = paid(1500);
+    expect(three).toBeGreaterThan(0);
+    expect(oneAndAHalf / three).toBeGreaterThan(0.48);
+    expect(oneAndAHalf / three).toBeLessThan(0.52);
+  });
+});
+
 describe("a manager over a long gap", () => {
   beforeEach(() => { localStorage.clear(); useInnovationStore.getState().reset?.(); });
 

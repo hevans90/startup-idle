@@ -54,6 +54,8 @@ export const tankOf = (demand: number) => Math.max(demand, WATER_PER_AGENT) * TA
  * the share moved from `share` toward what was met, smoothed over `SHARE_SECONDS`.
  */
 export function drink(level: number, share: number, demand: number, dt: number): { level: number; share: number } {
+  // NO TIME, nothing drunk and nothing moved: a held frame asks for none, and none of none is not a share.
+  if (!(dt > 0)) return { level, share };
   if (demand <= 0) return { level, share: share + (1 - share) * Math.min(1, dt / SHARE_SECONDS) };
   const want = demand * dt, got = Math.min(level, want);
   const met = got / want;

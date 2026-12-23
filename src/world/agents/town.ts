@@ -235,6 +235,8 @@ export type Town = {
   lookedAt?: number;
   /** The grid's revision the lanes were last checked against: unchanged, they stand. @see trafficOf */
   trafficRev?: number;
+  /** The traffic everyone driving last planned their way on: another, and they plan again. */
+  plannedOn?: Traffic;
   trafficGrid?: Grid;
   /** How many the town wants, and when it was worked out: once a second, not a step. @see wanted */
   want?: { cars: number; people: number; at: number; places: number };
@@ -1606,14 +1608,14 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
   if (t.placesAt !== revision) {
     t.places = placesOf(g, net);
     t.placesAt = revision;
-    // THE ROADS CHANGED: everyone on them plans their way again from where they are.
-    const was = t.traffic;
-    const T = trafficOf(t, g);
-    if (was && was !== T) {
-      for (const m of t.movers) {
-        if (m.drive && !planAgain(t, g, m)) m.gone = true;
-      }
-    }
+  }
+  // THE ROADS CHANGED: everyone on them plans their way again from where they are. WHEN THE NEW LANES ARE TAKEN
+  // UP, which is some frames after the map changed where they are built a part a frame: asked every frame, and
+  // not only in the frame the map changed, where the traffic is still the old one. @see lanesSettle
+  const lanes = trafficOf(t, g);
+  if (t.plannedOn !== lanes) {
+    if (t.plannedOn) for (const m of t.movers) if (m.drive && !planAgain(t, g, m)) m.gone = true;
+    t.plannedOn = lanes;
   }
 
   // SETTING OFF, one at a time, while the town is short.
@@ -1848,6 +1850,8 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
     // (Lifted off, or the road gone from under it, one on a job counts as
     // there: a load is paid for, and a site waits on it. @see stepWorks)
     if (m.gone) { letGo(T, m, true); if (m.job) t.arrived.push(m); return false; }
+    // WAITING AT A STOP: kept till the bus takes them or their patience goes. @see stepBuses
+    if (m.atStop) return true;
     // (Into a bay: once in at the kerb.)
     const inBay = !m.bayTo || Math.abs((m.side ?? 0) - (T.G.bays[m.bayTo.bay]?.side ?? 0)) < 0.02;
     // (At it: one backing in, back to it; one going in otherwise, up to it; anything else, at the end of its way.)

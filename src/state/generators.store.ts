@@ -713,8 +713,9 @@ export const useGeneratorStore = create<GeneratorState>()(
 
           for (const gen of get().generators) {
             if (gen.amount === 0) continue;
-            const ticks = Math.floor(globalTickInterval / gen.interval);
-            if (ticks === 0) continue;
+            // THE WHOLE of the time, parts of a second with it: the clock is stamped at now, so a part left out
+            // was lost for good — a third or a half of a long time away, paid in chunks of a second and a bit.
+            const ticks = globalTickInterval / gen.interval;
             accrueGeneratorIncome(gen, m, get().getEmployeeOutputMults(gen.id), ticks);
           }
 

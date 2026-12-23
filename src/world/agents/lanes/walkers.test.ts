@@ -104,7 +104,8 @@ describe("walkers at the crossings", () => {
     expect(r.crossed).toBeGreaterThan(100);
     expect(r.under).toBe(0);
     // (It once stood 45 s, one car a ten-second turn, the crowd back out between each.)
-    expect(r.longestStand).toBeLessThan(25);
+    // (And a bus that people get on stands at its stop up to nine seconds more, with what is behind it.)
+    expect(r.longestStand).toBeLessThan(34);
     expect(r.drove).toBeGreaterThan(60);
   });
 
