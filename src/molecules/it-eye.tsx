@@ -5,6 +5,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { useConsoleMotion } from "../ui/motion";
+
 /** The face it is typed in: the terminal's. */
 export const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
 /** Its red. */
@@ -24,8 +26,10 @@ export function ItEye({ look = "tracks", size = 18, dim = false, colour = "var(-
   const at = useRef<HTMLSpanElement>(null);
   const [side, setSide] = useState<"left" | "ahead" | "right">("ahead");
   const [shut, setShut] = useState(false);
+  // (Not where nothing is to move: it is open, and looks ahead.)
+  const { calm } = useConsoleMotion();
   useEffect(() => {
-    if (look === "shut") return;
+    if (look === "shut" || calm) return;
     let id = 0;
     const blink = () => {
       setShut(true);
@@ -40,11 +44,11 @@ export function ItEye({ look = "tracks", size = 18, dim = false, colour = "var(-
     };
     if (look === "tracks") window.addEventListener("pointermove", move, { passive: true });
     return () => { window.clearTimeout(id); window.removeEventListener("pointermove", move); };
-  }, [look]);
+  }, [look, calm]);
   return (
     <span ref={at} role="img" aria-label={label} className="whitespace-pre normal-case tracking-normal"
       style={{ fontFamily: TYPED, fontSize: size, lineHeight: 1, color: colour, opacity: dim ? 0.6 : 1 }}>
-      {LOOKS[look === "shut" || shut ? "shut" : look === "tracks" ? side : "ahead"]}
+      {LOOKS[look === "shut" || (shut && !calm) ? "shut" : look === "tracks" && !calm ? side : "ahead"]}
     </span>
   );
 }

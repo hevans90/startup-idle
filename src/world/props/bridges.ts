@@ -75,7 +75,7 @@ function stoneParapet(out: Tri[]) {
 function archSideTris(): Tri[] {
   const out: Tri[] = [], Y = HT;
   // THE SPANDREL: the wall between the arch and the road, stone by stone.
-  let n = out.length;
+  const n = out.length;
   for (let k = 0; k < ARCH_N; k++) {
     const [x0, z0] = archPt(k), [x1, z1] = archPt(k + 1);
     face([[x0, Y, z0], [x1, Y, z1], [x1, Y, 0], [x0, Y, 0]], "stoneA", [(x0 + x1) / 2, Y - 2, -1], out);
@@ -165,7 +165,7 @@ function towerGateTris(crown: number, half: number, rise: number): Tri[] {
   const out: Tri[] = [], X = GATE_X, N = 18;
   const zc = (y: number) => { const u = Math.min(1, Math.abs(y - crown) / half); return GATE_Z + rise * Math.sqrt(1 - u * u); };
   const ys = Array.from({ length: N + 1 }, (_, k) => -HT + (2 * HT * k) / N);
-  let n = out.length;
+  const n = out.length;
   for (let k = 0; k < N; k++) for (const sg of [-1, 1]) {
     const y0 = ys[k], y1 = ys[k + 1];
     face([[sg * X, y0, zc(y0)], [sg * X, y1, zc(y1)], [sg * X, y1, GATE_TOP], [sg * X, y0, GATE_TOP]], "stoneA", [0, (y0 + y1) / 2, 7], out);
@@ -490,7 +490,7 @@ function bowBraceTris(span: number): Tri[] {
   const out: Tri[] = [], z = bowZ(span, 2 * HT) - 0.3;
   box(-0.16, 0.16, -HT, HT, z - 0.34, z, "steelBlue", out);
   box(-0.2, 0.2, -HT, HT, z, z + 0.05, "steelBlueDark", out);
-  for (const x of [-1.6, 1.6]) bar([x, -HT, z - 0.17], [0, 0, z - 0.17], 0.06, "steelBlueDark", out, 4), bar([x, HT, z - 0.17], [0, 0, z - 0.17], 0.06, "steelBlueDark", out, 4);
+  for (const x of [-1.6, 1.6]) { bar([x, -HT, z - 0.17], [0, 0, z - 0.17], 0.06, "steelBlueDark", out, 4); bar([x, HT, z - 0.17], [0, 0, z - 0.17], 0.06, "steelBlueDark", out, 4); }
   return out;
 }
 const TL = 2 * HT;

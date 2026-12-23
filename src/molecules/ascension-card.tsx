@@ -83,6 +83,8 @@ export function AscensionCard() {
     kick.current?.({ strength: 1.5, burst: 0.5 });
     window.setTimeout(open, 450);
   };
+  // NOT YET — unless another choice is already on its way: the card is not put away under a fight or a talk about to open. @see going
+  const later = () => { if (!going.current) useAscensionUiStore.getState().later(); };
   // THE CHOICE UP: the camera lifts the town clear of it, once each time it comes up. @see choiceCamera
   const choosing = value >= 100 && !!founder && !waiting && !talking && useWorldStore.getState().playing && sequenceDone(Date.now());
   useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
@@ -91,19 +93,22 @@ export function AscensionCard() {
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
   const sealing = useRef(false);
   const [, sealed] = useState(0);
+  // THE CHOICE, UP: while it is, the watch is not read again — a re-seal is offered as the choice comes up, and never in its place under the pointer.
+  const up = useRef(false);
   // (All of it turned off, there is no ask to see through: one begun before is dropped, and asked afresh if it is turned back on.)
   if (useHorrorOff()) sealing.current = false;
   if (cutting) return <HoldLine onDone={ended} />;
-  if (value < 100 || !founder || waiting || talking) return null;
+  if (value < 100 || !founder || waiting || talking) { up.current = false; return null; }
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
   // A CLICK ANYWHERE skips it. @see skipSequence
   const onMap = useWorldStore.getState().playing;
   if (onMap && !sequenceDone(Date.now()))
     return sequenceProgress(Date.now()) <= 0 ? null : <Cinematic done={false} founderSpeaks={founderSpeaks} onSkip={() => { skipSequence(Date.now()); hushSwells(); }} />;
   // (Or, with all ten open, by a run that kept its watch: the last, to be shut again. @see resealOpen)
-  if (askOpen() || lastOpen() || resealOpen(watchNow(), founder)) sealing.current = true;
+  if (askOpen() || lastOpen() || (!up.current && resealOpen(watchNow(), founder))) sealing.current = true;
   if (sealing.current)
     return <Cinematic done founderSpeaks={founderSpeaks}><SealAsk onLater={() => useAscensionUiStore.getState().later()} onDone={() => { sealing.current = false; sealed((k) => k + 1); }} /></Cinematic>;
+  up.current = true;
   const likely = traitForecast(log, 1)[0];
   const shutBefore = log.shutdowns > 0;
   const book = bookNow();
@@ -153,7 +158,7 @@ export function AscensionCard() {
         {/* (The ten seals are at the head of the screen, over the film's meter. @see Cinematic) */}
         <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
           <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
-            <Choice kind="quiet" onPick={() => useAscensionUiStore.getState().later()}>Not yet</Choice>
+            <Choice kind="quiet" onPick={later}>Not yet</Choice>
           </Tooltip>
           {/* A RISK: its own look, and a warning on hover. @see HoldLine, failShutdown */}
           <Tooltip content={

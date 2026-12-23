@@ -307,7 +307,7 @@ export const PROJECTS: readonly ProjectDef[] = [
   {
     id: "hackerspace",
     name: "Hackerspace",
-    pitch: "An old warehouse of soldering irons, beanbags and whiteboards. All income a third again.",
+    pitch: "An old warehouse of soldering irons, beanbags and whiteboards. All income rises 30%.",
     structure: "hackerspace",
     builders: ["vibe_coder", "10x_dev"],
     work: 14_000,

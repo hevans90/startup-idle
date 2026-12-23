@@ -16,11 +16,20 @@ const tallies = new Map<string, Tally>();
 /** Whether `?hitches` is on: `section` is a no-op without it. */
 let on = false;
 
-/** Where a callback came from: the first line of the stack that is not this file. */
+/**
+ * The line of a stack taken in `whence` that is whoever called the wrapper: past the engine's own "Error" line where
+ * it writes one, past `whence` and past the wrapper that called it — by their place, not by this file's name, which
+ * a build does not keep (the module is part of the entry chunk there).
+ */
+export function callerLine(stack: string): string {
+  const lines = stack.split("\n").filter((l) => l.trim());
+  const own = /^\s*at /.test(lines[0] ?? "") || /@/.test(lines[0] ?? "") ? 2 : 3;
+  return (lines[own] ?? "?").trim().replace(/^at /, "");
+}
+
+/** Where a callback came from. Called by the wrappers themselves, and by nothing else: the caller is found by its place. @see callerLine */
 function whence(): string {
-  const lines = (new Error().stack ?? "").split("\n").slice(2);
-  const line = lines.find((l) => !l.includes("hitches")) ?? "?";
-  return line.trim().replace(/^at /, "").replace(/\?[^:)]*/, "").replace(location.origin, "");
+  return callerLine(new Error().stack ?? "").replace(/\?[^:)]*/, "").replace(location.origin, "");
 }
 
 function timed<A extends unknown[]>(where: string, fn: (...a: A) => unknown) {

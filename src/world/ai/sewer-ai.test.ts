@@ -91,6 +91,17 @@ describe("the AI's sewers", () => {
     expect(trunkRoute(g, { x: 13, y: 4 }, wetOf(g))!.at(-1)!.y).toBeLessThan(8);
   });
 
+  test("a pump's water is the town's too: upstream of it is no place for an outfall", () => {
+    const g = createGrid(24, 24);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) setHeight(g, x, y, x <= 3 ? -2 - (y >> 1) : 2);
+    for (let y = 0; y < 24; y++) for (let x = 0; x <= 3; x++) g.pool[idx(g, x, y)] = 4;
+    g.mainEnd[idx(g, 4, 8)] = MAIN_END.pump;
+    const upstream = upstreamOfTown(createWaterField(g), g);
+    expect(upstream.has(idx(g, 3, 4))).toBe(true);
+    expect(upstream.has(idx(g, 3, 14))).toBe(false);
+  });
+
   test("goes round a hill rather than over it, so nothing need be lifted", () => {
     const g = street();
     // A ridge across the way to the water, but for a gap at the south.

@@ -319,7 +319,12 @@ export function createDecals(opts: { texture?: (p: { w: number; h: number; data:
       for (const [key, m] of marks) {
         // Its band went with a rebuilt map: put down again, below.
         if (m.tiles.some((t) => t.destroyed || !t.parent || t.parent.destroyed)) { drop(key); continue; }
-        if (want.has(key)) { m.rebuilt = null; m.alpha = 1; continue; }
+        if (want.has(key)) {
+          // Damaged again while it was fading: solid again, its tiles with it.
+          if (m.alpha !== 1) for (const t of m.tiles) t.alpha = 1;
+          m.rebuilt = null; m.alpha = 1;
+          continue;
+        }
         m.rebuilt ??= now;
         const a = decalAlpha(m.kind, now - m.rebuilt);
         if (a === null) { drop(key); continue; }

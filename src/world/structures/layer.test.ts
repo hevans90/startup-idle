@@ -6,7 +6,7 @@
  * and which band tier a sprite lands in, neither of which needs real art.
  */
 import { describe, expect, test } from "bun:test";
-import { Texture, type Graphics } from "pixi.js";
+import { Texture } from "pixi.js";
 
 import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx, setHeight, structureOf } from "../grid";

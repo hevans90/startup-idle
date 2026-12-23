@@ -456,6 +456,8 @@ export type GpuDripLayer = {
   data: Float32Array;
   source: TextureSource;
   tint: TextureSource;
+  /** What the meshes were made of, kept to be destroyed with them: a mesh destroys none of it. */
+  parts: { geometries: Geometry[]; shaders: Shader[]; buffers: Buffer[] };
   scale: number;
   /** Which bands hold sites, or held some last frame — both need clearing. */
   live: Set<number>;
@@ -601,6 +603,7 @@ export function createGpuDripLayer(bands: BandLayer, scale = 1): GpuDripLayer {
   const tint = tintSource();
 
   const meshes: Mesh<Geometry, Shader>[] = [];
+  const parts: GpuDripLayer["parts"] = { geometries: [], shaders: [], buffers: [idBuffer, indexBuffer] };
   for (let b = 0; b < rows; b++) {
     const uniforms = new UniformGroup({
       uRow: { value: new Float32Array([b, SITES, 0, 0]), type: "vec4<f32>" },
@@ -618,10 +621,12 @@ export function createGpuDripLayer(bands: BandLayer, scale = 1): GpuDripLayer {
     mesh.visible = false;
     bands.structureOf[b].addChild(mesh);
     meshes.push(mesh);
+    parts.geometries.push(geometry);
+    parts.shaders.push(shader);
   }
 
   return {
-    meshes, data, source, tint, scale, live: new Set(), used: new Int32Array(rows),
+    meshes, data, source, tint, parts, scale, live: new Set(), used: new Int32Array(rows),
     idle: new Uint16Array(rows), cpuMs: 0,
   };
 }
@@ -633,6 +638,15 @@ export function destroyGpuDripLayer(dl: GpuDripLayer) {
   }
   dl.meshes.length = 0;
   dl.live.clear();
+  // WHAT THEY WERE MADE OF, once every mesh is gone: a mesh destroys neither its geometry nor its shader. The
+  // geometries leave the buffers, which every band shares, to go once after them; the shaders leave the programs,
+  // which every layer shares; and the two textures go last, when nothing is bound to them.
+  for (const g of dl.parts.geometries) g.destroy(false);
+  for (const s of dl.parts.shaders) s.destroy();
+  for (const b of dl.parts.buffers) if (!b.destroyed) b.destroy();
+  dl.parts = { geometries: [], shaders: [], buffers: [] };
+  dl.source.destroy();
+  dl.tint.destroy();
 }
 
 /**

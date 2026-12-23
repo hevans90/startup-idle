@@ -34,6 +34,7 @@ import { useGateUnlocks } from "./gates";
 import { useLandmarkPicture } from "./landmark-picture";
 import { SlopCard } from "./slop-card";
 import { siteTrucks } from "../../game/site-trucks";
+import { loadPriceMult } from "../events/convoy";
 import { Manual } from "../../ui/manual";
 import { useAiDriving } from "../../hooks/use-ai-driving";
 
@@ -255,7 +256,7 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
   const truck = (works.trucks.get(site.id) ?? 0) > 0;
   const caughtUp = b.done >= materialCap(b) - 1e-6;
   const problem = b.priority === 0 ? null
-    : stalledFor > 0 ? `Stalled: next load ${formatCurrency((b.cost / b.deliveries) * siteTrucks().price)}${stalledFor > STALL_GRACE ? ", crew gone home" : ""}`
+    : stalledFor > 0 ? `Stalled: next load ${formatCurrency((b.cost / b.deliveries) * siteTrucks().price * loadPriceMult())}${stalledFor > STALL_GRACE ? ", crew gone home" : ""}`
       : caughtUp && truck ? "Waiting for a load"
         : crew.working === 0 && crew.walking > 0 ? "Crew on the way" : null;
   const who = p.builders.map((id) => KIND_PLURAL[id as GeneratorId] ?? id).join(" and ");

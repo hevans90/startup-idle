@@ -31,7 +31,7 @@ export const TOOLS: Partial<Record<ToolId, ToolInfo>> = {
   erase: { name: "Erase", key: "e", hint: "Cut the ground away", takes: "brush" },
   raise: { name: "Raise", key: "r", hint: "Raise the land a step", takes: "brush" },
   lower: { name: "Lower", key: "f", hint: "Lower the land a step", takes: "brush" },
-  flatten: { name: "Flatten", key: "t", hint: "Level the land to where the stroke starts", takes: "brush" },
+  flatten: { name: "Flatten", key: "t", hint: "Level the land under the stroke to its middle height", takes: "brush" },
   smooth: { name: "Smooth", key: "m", hint: "Soften the land's steps", takes: "brush" },
   paintRoad: { name: "Pave", key: "p", hint: "Lay road", takes: "brush" },
   eraseRoad: { name: "Unpave", key: "o", hint: "Delete road", takes: "brush" },

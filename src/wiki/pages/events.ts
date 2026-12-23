@@ -6,6 +6,7 @@
  * @see world/events/events, director, defs/
  */
 import { HUSTLER_EVENTS } from "../../game/founders.catalog";
+import { IT_SPONSOR, SPONSORS, itSponsor } from "../../game/sponsors";
 import { CARETAKER_FLOODS } from "../../game/natures";
 import { MORALE_SECONDS } from "../../game/morale";
 import { buildCost } from "../../game/build-cost";
@@ -58,6 +59,8 @@ import { and, money, pct, round, safe, secs, time, times } from "../fmt";
 const ownedNow = (): Partial<Record<GeneratorId, number>> =>
   safe(() => Object.fromEntries(useGeneratorStore.getState().generators.map((g) => [g.id, g.amount])) as Partial<Record<GeneratorId, number>>, {});
 const incomeNow = () => safe(() => useGeneratorStore.getState().getMoneyPerSecond(), 0);
+/** What a sponsor does to an event's weight, as the director applies it. @see sponsorWeight */
+const backedBy = (id: string, kind: EventKind) => times((id === IT_SPONSOR ? itSponsor(0) : SPONSORS.find((s) => s.id === id))?.weights?.[kind] ?? 1);
 
 /**
  * A TOWN WITH NOTHING ON THE MAP: only an income and a headcount. Enough to price what goes by income and to say
@@ -119,7 +122,7 @@ const EXTRA: Record<EventKind, Extra> = {
     aliases: ["flood", "river", "sandbags", "levee", "evacuate"], see: ["flood-walls", "damage", "water", "weather", "home-mood"],
     needs: "A river.",
     short: "1 × flood odds × Caretaker",
-    weight: `1 × the [[weather|flood odds]] (×0.5 dry to ×2 wet) × the [[nature-caretaker|Caretaker's]] rarity (${and(CARETAKER_FLOODS.map((k) => times(k)))} by level; none at the top) × any [[objectives|objective]] that makes floods likelier.`,
+    weight: `1 × the [[weather|flood odds]] (×0.5 dry to ×2 wet) × the [[nature-caretaker|Caretaker's]] rarity (${and(CARETAKER_FLOODS.map((k) => times(k)))} by level; none at the top) × any [[objectives|objective]] that makes floods likelier; ${backedBy("harbour", "river-flood")} with the Harbour Masters as [[term-sheets|sponsor]].`,
     prices: { levee: `${times(LEVEE_RUSH)} the [[flood-walls|flood walls]]' price, a rush job: ${safe(() => money(buildCost("levee")!.toNumber() * LEVEE_RUSH), "—")} a wall now` },
     notes: { levee: "permanent walls wherever the water would reach a home or port · anything beyond them is damaged" },
     unavailable: { levee: "the bank is already walled, or nothing would flood" },
@@ -168,7 +171,7 @@ const EXTRA: Record<EventKind, Extra> = {
     title: "Hackathon", summary: "The vibe coders want a hackathon. Let them off and they return with culture ideas.",
     aliases: ["hackathon", "ideas"], see: ["kind-vibe_coder", "culture", "slop", "project-studio"],
     needs: `The [[project-studio|vibe coders' studio]] and at least **${HACKATHON_CODERS}** vibe coders.`,
-    weight: "1.",
+    weight: `1; ${backedBy("research", "hackathon")} with Moonshot Labs as [[term-sheets|sponsor]].`,
     outcome: [
       `**Host it**: every vibe coder off for ${time(HACKATHON_MS)}; the studio's slop tank fills ${pct(HACKATHON_SLOP)} after. They bring a [[culture]] card offer (one of three hustle or chaos cards); with none left, a rank up on one in play; before the deck opens, **${lean(HACKATHON_MORALE)}** vibe coder morale for a day.`,
       `**Not now** (default): **${lean(-HACKATHON_SNUB)}** vibe coder morale for a day.`,
@@ -294,7 +297,7 @@ const EXTRA: Record<EventKind, Extra> = {
     title: "Agent incident", summary: "One of the agents has done something nobody asked it to. It seems to have worked.",
     aliases: ["agent", "incident", "rollback", "policy"], see: ["agents", "ai-meter", "culture", "project-datacentre"],
     needs: "The [[project-datacentre|Data Centre]] with [[agents]] running.",
-    weight: "1.",
+    weight: `1; ${backedBy("agents", "agents")} with Singularity Seed as [[term-sheets|sponsor]], and ${backedBy(IT_SPONSOR, "agents")} with It as sponsor.`,
     unavailable: { policy: "the deck has no AI cards left" },
     outcome: [
       `**Roll it back**: ${secs(ROLLBACK_SECONDS)} of income, and the [[ai-meter|meter]] **−${INCIDENT_METER}**.`,

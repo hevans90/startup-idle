@@ -452,6 +452,23 @@ describe("structures", () => {
     expect(back.structures.size).toBe(1);
     expect(back.terrain[0]).toBe(1);                        // the rest of the map survived
   });
+
+  test("a site's build drone is kept, in the air or landed, and one that will not read is dropped", () => {
+    const g = createGrid(8, 8);
+    fillTerrain(g, 1);
+    const file = serializeWorld(g, { terrain: [null, "a"], paved: [null] });
+    const build = { done: 0, need: 10, delivered: 0, deliveries: 2, cost: 100, priority: 2 as const, updatedAt: 5 };
+    const drone = { from: { x: 0.5, y: 0.5 }, to: { x: 4, y: 4 }, t: 0.25, fly: 0.75 };
+    file.structures = [
+      { id: 1, def: "office", x: 1, y: 1, w: 2, h: 2, build: { ...build, drone, plant: false } },
+      { id: 2, def: "office", x: 4, y: 4, w: 2, h: 2, build: { ...build, drone: { ...drone, fly: "far" } as never } },
+      { id: 3, def: "office", x: 1, y: 5, w: 2, h: 2, build },
+    ];
+    const back = fromJSON(toJSON(file)).grid;
+    expect(back.structures.get(1)!.build).toEqual({ ...build, drone, plant: false });
+    expect(back.structures.get(2)!.build).toEqual(build);
+    expect(back.structures.get(3)!.build).toEqual(build);
+  });
 });
 
 describe("boats", () => {

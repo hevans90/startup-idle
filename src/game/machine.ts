@@ -101,7 +101,8 @@ export function machineCost(id: string): number {
   // Revealed early by the arc, perhaps at a discount. @see questMachineReveal
   const off = 1 - questMachineReveal(id).discount;
   if (n.kind !== "notable") return Math.round(n.cost * off);
-  const owned = NOTABLES.filter((x) => notable(x.id)).length;
+  // (Bought, whether or not it is working: one the Air Gap has switched off was still paid for.)
+  const owned = NOTABLES.filter((x) => hasMachine(notableId(x.id))).length;
   return Math.round((NOTABLE_COST + NOTABLE_STEP * owned) * off);
 }
 

@@ -9,7 +9,7 @@
  */
 import { loadDeviceOpen } from "./load-progress";
 import { MapLoading } from "./map-loading";
-import { Application } from "@pixi/react";
+import { Application, useApplication } from "@pixi/react";
 import { useEffect, useState, type RefObject } from "react";
 
 import { foundingRemoteBeds, setHousingReader } from "../game/housing";
@@ -231,7 +231,7 @@ export function WorldCanvas({
       // Pixi skips its own device when handed one. @see openDevice
       {...(gpu ? { gpu } : {})}
       preference={rendererAsked()}
-      resolution={Math.min(window.devicePixelRatio, 2)}
+      resolution={canvasResolution()}
       backgroundColor={0x101418}
       hello={true}
     >
@@ -240,10 +240,43 @@ export function WorldCanvas({
       </WorldViewport>
       {/* A FRAME KEPT, when the map is to be put away. @see map-still */}
       <StillTaker />
+      <ResolutionFollower />
     </Application>
     <MapLoading />
     </>
   );
+}
+
+/** The canvas's pixels to a CSS pixel: the screen's own, to no more than two. */
+const canvasResolution = () => Math.min(window.devicePixelRatio || 1, 2);
+
+/**
+ * THE SCREEN'S PIXELS, FOLLOWED: the window dragged to a screen of another density, or the browser's zoom changed,
+ * and the canvas is given that many pixels — not left at what it was made with and stretched. (A media query
+ * matches one density only, so it is asked again for each new one.)
+ */
+function ResolutionFollower() {
+  const { app } = useApplication();
+  useEffect(() => {
+    let query: MediaQueryList | null = null;
+    const watch = () => {
+      query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      query.addEventListener("change", follow, { once: true });
+    };
+    const follow = () => {
+      const want = canvasResolution();
+      // (The app can already be torn down by now, when the whole map unmounts.)
+      // (Sized as a resize of the window sizes it: its screen the same, its pixels the new count.)
+      try {
+        const r = app.renderer;
+        if (r && r.resolution !== want) r.resize(r.screen.width, r.screen.height, want);
+      } catch { /* no renderer to size */ }
+      watch();
+    };
+    watch();
+    return () => query?.removeEventListener("change", follow);
+  }, [app]);
+  return null;
 }
 
 /** In place of the map when the browser has no graphics acceleration to draw it with. */

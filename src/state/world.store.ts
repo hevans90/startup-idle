@@ -22,6 +22,7 @@ import {
 import { mapRiver, tileDepthOf } from "../world/boats/river";
 import { createTraffic, type Traffic } from "../world/boats/traffic";
 import { createExports, type Exports } from "../world/boats/exports";
+import { resetTrade } from "../world/boats/trade";
 import { createTown, type Town } from "../world/agents/town";
 import { createArrivals, settleHousing, type Arrivals } from "../world/agents/arrivals";
 import { createEvolution, serviceOf, type Evolution } from "../world/agents/services";
@@ -996,7 +997,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       if (plant === "gone") { g.lineJobs = g.lineJobs.filter((q) => q !== j); changed = true; continue; }
       if (plant === "wait" || plant === "leaving") { j.at = now; continue; }
       /** Done with: off the list — or, with crews to see go, kept on it till they have. */
-      const over = () => { if (crewed) { j.finished = true; g.lineJobs.includes(j) || g.lineJobs.push(j); } else g.lineJobs = g.lineJobs.filter((q) => q !== j); };
+      const over = () => { if (crewed) { j.finished = true; if (!g.lineJobs.includes(j)) g.lineJobs.push(j); } else g.lineJobs = g.lineJobs.filter((q) => q !== j); };
       if (stepLine(j, dt, get().playing ? payForLoad : () => true, haul && { out: out?.get(j.id) ?? 0, send: () => sendLineLoad(g, haul, j), free: () => lineLorryFree(g, haul, j) }, crewed ? (c) => crews!.on(j, c) : undefined)) changed = true;
       j.at = now;
       if (j.stalled > 0 && !j.told && get().playing) { j.told = true; report(`${LINE_NAME[j.kind]} has stopped: ${formatCurrency(lineLoadPrice(j))} for the next load.`, { title: "Works" }); }
@@ -1378,6 +1379,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     works = createWorks();
     arrivals = createArrivals();
     exports_ = createExports();
+    resetTrade();
     evolution = createEvolution();
     townServices = createTownServices();
     // The services it has unlocked: as saved, or caught up on the first step. @see startLadder
@@ -2070,9 +2072,13 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if (lotFor && !useGeneratorStore.getState().generators.some((g) => g.id === lotFor)) { refuse("Nobody to live there yet"); return; }
     // THE TREES UNDER IT, on the continuous surface: felled, at a price, their timber sold. @see game/vegetation-cost
     const felling = st.playing && !demolishing && !upgrade ? fellingFor(st.grid, st.palette, (cmd.structures?.added ?? []).flatMap(footprintCells)) : null;
-    if (felling && !canAfford(fellCost(felling.trees).plus(buildCost(target?.id ?? "") ?? 0))) {
-      refuse(`Not enough money to clear ${felling.trees} tree${felling.trees === 1 ? "" : "s"}: ${formatCurrency(fellCost(felling.trees).toNumber())}`);
-      return;
+    if (felling) {
+      // (With the building's price only where that is paid now: a contractor's site is paid by the load, as on bare
+      // ground. And the sum named is the sum that is short. @see contractBuild)
+      const fellPrice = fellCost(felling.trees), trees = `${felling.trees} tree${felling.trees === 1 ? "" : "s"}`;
+      const withIt = st.roadWorks && target && contractBuild(target.id, 0, 0) ? fellPrice : fellPrice.plus(buildCost(target?.id ?? "") ?? 0);
+      if (!canAfford(fellPrice)) { refuse(`Not enough money to clear ${trees}: ${formatCurrency(fellPrice.toNumber())}`); return; }
+      if (!canAfford(withIt)) { refuse(`Not enough money to clear ${trees} and build: ${formatCurrency(withIt.toNumber())}`); return; }
     }
     // AND IT HAS TO BE PAID FOR, before anything is committed. Checked and
     // charged together so a refusal cannot leave the money spent — the same
@@ -2209,6 +2215,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     works = createWorks();
     arrivals = createArrivals();
     exports_ = createExports();
+    resetTrade();
     evolution = createEvolution();
     townServices = createTownServices();
     // The services it has unlocked: as saved, or caught up on the first step. @see startLadder

@@ -160,6 +160,13 @@ describe("its own desk", () => {
     const jobs = ownDesk().propose(purse());
     expect(jobs.map((j) => j.id)).toEqual(["take:14,13"]);
     expect(jobs[0].needs?.[0].says).toMatch(/^its warning, 0:(29|30)$/);
+    // Its drone out, the job names the building taken, not what it becomes.
+    const pending = r.pending;
+    r.pending = [];
+    r.jobs = [{ action: pending[0].action, from: { x: 0, y: 0 }, to: { x: 14, y: 13 }, t: 0, fly: 1 }];
+    expect(ownDesk().propose(purse()).map((j) => j.says)).toEqual([`Taking the ${structureDef("kit:intern.t0")!.name.toLowerCase()}`]);
+    r.jobs = [];
+    r.pending = pending;
     expect(ownCancel("take:14,13")).toBeNull();
     expect(r.pending.length).toBe(0);
     expect(useSessionStore.getState().aiRefused).toEqual([{ x: 14, y: 13 }]);

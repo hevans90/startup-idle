@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { commit, createHistory } from "../edit/commands";
-import { MAIN_END, MAIN_SEWER, SEWER_FIT, createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
+import { DIR, NEIGHBOUR } from "../../iso/dir";
+import { MAIN_END, MAIN_SEWER, MAIN_STUB, SEWER_FIT, createGrid, edited, fillTerrain, idx, setHeight, type Grid } from "../grid";
 import { resetCooling } from "../projects/cooling";
 import { stepSlop, tanksOf } from "../slop/tanks";
 import { structureDef } from "../structures/def";
@@ -10,7 +11,7 @@ import { stepWater, createWaterField } from "../water/field";
 import { layMain, planMain, runMains, sewerStubs } from "../water/mains";
 import { foulingIn } from "../water/pollution";
 import { sewersUnderground } from "./convert";
-import { lateralsOf, sewerReportsFor } from "./flow";
+import { lateralsOf, sewerReportsFor, stepSewers } from "./flow";
 import { hasSewer, solveSewers } from "./solve";
 
 /**
@@ -67,5 +68,39 @@ describe("an old above-ground sewer", () => {
     expect(tanksOf(g).get(b)!.spilling).toBe(false);
     expect(foulingIn(field)).toBeGreaterThan(0);
     expect([...sewerReportsFor(g).values()][0].state).toBe("flowing");
+  });
+});
+
+describe("an old sewer whose workplace stands beside only its outfall", () => {
+  test("is brought on under the port to a manhole there, and the workplace drains into it", () => {
+    const g = createGrid(24, 14);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) setHeight(g, x, y, 2);
+    commit(g, createHistory(), placeCommand(g, { ...structureDef("office-vibe")!, placement: undefined }, 10, 3)!);
+    const a = [...g.structures.values()][0].id;
+    // The old sewer, by hand: a stub on the port's tile at (12, 4), and beside it the one tile of main, its outfall.
+    const p = idx(g, 12, 4), j = idx(g, 13, 4);
+    const side = (["N", "E", "S", "W"] as const).find((s) => NEIGHBOUR[s][0] === 1 && NEIGHBOUR[s][1] === 0)!;
+    g.main[p] = DIR[side] | MAIN_SEWER | MAIN_STUB;
+    g.mainEnd[p] = MAIN_END.drain;
+    g.main[j] = DIR[({ N: "S", S: "N", E: "W", W: "E" } as const)[side]] | MAIN_SEWER;
+    g.mainEnd[j] = MAIN_END.outfall;
+    edited(g);
+    expect(sewersUnderground(g)).toBe(true);
+    // The outfall kept as it was; no drop laid onto it; a manhole under the port, with the port's own drop into it.
+    expect(g.sewerFit[j]).toBe(SEWER_FIT.outfall);
+    expect(g.mainEnd[j]).toBe(0);
+    expect(g.sewerFit[p]).toBe(SEWER_FIT.node);
+    const lats = lateralsOf(g);
+    expect(lats).toHaveLength(1);
+    expect(lats[0]).toMatchObject({ sources: [a], node: p });
+    expect(solveSewers(g).drains[p]).toBe(1);
+    // And it carries: the tank goes down, and the slop comes out where the sewer ends.
+    const tanks = new Map([[a, { level: 5 }]]);
+    let out = 0;
+    for (let k = 0; k < 120; k++) stepSewers(g, tanks, 1 / 30, { pay: () => true, room: () => 0, take: () => {}, backedUp: null, release: (x, y, n) => { if (idx(g, x, y) === j) out += n; } });
+    expect(tanks.get(a)!.level).toBeLessThan(4);
+    expect(out).toBeGreaterThan(0.5);
+    expect(sewersUnderground(g)).toBe(false);
   });
 });

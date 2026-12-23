@@ -7,7 +7,7 @@ import {
   type Fight,
 } from "./hold-line";
 import { playLine } from "./hold-line-bot";
-import { BUDGET, MANY_LANES, RULES, fightOf } from "./seal-fight";
+import { BUDGET, MANY_LANES, RULES, damageSays, fightOf } from "./seal-fight";
 
 const real = globalThis.window;
 const store = new Map<string, string>();
@@ -113,6 +113,16 @@ describe("hold the line", () => {
     expect(f.pace).toBe(e.boardSpeed); expect(f.firewalls).toBe(FIREWALLS + e.firewalls);
     expect(g.push).toBeGreaterThan(f.push); expect(g.firewalls).toBe(f.firewalls + 1);
     expect(SENTRY.damage * f.push).toBeGreaterThan(0);
+  });
+
+  test("a sentry's damage is told as the fight has it: the broken seals' cost in it, and no +0%", () => {
+    // (Seal 6 broken, and containment full: 1.2 of containment, less what the seal costs — not the +20% of containment alone.)
+    const e = sealEffects(6, false), f = fightOf(7, 0, e, 1);
+    expect(e.fightPush).toBeLessThan(1);
+    expect(damageSays(f.push)).toBe(`+${Math.round((f.push - 1) * 100)}% damage`);
+    expect(damageSays(f.push)).not.toBe(damageSays(fightOf(7, 0, undefined, 1).push));
+    expect(damageSays(0.85)).toBe("−15% damage"); expect(damageSays(1.2)).toBe("+20% damage");
+    expect(damageSays(1)).toBe("their usual damage"); expect(damageSays(1.004)).toBe("their usual damage");
   });
 
   test("a sentry hits what is in its own cell, chewing it", () => {

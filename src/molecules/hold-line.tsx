@@ -27,6 +27,7 @@ import {
   type Fight, type Line, type UnitKind,
 } from "../game/hold-line";
 import { NATURES } from "../game/natures";
+import { STAGES } from "../home/breach-art";
 import { sealOf } from "../home/seals";
 import { isPaused } from "../state/pause.store";
 import { Button } from "../ui/console";
@@ -149,10 +150,12 @@ function drawBoard(g: Graphics, s: Line, f: Fight, geo: Geo, its: number, pick: 
   }
 }
 
-export function HoldLine({ onDone, fight = null }: {
+export function HoldLine({ onDone, fight = null, reseal = false }: {
   onDone: (ok: boolean) => void;
   /** A SEAL FOUGHT FOR, not a shutdown: its rule on the lanes, and lost, the seal is broken — the company is not sold. @see fightOf */
   fight?: Fight | null;
+  /** THE LAST, FOUGHT FOR THE OTHER WAY: all ten are open, and held, it is shut again. @see resealOpen */
+  reseal?: boolean;
 }) {
   const calm = isCalm();
   const F = useMemo<Fight>(() => { const f = fight ?? SHUTDOWN; return calm ? { ...f, pace: f.pace * CALM_PACE } : f; }, [fight, calm]);
@@ -288,7 +291,8 @@ export function HoldLine({ onDone, fight = null }: {
   const hold = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { e.stopPropagation(); return; }
     if (e.key !== "Tab" || !box.current) return;
-    const stops = [...box.current.querySelectorAll<HTMLElement>("button:not([disabled])")];
+    // (The sale's screen up, only what is on it: the panel under it is covered.)
+    const stops = [...(box.current.querySelector("[data-hint='fire-sale']") ?? box.current).querySelectorAll<HTMLElement>("button:not([disabled])")];
     if (!stops.length) { e.preventDefault(); return; }
     const first = stops[0], last = stops[stops.length - 1], on = document.activeElement;
     if (e.shiftKey ? on === first || on === box.current : on === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
@@ -297,7 +301,8 @@ export function HoldLine({ onDone, fight = null }: {
   const s = game.current;
   const left = Math.max(0, F.seconds - s.t);
   const urgent = left < 10;
-  const heading = seal ? "Hold the seal" : "Shut it down";
+  const heading = reseal ? "Seal it again" : seal ? "Hold the seal" : "Shut it down";
+  const wonSays = reseal ? "Sealed again" : seal ? "Held" : "Shut down";
   const lostSays = "It got through";
   const ended = phase === "won" || phase === "lost";
   const billed = F.budget != null;
@@ -349,7 +354,7 @@ export function HoldLine({ onDone, fight = null }: {
               <section data-fight-rule className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: ITS }}>
                 <h2 className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>This seal</h2>
                 <span className="text-sm leading-snug text-white">{F.rule}</span>
-                <SealRow broken={seal.n - 1} size={9} gap={2} className="mt-1" />
+                <SealRow broken={reseal ? STAGES : seal.n - 1} size={9} gap={2} className="mt-1" />
               </section>
             )}
             <Pips label="The line" of={F.integrity} left={s.integrity} colour="#fff" title="Hits the line can still take. A packet that reaches the line is a hit." />
@@ -383,10 +388,10 @@ export function HoldLine({ onDone, fight = null }: {
       {ended && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3"
           style={{ background: phase === "lost" ? `color-mix(in oklab, ${ITS} 30%, #000)` : "#000" }}>
-          <h2 data-text={phase === "lost" ? lostSays : seal ? "Held" : "Shut down"}
+          <h2 data-text={phase === "lost" ? lostSays : wonSays}
             className="asc-chroma asc-tear font-display text-5xl uppercase tracking-[0.12em] md:text-7xl"
             style={{ color: phase === "lost" ? "#fff" : `color-mix(in oklab, ${ITS} 40%, #fff)` }}>
-            {phase === "lost" ? lostSays : seal ? "Held" : "Shut down"}
+            {phase === "lost" ? lostSays : wonSays}
           </h2>
         </div>
       )}
@@ -418,6 +423,9 @@ function FireSaleScreen({ sale, onContinue }: { sale: FireSale; onContinue: () =
     { label: `Fire sale, ${Math.round(FIRE_SALE * 100)}%`, value: `+${formatCurrency(sale.equity, { showDollarSign: false })} Equity` },
     { label: "Equity lost", value: formatCurrency(sale.worth.sub(sale.equity), { showDollarSign: false }), bad: true },
   ];
+  // THE KEYBOARD IS ITS BUTTON'S when it comes up: Enter goes on.
+  const go = useRef<HTMLButtonElement>(null);
+  useEffect(() => { go.current?.focus({ preventScroll: true }); }, []);
   return (
     <div role="alertdialog" aria-label="It has sold the company" data-hint="fire-sale" className="asc-rise absolute inset-0 flex items-center justify-center bg-black/95 px-4">
       <div className="flex w-full max-w-xl flex-col gap-5 border border-white/15 p-6" style={{ background: "color-mix(in oklab, var(--ui-ai-glow) 8%, #05010c)" }}>
@@ -438,7 +446,7 @@ function FireSaleScreen({ sale, onContinue }: { sale: FireSale; onContinue: () =
           <b className="font-display text-lg" style={{ color: AI }}>{NATURES.rogue.name}</b>
           <span className="text-sm text-bad">{NATURES.rogue.costs(3)}</span>
         </div>
-        <Button variant="primary" className="w-full py-3 font-display uppercase tracking-[0.2em]" onClick={onContinue}>Continue</Button>
+        <Button ref={go} variant="primary" className="w-full py-3 font-display uppercase tracking-[0.2em]" onClick={onContinue}>Continue</Button>
       </div>
     </div>
   );

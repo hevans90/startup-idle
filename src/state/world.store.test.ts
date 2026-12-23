@@ -24,13 +24,17 @@ import { placeCommand } from "../world/structures/place";
 import { laySewerPath } from "../world/play/build-actions";
 import { findMains, layMain, planMain } from "../world/water/mains";
 import { asAi } from "../world/ai/district";
-import { boreCost } from "../game/build-cost";
+import { boreCost, buildCost } from "../game/build-cost";
+import { fellCost } from "../game/vegetation-cost";
+import { groundMode, setGroundMode } from "../world/render/ground-mode";
+import { fellingOf } from "../world/vegetation/tend";
 import { componentCount } from "../world/roads/network";
 import { DEFAULT_GEN, GEN_SLIDERS } from "../world/gen/params";
 import { generatePlayableMap } from "../world/gen/generate-map";
 import { RAMP, rampDir, rampRise } from "../world/iso";
 import { COLUMNS_PER_TILE, SOLID_LIFT, pourAt } from "../world/water/field";
 import { onSteps } from "../world/render/steps.test-kit";
+import { creditTrade, tradeLevel } from "../world/boats/trade";
 
 const s = () => useWorldStore.getState();
 
@@ -52,6 +56,15 @@ describe("world store", () => {
     expect(s().palette).toEqual([null, "grass", "dirt", "sand", "wood2", "grass"]);
     roundTrip();
     expect(s().palette).toEqual([null, "grass", "dirt", "sand", "wood2", "grass"]);
+  });
+
+  test("the ports' trade starts again from nought on a new map, and on one loaded", () => {
+    for (const k of ["materials", "hardware", "ferries", "yachts"] as const) creditTrade(k, 5);
+    s().resize(8, 8);
+    expect((["materials", "hardware", "ferries", "yachts"] as const).map(tradeLevel)).toEqual([0, 0, 0, 0]);
+    creditTrade("ferries", 5);
+    s().loadGrid(s().grid);
+    expect(tradeLevel("ferries")).toBe(0);
   });
 
   test("loading a shorter palette clamps the selected material", () => {
@@ -854,6 +867,47 @@ describe("mains under play rules", () => {
     const after = useMoneyStore.getState().money.toNumber();
     s().widenMainAt({ x: 5, y: 3 });
     expect(useMoneyStore.getState().money.toNumber()).toBe(after);
+  });
+});
+
+describe("building on trees", () => {
+  const ground = groundMode();
+  afterEach(() => { s().setRoadWorks(false); s().setPlaying(false); setGroundMode(ground); });
+
+  test("a contractor's site wants the felling in hand and no more, as it wants nothing on bare ground", () => {
+    setGroundMode("smooth");
+    const g = createGrid(20, 20);
+    fillTerrain(g, GRASS);
+    for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 8)] = 1;
+    // A wood along the road, where the offices go.
+    for (let y = 9; y < 13; y++) for (let x = 4; x < 18; x++) g.terrain[idx(g, x, y)] = WOODS[2];
+    s().loadGrid(g, [...INITIAL_TERRAIN_PALETTE]);
+    s().setPlaying(true);
+    s().setRoadWorks(true);
+    s().setTool("placeStructure");
+    s().setStructureDef("office-intern");
+    const { w, h } = structureDef("office-intern")!.footprint;
+    const trees = fellingOf(s().grid, s().palette, Array.from({ length: w * h }, (_, k) => ({ x: 5 + (k % w), y: 9 + Math.floor(k / w) }))).trees;
+    expect(trees).toBeGreaterThan(0);
+    const fellPrice = fellCost(trees).toNumber(), price = buildCost("office-intern")!.toNumber();
+    // Enough to fell, far short of the building: which nobody pays for now.
+    const had = fellPrice + price / 10;
+    expect(had).toBeLessThan(fellPrice + price);
+    useMoneyStore.setState({ money: new Decimal(had) });
+    const offices = () => [...s().grid.structures.values()].filter((x) => x.def === "office-intern");
+
+    s().commitStructure({ x: 5, y: 9 });
+    expect(offices().length).toBe(1);
+    expect(offices()[0].build).toBeDefined();
+    // The felling was paid (the timber's price aside), and nothing of the building.
+    expect(useMoneyStore.getState().money.toNumber()).toBeGreaterThanOrEqual(had - fellPrice);
+
+    // And short of the felling itself, it is refused for the felling.
+    useMoneyStore.setState({ money: new Decimal(0) });
+    s().commitStructure({ x: 13, y: 9 });
+    expect(offices().length).toBe(1);
+    expect(s().notice?.text).toContain("to clear");
+    expect(s().notice?.text).not.toContain("and build");
   });
 });
 

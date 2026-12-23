@@ -44,14 +44,15 @@ export type Twin = {
 /** A port onto the pass run on the host's own columns; its answers come back `late` frames after they were made. */
 export function shaderTwin(columns: ColumnField, late = 0): Twin {
   const run = compile(), buffer = new Float32Array(PIPE_WORDS);
-  let off = pipeOffsets(0, 0, 0, 0), loads = 0, back: Float32Array[] = [];
+  let off = pipeOffsets(0, 0, 0, 0), loads = 0;
+  const back: Float32Array[] = [];
   const port: PipePort = {
     words: PIPE_WORDS,
     load: (all) => {
       buffer.fill(0);
       buffer.set(all);
       off = pipeOffsets(all[H_NODES], all[H_LINKS], all[H_INTAKES], all[H_OUTLETS], all[H_DRAINS]);
-      back = [];
+      // (The answers on their way stay on their way, as the device's do: the host tells them by their upload's number.)
       loads++;
     },
     frame: (block, dt) => {

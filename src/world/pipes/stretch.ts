@@ -40,7 +40,7 @@ export function stretchAt(g: Grid, cell: number): Stretch | null {
   }
   const start = graph.links[first];
   /** Walk on from a link's end node while it is not a joint: the tiles passed, and the node stopped at. */
-  const walk = (from: number, through: number): { cells: number[]; end: number } => {
+  const walk = (from: number, through: number): { cells: number[]; end: number; ring: boolean } => {
     const cells: number[] = [];
     let node = from, link = through;
     for (let guard = 0; guard < graph.links.length + 1; guard++) {
@@ -48,14 +48,23 @@ export function stretchAt(g: Grid, cell: number): Stretch | null {
       if (isJoint(n, graph)) break;
       const next = n.links.find((l) => l !== link && graph.links[l].kind !== "drop");
       if (next === undefined) break;
+      // Round to the link it set out on: a ring with no joint on it, walked once.
+      if (next === first) return { cells, end: node, ring: true };
       const l = graph.links[next], run = l.a === node ? l.cells : [...l.cells].reverse();
       cells.push(...run.slice(1));
       node = l.a === node ? l.b : l.a;
       link = next;
     }
-    return { cells, end: node };
+    return { cells, end: node, ring: false };
   };
-  const back = walk(start.a, first), on = walk(start.b, first);
+  const back = walk(start.a, first);
+  // A RING WITH NO JOINT ON IT is all one stretch, each tile of it once: it has no end other runs hang on.
+  if (back.ring || (start.a === start.b && !isJoint(graph.nodes[start.a], graph))) {
+    const cells = [...back.cells.reverse().slice(1), ...start.cells];
+    if (start.a === start.b) cells.pop();
+    return { cells, shared: [false, false], narrow: cells.filter((i) => !(g.main[i] & MAIN_BORE)).length };
+  }
+  const on = walk(start.b, first);
   const cells = [...back.cells.reverse(), ...start.cells, ...on.cells];
   const others = (id: number) => graph.nodes[id].links.filter((l) => graph.links[l].kind !== "drop").length > 1;
   return { cells, shared: [others(back.end), others(on.end)], narrow: cells.filter((i) => !(g.main[i] & MAIN_BORE)).length };

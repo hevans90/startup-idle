@@ -132,6 +132,25 @@ describe("the one pipe graph", () => {
     sound(g, gr);
   });
 
+  test("a connection's bore is its network's: one widened tile of five does not make it wide, all five do", () => {
+    const g = createGrid(16, 10);
+    run(g, "trunk", along(2, 6, 12, 6));
+    g.sewerFit[idx(g, 4, 6)] = SEWER_FIT.node;
+    g.sewerFit[idx(g, 12, 6)] = SEWER_FIT.outfall;
+    run(g, "main", along(4, 2, 4, 6), MAIN_SEWER);
+    g.mainEnd[idx(g, 4, 2)] = MAIN_END.drain;
+    g.mainEnd[idx(g, 4, 6)] = MAIN_END.drop;
+    g.main[idx(g, 4, 4)] |= MAIN_BORE;
+    edited(g);
+    // What flows down it (`laterals`) is what its card quotes (`findMains`): the same bore.
+    expect(findMains(g).list[0].bore).toBe(1);
+    expect(pipeGraph(g).laterals[0].bore).toBe(1);
+    for (let y = 2; y <= 6; y++) g.main[idx(g, 4, y)] |= MAIN_BORE;
+    edited(g);
+    expect(findMains(g).list[0].bore).toBe(2);
+    expect(pipeGraph(g).laterals[0].bore).toBe(2);
+  });
+
   test("it is kept till the map changes", () => {
     const g = createGrid(8, 8);
     run(g, "main", along(1, 1, 5, 1));

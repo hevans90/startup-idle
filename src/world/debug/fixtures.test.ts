@@ -16,7 +16,7 @@ import {
   FIXTURE_IDS, FIXTURE_SIZE, OCCLUDER_GAP, OCCLUDER_HEIGHT, applyFixture, buildOccluder, buildRampFan, buildZiggurat, type FixtureId,
 } from "./fixtures";
 import {
-  COLUMNS_PER_TILE, createWaterField, depthAt, runSources, stepWater, totalVolume, wetTiles,
+  COLUMNS_PER_TILE, createWaterField, depthAt, totalVolume, wetTiles,
 } from "../water/field";
 import { canCopyOut } from "../../fluid/gpu/state";
 import { setGroundMode } from "../render/ground-mode";

@@ -166,7 +166,7 @@ export function createMirror(
   const stripRt = RenderTexture.create({ width: 4, height: 4, resolution: 1, antialias: false });
   let stripCam: [number, number, number] | null = null, stripK = 1, stripMx = 0, stripE = 0, stripW = 4, stripH = 4, stripShare = 1, stripOk = false;
   const stripWin = [0, 0];
-  let frameNo = 0, stripAt = -1e9, drawingStrip = false;
+  let stripAt = -1e9, drawingStrip = false;
   const hData = src.heights.resource as Uint16Array, tData = top.resource as Float32Array;
   /** How many points the heights were last worked out for; the decks they were worked out from; and the lowest ground of each row of them. */
   let sized = 0, keptD = new Uint8Array(0), keptZ = new Float32Array(0), rowLow = new Float32Array(0);
@@ -216,7 +216,6 @@ export function createMirror(
   const onWindow = (o?: { target?: unknown }) => !o?.target || o.target === renderer.view.renderTarget;
 
   function renderStrip() {
-    frameNo++;
     const m = world.getGlobalTransform(undefined, false);
     const res = renderer.resolution, W = renderer.screen.width, H = renderer.screen.height;
     // (How far up the screen the furthest reflection can come from, CSS pixels: the highest thing, from the lowest

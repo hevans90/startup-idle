@@ -77,8 +77,8 @@ export function fusionOf(traits: readonly TraitId[]): FusionEffects {
 /** The traits fused into a founder. */
 export const fusedInto = (founder: string | null | undefined): TraitId[] => {
   const g = useGenerationStore.getState();
-  // THE MODEL carries every trait the generations before it ended with.
-  if (founder === "model") return g.past.map((p) => p.trait);
+  // THE MODEL carries every trait the generations before it ended with: a Merge's second too.
+  if (founder === "model") return g.past.flatMap((p) => (p.also ? [p.trait, p.also] : [p.trait]));
   return (founder ? g.fused[founder] : undefined) ?? [];
 };
 

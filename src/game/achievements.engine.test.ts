@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { ACHIEVEMENT_CATALOG } from "./achievements.catalog";
 import { JUICE_SHOP_UPGRADES } from "./achievements.juice-shop";
-import { achievementsNewlyMet } from "./achievements.engine";
+import { achievementsNewlyMet, buildAchievementContext } from "./achievements.engine";
+import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { FOUNDERS } from "./founders.catalog";
+import { setProjectReader, type ProjectReading } from "./projects";
 
 const zeroCtx = {
   internCount: 0,
@@ -52,6 +55,35 @@ describe("achievementsNewlyMet", () => {
     const ctx = { ...zeroCtx, money: 1e12 };
     const met = achievementsNewlyMet(ctx, new Set());
     expect(met.some((a) => a.id === "cash_titan")).toBe(true);
+  });
+});
+
+describe("what the catalog counts", () => {
+  const met = (over: Partial<typeof zeroCtx>, id: string) => achievementsNewlyMet({ ...zeroCtx, ...over }, new Set()).some((a) => a.id === id);
+  const idOf = (name: string) => ACHIEVEMENT_CATALOG.find((a) => a.name === name)!.id;
+
+  test("Full rig takes every vape upgrade there is", () => {
+    const id = idOf("Full rig");
+    expect(met({ juiceUpgradeCount: JUICE_SHOP_UPGRADES.length - 1 }, id)).toBe(false);
+    expect(met({ juiceUpgradeCount: JUICE_SHOP_UPGRADES.length }, id)).toBe(true);
+  });
+
+  test("every founder is every founder on the roster, The Model too", () => {
+    const id = ACHIEVEMENT_CATALOG.find((a) => a.description.startsWith("Sell at least one company with every founder"))!.id;
+    const sold = (ids: string[]) => ({ founderExitCounts: Object.fromEntries(ids.map((f) => [f, 1])) });
+    const roster = FOUNDERS.map((f) => f.id);
+    expect(met(sold(roster.filter((f) => f !== "model")), id)).toBe(false);
+    for (const out of roster) expect(met(sold(roster.filter((f) => f !== out)), id)).toBe(false);
+    expect(met(sold(roster), id)).toBe(true);
+  });
+
+  test("the meter a sale carried in is nothing while the AI is asleep", () => {
+    useAiSingularityStore.setState({ value: 60 });
+    const unwire = setProjectReader(() => ({ built: new Set() as ProjectReading["built"], away: {} }));
+    expect(buildAchievementContext().aiSingularity).toBe(0);
+    unwire();
+    expect(buildAchievementContext().aiSingularity).toBe(60);
+    useAiSingularityStore.setState({ value: 0 });
   });
 });
 

@@ -15,7 +15,7 @@ import { useSessionStore } from "../../state/session.store";
 import { useGeneratorStore } from "../../state/generators.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { CATCH_UP, DRONE_SPEED, aiPace, catchUpAi, createAiRunner, droneAt, stepAi } from "./ai-runner";
-import { chooseAction, perform, resetPlanner, targetOf } from "./planner";
+import { chooseAction, perform, resetPlanner, targetOf, type AiAction } from "./planner";
 import { priceOfAi } from "./wallet";
 import { roadCost } from "../../game/build-cost";
 
@@ -181,6 +181,20 @@ describe("time away", () => {
     expect(useWorldStore.getState().revision).toBe(rev);
     // Without it, the same ten minutes are worked.
     useGenerationStore.setState({ nature: null } as never);
-    expect(catchUpAi(createAiRunner(), g, ai, 0, 600_000, () => 0.5).length).toBeGreaterThan(0);
+    // And the jobs themselves are handed back, for an objective waiting on what it built. @see noteAiBuilt
+    const did: AiAction[] = [];
+    const memos = catchUpAi(createAiRunner(), g, ai, 0, 600_000, () => 0.5, did);
+    expect(memos.length).toBeGreaterThan(0);
+    expect(did.map((a) => a.why)).toEqual(memos.map((m) => m.text));
+  });
+
+  test("keeps a main's price in hand for what drinks, as a live turn does", () => {
+    const g = suburb(8, [[12, 8]]);
+    // Feeding the machine, with nothing in the wallet and nothing coming in: a node costs nothing, its main does.
+    useSessionStore.getState().setAiFocus("machine");
+    useSessionStore.setState({ aiWallet: 0 });
+    const drinkers = () => [...g.structures.values()].filter((s) => s.def === "ai-node" || s.def === "gpu-farm").length;
+    catchUpAi(createAiRunner(), g, { stage: "colleague", running: 10, agents: 10 }, 0, 600_000, () => 0.5);
+    expect(drinkers()).toBe(0);
   });
 });

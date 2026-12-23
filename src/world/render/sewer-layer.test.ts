@@ -159,6 +159,37 @@ describe("the sewer layer", () => {
   });
 });
 
+describe("a sewer's end at a processor", () => {
+  test("is drawn again when the processor goes or comes: a headwall where there is no inlet to rise into", async () => {
+    const { commit, createHistory } = await import("../edit/commands");
+    const { structureDef } = await import("../structures/def");
+    const { demolishCommand, placeCommand } = await import("../structures/place");
+    const { portsOf } = await import("../water/ports");
+    const g = createGrid(16, 12);
+    fillTerrain(g, 1);
+    g.height.fill(4);
+    const hist = createHistory(), def = { ...structureDef("refinery")!, placement: undefined };
+    commit(g, hist, placeCommand(g, def, 8, 4)!);
+    const works = [...g.structures.values()][0];
+    const port = portsOf(g, works).find((p) => p.port.fluid === "slop" && p.port.dir === "in" && p.port.face === "W")!;
+    // A trunk from a manhole in the west to the tile in front of that inlet.
+    for (let x = 2; x <= port.x; x++) g.sewer[idx(g, x, port.y)] = (x > 2 ? DIR.N : 0) | (x < port.x ? DIR.S : 0);
+    g.sewerFit[idx(g, 2, port.y)] = SEWER_FIT.node;
+    g.sewerFit[port.i] = SEWER_FIT.inlet;
+    g.rev++;
+    const bands = createBandLayer(g.w, g.h), layer = createSewerLayer(bands);
+    layer.sync(g, 1, false);
+    // (Nothing of a sewer's stands with the town here but a headwall.)
+    expect(count(bands.structureOf)).toBe(0);
+    commit(g, hist, demolishCommand(g, works.id)!);
+    layer.sync(g, 1, false);
+    expect(count(bands.structureOf)).toBe(1);
+    commit(g, hist, placeCommand(g, def, 8, 4)!);
+    layer.sync(g, 1, false);
+    expect(count(bands.structureOf)).toBe(0);
+  });
+});
+
 describe("frost on a sewer in the open", () => {
   test("a lift station's bricks answer to its tile's slot, and its run's ice is written there, looked at from under the ground or not", async () => {
     const { holdLiveIce } = await import("./pipe-live");

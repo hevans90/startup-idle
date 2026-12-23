@@ -5,7 +5,7 @@ import { useFounderStore } from "../../state/founder.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useQuestStore } from "../../state/quest.store";
 import { ascend } from "../ascension";
-import { BOOKS, book, bookNow, chapterKicker, chapterOf, nextBook } from "./books";
+import { BOOKS, book, bookHead, bookNow, bookSaid, chapterKicker, chapterOf, nextBook } from "./books";
 import { CHAPTERS, REQUESTS } from "./chapters";
 import { BOOK2_ENDINGS, BOOK3_ENDINGS, BOOK4_ENDINGS, ENDINGS, TRUE_ENDINGS } from "./endings";
 import { BOOK5_CHAPTERS, variant5Now } from "./book5";
@@ -37,6 +37,14 @@ describe("the books", () => {
     expect(book("endless").endings).toBe(BOOK4_ENDINGS);
     expect(ENDLESS_TALK.endings).toBe(BOOK4_TALK.endings);
     expect([1, 2, 3, 4, 5, "endless"].map((id) => nextBook(id as 1))).toEqual([2, 3, 4, 5, "endless", "endless"]);
+  });
+
+  test("the endless book is never printed by its id: a number where there is one, its title where there is not", () => {
+    expect(bookHead(book(3))).toBe("Book 3 · Personhood");
+    expect(bookHead(book("endless"))).toBe("Endless");
+    expect(bookSaid(nextBook(4))).toBe("book 5");
+    expect(bookSaid(nextBook(5))).toBe("the endless book");
+    for (const b of BOOKS) expect(`${bookHead(b)} ${bookSaid(b.id)}`.toLowerCase()).not.toContain("book endless");
   });
 
   test("a new game is in book 1; each Ascension turns to the next, kept in the record and the past", () => {

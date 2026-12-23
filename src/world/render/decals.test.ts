@@ -81,4 +81,18 @@ describe("marks on the ground", () => {
     d.sync(ctx, [], 2000 + DECAL_FADE_MS.scorch);
     expect(layer.children).toHaveLength(0);
   });
+
+  test("damaged again while its mark is fading: the mark is solid again", () => {
+    const g = town(), layer = new Container();
+    const ctx = { bands: { pavedOf: Array.from({ length: 64 }, () => layer) }, grid: g, scale: 1 } as unknown as RenderCtx;
+    const d = createDecals({ texture: () => Texture.WHITE, later: (fn) => fn() });
+    d.sync(ctx, [[1, "fire"]], 0);
+    d.sync(ctx, [], 1000);
+    d.sync(ctx, [], 1000 + DECAL_FADE_MS.scorch * 0.8);
+    expect(layer.children[0].alpha).toBeCloseTo(0.2);
+    const n = layer.children.length;
+    d.sync(ctx, [[1, "fire"]], 2000 + DECAL_FADE_MS.scorch * 0.8);
+    expect(layer.children).toHaveLength(n);
+    expect(layer.children.every((c) => c.alpha === 1)).toBe(true);
+  });
 });

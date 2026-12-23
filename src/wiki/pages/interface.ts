@@ -73,11 +73,11 @@ export const INTERFACE_PAGES: Page[] = [
     ],
   }),
   toolPage("paintRoad", {
-    summary: "Lay road. Everything you build needs one beside it.",
+    summary: "Lay road. Every building but a flood wall needs one beside it.",
     aliases: ["road", "pave", "street", "paving"], see: ["traffic", "commute", "tool-demolish"],
     opens: "From the start",
     body: () => [
-      { p: "Drag to lay road. People use it to get to work and builders to reach sites; every building but a park needs one beside it." },
+      { p: "Drag to lay road. People use it to get to work and builders to reach sites; every building you place needs one beside it, except a [[flood-walls|flood wall]]. The parks the town opens need none either." },
       { stats: [
         ["A tile", `**${money(ROAD_FLOOR)}** or **${ROAD_INCOME_SECONDS}** s of income, whichever is more`],
         ["Ten tiles now", `**${safe(() => money(roadCost(10)), "—")}**`],
@@ -114,7 +114,7 @@ export const INTERFACE_PAGES: Page[] = [
     ],
   }),
   toolPage("placeStructure", {
-    summary: "Build lots, offices, labs, racks, ports and more, each beside a road.",
+    summary: "Build lots, offices, labs, racks, ports and more, all but flood walls beside a road.",
     aliases: ["build", "place", "lot", "zone", "building", "picker", "undo"], hints: ["build"],
     see: ["buildings", "build-costs", "housing", "desks", "seaports", "building-sites"],
     opens: "From the start",
@@ -122,7 +122,7 @@ export const INTERFACE_PAGES: Page[] = [
       { p: "Opens a picker above the dock: pick something, then click the map, or **drag along a street** for a row of lots. Red prices are out of reach; the bar shows how close you are. Prices follow your income: see [[build-costs]]. **Esc** shuts the picker." },
       { h: "What's on offer" },
       { list: [
-        "**For each kind you can hire**: a housing [[housing|lot]], an office (see [[desks]]), and for 10x devs an R&D [[labs|lab]].",
+        "**For each kind you can hire**: an office (see [[desks]]) and a housing [[housing|lot]]; for 10x devs an R&D [[labs|lab]] and no lot, as the [[project-campus|Campus]] houses them.",
         `**AI agents**: [[racks]], once the Data Centre stands and you employ 10x devs.`,
         `**Ports**, once the ${builtBy("ports")} stands. See [[seaports]].`,
         "**Slop**: each [[processors|processor]], once its landmark opens it.",
@@ -245,8 +245,8 @@ export const INTERFACE_PAGES: Page[] = [
   },
   {
     id: "settings", title: "Settings", section: "interface",
-    summary: "Theme, motion, day and night, seasons, events, sound, tutorial and reset.",
-    aliases: ["options", "preferences", "theme", "dark mode", "sound", "reset", "fps"],
+    summary: "Theme, motion, day and night, seasons, events, sound and music, tutorial, menu horror, the main menu and reset.",
+    aliases: ["options", "preferences", "theme", "dark mode", "sound", "music", "volume", "mute", "horror", "main menu", "home", "reset", "fps"],
     see: ["tutorial", "seasons", "night", "events"],
     body: () => [
       { p: "The cog, top left." },
@@ -257,8 +257,13 @@ export const INTERFACE_PAGES: Page[] = [
         ["Seasons", "Off holds the year still. See [[seasons]]."],
         ["Map events", "Off stops floods, overflows and the like. See [[events]]."],
         ["Show FPS", "Frame rate, bottom right."],
-        ["Sound", "Volume."],
+        ["Sound", "The volume of everything, and a switch that mutes it."],
+        ["Effects, Interface, Ambience", "The level of each part of the sound."],
+        ["Music", "The music's level, and a switch that stops it."],
+        ["Tick on hover", "A tick when the pointer reaches something you can click."],
         ["Tutorial", "Tips on or off. See [[tutorial]]."],
+        ["Menu horror", "Off: nothing disturbing happens at the home menu. What has happened there is kept, and is back when it is turned on again."],
+        ["Main menu", "Back to the home menu. The game stays loaded behind it, paused."],
         ["Reset game", "Wipes everything and starts again. Press twice; it can't be undone."],
       ] } },
     ],

@@ -15,7 +15,7 @@ import { create } from "zustand";
 import { questMeterMult } from "../game/quests/effects";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { usePrestigeStore } from "./prestige.store";
-import { assignment, containmentNow, runningAgents, useAgentsStore } from "./agents.store";
+import { assignment, containmentNow, runningAgents, testingNow, useAgentsStore } from "./agents.store";
 import { guardNeed, meterGuard, meterPush } from "../game/compute";
 import { useTrainingStore } from "./training.store";
 import { hasMachine, useGenerationStore } from "./generation.store";
@@ -247,7 +247,8 @@ export const useAiSingularityStore = create<AiSingularityState>()(
         // HOW HARD THE AGENTS ARE RUN, for the behaviour log: held back with some powered down, with
         // it fully watched, or told to keep its hands off. @see BehaviourLog, handsOff
         const held = useSessionStore.getState().aiFocus === "hands-off" && useFounderStore.getState().selectedFounderId !== "model";
-        const watched = a.running > 0 && a.guard >= guardNeed(a.running);
+        // (Under a test of the watch the need is doubled, as containment reckons it. @see testingNow)
+        const watched = a.running > 0 && a.guard >= guardNeed(a.running, testingNow().on);
         if (agents > 0) useGenerationStore.getState().recordRunning(seconds, running < agents || held || watched, running);
         // The skill tree's AI Hype passives and AGI-Pilled bring it on faster.
         // And the Quiet Model module, and the founder's fused tempers. @see QUIET_MODEL, game/fusion

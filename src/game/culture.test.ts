@@ -115,6 +115,22 @@ describe("the culture deck", () => {
     expect(r.offers[0].cards.some((id) => d.offers[0].cards.includes(id))).toBe(false);
   });
 
+  test("a reroll with too few other cards left: those first, its own to fill; with none, nothing is dealt nor counted", () => {
+    const agile = poolFor(emptyDeck(), "agile", all), on = agile.slice(0, 3);
+    // Every agile card owned but the three on offer and `others` more.
+    const left = (others: number): Deck => ({
+      ...emptyDeck(), ranks: Object.fromEntries(agile.slice(3 + others).map((id) => [id, 1])), offers: [{ track: "agile", cards: on, rerolls: 0 }],
+    });
+    const none = left(0);
+    expect(reroll(none, 0, all, first)).toBe(none);
+    const one = reroll(left(1), 0, all, first).offers[0];
+    expect(one.rerolls).toBe(1);
+    expect(one.cards.length).toBe(3);
+    expect(one.cards[0]).toBe(agile[3]);
+    expect(new Set(one.cards).size).toBe(3);
+    expect(one.cards.filter((id) => on.includes(id)).length).toBe(2);
+  });
+
   test("an old save: its policies, every kind's, rank-1 cards, the first slotted, nothing spent", () => {
     const d = readDeck(undefined, { intern: ["crunch", "mentorship"], vibe_coder: ["crunch", "hackathon"], "10x_dev": ["bogus"] });
     expect(d.ranks).toEqual({ crunch: 1, mentorship: 1, hackathon: 1 });

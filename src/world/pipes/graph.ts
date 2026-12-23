@@ -256,7 +256,8 @@ function compile(g: Grid): PipeGraph {
   const laterals = mains.filter((net) => net.sewer).map((net) => ({
     net,
     node: net.cells.find((i) => g.sewerFit[i] === SEWER_FIT.node) ?? null,
-    bore: net.cells.some((i) => g.main[i] & MAIN_BORE) ? 2 : 1,
+    // (Its bore is the network's — wide once every tile of it is: what its card quotes is what it carries.)
+    bore: net.bore,
   }));
   return { rev: g.rev, nodes, links, systems, nodeAt, linkAt, mains, mainOf, sewers, sewerOf, laterals };
 }

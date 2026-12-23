@@ -24,9 +24,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, hint, fil
   className?: string;
 }) {
   const { calm } = useConsoleMotion();
-  const move = (dir: number) => {
+  // The focus goes with the choice: the ring is on the tab that opened.
+  const move = (dir: number, rail: HTMLElement) => {
     const i = tabs.findIndex((t) => t.id === value);
-    onChange(tabs[(i + dir + tabs.length) % tabs.length].id);
+    const j = (i + dir + tabs.length) % tabs.length;
+    onChange(tabs[j].id);
+    rail.querySelectorAll<HTMLElement>("[role=tab]")[j]?.focus();
   };
   // WHAT WAS THERE at the first draw: only tabs that open later draw on, and
   // keep the class they drew on with (taking it off would restart nothing).
@@ -36,7 +39,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, hint, fil
   useEffect(() => { seen.current = new Set(tabs.map((t) => t.id)); });
   return (
     <div role="tablist" aria-label={label} className={twMerge("@container flex flex-wrap items-stretch gap-1 border-b border-line-quiet", fill && "gap-0", className)}
-      onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); } }}>
+      onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1, e.currentTarget); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1, e.currentTarget); } }}>
       {tabs.map((t) => {
         const on = t.id === value;
         return (

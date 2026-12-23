@@ -167,7 +167,8 @@ describe("the gallery, shown", () => {
     expect(before.flatMap((c) => c.children.slice())).toEqual(meshes);
     const shown = data();
     // Positions as built; levels and how far the pattern has gone, not.
-    let moved = 0, levels = new Set<number>();
+    let moved = 0;
+    const levels = new Set<number>();
     shown.forEach((d, k) => {
       for (let o = 0; o < d.length; o += GLASS_WORDS) {
         expect(d[o]).toBe(built[k][o]);

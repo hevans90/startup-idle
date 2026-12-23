@@ -91,7 +91,7 @@ describe("a bridge's pieces", () => {
     for (let len = 2; len <= 30; len++) {
       const s = springsOf(len);
       expect([s[0], s[s.length - 1]]).toEqual([0, len - 1]);
-      for (let i = 1; i < s.length; i++) expect(s[i] - s[i - 1]).toBeGreaterThanOrEqual(len === 2 ? 1 : 2), expect(s[i] - s[i - 1]).toBeLessThanOrEqual(3);
+      for (let i = 1; i < s.length; i++) { expect(s[i] - s[i - 1]).toBeGreaterThanOrEqual(len === 2 ? 1 : 2); expect(s[i] - s[i - 1]).toBeLessThanOrEqual(3); }
     }
     const g = bridged(10), girder = bridgePiecesOf(g, () => 2, "girder"), s = springsOf(14);
     for (const [x, turn] of [[11, 3], [10, 1]]) for (let k = 0; k < 14; k++) {

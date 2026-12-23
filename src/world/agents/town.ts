@@ -1614,6 +1614,9 @@ export function stepTown(t: Town, g: Grid, net: Network, revision: number, dt: n
   // not only in the frame the map changed, where the traffic is still the old one. @see lanesSettle
   const lanes = trafficOf(t, g);
   if (t.plannedOn !== lanes) {
+    // (A bay held on the old lanes is a number among the old bays: it drives to the door instead, parked cars
+    // to be filed again or not. @see refile)
+    if (t.plannedOn && t.plannedOn.G !== lanes.G) for (const m of t.movers) m.bayTo = undefined;
     if (t.plannedOn) for (const m of t.movers) if (m.drive && !planAgain(t, g, m)) m.gone = true;
     t.plannedOn = lanes;
   }
@@ -2078,7 +2081,8 @@ const WORK_RATE = 9;
  */
 export function walkInto(t: Town, g: Grid, from: Cell, to: Cell, structure: number, wait = 0): Mover {
   const side = (rand(t) - 0.5) * 0.3;
-  const start = { x: from.x + side * (to.y - from.y), y: from.y + side * (to.x - from.x) };
+  // (To the SIDE of the walk: across it, (−dy, dx), whichever way it runs.)
+  const start = { x: from.x - side * (to.y - from.y), y: from.y + side * (to.x - from.x) };
   const line = [start, { x: to.x, y: to.y }];
   const at = new Float32Array([0, Math.hypot(to.x - start.x, to.y - start.y)]);
   const m: Mover = {

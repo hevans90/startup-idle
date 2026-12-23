@@ -52,7 +52,7 @@ import { structureDef } from "../structures/def";
 import { workplaceKind } from "../agents/commute";
 import { useTeamLeadersEmployeesStore } from "../../state/team-leaders.store";
 import { liveMoods } from "../agents/mood";
-import { nearHub } from "../projects/labs";
+import { hubNear } from "../projects/labs";
 import { powered as rackPowered } from "../projects/racks";
 import { housedBy, residentsIn } from "../../game/housing";
 import { drawnTop, shownStructures, type StructureLayer } from "../structures/layer";
@@ -132,7 +132,11 @@ function gather(): BadgeContext {
   }
   const coverage = net ? liveCoverage(st.grid, net) : new Map();
   const moods = net ? liveMoods(st.grid, net) : new Map();
-  const labsNear = new Set([...st.grid.structures.values()].filter((s) => s.def === "lab" && nearHub(st.grid, s)).map((s) => s.id));
+  const labsNear = new Map<number, string>();
+  for (const s of st.grid.structures.values()) {
+    const hub = s.def === "lab" ? hubNear(st.grid, s) : null;
+    if (hub) labsNear.set(s.id, structureDef(hub.def)?.name ?? "Campus");
+  }
   const racksPowered = new Set([...st.grid.structures.values()].filter((s) => s.def === "rack" && rackPowered(st.grid, s)).map((s) => s.id));
   // WHAT EACH WORKPLACE'S DESKS GET: a leader, a café next door. @see deskPerks
   const lead = net ? liveLeadership(st.grid, net, useTeamLeadersEmployeesStore.getState().employees, moods) : null;

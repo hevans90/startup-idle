@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { Structure } from "../grid";
 import { infoFor, type InfoContext } from "./building-info";
+import { AGENTS_A_RACK, agentsARack } from "../../game/agents";
+import { ENGINE_RACK } from "../../game/natures";
+import { useGenerationStore } from "../../state/generation.store";
+import { LAB_SHARE } from "../projects/labs";
 
 const ctx = (over: Partial<InfoContext> = {}): InfoContext => ({
   perHead: { intern: 2 }, arriving: new Map(), alongside: new Map(), queued: new Map(), stalled: new Set(), earning: new Map(), residents: new Map(), commutes: new Map(), coverage: new Map(), moods: new Map(),
@@ -22,6 +26,28 @@ describe("a building's label", () => {
     const info = infoFor(at("kit:vibe_coder.t0", { residents: 0 }), ctx())!;
     expect(info.title).toBe("Vibe coder lot");
     expect(info.lines.map((l) => l.text)).toEqual(["0/2 vibe coders living here", "2 beds free"]);
+  });
+
+  test("one bed free is one bed", () => {
+    const info = infoFor(at("kit:vibe_coder.t0", { residents: 1 }), ctx())!;
+    expect(info.lines.map((l) => l.text)).toContain("1 bed free");
+  });
+
+  test("a rack says what a rack holds now, not what it held at first", () => {
+    const was = useGenerationStore.getState().nature;
+    try {
+      useGenerationStore.setState({ nature: { id: "engine", level: 2 } });
+      expect(agentsARack()).toBe(AGENTS_A_RACK + ENGINE_RACK[2]);
+      expect(infoFor(at("rack"), ctx())!.lines[0].text).toBe(`Runs ${agentsARack()} AI agents`);
+    } finally {
+      useGenerationStore.setState({ nature: was });
+    }
+  });
+
+  test("a lab doubled says which building it stands beside", () => {
+    const pct = Math.round(2 * LAB_SHARE * 100);
+    expect(infoFor(at("lab"), ctx({ labsNear: new Map([[7, "Data Centre"]]) }))!.lines[0].text).toBe(`Innovation +${pct}%, beside the Data Centre`);
+    expect(infoFor(at("lab"), ctx({ labsNear: new Map() }))!.lines[0].text).toBe(`Innovation +${pct / 2}%`);
   });
 
   test("earnings are left out when nobody knows them", () => {

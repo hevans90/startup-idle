@@ -4,7 +4,7 @@
  * into. Opened from the founder screen, or the recap. @see AscensionRecap
  */
 import { useGenerationStore } from "../state/generation.store";
-import { book as bookOf } from "../game/quests/books";
+import { bookHead, book as bookOf } from "../game/quests/books";
 import { endingOf } from "../game/quests/endings";
 import { FORM_NAMES } from "../game/quests/finale";
 import { trait as traitOf } from "../game/traits";
@@ -30,7 +30,7 @@ export function Lineage({ onClose }: { onClose: () => void }) {
                 <span className="relative mt-4 size-3 rotate-45 border-2 bg-surface-1" style={{ borderColor: colour }} />
               </span>
               <div className="my-1 flex min-w-0 flex-col gap-0.5 border border-line-quiet bg-surface-1 px-3 py-2">
-                <span className="text-[10px] uppercase tracking-widest text-fg-muted">Generation {p.generation} · Book {b.id} · {b.title}</span>
+                <span className="text-[10px] uppercase tracking-widest text-fg-muted">Generation {p.generation} · {bookHead(b)}</span>
                 <span className="font-display text-lg text-ai">
                   {traitOf(p.trait).name}{p.also && <> + {traitOf(p.also).name}</>}
                   {p.mutated && <span className="ml-2 align-middle text-[10px] uppercase tracking-widest text-warn">mutated</span>}

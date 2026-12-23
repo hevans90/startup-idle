@@ -520,10 +520,12 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
 /**
  * THE AI'S NEXT JOB: a kind drawn from what its stage allows, leant toward
  * what the trait it is becoming likes, and the first that has anything to do
- * that `affords` says it can pay for.
+ * that `affords` says it can pay for. `barred`: a job not to be done whatever
+ * the money, passed over for the next kind and never saved for.
  */
 export function chooseAction(
   g: Grid, stage: Stage, rand: () => number = Math.random, affords: (a: AiAction) => boolean = () => true,
+  barred: (a: AiAction) => boolean = () => false,
 ): AiAction | null {
   const kinds = kindsAt(stage);
   // AIR-GAPPED, it never touches the map. @see game/machine KEYSTONES
@@ -541,7 +543,9 @@ export function chooseAction(
     if (dig && affords(dig)) return dig;
     // ONE IT CANNOT PAY FOR YET, it saves for: nothing else is bought meanwhile,
     // or the wallet it needs goes on lots while its racks run dry. @see plans/ai-takeover.md
-    if (pipe || dig) return null;
+    // If a full wallet could ever pay for it: one it never could is not waited on for ever. @see walletCap
+    const wanted = pipe ?? dig;
+    if (wanted && priceOfAi(g, wanted) <= walletCap()) return null;
   }
   // TRAINED ON THE RIVER, a reservoir run low is topped up first. @see lowReservoir
   const low = skillOf("river") >= 2 ? lowReservoir() : null;
@@ -568,7 +572,8 @@ export function chooseAction(
       ? { kind: "pipe", route: more.route, at: more.route.pipe[more.route.pipe.length - 1], why: "I have laid another main. I would like water to spare." }
       : { kind: "widen", at: more.at, price: more.price, why: "I have widened a main. Twice the water through the same pipe: I would like some to spare." };
     if (job && affords(job)) return job;
-    if (job) return null;
+    // Saved for only if a full wallet could pay for it. @see walletCap
+    if (job && priceOfAi(g, job) <= walletCap()) return null;
   }
   const weighted = kinds.filter((k) => (cooling === "full" || !DRINKING.has(k)) && focusWeight(focus, k) > 0 && !(tame && TAKES.has(k)))
     // And leant by the arc, People to Machine. @see questJobLean
@@ -578,13 +583,14 @@ export function chooseAction(
   // A DRINKER IT CANNOT PAY FOR YET — but could, from a full wallet, with a main to it — is saved for, not passed
   // over for something cheaper: whatever its focus, so long as the focus wants that kind at all. @see mainReserve
   const reachable = (k: Kind, a: AiAction) => DRINKING.has(k) && focusWeight(focus, k) > 0 && priceOfAi(g, a) + mainReserve() <= walletCap();
-  const pays = (k: Kind, a: AiAction): boolean | "save" => affords(a) || (reachable(k, a) ? "save" : false);
+  // BARRED, it is neither done nor saved for: the wallet filling would not make it doable. @see barred
+  const pays = (k: Kind, a: AiAction): boolean | "save" => !barred(a) && (affords(a) || (reachable(k, a) ? "save" : false));
   // SAVING, it goes on saving for what it chose till it can buy it — the next turn's cheap lot does not
   // spend the wallet it is filling — or till there is nothing of that kind left to buy. @see savingFor
   if (savingFor && weighted.some((x) => x.k === savingFor)) {
     const k = savingFor, a = candidate(k, g, rand, district);
-    if (a && affords(a)) { savingFor = null; return { ...a, why: focusSays(focus, k, a.why) }; }
-    if (a && reachable(k, a)) return null;
+    if (a && !barred(a) && affords(a)) { savingFor = null; return { ...a, why: focusSays(focus, k, a.why) }; }
+    if (a && !barred(a) && reachable(k, a)) return null;
   }
   savingFor = null;
   if (skillOf("money") >= 2) {
@@ -594,7 +600,8 @@ export function chooseAction(
       const a = candidate(k, g, rand, district);
       if (!a) continue;
       const p = pays(k, a);
-      if (p === "save") { savingFor = k; return null; }
+      // SAVED FOR, unless a kind it reaches for more has a job it can pay for now: that one is done.
+      if (p === "save") { if (best) break; savingFor = k; return null; }
       if (!p) continue;
       const v = w / (1 + priceOfAi(g, a) / wallet);
       if (!best || v > best.v) best = { a, k, v };

@@ -9,6 +9,8 @@ import { bakeFrame, LAMPS } from "./cars/raster";
 import { createNetwork } from "../roads/network";
 import { crossroads } from "./lanes/traffic.test-kit";
 import { inside } from "./lanes/drive";
+import { KEEP } from "./lanes/geometry";
+import type { LaneGraph } from "./lanes/graph";
 import { lampsOf, signalOf, type Signal } from "./lamps";
 import { createTown, setTownCaps, stepTown, townCaps, trafficOf, type Mover } from "./town";
 
@@ -73,5 +75,23 @@ describe("the lamps", () => {
     expect(seen.get(1) ?? 0).toBeGreaterThan(20);
     expect(seen.get(-1) ?? 0).toBeGreaterThan(20);
     expect(wrong).toBe(0);
+  });
+});
+
+describe("the indicators, by the side traffic keeps to", () => {
+  const at = new Float32Array([0, 5]);
+  test("out from the kerb away from it, in to the kerb toward it", () => {
+    const out = { id: 1, kind: "car", drive: {}, leaving: true, at, s: 0 } as unknown as Mover;
+    expect(signalOf(null, out)).toBe(-KEEP as Signal);
+    const inTo = { id: 2, kind: "car", drive: {}, bayTo: { bay: 0 }, at, s: 4 } as unknown as Mover;
+    expect(signalOf(null, inTo)).toBe(KEEP);
+  });
+  test("a lane change: the side the lane changed to is on, as a turn that way would be", () => {
+    // Heading (1, 0): a turn toward (0, 1) signals 1, so the lane beside on that side does.
+    for (const side of [1, -1] as const) {
+      const G = { lanes: [{ pts: [{ x: 0, y: 0 }, { x: 4, y: 0 }], beside: [1] }, { pts: [{ x: 1, y: side * 0.3 }, { x: 5, y: side * 0.3 }] }] } as unknown as LaneGraph;
+      const m = { id: 3, kind: "car", drive: { graph: G, k: 0, lanes: [0, 1], start: [0, 1] }, at, s: 0 } as unknown as Mover;
+      expect(signalOf(G, m)).toBe(side);
+    }
   });
 });

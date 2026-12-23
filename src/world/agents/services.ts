@@ -153,16 +153,24 @@ let townRev = 0;
 export const townChanged = () => { townRev++; };
 export const townRevNow = () => townRev;
 
+/**
+ * HOW FAR THE SERVICES REACH on this map now, which reach further, and a key that changes when either does. The
+ * coverage and the placing heat map both read it: one reach, or the map and the town disagree. @see desirability
+ */
+export function serviceReach(g: Grid): { range: number; more: (s: Structure) => number; key: string } {
+  // Which services reach further: the Holo-Concierge's, as the district grows. @see CONCIERGE_REACH
+  const more = concierge(g);
+  const range = reachNow();
+  return { range, more, key: range + (notable("concierge") ? ":" + [...g.structures.values()].filter((s) => serviceIn(s) && more(s)).map((s) => s.id).join() : "") };
+}
+
 let memo: { g: Grid | null; key: string; town: number; sites: number; reach: string; value: Coverage } = { g: null, key: "", town: -1, sites: -1, reach: "", value: new Map() };
 
 /** What need is met at every house on this map now, worked out again only when it has changed. @see liveCommutes */
 export function liveCoverage(g: Grid, net: Network): Coverage {
   let sites = 0;
   for (const s of g.structures.values()) if (s.build) sites++;
-  // Which services reach further: the Holo-Concierge's, as the district grows. @see CONCIERGE_REACH
-  const more = concierge(g);
-  const range = reachNow();
-  const reach = range + (notable("concierge") ? ":" + [...g.structures.values()].filter((s) => serviceIn(s) && more(s)).map((s) => s.id).join() : "");
+  const { range, more, key: reach } = serviceReach(g);
   // (By what the town is read from, not by the map's every edit: ground raised off the roads changes none of it. @see townKey)
   const key = townKey(g);
   if (memo.g !== g || memo.key !== key || memo.town !== townRev || memo.sites !== sites || memo.reach !== reach) {

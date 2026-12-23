@@ -17,9 +17,19 @@ const gap = (a: Structure, b: Structure) =>
     Math.max(0, b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1)),
   );
 
+/** The hub a lab stands near, the nearest of them; null with none in reach. */
+export function hubNear(g: Grid, lab: Structure): Structure | null {
+  let best: Structure | null = null, least = LAB_REACH;
+  for (const h of g.structures.values()) {
+    if (!HUBS.has(h.def) || h.build) continue;
+    const d = gap(lab, h);
+    if (d < least || (d === least && !best)) { best = h; least = d; }
+  }
+  return best;
+}
+
 /** Whether a lab stands near a hub. */
-export const nearHub = (g: Grid, lab: Structure) =>
-  [...g.structures.values()].some((h) => HUBS.has(h.def) && !h.build && gap(lab, h) <= LAB_REACH);
+export const nearHub = (g: Grid, lab: Structure) => hubNear(g, lab) !== null;
 
 /** The labs standing, and what they multiply innovation by. */
 export function labReading(g: Grid): { count: number; mult: number } {

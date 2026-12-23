@@ -64,7 +64,7 @@ describe("dominant choices", () => {
         console.log(`${event.padEnd(14)} ${Object.entries(split).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(" · ")}`);
       }
     }
-    for (const [event, split] of Object.entries(d)) {
+    for (const split of Object.values(d)) {
       expect(Math.max(...Object.values(split))).toBeLessThanOrEqual(0.7);
     }
   });

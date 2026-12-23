@@ -111,7 +111,8 @@ describe("somebody on a round", () => {
   test("nobody slides: whoever is not walking has not moved, and whoever has moved is walking, at a walk", () => {
     const h: Walker = {};
     // A machine creeping on at a tenth of a cell a second, for two minutes.
-    let seen = { work: 0, stand: 0, walk: 0 }, back = 0;
+    const seen = { work: 0, stand: 0, walk: 0 };
+    let back = 0;
     for (let f = 0, by = 3; f < 60 * 120; f++, by += 0.1 / 60) {
       const was = { p: h.p, ac: h.ac }, r = walkRound(h, round, by, 1 / 60);
       seen[r.pose]++;

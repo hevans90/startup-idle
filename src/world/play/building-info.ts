@@ -11,7 +11,7 @@ import { processorBusy, slopTankOf } from "../slop/tanks";
 import { CONTENTFARM_VALUATION, DATAPLANT_SPEED, REFINERY_INNOVATION, processorKind } from "../../game/processors";
 import { tankFor } from "../projects/cooling";
 import { PUMP_HEAD } from "../../game/cooling";
-import { AGENTS_A_RACK, HANGAR_SPEED, MAX_HANGARS, MAX_SPIRES, MONOLITH_WEIGHTS, RACK_RANGE, SPIRE_BOOST, agentsARack } from "../../game/agents";
+import { HANGAR_SPEED, MAX_HANGARS, MAX_SPIRES, MONOLITH_WEIGHTS, RACK_RANGE, SPIRE_BOOST, agentsARack } from "../../game/agents";
 import { FARM_TRAINING, MAX_FARMS } from "../../game/training";
 import { useSessionStore } from "../../state/session.store";
 import { useFounderStore } from "../../state/founder.store";
@@ -74,8 +74,8 @@ export type InfoContext = {
   stalled: ReadonlySet<number>;
   /** Money as the game writes it. */
   money: (n: number) => string;
-  /** R&D labs near the campus or Data Centre, by id. @see nearHub */
-  labsNear?: ReadonlySet<number>;
+  /** R&D labs near the Campus, the Agency or the Data Centre, by id, and which it is by name. @see hubNear */
+  labsNear?: ReadonlyMap<number, string>;
   /** What each workplace's desks get from where it is, by its id: a line each. @see deskPerks */
   perks?: ReadonlyMap<number, readonly string[]>;
   /** AI racks within the Data Centre's reach. @see world/projects/racks */
@@ -249,7 +249,7 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
       if (commute.deskless > 0) lines.push({ text: `${commute.deskless} without a desk`, tone: "warn" });
     }
     if (coming > 0) lines.push({ text: `${coming} on the way`, tone: "good" });
-    else if (here < h.slots) lines.push({ text: `${h.slots - here} beds free`, tone: "dim" });
+    else if (here < h.slots) lines.push({ text: `${h.slots - here} bed${h.slots - here === 1 ? "" : "s"} free`, tone: "dim" });
     return {
       title: housingName(s.def, here === 0)!,
       accent: KIND_COLOUR[h.id],
@@ -295,11 +295,11 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
 
   // AN R&D LAB: what it adds to innovation. @see world/projects/labs
   if (s.def === "lab") {
-    const near = ctx.labsNear?.has(s.id) ?? false;
+    const hub = ctx.labsNear?.get(s.id), near = hub !== undefined;
     const pct = Math.round((near ? 2 : 1) * LAB_SHARE * 100);
     return {
       title: def.name, accent: 0x8a7fd6,
-      lines: [{ text: `Innovation +${pct}%${near ? ", beside the campus" : ""}`, tone: "good" }],
+      lines: [{ text: `Innovation +${pct}%${near ? `, beside the ${hub}` : ""}`, tone: "good" }],
     };
   }
 
@@ -350,7 +350,7 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
     return {
       title: def.name, accent: 0x6c7cff,
       lines: [
-        { text: `Runs ${AGENTS_A_RACK} AI agents` },
+        { text: `Runs ${agentsARack()} AI agent${agentsARack() === 1 ? "" : "s"}` },
         on
           ? { text: "Powered by the Data Centre", tone: "good" }
           : { text: `Half power: more than ${RACK_RANGE} tiles from the Data Centre`, tone: "warn" },

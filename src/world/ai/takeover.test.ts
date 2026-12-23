@@ -18,7 +18,10 @@ import { TEMPER_SECONDS, WARN_MS, announce, answerCounter, counterSays, createAi
 import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../../state/counter.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useTrainingStore } from "../../state/training.store";
-import { FULL_ENOUGH, chooseAction, coolingState, perform, takeoverCandidate, type AiAction } from "./planner";
+import { FULL_ENOUGH, INTERVAL, chooseAction, coolingState, perform, resetPlanner, takeoverCandidate, type AiAction } from "./planner";
+import { useGeneratorStore } from "../../state/generators.store";
+import { buildCost } from "../../game/build-cost";
+import { ROGUE_TAKE_S } from "../../game/natures";
 
 /** Water down column 1, a road along row 12, a Data Centre north of it; `more` placed too. */
 function town(more: [string, number, number][] = []) {
@@ -40,10 +43,16 @@ let seed = 7;
 const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
 const at = (g: ReturnType<typeof town>, x: number, y: number) => g.structures.get(structureAt(g, x, y))!;
 
+/** The income as the store works it out: a test that says what it is must not say it for the next file. */
+const incomeAsItIs = useGeneratorStore.getState().getMoneyPerSecond;
+const earning = (n: number) => useGeneratorStore.setState({ getMoneyPerSecond: () => n } as never);
+
 afterEach(() => {
   unhouse();
   resetCooling();
   useWorldStore.setState({ playing: false });
+  useGeneratorStore.setState({ getMoneyPerSecond: incomeAsItIs });
+  resetPlanner();
   resetAllGameStores();
 });
 
@@ -112,6 +121,8 @@ describe("what it takes over", () => {
     const r = createAiRunner();
     const take = (x: number) => ({ action: { kind: "convert" as const, at: { x, y: 13 }, into: "ai-node", why: "" }, def: "kit:intern.t0", until: WARN_MS });
     r.pending.push(take(14), { ...take(16), def: "cafe" });
+    // On a focus that takes houses: on one that does not, what is announced is put aside. @see FOCUS_WEIGHT
+    useSessionStore.getState().setAiFocus("machine");
     const now = { stage: "manager" as const, running: 0, agents: 0 };
     stepAi(r, g, now, 0, WARN_MS - 1);
     expect(r.jobs.length).toBe(0);
@@ -158,6 +169,109 @@ describe("what it announced, its stage fallen", () => {
     expect(r.jobs.length).toBe(0);
     expect(r.said).toContain("I have put that one aside.");
     expect(at(g, 16, 13).def).toBe(office.def);
+  });
+});
+
+describe("what is already its own to take", () => {
+  const house = { kind: "convert" as const, at: { x: 14, y: 13 }, into: "ai-node", why: "" };
+
+  test("a kind barred is passed over for the next, never saved for", () => {
+    const g = town([["kit:intern.t0", 14, 13]]);
+    at(g, 14, 13).residents = 0;
+    useSessionStore.getState().setAiFocus("machine");
+    // An income, so a wallet that could fill: what the money cannot settle is not waited on. @see savingFor
+    earning(1e6);
+    for (let k = 0; k < 60; k++) {
+      const a = chooseAction(g, "manager", rand, (x) => x.kind !== "convert", (x) => x.kind === "convert");
+      expect(a).not.toBeNull();
+      expect(a?.kind).not.toBe("convert");
+    }
+  });
+
+  test("a building with its drone on the way is not announced again", () => {
+    // A recursive AI, which reaches for a takeover often, and a house by its Data Centre, which is all it takes.
+    useGenerationStore.setState({ past: [{ generation: 1, trait: "hivemind", founder: "neet", weights: 0 } as never] });
+    const g = town([["kit:intern.t0", 13, 13]]);
+    at(g, 13, 13).residents = 0;
+    useSessionStore.getState().setAiFocus("machine");
+    earning(1e6);
+    useSessionStore.setState({ aiWallet: 1e9 });
+    const r = createAiRunner();
+    const flight = { action: { ...house, at: { x: 13, y: 13 } }, from: { x: 13, y: 10 }, to: { x: 13, y: 13 }, t: 0, fly: 1e6 };
+    for (let k = 0; k < 80; k++) {
+      // Its turn come round, each time, with only that drone out.
+      r.jobs = [flight];
+      r.clock = INTERVAL.manager!;
+      stepAi(r, g, { stage: "manager", running: 4, agents: 4 }, 0, 1000, rand);
+      expect(r.pending.length).toBe(0);
+    }
+  });
+
+  test("announced, it is put aside when the focus is changed to one that takes no such thing", () => {
+    const g = town([["kit:intern.t0", 14, 13]]);
+    useSessionStore.getState().setAiFocus("machine");
+    const r = createAiRunner();
+    r.pending.push({ action: house, def: "kit:intern.t0", until: WARN_MS });
+    const now = { stage: "manager" as const, running: 0, agents: 0 };
+    stepAi(r, g, now, 0, WARN_MS - 1);
+    expect(r.pending.length).toBe(1);
+    useSessionStore.getState().setAiFocus("people");
+    stepAi(r, g, now, 0, WARN_MS);
+    expect(r.pending.length).toBe(0);
+    expect(r.jobs.length).toBe(0);
+    expect(r.said).toContain("I have put that one aside.");
+    expect(at(g, 14, 13).def).toBe("kit:intern.t0");
+  });
+
+  test("nor by the Rogue's own clock; and a takeover costs nothing, so an empty wallet marks as a full one does", () => {
+    const g = town([["office-intern", 18, 10]]);
+    expect(buildCost("gpu-farm")!.toNumber()).toBe(0);
+    useSessionStore.getState().setAiFocus("machine");
+    useGenerationStore.setState({ nature: { id: "rogue", level: 1 } } as never);
+    useSessionStore.setState({ aiWallet: 0 });
+    const r = createAiRunner();
+    // Nobody running: its own turn never comes round, only its nature's clock.
+    const now = { stage: "manager" as const, running: 0, agents: 4 };
+    stepAi(r, g, now, ROGUE_TAKE_S, 1000, rand);
+    expect(r.pending.map((p) => p.action.at)).toEqual([{ x: 18, y: 10 }]);
+    // Its warning over and its drone out, the mark comes round again: not made twice.
+    r.jobs = [{ action: r.pending[0].action, from: { x: 13, y: 10 }, to: { x: 18, y: 10 }, t: 0, fly: 1e6 }];
+    r.pending = [];
+    stepAi(r, g, now, ROGUE_TAKE_S, 2000, rand);
+    expect(r.pending.length).toBe(0);
+  });
+});
+
+describe("what it saves for", () => {
+  test("trained on the money, a kind to save for does not throw away a job it can pay for from a kind it reaches for more", () => {
+    const g = town();
+    useSessionStore.getState().setAiFocus("machine");
+    useTrainingStore.setState({ skills: { money: 2 } });
+    earning(1e9);
+    const node = (x: AiAction) => x.kind === "place" && x.def === "ai-node";
+    // The Colleague's kinds on this focus, weighed in order: a node, a farm, a pipe. Then whatever is drawn.
+    const drawn = (...first: number[]) => { const xs = [...first]; return () => xs.shift() ?? 0.5; };
+    const a = chooseAction(g, "colleague", drawn(0.9, 0.1, 0.1), node);
+    expect(a && node(a)).toBe(true);
+    // The farm reached for more: it is saved for, as ever.
+    expect(chooseAction(g, "colleague", drawn(0.1, 0.9, 0.1), node)).toBeNull();
+  });
+
+  test("a main no full wallet could pay for is not saved for: it goes on to what it can do", () => {
+    const g = town([["rack", 16, 10], ["kit:intern.t0", 14, 13]]);
+    const dc = [...g.structures.values()].find((s) => s.def === "datacentre")!;
+    stepCooling(g, 4, false, 1);
+    Object.assign(tankFor(dc.id)!, { level: 0, share: 0 });
+    expect(coolingState(g)).toBe("short");
+    const notThePipe = (x: AiAction) => x.kind !== "pipe";
+    // A wallet that could hold its price: saved for, and nothing else meanwhile.
+    earning(1e9);
+    for (let k = 0; k < 20; k++) expect(chooseAction(g, "manager", rand, notThePipe)).toBeNull();
+    // No income, so a wallet that holds nothing: never.
+    earning(0);
+    let did = 0;
+    for (let k = 0; k < 40; k++) if (chooseAction(g, "manager", rand, notThePipe)) did++;
+    expect(did).toBeGreaterThan(0);
   });
 });
 

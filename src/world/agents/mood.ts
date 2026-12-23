@@ -152,8 +152,8 @@ export function moodOffsets(
   return out;
 }
 
-let memo: { g: Grid | null; rev: number; sites: number; sludge: string; value: Map<number, MoodParts> } = {
-  g: null, rev: -1, sites: -1, sludge: "", value: new Map(),
+let memo: { g: Grid | null; rev: number; sites: number; sludge: string; commutes: unknown; value: Map<number, MoodParts> } = {
+  g: null, rev: -1, sites: -1, sludge: "", commutes: null, value: new Map(),
 };
 
 /**
@@ -184,11 +184,13 @@ export function liveMoods(g: Grid, net: Network): Map<number, MoodParts> {
   // A Zoner fused into the founder. @see game/fusion
   const planning = fusionNow().houseDesire;
   const sludge = townRevNow() + "|" + [...sludged].sort((a, b) => a - b).join(",") + "|" + [...flooded].sort((a, b) => a - b).join(",") + "|" + [...fouled].sort((a, b) => a - b).join(",") + "|" + planning + "|" + cultureVersion() + "|" + g.veg.rev + "|" + weatherNow + "|" + winterKey();
-  if (memo.g !== g || memo.rev !== g.rev || memo.sites !== sites || memo.sludge !== sludge) {
+  // (And who lives where, which is not an edit of the map: the commutes are found again when people move. @see liveSeating)
+  const commutes = liveCommutes(g, net);
+  if (memo.g !== g || memo.rev !== g.rev || memo.sites !== sites || memo.sludge !== sludge || memo.commutes !== commutes) {
     const maps = liveDesireMaps(g, net);
     memo = {
-      g, rev: g.rev, sites, sludge,
-      value: moodsOf(g, liveCommutes(g, net), liveCoverage(g, net), sludged, flooded, (s) => seesWater(maps, g, s), planning, fouled, liveBeauty(g, net).home, (s) => isGreen(maps, g, s),
+      g, rev: g.rev, sites, sludge, commutes,
+      value: moodsOf(g, commutes, liveCoverage(g, net), sludged, flooded, (s) => seesWater(maps, g, s), planning, fouled, liveBeauty(g, net).home, (s) => isGreen(maps, g, s),
         floodReachOf(g).risk, (s) => isFresh(maps, g, s), weatherNow, (s) => isCold(g, s)),
     };
   }

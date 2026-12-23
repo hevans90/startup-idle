@@ -433,8 +433,9 @@ export function createPipes(device: GPUDevice): PipesPass {
       enc.copyBufferToBuffer(buffer, at * 4, slot.buffer, 0, words * 4);
       device.queue.submit([enc.finish()]);
       slot.buffer.mapAsync(GPUMapMode.READ, 0, words * 4).then(() => {
-        // Only an answer to the network that is loaded now: one in the air when it changed is dropped.
-        if (!dead && at === dynAt && words === dynWords) answer = new Float32Array(slot.buffer.getMappedRange(0, words * 4).slice(0));
+        // (One in the air when the network was loaded again is handed on too: it says which upload it answers,
+        // and the host counts what that one delivered in its last frames. @see settleRetired)
+        if (!dead) answer = new Float32Array(slot.buffer.getMappedRange(0, words * 4).slice(0));
         slot.buffer.unmap();
         slot.busy = false;
       }).catch(() => { slot.busy = false; });

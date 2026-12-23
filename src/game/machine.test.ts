@@ -54,6 +54,14 @@ describe("the Machine", () => {
     expect(machineCost("machine_n_airlift")).toBe(NOTABLE_COST + NOTABLE_STEP);
   });
 
+  test("a notable the Air Gap has switched off still makes the next dearer", () => {
+    useGenerationStore.setState({ machine: ["machine_n_freight"] });
+    expect(machineCost("machine_n_airlift")).toBe(NOTABLE_COST + NOTABLE_STEP);
+    useGenerationStore.setState({ machine: ["machine_n_freight", "machine_k_airgap"] });
+    expect(notable("freight")).toBe(false);
+    expect(machineCost("machine_n_airlift")).toBe(NOTABLE_COST + NOTABLE_STEP);
+  });
+
   test("is never bought with Equity", () => {
     useGenerationStore.setState({ generation: 4 });
     grantInheritance();

@@ -179,7 +179,8 @@ export type MapSetupProps = {
 export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
   const [seed, setSeed] = useState(randomSeed);
   const [params, setParams] = useState<GenParams>({ ...FOUNDING_GEN });
-  const [map, setMap] = useState<{ grid: Grid; report: GenReport } | null>(null);
+  // (With what it was made from: a land is only founded on while it is the one asked for. @see shown)
+  const [map, setMap] = useState<{ grid: Grid; report: GenReport; seed: number; params: GenParams } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   // THE PREVIEW'S SIZE: as wide as its box, as tall as the screen allows (the diamond is half as tall as it is wide). @see drawPreview
   const box = useRef<HTMLDivElement>(null);
@@ -202,9 +203,11 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
   // Generated a moment after the last change, so dragging a slider does not
   // queue a map for every pixel it passes.
   useEffect(() => {
-    const id = setTimeout(() => setMap(generate(seed, params)), 120);
+    const id = setTimeout(() => setMap({ ...generate(seed, params), seed, params }), 120);
     return () => clearTimeout(id);
   }, [seed, params]);
+  // THE LAND ON SCREEN IS THE LAND CHOSEN: not so for the moment after a change, until its map is made.
+  const shown = !!map && map.seed === seed && map.params === params;
   const broken = useSeals();
   const read = useMemo(() => (map ? readOf(map.grid, broken) : null), [map, broken]);
   const itsSeed = broken >= SEED_FROM ? lastLand() : null;
@@ -228,7 +231,7 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
       back={onBack}
       // The REPORTED seed: the generator rerolls a map with too little
       // to build on, and the one shown is the one to make again.
-      next={{ label: "Next: sign a term sheet →", disabled: !map, onClick: () => map && onFound({ seed: map.report.seed, params }) }}>
+      next={{ label: "Next: sign a term sheet →", disabled: !shown, onClick: () => map && shown && onFound({ seed: map.report.seed, params }) }}>
       <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 lg:flex-row">
         {/* THE PREVIEW */}
         <div className="flex flex-1 flex-col items-center gap-3">

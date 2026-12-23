@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { commit, createHistory } from "../edit/commands";
-import { MAIN_BORE, MAIN_SEWER, SEWER_FIT, createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
+import { DIR, NEIGHBOUR } from "../../iso/dir";
+import { MAIN_BORE, MAIN_SEWER, SEWER_FIT, SEWER_GRATE, createGrid, edited, fillTerrain, idx, setHeight, type Grid } from "../grid";
 import { resetCooling } from "../projects/cooling";
 import { stepSlop, tanksOf } from "../slop/tanks";
 import { structureDef } from "../structures/def";
@@ -10,7 +11,7 @@ import { createWaterField, stepWater } from "../water/field";
 import { layMain, mainReportAt, routeMain, runMains } from "../water/mains";
 import { foulingIn } from "../water/pollution";
 import { planLateral, planSewer, routeSewer } from "./lay";
-import { lateralsOf, sewerFillAt, sewerLiveAt, sewerReportsFor, slopInSewers, stepSewers, type SewerHooks } from "./flow";
+import { DROWNED, OUTFALL_CLEAR, lateralsOf, sewerFillAt, sewerLiveAt, sewerReportsFor, slopInSewers, stepSewers, type SewerHooks } from "./flow";
 import { lateralReach } from "./reach";
 import { lateralStrokePlan, laysConnection, sewerStrokePlan } from "./tool";
 import { pipeClick } from "../pipes/connect-points";
@@ -515,5 +516,39 @@ describe("ice in a sewer", () => {
     let paid = 0;
     stepSewers(g, new Map([[a.id, { level: 1 }]]), 0.25, hooks({ cold: -6, pay: (s) => { paid += s; return true; } }));
     expect(paid).toBe(0);
+  });
+});
+
+describe("a drowned outfall on a sewer with an inlet too", () => {
+  test("lets out its limit once in a frame: what comes round by the inlet is counted in it", () => {
+    const g = createGrid(24, 14);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) setHeight(g, x, y, 2);
+    // A trunk under y = 6: its outfall at x = 2, an inlet with nothing behind it at x = 18, and a storm drain
+    // near each, so both ends are sent all they can take.
+    const east = (["N", "E", "S", "W"] as const).find((s) => NEIGHBOUR[s][0] === 1 && NEIGHBOUR[s][1] === 0)!;
+    const west = ({ N: "S", S: "N", E: "W", W: "E" } as const)[east];
+    for (let x = 2; x <= 18; x++) g.sewer[idx(g, x, 6)] |= (x > 2 ? DIR[west] : 0) | (x < 18 ? DIR[east] : 0);
+    const exit = idx(g, 2, 6);
+    g.sewerFit[exit] = SEWER_FIT.outfall;
+    g.sewerFit[idx(g, 18, 6)] = SEWER_FIT.inlet;
+    for (const x of [6, 14]) { g.sewerFit[idx(g, x, 6)] = SEWER_FIT.node; g.sewer[idx(g, x, 6)] |= SEWER_GRATE; }
+    edited(g);
+    const share = 0.5;
+    const h = hooks({
+      standing: () => 100, drain: (_x, _y, depth) => ({ depth, strength: 1 }),
+      surface: (x, y) => (idx(g, x, y) === exit ? g.height[exit] + OUTFALL_CLEAR + DROWNED * (1 - share) : -Infinity),
+    });
+    let out = 0;
+    for (let k = 0; k < 30 * 30; k++) {
+      const was = h.out.get(6 * 100 + 2) ?? 0;
+      stepSewers(g, new Map(), 1 / 30, h);
+      if (k >= 30 * 20) out += (h.out.get(6 * 100 + 2) ?? 0) - was;
+    }
+    const most = sewerReportsFor(g).get(0)!.capacity * share;
+    expect(most).toBeGreaterThan(0);
+    // All it may, and no more: not its own share and then the inlet's on top of it.
+    expect(out / 10).toBeGreaterThan(most * 0.9);
+    expect(out / 10).toBeLessThanOrEqual(most * 1.001);
   });
 });

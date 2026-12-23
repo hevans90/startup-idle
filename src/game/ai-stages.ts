@@ -4,10 +4,11 @@
  * the same constants the game runs on, so it cannot drift from them.
  * @see ai-singularity.store, planner, district, plans/ai-meter-takeover-ascension.md
  */
-import { assignment } from "../state/agents.store";
+import { assignment, useAgentsStore } from "../state/agents.store";
 import { IT_PUSH } from "./compute";
 import {
-  LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, meterRate, singularityParts, stagesNow, useAiSingularityStore, type Stage,
+  ALIGNMENT_METER, LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, inheritedStart, meterRate, pushingAgents, singularityParts,
+  stageFrom, stageOf, stagesNow, useAiSingularityStore, type Stage,
 } from "../state/ai-singularity.store";
 import { useGenerationStore } from "../state/generation.store";
 import { REQUESTS_FROM } from "../state/quest.store";
@@ -30,6 +31,8 @@ export function meterStatus(): MeterStatus {
   const rate = meterRate();
   if (rate > 0) return { kind: "rising", text: perMinute(rate) };
   if (rate < 0) return { kind: "sinking", text: "Sinking · no agents pushing" };
+  // At nought with agents and none pushing, it would sink and has nowhere to. @see meterRate
+  if (useAgentsStore.getState().agents > 0 && pushingAgents() <= 0) return { kind: "still", text: "Still · no agents pushing" };
   return { kind: "still", text: "Still · no agents" };
 }
 
@@ -43,14 +46,16 @@ export function meterMovers(): string[] {
   const d = dataset(training());
   if (d) rows.push(`Training on ${d.name.toLowerCase()} · +${d.jump} a level`);
   const v = useAiSingularityStore.getState().value;
-  if (v < 100) rows.push(`After a sale · ${Math.round(afterSale(v, useGenerationStore.getState().sales + 1))}%`);
+  // As the sale itself leaves it: the floor halved by Alignment, never under the inherited start. @see useAiSingularityStore reset
+  if (v < 100) rows.push(`After a sale · ${Math.round(Math.max(inheritedStart(), afterSale(v, useGenerationStore.getState().sales + 1, keystone("alignment") ? ALIGNMENT_METER : 1)))}%`);
   return rows;
 }
 
 /** The next stage up from where the meter is, and minutes to it at this rate (null, not rising). */
 export function nextStage(): { stage: Stage; name: string; from: number; minutes: number | null } | null {
   const v = useAiSingularityStore.getState().value;
-  const next = stagesNow().find((s) => s.from > v);
+  // (Not a stage another begins over: Hard Takeoff's Manager never comes. @see stagesNow)
+  const next = stagesNow().find((s) => s.from > v && stageOf(s.from).stage === s.stage);
   if (!next) return null;
   const rate = meterRate();
   return { stage: next.stage, name: next.name, from: next.from, minutes: rate > 0 ? (next.from - v) / rate / 60 : null };
@@ -75,7 +80,9 @@ const ORDER: readonly Stage[] = ["tool", "assistant", "colleague", "manager", "o
 
 /** What reaching a stage brings, and what it takes from you, as the rules stand now. */
 export function stageChanges(stage: Stage): { brings: string[]; takes: string[] } {
-  const prev = ORDER[Math.max(0, ORDER.indexOf(stage) - 1)];
+  // Set against the stage it was before: not one that never came. @see nextStage
+  const came = ORDER.filter((s) => s === stage || stageOf(stageFrom(s)).stage === s);
+  const prev = came[Math.max(0, came.indexOf(stage) - 1)];
   if (stage === "ascension") return { brings: ["It asks to go"], takes: [] };
   if (stage === "assistant") return { brings: ["Memos, and favours"], takes: [] };
   if (keystone("airgap")) return { brings: ["Air-gapped: it stays off the map"], takes: [] };

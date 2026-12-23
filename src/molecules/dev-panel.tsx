@@ -23,7 +23,7 @@ const DevPanelImpl = () => (
     <button
       type="button"
       className={BTN}
-      onClick={() => useVapeAchievementsStore.setState({ vapeJuice: new Decimal(1e9) })}
+      onClick={() => useVapeAchievementsStore.setState((s) => ({ vapeJuice: new Decimal(s.vapeJuice).add(1e9) }))}
     >
       +1B juice
     </button>

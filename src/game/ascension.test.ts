@@ -255,6 +255,12 @@ describe("the book's marks", () => {
     expect(imprintOf(useGenerationStore.getState().imprints.hacker).agentBoostMult).toBeCloseTo(1 + IMPRINT.free * 3);
   });
 
+  test("The Model carries a Merge's second trait as the founder who was played does", () => {
+    useGenerationStore.setState({ past: [{ trait: "accountant", also: "hivemind" }, { trait: "hr" }] as never });
+    expect(fusedInto("model")).toEqual(["accountant", "hivemind", "hr"]);
+    expect(fusionOf(fusedInto("model")).agentsPerRack).toBe(1);
+  });
+
   test("a choice that leans neither way still marks: Steady", () => {
     expect(marksOf({})).toEqual({ ...NO_MARKS, steady: 1 });
     expect(marksOf({ autonomy: -2, machine: 1 })).toEqual({ ...NO_MARKS, held: 2, wired: 1 });

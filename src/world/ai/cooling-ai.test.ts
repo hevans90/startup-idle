@@ -4,7 +4,6 @@ import Decimal from "break_infinity.js";
 import { setHousingReader } from "../../game/housing";
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
 import { useMoneyStore } from "../../state/money.store";
-import { useSessionStore } from "../../state/session.store";
 import { useWorldStore } from "../../state/world.store";
 import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx, setHeight } from "../grid";

@@ -19,6 +19,7 @@ export const ToolbarInnovationCounter = ({
   const ips = useGeneratorStore((state) => state.getInnovationPerSecond());
 
   const setSidebarTab = useGlobalSettingsStore((s) => s.setSidebarTab);
+  const managersOpen = useInnovationStore((s) => s.unlocks.managers?.unlocked ?? false);
 
   return (
     <ResourceCounter
@@ -26,7 +27,8 @@ export const ToolbarInnovationCounter = ({
       value={formatCurrency(innovation, { showDollarSign: false })}
       rate={formatRate(ips).formatted}
       role="innovation"
-      onClick={() => setSidebarTab("innovation")}
+      // (A button only once the HQ has opened that tab: before it, the sidebar would fall back to its first. @see Sidebar)
+      onClick={managersOpen ? () => setSidebarTab("innovation") : undefined}
       popover={<InnovationSummary />}
       className={className}
       rateClassName={rateClassName}

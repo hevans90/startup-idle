@@ -424,10 +424,22 @@ function readBuild(raw: unknown): Build | null {
   if (!nums.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
   if (b.need! <= 0 || b.deliveries! <= 0) return null;
   const priority = [0, 1, 2, 3].includes(b.priority as number) ? (b.priority as Build["priority"]) : 2;
+  // ITS DRONE is kept, in the air or landed, and with it no machines to come by road; a crew's machines are not: they are sent afresh. @see build-drones
+  const drone = readDrone(b.drone);
   return {
     done: Math.max(0, b.done!), need: b.need!, delivered: Math.max(0, Math.min(b.deliveries!, b.delivered!)),
     deliveries: b.deliveries!, cost: Math.max(0, b.cost!), priority, updatedAt: b.updatedAt!,
+    ...(drone ? { drone, plant: false as const } : {}),
   };
+}
+
+/** A site's build drone, or undefined if it will not read — the site is then built by crews. */
+function readDrone(raw: unknown): Build["drone"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const d = raw as Partial<NonNullable<Build["drone"]>>;
+  const nums = [d.from?.x, d.from?.y, d.to?.x, d.to?.y, d.t, d.fly];
+  if (!nums.every((v) => typeof v === "number" && Number.isFinite(v)) || d.t! < 0 || d.fly! < 0) return undefined;
+  return { from: { x: d.from!.x, y: d.from!.y }, to: { x: d.to!.x, y: d.to!.y }, t: Math.min(d.t!, d.fly!), fly: d.fly! };
 }
 
 /**

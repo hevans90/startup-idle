@@ -12,7 +12,7 @@ import { useValuationStore } from "../state/valuation.store";
 import { useFounderStore } from "../state/founder.store";
 import { useAiSingularityStore, singularityParts } from "../state/ai-singularity.store";
 import { createAiRunner, vetoAt } from "../world/ai/ai-runner";
-import { CARETAKER_FLOODS, ROGUE_FROM, ROGUE_METER, COMPUTE_JOBS, ENGINE_RACK, asGift, natureOf, type Nature } from "./natures";
+import { CARETAKER_FLOODS, ROGUE_FROM, ROGUE_METER, COMPUTE_JOBS, ENGINE_RACK, NATURES, SWARM_TAKE_S, asGift, natureOf, type Nature } from "./natures";
 
 afterEach(() => resetAllGameStores());
 
@@ -35,6 +35,13 @@ describe("its nature", () => {
     expect(mayTake("overseer")).toBe(false);
     expect(kindsAt("overseer")!.some((k) => COMPUTE_JOBS.has(k) || k === "convert")).toBe(false);
     expect(flood()).toBe(before * CARETAKER_FLOODS[3]);
+  });
+
+  test("the Swarm's minutes are said as they are, half minutes and all", () => {
+    expect([1, 2, 3].map((l) => NATURES.swarm.costs(l))).toEqual([
+      "Marks one of your buildings to take every 8 min", "Marks one of your buildings to take every 5.5 min", "Marks one of your buildings to take every 3.5 min",
+    ]);
+    for (const l of [1, 2, 3]) expect(NATURES.swarm.costs(l)).toContain(`every ${SWARM_TAKE_S[l] / 60} min`);
   });
 
   test("the Swarm may take from the Colleague on", () => {

@@ -61,3 +61,16 @@ describe("desirability", () => {
     expect(why(desireAt(far, maps(far), 38, 4, "intern"))).toContain("long commute");
   });
 });
+
+describe("the reach of a service on the maps", () => {
+  const coffee = (g: ReturnType<typeof street>, m: ReturnType<typeof maps>) => { let far = -1; for (let x = 12; x < g.w; x++) if (why(desireAt(g, m, x, 4, "vibe_coder")).includes("coffee")) far = x; return far; };
+  test("is the reach the town counts by: further when every service reaches further, and for the ones that do", () => {
+    const g = street([["cafe", 10]]), places = placesOf(g, createNetwork(g));
+    const plain = coffee(g, desireMapsOf(g, places));
+    expect(plain).toBeGreaterThan(12);
+    expect(plain).toBeLessThan(g.w - 6);
+    expect(coffee(g, desireMapsOf(g, places, RANGE + 2))).toBe(plain + 2);
+    expect(coffee(g, desireMapsOf(g, places, RANGE, (s) => (s.def === "cafe" ? 4 : 0)))).toBe(plain + 4);
+    expect(coffee(g, desireMapsOf(g, places, RANGE, () => 0))).toBe(plain);
+  });
+});

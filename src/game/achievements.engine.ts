@@ -1,6 +1,6 @@
 import { wallRecord } from "../home/breaches";
 import { diffsRead, holdsEver, lastWon } from "../home/seals";
-import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { liveMeter } from "../state/ai-singularity.store";
 import { report } from "../state/comms.store";
 import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useGeneratorStore } from "../state/generators.store";
@@ -56,7 +56,8 @@ export function buildAchievementContext(): AchievementContext {
     employeeManagementUnlocked: unlocks.employeeManagement?.unlocked ?? false,
     purchasedUpgradeCount: useUpgradeStore.getState().unlockedUpgradeIds.length,
     managerTierTotal,
-    aiSingularity: useAiSingularityStore.getState().value,
+    // The meter as the game reads it: nought asleep, whatever the last sales carried in. @see liveMeter
+    aiSingularity: liveMeter(),
     exits: exitsMade(prestigeState.exits),
     allocatedNodes: prestigeState.allocated.length,
     totalMandateLevels,

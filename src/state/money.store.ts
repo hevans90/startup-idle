@@ -21,6 +21,9 @@ const moneyStateStorage = {
   getItem: (name: string): string | null => {
     const raw = localStorage.getItem(name);
     if (!raw) return null;
+    // (What a Decimal prints — "1234.5", "1.5e+21", "1e+400" — is JSON too, and parses as a number: the legacy
+    // shape is told by what was parsed, not by the parse failing. Read from the text: past 1e308 the number is not.)
+    let legacy: string | null = null;
     try {
       const parsed: unknown = JSON.parse(raw);
       if (
@@ -30,20 +33,23 @@ const moneyStateStorage = {
       ) {
         return raw;
       }
+      if (typeof parsed === "number") legacy = raw;
+      else if (typeof parsed === "string") legacy = parsed;
     } catch {
-      const d = new Decimal(raw);
-      return JSON.stringify({
-        state: {
-          money: {
-            type: "decimal",
-            mantissa: d.mantissa,
-            exponent: d.exponent,
-          },
-        },
-        version: 0,
-      });
+      legacy = raw;
     }
-    return raw;
+    if (legacy === null) return raw;
+    const d = new Decimal(legacy);
+    return JSON.stringify({
+      state: {
+        money: {
+          type: "decimal",
+          mantissa: d.mantissa,
+          exponent: d.exponent,
+        },
+      },
+      version: 0,
+    });
   },
   setItem: (name: string, value: string) => localStorage.setItem(name, value),
   removeItem: (name: string) => localStorage.removeItem(name),

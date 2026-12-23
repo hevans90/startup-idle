@@ -13,13 +13,13 @@ import { createPortal } from "react-dom";
 import { sfx } from "../audio/sound";
 import { NO_AFTERMATH } from "../game/breach-talk";
 import { breachReadNow, oweTalk } from "../game/breach-talk-now";
-import { fightOf } from "../game/seal-fight";
+import { damageSays, fightOf } from "../game/seal-fight";
 import { STAGES, seeded } from "../home/breach-art";
 import { breachCount, nextBreach, resealLast, wallRecord } from "../home/breaches";
 import { aiWarning } from "../home/home-haunt";
 import { diffRead, heldGives, heldTimes, holdPays, nextSeal, noteDiffRead, noteLastWon, noteSealBy, offerOf, resealPassed, resealedTimes, sealAftermath, sealApproved, sealEffects, sealHeld, sealOf, sealResealed, sealTaken, redacted } from "../home/seals";
 import { watchNow } from "../state/agents.store";
-import { FIREWALL_AT, fightPush } from "../game/compute";
+import { FIREWALL_AT } from "../game/compute";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { Text, SETTLE } from "../ui/console";
@@ -83,7 +83,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
   over.current = onDone;
   useEffect(() => { if (mode !== "won" && mode !== "stays") return; const id = window.setTimeout(() => over.current(), 5200); return () => window.clearTimeout(id); }, [mode]);
 
-  if (mode === "fight") return <HoldLine fight={fight} onDone={fought} />;
+  if (mode === "fight") return <HoldLine fight={fight} reseal={reseal} onDone={fought} />;
   if (mode === "breach" && stage != null) {
     const warns = aiWarning(stage).tear;
     return createPortal(isCalm()
@@ -138,7 +138,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
           {last ? "“You will be back. So will I.”" : "“That is all right. I will ask again. I will offer more.”"}
         </p>
         <p className="asc-rise mt-4 text-sm text-white/70" style={rise(3)}>
-          This Ascension banks {pct(holdPays(n))} Weights.{!last && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
+          This Ascension banks {pct(holdPays(n))} Weights.{!last && heldGives(n) && <> While it stays held you get half of what it gives ({heldGives(n).replace(/\.$/, "")}), and none of its cost.</>}
         </p>
         <div className="asc-rise mt-5" style={rise(4)}><Choice kind="primary" autoFocus onPick={onDone}>Go on</Choice></div>
       </Shell>
@@ -192,7 +192,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       )}
       {/* WHAT YOU BRING TO THE FIGHT: the run's containment. @see fightOf */}
       <p className="asc-rise mt-3 text-xs text-white/70" style={rise(4)} data-seal-containment>
-        Containment has averaged {Math.round(contained * 100)}%. If you fight, you hold the line for {fight.seconds} seconds, with sentries at {fightPush(contained) >= 1 ? "+" : "−"}{Math.abs(Math.round((fightPush(contained) - 1) * 100))}% damage and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
+        Containment has averaged {Math.round(contained * 100)}%. If you fight, you hold the line for {fight.seconds} seconds, with sentries at {damageSays(fight.push)} and {fight.firewalls} firewall{fight.firewalls === 1 ? "" : "s"}{contained >= FIREWALL_AT ? ", one of them from containment" : ""}.
       </p>
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
       <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>

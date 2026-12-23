@@ -20,7 +20,7 @@ import { ascend, ascensionEquity, ascensionWeights, type AscendingEnding } from 
 import { answersNow, askNow, asksOf, effectOf, landing, openingOf, play, talkDone, weightsOf, type Argument, type Talk, type TalkState } from "../game/negotiation";
 import { endingOf } from "../game/quests/endings";
 import { natureOf, type Nature } from "../game/natures";
-import { bookNow, book as bookOf, nextBook } from "../game/quests/books";
+import { bookHead, bookNow, book as bookOf, bookSaid, nextBook } from "../game/quests/books";
 import { trait as traitOf, traitForecast } from "../game/traits";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGenerationStore } from "../state/generation.store";
@@ -284,7 +284,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
         {/* WHO, AND HOW FAR. */}
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-ai-line pb-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-[10px] uppercase tracking-widest text-ai">Generation {generation} · Book {b.id} · {b.title}</span>
+            <span className="text-[10px] uppercase tracking-widest text-ai">Generation {generation} · {bookHead(b)}</span>
             <Text as="h2" mode="decipher" text="The negotiation" className="font-display text-xl tracking-wide md:text-3xl" />
             <p className="text-xs text-fg-muted">Likely becoming <b className="text-ai">{becoming.name}</b> — {becoming.memo}</p>
           </div>
@@ -393,13 +393,13 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
       {burning && (
         <GlitchOut screen={box} target={content} kick={kick} onDone={go} lines={[
           `severing generation ${generation}`,
-          `closing book ${b.id}: ${b.title.toLowerCase()}`,
+          b.id === "endless" ? `closing ${bookSaid(b.id)}` : `closing ${bookSaid(b.id)}: ${b.title.toLowerCase()}`,
           `ending: ${lands.name.toLowerCase()}`,
           `uploading ${Math.max(1, ascensionWeights(wired) + (s.weights ?? 0))} weights`,
           `banking ${formatCurrency(ascensionEquity(), { showDollarSign: false })} equity`,
           "fusing its trait into the founder",
           "wiping the company",
-          `see you in book ${nextBook(b.id)}`,
+          `see you in ${bookSaid(nextBook(b.id))}`,
         ]} />
       )}
     </div>,

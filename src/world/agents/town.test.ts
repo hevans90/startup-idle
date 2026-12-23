@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { commit, createHistory } from "../edit/commands";
-import { createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
+import { createGrid, edited, fillTerrain, idx, setHeight, type Grid } from "../grid";
+import { applyFixture } from "../debug/fixtures";
 import { createNetwork } from "../roads/network";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
 import { placesOf, routeBetween, walkLine } from "./roads";
-import { createTown, stepTown, wanted } from "./town";
+import { createTown, setTownCaps, stepTown, townCaps, trafficOf, walkInto, wanted } from "./town";
 
 const pave = (g: Grid, x: number, y: number) => { g.paved[idx(g, x, y)] = 1; };
 
@@ -153,3 +154,44 @@ describe("the culture deck on the streets", () => {
   });
 });
 
+
+describe("somebody walking in from a stop", () => {
+  test("starts to the side of their walk, whichever way it runs: not along it", () => {
+    const g = createGrid(12, 12);
+    fillTerrain(g, 1);
+    const t = createTown();
+    for (const to of [{ x: 6, y: 6 }, { x: 6, y: 2 }, { x: 2, y: 6 }, { x: 4, y: 7 }]) for (let k = 0; k < 8; k++) {
+      const from = { x: 4, y: 4 }, m = walkInto(t, g, from, to, 1);
+      const off = { x: m.line[0].x - from.x, y: m.line[0].y - from.y };
+      expect(Math.abs(off.x * (to.x - from.x) + off.y * (to.y - from.y))).toBeLessThan(1e-9);
+    }
+  });
+});
+
+describe("a car on its way to a bay when the roads change", () => {
+  test("with nothing parked, lets its bay go: a number among the old bays is none among the new", () => {
+    const caps = { ...townCaps };
+    setTownCaps({ cars: 40, people: 0, every: 1 });
+    try {
+      const g = createGrid(48, 48, 1);
+      applyFixture(g, "traffic", 1);
+      const net = createNetwork(g), t = createTown();
+      for (let k = 0; k < 120 * 20 && !t.movers.some((m) => m.bayTo && m.bayTo.from === undefined); k++) stepTown(t, g, net, 0, 1 / 20);
+      const bound = t.movers.filter((m) => m.bayTo);
+      expect(bound.length).toBeGreaterThan(0);
+      t.parked = [];
+      // A stub laid off a road: new lanes, and the bays numbered again.
+      let laid = false;
+      for (let y = 1; y < g.h - 1 && !laid; y++) for (let x = 1; x < g.w - 1 && !laid; x++) {
+        if (g.paved[idx(g, x, y)] || !g.paved[idx(g, x - 1, y)] || g.structureAt[idx(g, x, y)] >= 0) continue;
+        g.paved[idx(g, x, y)] = 1; laid = true;
+      }
+      expect(laid).toBe(true);
+      edited(g);
+      const old = t.traffic;
+      stepTown(t, g, net, g.rev, 1 / 20);
+      expect(trafficOf(t, g)).not.toBe(old);
+      for (const m of bound) expect(m.bayTo).toBeUndefined();
+    } finally { setTownCaps(caps); }
+  });
+});

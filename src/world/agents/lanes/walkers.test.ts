@@ -10,6 +10,7 @@ import { createNetwork } from "../../roads/network";
 import { halfLength } from "../cars/fleet";
 import { createTown, setTownCaps, stepTown, townCaps, trafficOf, type Mover } from "../town";
 import { walkOn } from "./drive";
+import { walkBetween } from "./walk";
 import { crossroads } from "./traffic.test-kit";
 import { createGrid, type Grid } from "../../grid";
 
@@ -156,5 +157,26 @@ describe("those who have stopped by a crossing hold nobody up", () => {
   });
   test("a cleaner at their work", () => {
     expect(stood((m) => { m.s = 0; m.job = { site: 1, role: "cleaning" }; })).toBeLessThan(25);
+  });
+});
+
+describe("a walk to or from the map's edge", () => {
+  test("starts and ends at the kerb corner it goes along from: never straight over the road at the rim", () => {
+    const g = createGrid(48, 48, 1);
+    applyFixture(g, "traffic", 1);
+    const net = createNetwork(g), t = createTown();
+    stepTown(t, g, net, 0, 1 / 20);
+    const G = trafficOf(t, g).G;
+    const gates = t.places.filter((p) => p.kind === "gateway"), doors = t.places.filter((p) => p.kind === "door");
+    let walks = 0, over = 0;
+    const leg = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(b.x - a.x, b.y - a.y);
+    for (const gate of gates) for (const door of doors) {
+      const inward = walkBetween(G, g, gate, door), out = walkBetween(G, g, door, gate);
+      // (The gateway's own leg, from one kerb corner of the rim cell to the other, is no crossing of the walk's.)
+      if (inward) { walks++; if (leg(inward.pts[0], inward.pts[1]) > 0.5) over++; }
+      if (out) { walks++; const n = out.pts.length; if (leg(out.pts[n - 2], out.pts[n - 1]) > 0.5) over++; }
+    }
+    expect(walks).toBeGreaterThan(100);
+    expect(over).toBe(0);
   });
 });

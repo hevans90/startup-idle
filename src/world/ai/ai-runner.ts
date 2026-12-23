@@ -30,6 +30,8 @@ import { useGenerationStore } from "../../state/generation.store";
 import { accrueWallet, creditWallet, priceOfAi, spendWallet, walletCovers } from "./wallet";
 import { skillOf } from "../../state/training.store";
 import { DRONES_FASTER } from "../../game/training";
+import { keystone } from "../../game/machine";
+import { aiFocus, focusWeight } from "./focus";
 
 /** Drones aloft at once; tiles a second a drone flies; seconds it scans before the job is done. */
 export const MAX_DRONES = 6;
@@ -158,7 +160,10 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   // still what it was, and a drone is free. @see announce
   for (const p of [...r.pending]) {
     // ITS STAGE FALLEN, a shutdown or the Data Centre gone: what it may no longer take, put aside. @see mayTake
-    if (!mayTake(ai.stage)) { r.pending = r.pending.filter((x) => x !== p); r.said.push("I have put that one aside."); continue; }
+    // And its focus changed to one that takes no such thing, or the air gap closed, the same. @see takeoverCandidate
+    if (!mayTake(ai.stage) || keystone("airgap") || focusWeight(aiFocus(), p.action.into === "gpu-farm" ? "repurpose" : "convert") <= 0) {
+      r.pending = r.pending.filter((x) => x !== p); r.said.push("I have put that one aside."); continue;
+    }
     if (now < p.until || r.jobs.length >= MAX_DRONES) continue;
     r.pending = r.pending.filter((x) => x !== p);
     const id = structureAt(g, p.action.at.x, p.action.at.y);
@@ -178,7 +183,9 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   r.lastAt = now;
   if (r.clock < interval || r.jobs.length >= MAX_DRONES) return did;
   r.clock = 0;
-  const a = chooseAction(g, ai.stage, rand, (x) => walletCovers(g, x) && reserved(g, x) && !(x.kind === "convert" && pendingAt(r, x.at)) && !(isLattice(x) && r.jobs.some((j) => isLattice(j.action))));
+  // A building already marked, or with its drone on the way, is not marked again — nor saved for: the next kind is drawn. @see claimed
+  const a = chooseAction(g, ai.stage, rand, (x) => walletCovers(g, x) && reserved(g, x) && !(isLattice(x) && r.jobs.some((j) => isLattice(j.action))),
+    (x) => x.kind === "convert" && claimed(r, x.at));
   if (!a) return did;
   // A TAKEOVER is announced first, and done a minute later. @see WARN_MS
   if (a.kind === "convert") { announce(r, g, a, now); return did; }
@@ -215,15 +222,16 @@ function stepSwarm(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number, ran
   if (sw.take >= (rogue ? ROGUE_TAKE_S : SWARM_TAKE_S[l])) {
     sw.take = 0;
     const a = takeoverCandidate(g, ai.stage, rand);
-    if (a && !pendingAt(r, a.at)) announce(r, g, a, now);
+    if (a && !claimed(r, a.at)) announce(r, g, a, now);
   }
 }
 
 /**
  * TIME AWAY: the jobs it would have done since `since`, done now, up to
  * `CATCH_UP`, and what they were. Its pace is taken as it stands now.
+ * The jobs themselves are put in `did`, if given, for whoever acts on a job done. @see stepAi
  */
-export function catchUpAi(r: AiRunner, g: Grid, ai: AiNow, since: number, now: number, rand: () => number = Math.random): AiMemo[] {
+export function catchUpAi(r: AiRunner, g: Grid, ai: AiNow, since: number, now: number, rand: () => number = Math.random, did?: AiAction[]): AiMemo[] {
   const interval = INTERVAL[ai.stage];
   if (!interval || now <= since) return [];
   const seconds = aiPace(g, ai, (now - since) / 1000);
@@ -235,8 +243,9 @@ export function catchUpAi(r: AiRunner, g: Grid, ai: AiNow, since: number, now: n
   if (natureLevel("engine") > 0) return memos;
   for (let k = 0; k < n; k++) {
     // Never a takeover while away: it has to be announced, and seen. @see announce
-    const a = chooseAction(g, ai.stage, rand, (x) => x.kind !== "convert" && walletCovers(g, x));
-    if (a && done(r, a, now, g)) memos.push({ text: a.why, at: now });
+    // And a main's price kept in hand for what drinks, as on a live turn. @see reserved
+    const a = chooseAction(g, ai.stage, rand, (x) => walletCovers(g, x) && reserved(g, x), (x) => x.kind === "convert");
+    if (a && done(r, a, now, g)) { memos.push({ text: a.why, at: now }); did?.push(a); }
   }
   return memos;
 }
@@ -284,6 +293,8 @@ const isLattice = (a: AiAction) => a.kind === "place" && a.def === "lattice";
 
 /** Whether a takeover of this tile is already announced. */
 const pendingAt = (r: AiRunner, at: Cell) => r.pending.some((p) => p.action.at.x === at.x && p.action.at.y === at.y);
+/** Whether a takeover of this tile is already its own to do: announced, or its warning over and a drone on the way. */
+const claimed = (r: AiRunner, at: Cell) => pendingAt(r, at) || r.jobs.some((j) => j.action.kind === "convert" && j.action.at.x === at.x && j.action.at.y === at.y);
 
 /**
  * ANNOUNCE A TAKEOVER: the building it means to take named in a memo, and
@@ -324,7 +335,7 @@ export function droneAt(job: DroneJob): { x: number; y: number; scanning: boolea
 export function refuseTakeover(r: AiRunner, g: Grid, a: Extract<AiAction, { kind: "convert" }>, stage: Stage, rand: () => number = Math.random): void {
   useSessionStore.setState((s) => ({ aiRefused: [...(s.aiRefused ?? []), a.at] }));
   const alt = takeoverCandidate(g, stage, rand);
-  const s = alt && !pendingAt(r, alt.at) && walletCovers(g, alt) ? g.structures.get(structureAt(g, alt.at.x, alt.at.y)) : undefined;
+  const s = alt && !claimed(r, alt.at) && walletCovers(g, alt) ? g.structures.get(structureAt(g, alt.at.x, alt.at.y)) : undefined;
   useCounterStore.getState().raise(a.at, alt && s ? { at: alt.at, def: s.def, into: alt.into, why: takenSays(s) } : null);
 }
 

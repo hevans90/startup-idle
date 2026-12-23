@@ -612,7 +612,11 @@ export function take(d: Deck, offer: number, id: CardId): Deck {
   };
 }
 
-/** A REROLL: the offer's cards dealt again from its track — none of them again, while others are left. */
+/**
+ * A REROLL: the offer's cards dealt again from its track — none of them again,
+ * while others are left: with too few others, every one of those and the rest
+ * from its own; with no others, nothing is dealt and the deck comes back as it was.
+ */
 export function reroll(d: Deck, offer: number, employs: ReadonlySet<GeneratorId>, rng: () => number = Math.random, ascended = false): Deck {
   const o = d.offers[offer];
   if (!o) return d;
@@ -620,7 +624,9 @@ export function reroll(d: Deck, offer: number, employs: ReadonlySet<GeneratorId>
   // (A policy offer from the AI's own cards again, not from the track it is filed under. @see policyDeal)
   const pool = o.policy ? policyPool(without, employs) : poolFor(without, o.track, employs, ascended);
   const fresh = pool.filter((id) => !o.cards.includes(id));
-  const cards = draw(fresh.length >= OFFER_SIZE ? fresh : pool, OFFER_SIZE, rng);
+  if (!fresh.length) return d;
+  const mine = draw(fresh, OFFER_SIZE, rng);
+  const cards = [...mine, ...draw(pool.filter((id) => o.cards.includes(id)), OFFER_SIZE - mine.length, rng)];
   const offers = [...d.offers];
   offers[offer] = { ...o, cards, rerolls: o.rerolls + 1 };
   return { ...d, offers };

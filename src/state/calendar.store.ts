@@ -33,6 +33,8 @@ type CalendarState = {
   catchUp: (lastSeen: number, creditedMs: number, wall?: number) => void;
   /** Set the year outright: a fixture, a screenshot. */
   setYear: (t: number, wall?: number) => void;
+  /** A NEW GAME: the first year, from its start, and running — unless a year is asked for in the address. */
+  reset: (wall?: number) => void;
 };
 
 /** `?year=0.6` holds the calendar there, for a look at a season. */
@@ -62,6 +64,7 @@ export const useCalendarStore = create<CalendarState>()(
         set({ t0: t0 + (Math.max(0, lastSeen - at) + Math.max(0, creditedMs)) / (YEAR_SECONDS * 1000), at: wall });
       },
       setYear: (t, wall = Date.now()) => set((s) => ({ t0: t, at: s.at === null ? null : wall })),
+      reset: (wall = Date.now()) => set(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null, paused: false } : { t0: 0, at: wall, paused: false }),
     }),
     {
       name: "calendar",

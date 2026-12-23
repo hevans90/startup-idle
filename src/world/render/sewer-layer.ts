@@ -274,7 +274,13 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
   let ghosted: SewerPlan | null = null;
   let was = { rev: -1, scale: 0, grid: null as Grid | null };
   let shown = false;
-  let last: { sewer: Uint8Array; fit: Uint8Array; height: Int8Array } | null = null;
+  let last: { sewer: Uint8Array; fit: Uint8Array; height: Int8Array; risers: number[] } | null = null;
+  /** The inlets with a processor's port to rise into: one without has a headwall, and comes to the surface. @see riserPort */
+  const risersOf = (g: Grid) => {
+    const out: number[] = [];
+    for (let i = 0; i < g.sewerFit.length; i++) if (g.sewerFit[i] === SEWER_FIT.inlet && riserPort(g, i % g.w, (i / g.w) | 0)) out.push(i);
+    return out;
+  };
   const equal = (a: ArrayLike<number>, b: ArrayLike<number>) => {
     if (a.length !== b.length) return false;
     for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
@@ -455,12 +461,14 @@ export function createSewerLayer(bands: BandLayer): SewerLayer {
       // A NETWORK'S COLOUR, CHANGED IN PLACE: its own vertices written again, nothing made or taken away. @see recolour
       if (key !== troubled) { troubled = key; repaint(); }
       // What it draws from: the sewers and the ground under them. A building
-      // put up moves the map's revision on, and changes neither.
+      // put up moves the map's revision on, and changes neither — but for a
+      // processor at an inlet, built or taken down: a headwall goes or comes.
       if (was.grid !== g || was.rev !== g.rev || was.scale !== scale) {
-        const same = was.grid === g && was.scale === scale && last && equal(last.sewer, g.sewer) && equal(last.fit, g.sewerFit) && equal(last.height, g.height);
+        const risers = risersOf(g);
+        const same = was.grid === g && was.scale === scale && last && equal(last.sewer, g.sewer) && equal(last.fit, g.sewerFit) && equal(last.height, g.height) && equal(last.risers, risers);
         was = { grid: g, rev: g.rev, scale };
         if (!same) {
-          last = { sewer: g.sewer.slice(), fit: g.sewerFit.slice(), height: g.height.slice() };
+          last = { sewer: g.sewer.slice(), fit: g.sewerFit.slice(), height: g.height.slice(), risers };
           draw(g, solveSewers(g), scale);
         }
       }

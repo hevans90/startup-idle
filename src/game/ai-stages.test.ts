@@ -74,4 +74,39 @@ describe("the status line", () => {
     expect(n.minutes).toBeGreaterThan(0);
     expect(meterMovers()[0]).toMatch(/^10 agents at work and training/);
   });
+
+  test("with Hard Takeoff the next stage is the Overseer, set against the Colleague it was", () => {
+    useGenerationStore.setState({ machine: ["machine_k_takeoff"] });
+    useAiSingularityStore.setState({ value: 45 });
+    const n = nextStage()!;
+    expect([n.stage, n.from]).toEqual(["overseer", 60]);
+    const { brings, takes } = stageChanges("overseer");
+    expect(brings).toContain(`A job every ${INTERVAL.overseer} s with every agent powered up`);
+    // What the Manager's tier would have brought comes with it.
+    expect(brings).toContain("Hires on your behalf");
+    expect(takes).toContain("May take idle houses and offices");
+  });
+
+  test("after a sale: the floor halved by Alignment, never under the inherited start", () => {
+    const row = () => meterMovers().find((m) => m.startsWith("After a sale"));
+    useAiSingularityStore.setState({ value: 30 });
+    useGenerationStore.setState({ sales: 1 });
+    expect(row()).toBe("After a sale · 40%");
+    useGenerationStore.setState({ machine: ["machine_k_alignment"] });
+    expect(row()).toBe("After a sale · 20%");
+    useGenerationStore.setState({ machine: [], sales: 0, legacy: "merge" as never });
+    useAiSingularityStore.setState({ value: 10 });
+    expect(row()).toBe("After a sale · 40%");
+    // As the sale itself leaves it.
+    useGenerationStore.setState({ sales: 1 });
+    useAiSingularityStore.getState().reset();
+    expect(useAiSingularityStore.getState().value).toBe(40);
+  });
+
+  test("at nought with agents and none pushing, it does not say there are none", () => {
+    useAgentsStore.setState({ agents: 10, running: 0 });
+    expect(meterStatus()).toEqual({ kind: "still", text: "Still · no agents pushing" });
+    useAgentsStore.setState({ agents: 0, running: null });
+    expect(meterStatus()).toEqual({ kind: "still", text: "Still · no agents" });
+  });
 });

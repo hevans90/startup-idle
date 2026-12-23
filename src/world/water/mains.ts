@@ -292,6 +292,14 @@ type Packed = {
   drains: Map<number, number>;
   drainGranted: Float64Array;
   drainSeen: Float64Array;
+  /**
+   * The building each outlet feeds, what its tank keeps of the water, and whether it may be granted any this
+   * frame; and, once this upload is done with, the frames its answers are still waited for. @see grantOutlets, settleRetired
+   */
+  feeds: Int32Array;
+  keeps: Float64Array;
+  open: Uint8Array;
+  life?: number;
 };
 /** A map's storm drains: the tiles with a grate on a manhole. */
 function stormDrains(g: Grid): number[] {
@@ -319,8 +327,45 @@ export function stashMainsIce(g: Grid, ice: readonly (readonly [number, number])
   for (const [c, v0] of ice) { const v = iceAfter(v0, temps, dt, PIPE_FREEZE, PIPE_THAW, Infinity, 1); if (v > 0) out.set(c, v); }
   if (out.size) iceStashed.set(g, { ice: out, byTile });
 }
-const solvedFor = new WeakMap<Grid, { rev: number; nets: Map<number, Solved>; packed?: Packed | null; where?: Where; grates?: number }>();
+type SolvedEntry = {
+  rev: number; nets: Map<number, Solved>; packed?: Packed | null; where?: Where; grates?: number;
+  /** Uploads done with, whose last answers are still on their way; and what those say went down each storm drain, by tile — taken and fouling — till its sewer is told. @see settleRetired */
+  retired?: Packed[];
+  owed?: Map<number, [number, number]>;
+};
+const solvedFor = new WeakMap<Grid, SolvedEntry>();
 let packs = 0;
+/** Frames an upload done with is still listened for: more than an answer takes to come back. */
+const RETIRED_FRAMES = 12;
+/**
+ * AN UPLOAD DONE WITH — the map edited, or a main's ice changed — still has answers on their way back: what the
+ * device delivered and took down the drains in its last frames, which has left the lake and the street. It is
+ * counted here against that upload's own tallies, for a few frames after: into the tanks its outlets fed, and
+ * owed to its drains' sewers. @see stormOnDevice
+ */
+function settleRetired(entry: SolvedEntry, port: PipePort | null | undefined) {
+  if (!entry.retired?.length) return;
+  entry.retired = entry.retired.filter((p) => p.port === port && (p.life = (p.life ?? RETIRED_FRAMES) - 1) >= 0);
+  const back = port?.latest() ?? null;
+  if (!back) return;
+  for (const p of entry.retired) {
+    if (back[0] !== p.gen) continue;
+    for (let j = 0; j < p.seen.length; j++) {
+      const at = p.off.delivered - p.off.dyn + 2 * j, seen = back[at] + back[at + 1], more = seen - p.seen[j];
+      if (!(more > 0)) continue;
+      if (p.feeds[j] >= 0) fillTank(p.feeds[j], more * p.keeps[j]);
+      p.seen[j] = seen;
+    }
+    for (const [cell, d] of p.drains) {
+      const at = p.off.taken - p.off.dyn + DRAIN_DYN * d;
+      const seen = back[at] + back[at + 1], foul = back[at + 2] + back[at + 3], more = seen - p.drainSeen[2 * d];
+      if (!(more > 0)) continue;
+      const owed = (entry.owed ??= new Map()).get(cell) ?? [0, 0];
+      entry.owed.set(cell, [owed[0] + more, owed[1] + Math.max(0, foul - p.drainSeen[2 * d + 1])]);
+      p.drainSeen[2 * d] = seen; p.drainSeen[2 * d + 1] = foul;
+    }
+  }
+}
 
 /**
  * Every water network's model, by the cell it starts at: kept till the map
@@ -385,7 +430,9 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
   }
   const mid = Math.floor(COLUMNS_PER_TILE / 2);
   for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v);
-  solvedFor.set(g, { rev: g.rev, nets });
+  // (The upload the old map had is done with: its last answers are still counted. @see settleRetired)
+  const retired = was?.packed ? [...(was.retired ?? []), was.packed] : was?.retired;
+  solvedFor.set(g, { rev: g.rev, nets, retired, owed: was?.owed });
   return nets;
 }
 
@@ -451,6 +498,7 @@ function packMains(g: Grid, field: WaterField, nets: Map<number, Solved>, port: 
   return {
     port, gen, at, off, granted: new Float64Array(O), seen: new Float64Array(O), frame: new Float32Array(I + OUTLET_FRAME * O + DRAIN_FRAME * D), intakes: I, shown: new Map(),
     drains: new Map(grates.map((cell, d) => [cell, d])), drainGranted: new Float64Array(D), drainSeen: new Float64Array(2 * D),
+    feeds: new Int32Array(O).fill(-1), keeps: new Float64Array(O), open: new Uint8Array(O),
   };
 }
 
@@ -488,15 +536,10 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
       if (more > 0) arrived += more;
       p.seen[j] = seen;
     }
-    // GRANT what its tank has room for that is not already on its way: never more than fits.
-    const room = outs[k].building >= 0 && !burst && kept > 0 ? tankRoom(outs[k].building) / kept : 0;
-    const coming = p.granted[j] - p.seen[j];
-    if (room > coming) p.granted[j] += room - coming;
-    // Its words in the frame's block, after every intake's.
-    const f = p.intakes + OUTLET_FRAME * j;
-    p.frame[f] = fed[k] && !burst ? 1 : 0;
-    p.frame[f + 1] = Math.floor(p.granted[j]);
-    p.frame[f + 2] = p.granted[j] - Math.floor(p.granted[j]);
+    // What it may be granted is said once every network's arrivals are in the tanks. @see grantOutlets
+    p.feeds[j] = outs[k].building; p.keeps[j] = kept; p.open[j] = outs[k].building >= 0 && !burst && kept > 0 ? 1 : 0;
+    // Its word in the frame's block, after every intake's; its grant's two follow it.
+    p.frame[p.intakes + OUTLET_FRAME * j] = fed[k] && !burst ? 1 : 0;
   });
   m.intakes.forEach((_, k) => { p.frame[place.i + k] = pumping ? 1 : 0; });
   if (burst) {
@@ -525,6 +568,25 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
 }
 
 /**
+ * THE GRANTS, an outlet at a time: what its tank has room for that is not already on its way, never more than
+ * fits — its share of that room, where more outlets than one feed the tank, on one network or several — and what
+ * was granted is taken back when the room has gone, the tank filled from elsewhere. (The device lets out nothing
+ * past its grant, so a smaller one is safe.) After every network has put what arrived in its tanks: a grant
+ * reckoned before another outlet's water was in would be too much by that.
+ */
+function grantOutlets(p: Packed) {
+  const sharers = new Map<number, number>();
+  for (let j = 0; j < p.granted.length; j++) if (p.open[j]) sharers.set(p.feeds[j], (sharers.get(p.feeds[j]) ?? 0) + 1);
+  for (let j = 0; j < p.granted.length; j++) {
+    const room = p.open[j] ? tankRoom(p.feeds[j]) / p.keeps[j] / sharers.get(p.feeds[j])! : 0;
+    p.granted[j] = p.seen[j] + room;
+    const f = p.intakes + OUTLET_FRAME * j;
+    p.frame[f + 1] = Math.floor(p.granted[j]);
+    p.frame[f + 2] = p.granted[j] - Math.floor(p.granted[j]);
+  }
+}
+
+/**
  * A STORM DRAIN ON THE DEVICE: told how much room its sewer has — a depth
  * over its tile — it answers what has gone down it since it was last asked,
  * and how much of that was slop. The water is taken over there, from the
@@ -534,20 +596,22 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
  * host drains it itself. @see fluid/gpu/pipes, stepSewers
  */
 export function stormOnDevice(g: Grid, cell: number, room: number): { depth: number; strength: number } | null {
-  const p = solvedFor.get(g)?.packed, d = p?.drains.get(cell);
-  if (!p || d === undefined) return null;
+  const entry = solvedFor.get(g), p = entry?.packed, d = p?.drains.get(cell);
   const columns = COLUMNS_PER_TILE * COLUMNS_PER_TILE;
+  // What an upload since done with took down this drain in its last frames. @see settleRetired
+  const late = entry?.owed?.get(cell);
+  if (late) entry!.owed!.delete(cell);
+  if (!p || d === undefined) return late ? { depth: late[0] / columns, strength: Math.min(1, late[1] / late[0]) } : null;
   const back = p.port.latest(), fresh = back !== null && back[0] === p.gen ? back : null;
-  let more = 0, fouling = 0;
+  let more = late?.[0] ?? 0, fouling = late?.[1] ?? 0;
   if (fresh) {
     const at = p.off.taken - p.off.dyn + DRAIN_DYN * d;
     const seen = fresh[at] + fresh[at + 1], foul = fresh[at + 2] + fresh[at + 3];
-    more = Math.max(0, seen - p.drainSeen[2 * d]); fouling = Math.max(0, foul - p.drainSeen[2 * d + 1]);
+    more += Math.max(0, seen - p.drainSeen[2 * d]); fouling += Math.max(0, foul - p.drainSeen[2 * d + 1]);
     p.drainSeen[2 * d] = seen; p.drainSeen[2 * d + 1] = foul;
   }
-  // GRANT what there is room for that is not already on its way.
-  const coming = p.drainGranted[d] - p.drainSeen[2 * d], want = Math.max(0, room * columns - more);
-  if (want > coming) p.drainGranted[d] += want - coming;
+  // GRANT what there is room for that is not already on its way; and take back what there is room for no longer.
+  p.drainGranted[d] = p.drainSeen[2 * d] + Math.max(0, room * columns - more);
   const f = p.intakes + OUTLET_FRAME * p.granted.length + DRAIN_FRAME * d;
   p.frame[f] = Math.floor(p.drainGranted[d]);
   p.frame[f + 1] = p.drainGranted[d] - Math.floor(p.drainGranted[d]);
@@ -787,6 +851,8 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
   const flows = solvedNets(g, field);
   // ON THE DEVICE, while it owns the water: packed for it when the map, or the device, is new. @see packMains
   const entry = solvedFor.get(g)!, port = field.columns.pipes;
+  // (Before it is packed again: an upload replaces what the port last had back.)
+  settleRetired(entry, port);
   if (!port) entry.packed = null;
   else if (!entry.packed || entry.packed.port !== port) entry.packed = flows.size || (entry.grates ??= stormDrains(g).length) ? packMains(g, field, flows, port) : null;
   const packed = entry.packed ?? null;
@@ -819,8 +885,9 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
     }
   }
   // THE FRAME, to the device: what each outlet may be given and whether each pump runs. Its pass runs once for it.
+  if (packed) grantOutlets(packed);
   if (packed && dt > 0) packed.port.frame(packed.frame, dt);
-  if (repack) entry.packed = null;
+  if (repack && entry.packed) { (entry.retired ??= []).push(entry.packed); entry.packed = null; }
   reports = out;
   reportOf = of;
   reportGrid = g;

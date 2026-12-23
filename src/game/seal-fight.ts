@@ -28,6 +28,12 @@ export const HELD_FASTER = 0.06, BUDGET = { first: 32, perHold: 1, least: 28, la
 /** The share of its marks that are feints; and the lanes where it is on every machine. */
 export const FEINTS = 1 / 3, MANY_LANES = 7;
 
+/** A sentry's damage in a fight, as it is told: against what it is with nothing changed. @see Fight.push */
+export function damageSays(push: number): string {
+  const by = Math.round((push - 1) * 100);
+  return by === 0 ? "their usual damage" : `${by > 0 ? "+" : "−"}${Math.abs(by)}% damage`;
+}
+
 /**
  * The fight for a seal. `containment`, nought to one, is what the run brings to it: the agents on oversight
  * built it, and it is a sentry that hits harder and, high enough, a firewall. Not given, it changes nothing.

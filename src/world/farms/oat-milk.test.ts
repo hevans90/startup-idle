@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { CAFE_BOOST, CAFE_REACH, deskPerks } from "../agents/desk-perks";
 import { createGrid, type Grid, type Structure } from "../grid";
-import { CAFE_HOLDS, OAT_BOOST, OAT_REACH, SILO_CAP, UNIT_SECONDS, cafeStock, dairy, delivered, harvestMilk, newDairy, pickCafe, useStock } from "./oat-milk";
+import { CAFE_HOLDS, OAT_BOOST, OAT_REACH, SILO_CAP, UNIT_SECONDS, cafeStock, dairy, dairyOf, delivered, harvestMilk, newDairy, pickCafe, useStock } from "./oat-milk";
 
 /** OAT MILK: a unit a field into the silo, a van a unit, a café's stock used a season at a time. @see oat-milk */
 const noLead = { of: new Map(), leads: new Map() };
@@ -36,6 +36,21 @@ describe("deliveries", () => {
     useStock(D, g, 2 * UNIT_SECONDS);
     expect(cafeStock(D, 5)).toBe(0);
     expect(D.stock.has(5)).toBe(false);
+  });
+
+  test("a farm's label counts the cafés its own vans stocked, not every one on the map", () => {
+    const g = createGrid(8, 8), D = newDairy();
+    for (const id of [5, 6, 7]) add(g, { id, def: "cafe", x: id, y: 1, w: 1, h: 1 });
+    delivered(D, 5, 1); delivered(D, 6, 1); delivered(D, 7, 1); delivered(D, 7, 2);
+    expect(dairyOf(D, g, 1)).toMatchObject({ stocked: 3, low: 0 });
+    expect(dairyOf(D, g, 2)).toMatchObject({ stocked: 1, low: 0 });
+    // A farm that reaches none of them: none.
+    expect(dairyOf(D, g, 3).stocked).toBe(0);
+    // Run out, and stocked again by another: the first farm's no longer.
+    useStock(D, g, 3 * UNIT_SECONDS);
+    delivered(D, 5, 2);
+    expect(dairyOf(D, g, 1).stocked).toBe(0);
+    expect(dairyOf(D, g, 2)).toMatchObject({ stocked: 1, low: 0 });
   });
 });
 

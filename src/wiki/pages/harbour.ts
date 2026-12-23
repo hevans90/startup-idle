@@ -24,7 +24,7 @@ import { FARM_REACH } from "../../world/vegetation/fields";
 import { CAFE_HOLDS, OAT_BOOST, OAT_REACH, SILO_CAP, UNIT_SECONDS, VANS_A_FARM } from "../../world/farms/oat-milk";
 import { CAFE_BOOST, CAFE_REACH } from "../../world/agents/desk-perks";
 import { FRESH_AT, FRESH_REACH, MOOD } from "../../world/agents/mood-rules";
-import { DAYS_PER_SEASON, YEAR_SECONDS } from "../../world/calendar";
+import { YEAR_SECONDS, dayOf } from "../../world/calendar";
 import { COMPOST_MOST, PROCESS_RATE } from "../../game/processors";
 import { AGRITECH_PAY, DRONE_HARVEST, harvestPay } from "../../game/vegetation-cost";
 import { FARM_STEP, buildCost, callsAMinute, dredgeCost, portCallFee, upgradeCost } from "../../game/build-cost";
@@ -179,7 +179,7 @@ export const HARBOUR_PAGES: Page[] = [
         { p: `Each field is harvested once a year in its crop's season. A year is **${secs(YEAR_SECONDS)}**; with [[seasons]] off, harvests still come every quarter.` },
         { table: { head: ["Season", "Crops", "Harvest"], rows: SEASON_NAMES.map((name, s) => [
           `**${name}**`, and(CROPS.filter((c) => seasonOf(c) === s).map((c) => c.charAt(0).toUpperCase() + c.slice(1))),
-          `day ${Math.round(HARVEST_AT[s] * 4 * DAYS_PER_SEASON)} (${secs(HARVEST_AT[s] * YEAR_SECONDS)} in)`,
+          `day ${dayOf(HARVEST_AT[s])} (${secs(HARVEST_AT[s] * YEAR_SECONDS)} in)`,
         ]) } },
         { h: "Harvest" },
         { p: "Each tended, dry field pays a couple of seconds of income. The bonuses multiply; a farm pays for itself in a year or two." },

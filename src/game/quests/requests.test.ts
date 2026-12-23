@@ -38,6 +38,12 @@ describe("the requests", () => {
     }
   });
 
+  test("an option that says nothing changes has no effect but what it is remembered by", () => {
+    for (const r of REQUESTS) for (const o of r.options) {
+      if (o.says === "Nothing changes.") expect(o.effects.filter((e: Effect) => e.kind !== "flag")).toEqual([]);
+    }
+  });
+
   test("a lasting effect runs out on the arc's clock, and says for how long", () => {
     useQuestStore.setState({ offer: { kind: "request", id: "leak", waited: 0 } });
     q().choose(1);

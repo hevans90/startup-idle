@@ -139,3 +139,12 @@ describe("hired and not here yet", () => {
     expect([...g.structures.values()].map((s) => s.residents)).toEqual([2, 1, 0]);
   });
 });
+
+describe("why they wait", () => {
+  test("with the only home with room still being built, there is no lot: not no road", () => {
+    const g = street("kit:intern.t0", [4]);
+    for (const s of g.structures.values()) s.build = { done: 0, need: 1, delivered: 0, deliveries: 1, cost: 0, priority: 2, updatedAt: 0 };
+    const { a } = run(g, { intern: 1 }, 2);
+    expect(a.status.intern?.blocked).toBe("no-lot");
+  });
+});

@@ -30,10 +30,10 @@ export function RoadCard() {
     return (
       <div className={CARD}>
         <p className="flex justify-between gap-4 tabular-nums" title="Paid a load at a time as each is sent, not now">
-          <b>Road · {tiles} tiles{bridge ? ` · ${bridge} bridge` : ""}</b><span>{formatCurrency(roadCost(tiles).toNumber())}</span>
+          <b>Road · {tiles} tile{tiles === 1 ? "" : "s"}{bridge ? ` · ${bridge} bridge` : ""}</b><span>{formatCurrency(roadCost(tiles).toNumber())}</span>
         </p>
         <p className="text-fg-muted tabular-nums" title="Longer if the lorries have far to come, or the money runs short">
-          {loadsFor(tiles)} loads · about {Math.round(jobSeconds(got.job))}s
+          {loadsFor(tiles)} load{loadsFor(tiles) === 1 ? "" : "s"} · about {Math.round(jobSeconds(got.job))}s
         </p>
       </div>
     );

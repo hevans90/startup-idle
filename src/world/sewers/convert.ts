@@ -43,19 +43,28 @@ export function sewersUnderground(g: Grid): boolean {
     }
     // EACH PORT IT TOOK FROM: a manhole on the trunk beside it, and a lateral down into it.
     const ports = net.cells.filter((i) => portsAt(g, i, "slop", "out").length);
-    const laterals: [number, number][] = [];
+    const laterals: [number, number][] = [], drops: number[] = [];
     for (const p of ports) {
       const x = p % g.w, y = (p / g.w) | 0;
       const beside = SIDES.map((side) => {
         const [dx, dy] = NEIGHBOUR[side];
         return inBounds(g, x + dx, y + dy) ? { side, j: idx(g, x + dx, y + dy) } : null;
       }).filter((b): b is { side: (typeof SIDES)[number]; j: number } => !!b && isTrunk.has(b.j) && (g.main[p] & DIR[b.side]) !== 0);
-      // Beside one with no fitting, or any, or — a port on the trunk with none beside — the port's own tile.
-      const at = beside.find((b) => !g.sewerFit[b.j]) ?? beside[0];
+      // Beside one with no fitting; or — beside only where the trunk ends, at its outfall or an inlet, or a port on
+      // the trunk with none beside — the port's own tile: the trunk brought on under it, and its slop dropped
+      // straight into the manhole there. (A drop onto a tile with a fitting already would carry nothing.) @see planDrop
+      const at = beside.find((b) => !g.sewerFit[b.j]);
       if (at) {
-        if (!g.sewerFit[at.j]) g.sewerFit[at.j] = SEWER_FIT.node;
+        g.sewerFit[at.j] = SEWER_FIT.node;
         laterals.push([p, at.j]);
-      } else if (isTrunk.has(p) && !g.sewerFit[p]) g.sewerFit[p] = SEWER_FIT.node;
+        continue;
+      }
+      if (!isTrunk.has(p)) {
+        if (!beside[0]) continue;
+        g.sewer[p] |= DIR[beside[0].side] | (g.sewer[beside[0].j] & (SEWER_BORE | SEWER_AI));
+        g.sewer[beside[0].j] |= DIR[OPPOSITE[beside[0].side]];
+      }
+      if (!g.sewerFit[p]) { g.sewerFit[p] = SEWER_FIT.node; drops.push(p); }
     }
     // THE OLD MAIN COMES UP, all of it; the laterals go down.
     const ai = net.cells.some((i) => g.main[i] & MAIN_AI) ? MAIN_AI : 0;
@@ -67,6 +76,7 @@ export function sewersUnderground(g: Grid): boolean {
       g.mainEnd[p] = MAIN_END.drain;
       g.mainEnd[j] = MAIN_END.drop;
     }
+    for (const p of drops) { g.main[p] = MAIN_SEWER | ai; g.mainEnd[p] = MAIN_END.drain; }
   }
   edited(g);
   return true;

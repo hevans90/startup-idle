@@ -230,9 +230,10 @@ export function stepArrivals(
 
     // Somewhere with room, and the way in to it.
     const coming = inbound(a, who);
+    // (A house still going up is not one yet: nobody is taken to a site. @see planStops)
     const anyLot = [...g.structures.values()].some((s) => {
       const h = housedBy(s.def);
-      return h?.id === who && h.slots - residentsIn(s) - (coming.get(s.id) ?? 0) > 0;
+      return h?.id === who && !s.build && h.slots - residentsIn(s) - (coming.get(s.id) ?? 0) > 0;
     });
     if (!anyLot) { status.blocked = "no-lot"; continue; }
     // And somewhere they will LIVE: 10x devs want somewhere desirable; and
@@ -243,7 +244,7 @@ export function stepArrivals(
     const suits = (s: Structure) => served(s) && !tooUnhappy(moods.get(s.id));
     const free = (s: Structure) => {
       const h = housedBy(s.def);
-      return h?.id === who && h.slots - residentsIn(s) - (coming.get(s.id) ?? 0) > 0;
+      return h?.id === who && !s.build && h.slots - residentsIn(s) - (coming.get(s.id) ?? 0) > 0;
     };
     const lots = [...g.structures.values()].filter(free);
     if (!lots.some(served)) { status.blocked = "no-services"; continue; }

@@ -89,6 +89,62 @@ describe("auto-buy in a full town", () => {
   });
 });
 
+describe("auto-buy that cannot buy", () => {
+  let restore = () => {};
+  const rate = useGeneratorStore.getState().getAutoBuyRate;
+  afterEach(() => { restore(); useGeneratorStore.setState({ getAutoBuyRate: rate }); useGeneratorStore.getState().reset(); useMoneyStore.setState({ money: new Decimal(0) }); });
+
+  test("owes one hire at most: room found at last does not hire for the whole wait at once", () => {
+    localStorage.clear();
+    resetAllGameStores();
+    const beds = { intern: 1, vibe_coder: 0, "10x_dev": 0 } as Record<GeneratorId, number>;
+    restore = setHousingReader(() => beds);
+    const interns = () => useGeneratorStore.getState().generators.find((g) => g.id === "intern")!.amount;
+    useGeneratorStore.setState((s) => ({
+      generators: [{ ...(s.generators.find((g) => g.id === "intern") ?? GENERATOR_TYPES[0]), amount: 1 }],
+      getAutoBuyRate: (id: GeneratorId) => (id === "intern" ? 0.1 : 0),
+    }));
+    useMoneyStore.setState({ money: new Decimal(1e9) });
+    // Ten minutes with nowhere to put anybody: sixty hires' worth of the rate.
+    for (let i = 0; i < 60; i++) {
+      useGeneratorStore.setState({ globalLastTick: Date.now() - 10_000 });
+      useGeneratorStore.getState().tickGenerators();
+    }
+    expect(interns()).toBe(1);
+    expect(useGeneratorStore.getState().employeeManagement.autoBuyAcc.intern ?? 0).toBeLessThanOrEqual(1);
+
+    // Homes built: a second at one hire in ten seconds is one hire, not sixty.
+    beds.intern = 10_000;
+    useGeneratorStore.setState({ globalLastTick: Date.now() - 1000 });
+    useGeneratorStore.getState().tickGenerators();
+    expect(interns()).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("a manager's ticks, called as the game calls them", () => {
+  const now = Date.now;
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+  afterEach(() => { Date.now = now; });
+
+  test("every sixteen milliseconds counts the same ticks as the time in one go: nothing of a tick is dropped", () => {
+    const key = Object.keys(useInnovationStore.getState().managers)[0] as keyof ReturnType<typeof useInnovationStore.getState>["managers"];
+    let t = 1_700_000_000_000;
+    Date.now = () => t;
+    const run = (step: number, total: number) => {
+      const managers = { ...useInnovationStore.getState().managers };
+      managers[key] = { ...managers[key], assignment: new Decimal(1), tier: new Decimal(0), progress: new Decimal(0) };
+      useInnovationStore.setState({ managers, globalLastTick: t });
+      for (let gone = 0; gone < total; gone += step) { t += step; useInnovationStore.getState().tickManagers(); }
+      const m = useInnovationStore.getState().managers[key];
+      return m.tier.toNumber() * PROGRESS_THRESHOLD.toNumber() + m.progress.toNumber();
+    };
+    const SECONDS = 16;
+    const atOnce = run(SECONDS * 1000, SECONDS * 1000), live = run(16, SECONDS * 1000);
+    expect(atOnce).toBeGreaterThan(0);
+    expect(live).toBeCloseTo(atOnce, 6);
+  });
+});
+
 describe("companies sold", () => {
   beforeEach(() => useExitsStore.getState().clearAll());
 

@@ -4,7 +4,7 @@ import { useQuestStore } from "../state/quest.store";
 import { bookNow, chapterOf } from "./quests/books";
 import { useFounderStore } from "../state/founder.store";
 import { type GeneratorId, useGeneratorStore } from "../state/generators.store";
-import { useInnovationStore } from "../state/innovation.store";
+import { MANGER_TICK_INTERVAL, useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
 import { useSessionStore } from "../state/session.store";
 import { useCalendarStore } from "../state/calendar.store";
@@ -108,13 +108,16 @@ export function computeOfflineProgress(
   // the agents' push and a training run finished meanwhile alike. @see holdWhileAway
   // And never past the Lattice's hold unless it is charged: the map that says so is not up yet. @see awayHoldFrom
   holdWhileAway(awayHoldFrom(aiSingularity0));
+  // (What a chunk leaves over of a manager's tick goes into the next chunk: the managers count whole ticks.)
+  let managersOwed = 0;
   try {
     for (let i = 0; i < numChunks; i++) {
       const t = Date.now();
       useGeneratorStore.setState({ globalLastTick: t - chunkMs });
-      useInnovationStore.setState({ globalLastTick: t - chunkMs });
+      useInnovationStore.setState({ globalLastTick: t - chunkMs - managersOwed });
       useGeneratorStore.getState().tickGenerators();
       useInnovationStore.getState().tickManagers();
+      managersOwed = Math.min(MANGER_TICK_INTERVAL, Math.max(0, t - useInnovationStore.getState().globalLastTick));
     }
   } finally {
     holdWhileAway(null);

@@ -134,6 +134,65 @@ describe("the mains on the device", () => {
     expect([...mainReportsFor(g).values()][0].state).toBe("full");
   }, 30_000);
 
+  test("two outlets on one building share its room: no more leaves the pipes than the tank takes", () => {
+    const { g, f, dc } = rig(20, 5, false);
+    // A second main, to the Data Centre's other inlet: along y = 1 and down past its far wall.
+    const plan = planMain(g, [...Array.from({ length: 22 }, (_, k) => ({ x: 4 + k, y: 1 })), { x: 25, y: 2 }, { x: 25, y: 3 }], (x, y) => g.pool[idx(g, x, y)] > 0, false);
+    if ("refused" in plan) throw new Error(plan.refused);
+    layMain(g, plan.cells);
+    const twin = shaderTwin(f.columns, 2);
+    f.columns.pipes = twin.port;
+    const t = tankFor(dc)!;
+    t.capacity = 10; t.level = 0;
+    for (let n = 0; n < 60 * 20; n++) { runMains(f, g, 1 / 60); stepWater(f, 1 / 60); }
+    const reports = [...mainReportsFor(g).values()];
+    expect(reports.map((r) => r.outlets.map((o) => o.building))).toEqual([[dc], [dc]]);
+    const o = twin.offsets(), each = [0, 1].map((j) => twin.buffer[o.delivered + 2 * j] + twin.buffer[o.delivered + 2 * j + 1]);
+    // Both carried; and between them what the tank had room for — not that much each, the second lot thrown
+    // away. (To a trace: a share passed from one outlet to the other while an answer is on its way back.)
+    expect(Math.min(...each)).toBeGreaterThan(1);
+    expect(each[0] + each[1]).toBeLessThan(10 + 0.01);
+    expect(t.level).toBeCloseTo(10, 3);
+  }, 30_000);
+
+  test("a grant is taken back when the tank is filled from elsewhere", () => {
+    const { g, f, dc } = rig(20, 5, false);
+    const twin = shaderTwin(f.columns, 2);
+    f.columns.pipes = twin.port;
+    const t = tankFor(dc)!;
+    t.capacity = 50; t.level = 0;
+    for (let n = 0; n < 60; n++) { runMains(f, g, 1 / 60); stepWater(f, 1 / 60); }
+    // Filled by another hand, all but a little: the device stops at what there is still room for.
+    t.level = 49.5;
+    const had = delivered(twin);
+    for (let n = 0; n < 60 * 8; n++) { runMains(f, g, 1 / 60); stepWater(f, 1 / 60); }
+    expect(delivered(twin) - had).toBeLessThan(0.6);
+    expect(t.level).toBeCloseTo(50, 3);
+  }, 30_000);
+
+  test("an upload replaced loses nothing in the air: what the device let out in its last frames still reaches the tank", () => {
+    const { g, f, dc } = rig(20, 5, false);
+    const twin = shaderTwin(f.columns, 3);
+    f.columns.pipes = twin.port;
+    const t = tankFor(dc)!;
+    t.capacity = 1e9; t.level = 0;
+    let out = 0;
+    for (let n = 0; n < 60 * 12; n++) {
+      // The map edited three times a second, each an upload anew, its counts begun again.
+      if (n > 120 && n % 20 === 0) g.rev++;
+      const loads = twin.loads(), was = delivered(twin);
+      runMains(f, g, 1 / 60);
+      stepWater(f, 1 / 60);
+      out += twin.loads() === loads ? delivered(twin) - was : delivered(twin);
+    }
+    expect(twin.loads()).toBeGreaterThan(25);
+    expect(out).toBeGreaterThan(3);
+    if (process.env.BALANCE) console.log(`let out ${out.toFixed(4)} tank ${t.level.toFixed(4)}`);
+    // All but the last few frames' worth, still on its way back.
+    expect(t.level).toBeLessThanOrEqual(out + 1e-4);
+    expect(out - t.level).toBeLessThan(0.08);
+  }, 30_000);
+
   test("no water is made or lost between the lake, the pipe and the tank", () => {
     const { g, f, dc } = rig(20, 5, false);
     const twin = shaderTwin(f.columns, 2);

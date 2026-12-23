@@ -5,8 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setProjectReader, type ProjectReading } from "../game/projects";
-import { resetAllGameStores } from "../simulation/reset-game-stores";
-import { useAgentsStore } from "./agents.store";
+import { TEST, guardNeed, testPeriod } from "../game/compute";
+import { resetAllGameStores, resetRunStores } from "../simulation/reset-game-stores";
+import { assignment, testingNow, useAgentsStore } from "./agents.store";
+import { useCalendarStore } from "./calendar.store";
+import { useCounterStore } from "./counter.store";
 import {
   LATTICE_AT, aiAwake, awayHoldFrom, heldAtLattice, liveMeter, meterRate, setLatticeReader, stageNow, useAiSingularityStore,
 } from "./ai-singularity.store";
@@ -94,5 +97,52 @@ describe("a full reset", () => {
     expect(useAiSingularityStore.getState().value).toBe(0);
     expect(useAiSingularityStore.getState().everCompleted).toBe(false);
     expect(useGenerationStore.getState().sales).toBe(0);
+  });
+
+  test("the culture deck's journal is empty again", () => {
+    useGenerationStore.getState().discover(["x" as never]);
+    resetAllGameStores();
+    expect(useGenerationStore.getState().discovered).toEqual([]);
+  });
+
+  test("the calendar is back in its first year, its seasons running", () => {
+    useCalendarStore.getState().setYear(6.4);
+    useCalendarStore.getState().setRunning(false);
+    resetAllGameStores();
+    expect(useCalendarStore.getState().at).not.toBeNull();
+    expect(useCalendarStore.getState().real()).toBeLessThan(0.01);
+  });
+});
+
+describe("a company sold", () => {
+  test("takes the AI's open counter with it: what it names was the last map's", () => {
+    useCounterStore.getState().raise({ x: 3, y: 4 }, { at: { x: 5, y: 6 }, def: "office-intern", into: "node", why: "" });
+    expect(useCounterStore.getState().open).not.toBeNull();
+    resetRunStores();
+    expect(useCounterStore.getState().open).toBeNull();
+  });
+});
+
+describe("the behaviour log, under a test of the watch", () => {
+  afterEach(() => { delete (globalThis as { window?: unknown }).window; localStorage.removeItem("home-breaches"); resetAllGameStores(); });
+
+  test("a watch that meets the plain need and not the test's is not fully watched", () => {
+    // (Three seals broken, from when It tests the watch: the count is the window's to keep. @see breachCount)
+    (globalThis as { window?: unknown }).window = { localStorage, location: { search: "" } };
+    localStorage.setItem("home-breaches", "3");
+    const agents = 20;
+    useAgentsStore.setState({ agents, running: null, train: 0, guard: guardNeed(agents) / agents, testClock: 0 });
+    expect(assignment().guard).toBe(guardNeed(agents));
+    const log = () => useGenerationStore.getState().log;
+    // Before the test: watched, so held back.
+    useAiSingularityStore.getState().tick(1);
+    expect(log().throttled).toBe(1);
+    expect(log().full).toBe(0);
+    // Into the test: the need doubles, and the same watch is half of it.
+    useAgentsStore.setState({ testClock: testPeriod(3) - TEST.lasts });
+    expect(testingNow().on).toBe(true);
+    useAiSingularityStore.getState().tick(1);
+    expect(log().throttled).toBe(1);
+    expect(log().full).toBe(1);
   });
 });

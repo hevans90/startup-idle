@@ -115,7 +115,9 @@ export function walkBetween(G: LaneGraph, g: Grid, from: Place | Kerbside, to: P
   const order: number[] = [end], steps: number[] = [];
   for (let n = end; via[n] >= 0;) { const e = edges[via[n]]; steps.push(via[n]); n = e.a === n ? e.b : e.a; order.push(n); }
   order.reverse(); steps.reverse();
-  const pts: Pt[] = [...(from.kind === "kerb" ? [from.by] : []), a.at, ...order.map((n) => nodes[n]), b.at, ...(to.kind === "kerb" ? [to.by] : [])];
+  // (A gateway is either kerb corner at the rim: the one the way starts or ends at, not over the road from the other.)
+  const a0 = from.kind === "gateway" ? nodes[order[0]] : a.at, b0 = to.kind === "gateway" ? nodes[end] : b.at;
+  const pts: Pt[] = [...(from.kind === "kerb" ? [from.by] : []), a0, ...order.map((n) => nodes[n]), b0, ...(to.kind === "kerb" ? [to.by] : [])];
   const at = [0];
   for (let k = 1; k < pts.length; k++) at.push(at[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
   const crossings: Walk["crossings"] = [];

@@ -3,6 +3,7 @@ import Decimal from "break_infinity.js";
 
 import { leaderEffects, XP_AT } from "./leaders";
 import { APPLICANTS_AT, CHECK_COST, POST_OPEN, badChance, hireCost, makeApplicant, postCost, reputation, reviewsOf, rollFlag, startRank } from "./linkedout";
+import { setProcessorUse } from "./processors";
 import { useInnovationStore } from "../state/innovation.store";
 import { useLinkedOutStore } from "../state/linkedout.store";
 import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
@@ -92,6 +93,24 @@ describe("LinkedOut, used", () => {
     lo().hire(b.id);
     expect(lo().letGoThisRun).toBe(1);
     expect(lo().connections.map((c) => c.id)).toEqual([a.id]);
+  });
+
+  test("a content farm's star counts for who applies, as it does for how many", () => {
+    const random = Math.random;
+    setProcessorUse({ refinery: 0, dataplant: 0, contentfarm: 1 });
+    try {
+      // Morale remembered at +10 is four stars; the farm's makes five, and only at five does anyone start at rank 2.
+      useLinkedOutStore.setState({ moraleRemembered: 10 });
+      expect(lo().stars()).toBe(5);
+      Math.random = () => 0.1;
+      lo().post("intern");
+      lo().tick(Date.now() + 7 * 60_000, 1, 10);
+      expect(lo().applicants.length).toBeGreaterThan(0);
+      expect(lo().applicants.every((a) => a.rank === 2)).toBe(true);
+    } finally {
+      Math.random = random;
+      setProcessorUse({ refinery: 0, dataplant: 0, contentfarm: 0 });
+    }
   });
 
   test("a sale makes every leader a connection, brought back later at rank 1", () => {

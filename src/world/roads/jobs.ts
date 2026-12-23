@@ -454,6 +454,15 @@ export function cancelRoadJobs(g: Grid, hit: ReadonlySet<number>): { writes: Roa
     if (grade.blocked.length) { drop(j); continue; }
     const decks = new Map(grade.decks.map((d) => [idx(g, d.x, d.y), d.z]));
     rest.forEach((c, k) => { if (from + k < j.opened) return; const i = idx(g, c.x, c.y); c.deck = decks.has(i); c.z = decks.get(i) ?? grade.heights[k]; });
+    // WHAT THE CANCELLED JOB WAS TO HAVE BUILT UNDER IT is this one's to build now: new tiles, with their time and
+    // their loads, at the price a tile of it was ordered at. (Left as they were, they opened as road nobody built.)
+    const had = freshIn(j);
+    for (let k = j.opened; k < j.cells.length; k++) { const c = j.cells[k]; if (!c.fresh && P.paved[idx(g, c.x, c.y)] === 0) c.fresh = true; }
+    const has = freshIn(j);
+    if (has > had) {
+      if (had > 0) j.cost *= has / had;
+      j.deliveries = Math.max(j.deliveries, loadsFor(has));
+    }
     j.lengths = lengthsOf(j.cells).filter((b) => b > j.opened);
   }
   return { writes, cancelled };

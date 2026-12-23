@@ -34,13 +34,15 @@ export type Dairy = {
   silo: Map<number, number>;
   /** Units each café has, by its id. */
   stock: Map<number, number>;
+  /** The farms whose vans stocked each café, by the café's id: what is in it now is theirs. */
+  from: Map<number, Set<number>>;
   /** The vans on the road: mover id → the farm it came from and the café it is going to. */
   vans: Map<number, { farm: number; cafe: number }>;
   /** Seconds to the next look for a van to send. */
   wait: number;
 };
 
-export const newDairy = (): Dairy => ({ silo: new Map(), stock: new Map(), vans: new Map(), wait: 0 });
+export const newDairy = (): Dairy => ({ silo: new Map(), stock: new Map(), from: new Map(), vans: new Map(), wait: 0 });
 /** The session's. */
 export const dairy: Dairy = newDairy();
 
@@ -79,14 +81,17 @@ export function pickCafe(cafes: readonly { id: number; stock: number; coming: nu
 export function useStock(D: Dairy, g: Grid, dt: number) {
   for (const [id, n] of D.stock) {
     const left = n - dt / UNIT_SECONDS;
-    if (!g.structures.has(id) || left <= 0) D.stock.delete(id);
+    if (!g.structures.has(id) || left <= 0) { D.stock.delete(id); D.from.delete(id); }
     else D.stock.set(id, left);
   }
 }
 
-/** A van in at its café: a unit more there. */
-export function delivered(D: Dairy, cafe: number) {
+/** A van in at its café: a unit more there, and the farm it came from one of those that keep it stocked. */
+export function delivered(D: Dairy, cafe: number, farm?: number) {
+  // (A café that had run out: whoever stocked it before does so no longer.)
+  if (cafeStock(D, cafe) <= 0) D.from.delete(cafe);
   D.stock.set(cafe, Math.min(CAFE_HOLDS, cafeStock(D, cafe) + 1));
+  if (farm !== undefined) D.from.set(cafe, (D.from.get(cafe) ?? new Set<number>()).add(farm));
 }
 
 /**
@@ -94,6 +99,7 @@ export function delivered(D: Dairy, cafe: number) {
  * each farm with milk in its silo to the café in its road's reach that wants it most.
  */
 export function stepDairy(D: Dairy, g: Grid, net: Network, town: Town, farms: readonly Structure[], dt: number) {
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- no hook: stock used up
   useStock(D, g, dt);
   for (const m of town.arrived) {
     if (m.job?.role !== "oat-milk") continue;
@@ -102,7 +108,7 @@ export function stepDairy(D: Dairy, g: Grid, net: Network, town: Town, farms: re
     if (!v) continue;
     // (One that found its road gone: the unit is back in the silo.)
     if (m.gone) harvestMilk(D, v.farm, 1);
-    else delivered(D, v.cafe);
+    else delivered(D, v.cafe, v.farm);
   }
   // (Vans that left the road some other way: off the books.)
   if (D.vans.size) {
@@ -133,11 +139,11 @@ export function stepDairy(D: Dairy, g: Grid, net: Network, town: Town, farms: re
   }
 }
 
-/** A farm's dairy, for its label: the silo, the cafés in reach it keeps stocked and those running low, its vans. */
+/** A farm's dairy, for its label: the silo, the cafés its own vans keep stocked and those of them running low, its vans. */
 export function dairyOf(D: Dairy, g: Grid, farm: number): { silo: number; stocked: number; low: number; vans: number } {
   let stocked = 0, low = 0;
   for (const [id, n] of D.stock) {
-    if (!g.structures.has(id)) continue;
+    if (!g.structures.has(id) || !D.from.get(id)?.has(farm)) continue;
     stocked++;
     if (n < 1) low++;
   }

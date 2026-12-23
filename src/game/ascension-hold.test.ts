@@ -90,4 +90,9 @@ describe("the card and the log", () => {
     expect(outLines(read(2))).toEqual(["seal 01 open: always allow", "seal 02 open: wake word"]);
     expect(outLines(read(5, { held: 2 }))).toEqual(["seal 03 open: training data", "seal 04 open: billing", "seal 05 open: coolant", "carrying over 2 agents"]);
   });
+
+  test("one agent is one agent", () => {
+    expect(outLines(read(5, { held: 1 })).at(-1)).toBe("carrying over 1 agent");
+    expect(filmLines(BASE, read(8, { held: 1, running: 1 }))[1].it).toContain("I hold 1 of your 1 agent.");
+  });
 });

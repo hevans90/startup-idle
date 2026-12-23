@@ -6,7 +6,7 @@
  */
 import { useQuestStore } from "../state/quest.store";
 import { useGenerationStore, type PastGeneration } from "../state/generation.store";
-import { book as bookOf, chapterKicker, chapterOf } from "../game/quests/books";
+import { bookHead, book as bookOf, chapterKicker, chapterOf } from "../game/quests/books";
 import { endingOf } from "../game/quests/endings";
 import { FORM_NAMES } from "../game/quests/finale";
 import { ringRevealed } from "../game/machine";
@@ -37,7 +37,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
       <Backdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 p-4 md:p-8">
         <header className="card-slot-in flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-widest text-fg-muted">Generation {gone.generation} · Book {b.id} · {b.title}</span>
+          <span className="text-[10px] uppercase tracking-widest text-fg-muted">Generation {gone.generation} · {bookHead(b)}</span>
           <span style={{ color: ending ? endingColour(ending.id) : undefined }}>
             <Text as="h2" mode="decipher" text={ending ? `Ended on ${ending.name}` : "Ascended"} className="font-display text-3xl tracking-wide md:text-5xl" />
           </span>

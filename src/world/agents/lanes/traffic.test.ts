@@ -252,8 +252,9 @@ describe("traffic on the lanes", () => {
     done();
     expect(r.overlaps).toBe(0);
     expect(r.gone).toBe(0);
-    // (Nobody waits much more than once round the lights at their longest, queued.)
-    expect(r.longest).toBeLessThan(30);
+    // (Nobody waits much more than once round the lights at their longest, queued. Three seconds over what it was:
+    // people in from the map's edge set off from the kerb they walk along, and the same town runs another way — 31 s here.)
+    expect(r.longest).toBeLessThan(33);
     expect(r.arrived).toBeGreaterThan(100);
   });
 

@@ -394,7 +394,7 @@ const FACING: Record<StreetProp["side"], number> = { N: Math.PI / 2, S: -Math.PI
 const STREET_TREE = ["lime", "hornbeam", "cherry"] as const;
 
 /** A colour a touch lighter or darker, by a hash of where it is: no two trees quite alike. */
-const vary = (c: number, x: number, y: number) => tone(c, 0.9 + 0.2 * (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100 / 100);
+export const vary = (c: number, x: number, y: number) => tone(c, 0.9 + 0.2 * ((((x * 73856093) ^ (y * 19349663)) >>> 0) % 100) / 100);
 
 /** Where a prop stands, in tiles, and the turn it faces: for the sheet. */
 function standOf(pr: StreetProp, a: number, d: number) {

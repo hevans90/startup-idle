@@ -1,3 +1,5 @@
+import { JUICE_SHOP_UPGRADES } from "./achievements.juice-shop";
+
 export type AchievementContext = {
   internCount: number;
   vibeCoderCount: number;
@@ -561,7 +563,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
     description: "Purchase every vape upgrade.",
     juiceReward: 200,
     isHidden: true,
-    check: (c) => c.juiceUpgradeCount >= 12,
+    check: (c) => c.juiceUpgradeCount >= JUICE_SHOP_UPGRADES.length,
   },
 
   // ─── Founder: NEET ──────────────────────────────────────────────────────────
@@ -722,7 +724,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
     juiceReward: 500,
     isHidden: true,
     check: (c) =>
-      ["neet", "bootstrapper", "hacker", "visionary", "hustler", "agentic_delusionist"].every(
+      ["neet", "bootstrapper", "hacker", "visionary", "hustler", "agentic_delusionist", "model"].every(
         (id) => (c.founderExitCounts[id] ?? 0) >= 1,
       ),
   },

@@ -30,9 +30,9 @@ export const InnovationManagers = () => {
     <div data-hint="managers" className="w-full flex flex-col gap-6 select-none mt-2">
       {disableManagers && (
         <div className="border border-bad-line bg-bad-soft px-3 py-2 text-xs text-bad">
-          <span className="font-semibold">Bootstrapped</span> — managers and
-          auto-buy are disabled. Manager tiers and auto-buy levels have no
-          effect while this keystone is allocated.
+          <span className="font-semibold">Bootstrapped</span> — managers are
+          disabled. Manager tiers have no effect while this keystone is
+          allocated.
         </div>
       )}
       {/* LOCKED until the HQ stands. @see grantFeatures */}

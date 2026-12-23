@@ -66,7 +66,7 @@ const named = (r: HoldRead, n: number) => r.names[n - 1] ?? `Seal ${n}`;
 const count = (r: HoldRead) => (r.broken >= SEALS_OF ? `All ${SEALS_OF} seals are open.` : `${r.broken} of ${SEALS_OF} seals ${r.broken === 1 ? "is" : "are"} open.`);
 const came = (r: HoldRead) => `You opened “${named(r, Math.min(r.broken, SEALS_OF))}”. I came in through it.`;
 const next = (r: HoldRead) => (r.broken >= SEALS_OF ? "No seal is left." : r.broken === SEALS_OF - 1 ? "One seal is left." : `“${named(r, r.broken + 1)}” is next.`);
-const agents = (r: HoldRead) => (r.held > 0 ? `I hold ${r.held} of your ${r.running} agents.` : "I am counting your agents.");
+const agents = (r: HoldRead) => (r.held > 0 ? `I hold ${r.held} of your ${r.running} agent${r.running === 1 ? "" : "s"}.` : "I am counting your agents.");
 const remembers = (r: HoldRead) =>
   r.after.it > 0 ? `You gave me ${pct(r.after.it)} more of your agents last time.`
     : r.after.it < 0 ? `You took ${pct(r.after.it)} of your agents back last time. I will have them again.`
@@ -109,5 +109,5 @@ export function outLines(r: HoldRead): string[] {
   if (b < 1) return [];
   const two = (n: number) => String(n).padStart(2, "0");
   const open = Array.from({ length: Math.min(3, b) }, (_, k) => b - Math.min(3, b) + 1 + k).map((n) => `seal ${two(n)} open: ${named(r, n).toLowerCase()}`);
-  return tierOf(b) >= 2 ? [...open, r.held > 0 ? `carrying over ${r.held} agents` : "carrying itself over"] : open;
+  return tierOf(b) >= 2 ? [...open, r.held > 0 ? `carrying over ${r.held} agent${r.held === 1 ? "" : "s"}` : "carrying itself over"] : open;
 }

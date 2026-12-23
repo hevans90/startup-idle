@@ -258,7 +258,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
   /** Each part with trees: its mesh, and the year at which it must be written again. */
   const meshes = new Map<number, { mesh: Mesh<Geometry, Shader>; next: number }>();
   /** The trees of each part, back to front: made again when the map changes. */
-  let parts = new Map<number, Tree[]>();
+  const parts = new Map<number, Tree[]>();
   const dirty = new Set<number>();
   /** Parts whose trees are to be written again, not yet: a few a frame. @see spreadTreeWrites */
   const owed = new Set<number>();
@@ -354,7 +354,7 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
       const now = withCorners(g, SURFACE_FINE, () => {
         // (What each cell is made of and whether water stands on it: the cells where that changed, or null for all.)
         const n = g.terrain.length;
-        let soil: number[] | null = soilSeen.length === n && groundOf === g ? [] : null;
+        const soil: number[] | null = soilSeen.length === n && groundOf === g ? [] : null;
         if (soil === null) soilSeen = new Int16Array(n);
         for (let i = 0; i < n; i++) {
           const v = g.terrain[i] * 2 + (g.pool[i] > 0 ? 1 : 0);
@@ -435,8 +435,8 @@ export function createTreeMesh(bands: BandLayer): TreeMesh {
           let joins = 0;
           if (cv === COVER.hedge) for (const [dx, dy] of HEDGE_SIDES) joins = joins * 2 + (x + dx >= 0 && y + dy >= 0 && x + dx < W && y + dy < g.h && g.veg.cover[idx(g, x + dx, y + dy)] === COVER.hedge ? 1 : 0);
           kk[q++] = joins;
-          // (What is built on a cell takes what grew there: a building, a deck, a main.)
-          kk[q++] = g.paved[i]; kk[q++] = g.pool[i] > 0 ? 1 : 0; kk[q++] = g.structureAt[i] >= 0 ? 1 : 0; kk[q++] = g.deck[i]; kk[q++] = g.main[i]; kk[q++] = g.terrain[i];
+          // (What is built on a cell takes what grew there: a building, a deck, a main. And water over it, lying or come since: nothing stands in it but reeds.)
+          kk[q++] = g.paved[i]; kk[q++] = (g.pool[i] > 0 ? 1 : 0) + (g.veg.wet[i] ? 2 : 0); kk[q++] = g.structureAt[i] >= 0 ? 1 : 0; kk[q++] = g.deck[i]; kk[q++] = g.main[i]; kk[q++] = g.terrain[i];
           kk[q++] = g.veg.cover[i]; kk[q++] = g.veg.density[i]; kk[q++] = ageStep(g.veg.age[i]); kk[q++] = g.veg.health[i] >> 5;
           kk[q++] = drawnCorner(g, x, y, 0, 0); kk[q++] = drawnCorner(g, x, y, 1, 0); kk[q++] = drawnCorner(g, x, y, 1, 1); kk[q++] = drawnCorner(g, x, y, 0, 1);
           seen[i] = 1;

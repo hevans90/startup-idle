@@ -53,6 +53,12 @@ export const book = (id: BookId): Book => BOOKS.find((b) => b.id === id)!;
 /** The book after this one: the next of the five, then endless. */
 export const nextBook = (id: BookId): BookId => (id === "endless" || id === 5 ? "endless" : ((id + 1) as BookNo));
 
+/** A book over a screen: its number and its title — the endless one has no number, and is its title alone. */
+export const bookHead = (b: Book): string => (b.id === "endless" ? b.title : `Book ${b.id} · ${b.title}`);
+
+/** A book in a line of running text, in small letters: "book 3", or "the endless book". */
+export const bookSaid = (id: BookId): string => (id === "endless" ? "the endless book" : `book ${id}`);
+
 /** The book this generation is in. */
 export const bookNow = (): Book => book(useGenerationStore.getState().book);
 

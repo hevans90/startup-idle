@@ -57,7 +57,7 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
           </div>
           <div className="flex justify-between gap-2 text-[11px] text-fg-muted">
             <span><ModifierTag modKey={bonus.modKey}>{bonus.label}</ModifierTag> <b className="tabular-nums text-fg">{times(bonusMultiplier?.toNumber() ?? 1)}</b> · {percent(((bonusMultiplierGrowthPerTier?.toNumber() ?? 1) - 1) * 100)} a tier</span>
-            <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{estimateToNextTier === "-" || estimateToNextTier === "∞" ? "idle" : `next in ${estimateToNextTier}`}</span>
+            <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{estimateToNextTier === "-" || estimateToNextTier.startsWith("∞") ? "idle" : `next in ${estimateToNextTier}`}</span>
           </div>
         </div>
         <Manual>

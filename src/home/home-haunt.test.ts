@@ -71,6 +71,12 @@ describe("home's eggs: the old code", () => {
   test("an up too many does not lose the two before it", () => {
     expect(type(["ArrowUp", "ArrowUp", "ArrowUp", ...CODE.slice(2)])).toBe(KONAMI_DONE);
   });
+
+  test("a wrong up further in is one up, not two", () => {
+    expect(type([...CODE.slice(0, 5), "ArrowUp"])).toBe(1);
+    expect(type([...CODE.slice(0, 5), "ArrowUp", ...CODE.slice(2)])).not.toBe(KONAMI_DONE);
+    expect(type([...CODE.slice(0, 5), "ArrowUp", ...CODE.slice(1)])).toBe(KONAMI_DONE);
+  });
 });
 
 describe("home's small print: breached", () => {

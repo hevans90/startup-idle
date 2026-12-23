@@ -107,7 +107,7 @@ export const START_PAGES: Page[] = [
     hints: ["map"],
     see: ["tool-inspect", "views", "comms", "landmarks", "wiki"],
     body: (): Block[] => [
-      { p: "Every building on the map needs a road beside it and flat ground." },
+      { p: "A building needs flat ground and a road beside it; a [[flood-walls|flood wall]] needs no road." },
       { h: "Getting about" },
       { table: { head: ["Do", "How"], rows: [
         ["Pan", "Drag with the mouse (the middle button while building), or hold the **arrow keys**."],
@@ -129,8 +129,8 @@ export const START_PAGES: Page[] = [
       ] },
       { h: "Round the edges" },
       { list: [
-        "**Top right**: [[comms]], the cards that need you.",
-        "**Top left**: the [[landmarks]] panel and the [[seasons|season]].",
+        "**Top right**: the [[seasons|season]], and under it [[comms]], the cards that need you.",
+        "**Top left**: the [[landmarks]] panel.",
         "**Sidebar**: the company's tabs. See [[sidebar]].",
       ] },
       { note: "On a phone the views sit behind one Views button.", tone: "tip" },

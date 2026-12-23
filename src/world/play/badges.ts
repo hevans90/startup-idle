@@ -71,11 +71,13 @@ export function problemOf(s: Structure, ctx: BadgeContext): Badge | null {
   // A HOUSE: unhappy, or cut off from work.
   const h = housedBy(s.def);
   if (h) {
-    if (residentsIn(s) <= 0) return null;
-    if (ctx.commutes.get(s.id)?.tiles === null) return { icon: "road", text: "No road to work", tone: "warn" };
-    const mood = ctx.moods.get(s.id)?.total;
-    if (mood !== undefined && mood < 0 && !ctx.quiet?.has(s.id)) return { icon: "mood", text: signed(mood), tone: mood <= MORALE_BAD ? "bad" : "warn" };
-    return null;
+    if (residentsIn(s) > 0) {
+      if (ctx.commutes.get(s.id)?.tiles === null) return { icon: "road", text: "No road to work", tone: "warn" };
+      const mood = ctx.moods.get(s.id)?.total;
+      if (mood !== undefined && mood < 0 && !ctx.quiet?.has(s.id)) return { icon: "mood", text: signed(mood), tone: mood <= MORALE_BAD ? "bad" : "warn" };
+    }
+    // (The Campus and the Talent Agency are workplaces too: what follows is theirs as well.)
+    if (isLot(s.def)) return null;
   }
   // SLOP: a tank spilling, or about to.
   const tank = slopTankOf(s.id);

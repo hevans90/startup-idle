@@ -11,6 +11,7 @@ import { useFounderStore } from "../../../../state/founder.store";
 import { stageNow } from "../../../../state/ai-singularity.store";
 import { useGenerationStore } from "../../../../state/generation.store";
 import { useWorldStore } from "../../../../state/world.store";
+import { structureAt } from "../../../grid";
 import { structureDef } from "../../../structures/def";
 import { getAiRunner, refuseTakeover, vetoAt } from "../../ai-runner";
 import { VETO_REPLIES } from "../../memos";
@@ -19,6 +20,11 @@ import type { Desk } from "../pilot";
 
 const name = (def: string) => (structureDef(def)?.name ?? def).toLowerCase();
 const takeId = (at: { x: number; y: number }) => `take:${at.x},${at.y}`;
+/** The building on a tile of the map now, if any. */
+const structureAtTile = (at: { x: number; y: number }) => {
+  const g = useWorldStore.getState().grid;
+  return g.structures.get(structureAt(g, at.x, at.y));
+};
 
 export function ownDesk(): Desk {
   const propose = (): Job[] => {
@@ -40,8 +46,10 @@ export function ownDesk(): Desk {
       const a = j.action;
       if (a.kind === "deferred") continue;
       const id = `own:${a.kind}@${Math.round(j.to.x)},${Math.round(j.to.y)}`;
+      // A TAKEOVER is named by the building taken, which stands till its drone has scanned; what it becomes only if that is gone.
+      const taken = a.kind === "convert" ? structureAtTile(a.at)?.def ?? a.into : "";
       jobs.push({
-        id, desk: "own", says: a.kind === "convert" ? `Taking the ${name(a.into)}` : a.kind === "place" ? `Building ${name(a.def)}` : `Its drone: ${a.kind}`,
+        id, desk: "own", says: a.kind === "convert" ? `Taking the ${name(taken)}` : a.kind === "place" ? `Building ${name(a.def)}` : `Its drone: ${a.kind}`,
         why: a.why, at: { x: Math.round(j.to.x), y: Math.round(j.to.y) }, puts: a.kind === "place" ? a.def : a.kind === "convert" ? a.into : undefined,
         cost: 0, gain: 0, needs: [{ id: "own:drone", says: "its drone" }],
         run: () => ({ ok: false, because: "its drone is on it", retry: 5 }),

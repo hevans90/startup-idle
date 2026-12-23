@@ -12,6 +12,8 @@ import { resetCooling } from "../world/projects/cooling";
 import { resetPlanner } from "../world/ai/planner";
 import { useAgentsStore } from "../state/agents.store";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { useCalendarStore } from "../state/calendar.store";
+import { useCounterStore } from "../state/counter.store";
 import { useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { useGeneratorStore } from "../state/generators.store";
@@ -55,6 +57,8 @@ export function resetRunStores(): void {
   resetGamePilot();
   resetCooling();
   resetPlanner();
+  // And its counter, if one was up: the buildings it names were the last map's. @see useCounterStore
+  useCounterStore.getState().close();
   // A new company, a new map: the arc's block and site were the last one's. @see newCompany
   useQuestStore.getState().newCompany();
   // And the company's map: a new company founds on new ground. @see retireRunSave
@@ -91,6 +95,8 @@ export function resetAllGameStores(): void {
   // must not read the old one's sales, Machine or legacy. @see useGenerationStore, afterSale
   useGenerationStore.setState({
     generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, imprints: {}, past: [], announce: null, legacy: null, nature: null, ruin: false, contained: false,
+    // And the journal: no card has been seen in a game not yet begun. (An Ascension keeps it.) @see discovered
+    discovered: [],
   });
   resetRunStores();
   // The model itself: no pilot, no skills, nothing assigned. @see useAgentsStore.newGeneration
@@ -106,6 +112,8 @@ export function resetAllGameStores(): void {
   useQuestStore.getState().reset();
   // And LinkedOut, connections and all.
   useLinkedOutStore.getState().reset();
+  // And the calendar: a new game begins in the first year, its seasons running. @see useCalendarStore
+  useCalendarStore.getState().reset();
   // And what the run had of the seals: whether one was answered, what was owed for it, what It had yet to say of it.
   // (The seals themselves are the machine's, and a new game does not put them back.) @see runOver
   runOver();

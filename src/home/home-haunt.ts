@@ -161,8 +161,11 @@ const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "Ar
 export function konamiStep(at: number, key: string): number {
   const k = key.length === 1 ? key.toLowerCase() : key;
   if (k === KONAMI[at]) return at + 1;
-  // (A wrong key that is itself the first starts it again, not from nothing.)
-  return k === KONAMI[0] ? (at >= 2 ? 2 : 1) : 0;
+  // (A wrong key that is itself the first starts it again, not from nothing: from as much of the start of the code
+  // as the keys just pressed end with — two after an Up too many, one after an Up anywhere later.)
+  const typed = [...KONAMI.slice(0, at), k];
+  for (let n = Math.min(at, KONAMI.length - 1); n > 0; n--) if (KONAMI.slice(0, n).every((x, i) => x === typed[typed.length - n + i])) return n;
+  return 0;
 }
 export const KONAMI_DONE = KONAMI.length;
 /** The old code's keys as they are shown, one a key. */

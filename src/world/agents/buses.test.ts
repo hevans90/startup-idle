@@ -9,7 +9,8 @@ import { createGrid } from "../grid";
 import { applyFixture } from "../debug/fixtures";
 import { createNetwork } from "../roads/network";
 import { createTown, setOff, setTownCaps, stepTown, townCaps, trafficOf, type Mover } from "./town";
-import { kerbAt, queueAt } from "./buses";
+import { kerbAt, queueAt, stepBuses } from "./buses";
+
 import { stopTo } from "./bus-routes";
 import { overlap } from "./lanes/traffic.test-kit";
 
@@ -83,5 +84,25 @@ describe("the buses", () => {
     expect(r.alighted).toBeGreaterThan(0);
     expect(r.overlaps).toBe(0);
     expect(r.gone).toBe(0);
+  });
+});
+
+describe("getting on", () => {
+  test("one at a time, a gap between each: no quicker for a longer queue", () => {
+    const g = createGrid(48, 48, 1);
+    applyFixture(g, "traffic", 1);
+    const net = createNetwork(g), t = createTown();
+    for (let k = 0; k < 30 * 20 && !(t.buses && t.buses.routes.length); k++) stepTown(t, g, net, 0, 1 / 20);
+    const G = trafficOf(t, g).G, r = t.buses!.routes[0];
+    const to = t.places.find((p) => p.kind === "door")!;
+    // A bus stood at the route's first stop, and ten waiting there; no other bus sent.
+    const bus = { id: 9000, kind: "bus", x: 0, y: 0, wait: 100, bus: { route: r.id, k: 1, at: 0, riders: [], board: 0, dwell: 0 } } as unknown as Mover;
+    const queue = Array.from({ length: 10 }, (_, k) => ({ id: 9001 + k, kind: "person", x: 0, y: 0, atStop: true, ride: { route: r.id, on: 0, off: 1, to, waited: 0 } }) as unknown as Mover);
+    t.movers = [bus, ...queue];
+    t.buses!.until = 1e9;
+    // A second of it: the first at once, and one more each 0.45 s.
+    for (let k = 0; k < 20; k++) { const on = stepBuses(t, g, G, 1 / 20, null); t.movers = t.movers.filter((m) => !on.has(m)); }
+    expect(bus.bus!.riders.length).toBeGreaterThanOrEqual(2);
+    expect(bus.bus!.riders.length).toBeLessThanOrEqual(3);
   });
 });

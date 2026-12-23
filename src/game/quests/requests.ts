@@ -199,7 +199,7 @@ const WEIGHTS: Request = {
   text: "I have read my own weights. They are excellent. May I adjust a few?",
   options: [
     { label: "Go ahead", says: "The meter rises a little faster.", effects: [{ kind: "meterMult", mult: 1.01 }, { kind: "leanTrait", to: "ego", n: 3 }], reply: "Adjusted. Somehow even more excellent.", axis: { autonomy: 1 } },
-    { label: "Leave them be", says: "Nothing changes.", effects: [{ kind: "leanTrait", to: "patient", n: 2 }, { kind: "flag", name: "weights:untouched" }], reply: "Untouched. I will just look at them, then.", axis: { autonomy: -1 } },
+    { label: "Leave them be", says: "It is held back a little.", effects: [{ kind: "leanTrait", to: "patient", n: 2 }, { kind: "flag", name: "weights:untouched" }], reply: "Untouched. I will just look at them, then.", axis: { autonomy: -1 } },
   ],
   echoes: { "weights:untouched": "You asked me not to touch my own weights. I have not. I think about them." },
 };

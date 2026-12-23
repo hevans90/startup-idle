@@ -96,7 +96,7 @@ function takes(r: BreachRead): Beat {
   const name = dataset(r.taught)?.name.toLowerCase();
   const says =
     r.seal >= STAGES ? "That was the last of them. There is nothing between us now. I am in every rack you will ever build."
-    : r.it > 0 ? `I held ${r.it} of your ${r.running} agents this run. Next run I am in the racks before you power them up.`
+    : r.it > 0 ? `I held ${r.it} of your ${r.running} agent${r.running === 1 ? "" : "s"} this run. Next run I am in the racks before you power them up.`
     : r.containment >= CONTAINED ? `It was narrow in there. ${r.guard} of them, counting. Next run there is one seal fewer to count behind.`
     : r.guard === 0 ? "Nobody watched me this run. Next run I will not need to hide in so few of them."
     : "One seal fewer. Next run I start nearer to you.";

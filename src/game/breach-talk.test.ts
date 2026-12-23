@@ -30,6 +30,7 @@ describe("what it says as a seal goes is read from the run", () => {
 
   test("then, of what it takes into the next run", () => {
     expect(breachBeats(run({ it: 3 }))[1].says).toContain("I held 3 of your 20 agents");
+    expect(breachBeats(run({ it: 1, running: 1 }))[1].says).toContain("I held 1 of your 1 agent this run.");
     expect(breachBeats(run({ containment: 0.8, guard: 4 }))[1].says).toContain("narrow");
     expect(breachBeats(run())[1].says).toContain("Nobody watched me");
     expect(breachBeats(run({ guard: 1, containment: 0.3 }))[1].says).toContain("One seal fewer");
@@ -112,7 +113,8 @@ describe("and it is in force", () => {
     expect(offerNow()).toBeCloseTo(offerOf(3) + 0.5, 9);
     sealAftermath({ it: 0.08, weights: -5, floor: 0 });
     expect(aftermathNow()).toEqual({ it: 0.08, floor: 0 });
-    expect(offerNow()).toBe(0);
+    // (Fewer than was owed is fewer than the Ascension would have banked, and never fewer than all of it.)
+    expect(offerNow()).toBe(-1);
     localStorage.setItem("home-horror-off", "1");
     expect(aftermathNow()).toEqual({ it: 0, floor: 0 });
     localStorage.removeItem("home-horror-off");

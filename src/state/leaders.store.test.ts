@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { XP_AT } from "../game/leaders";
+import { XP_AT, perkOffer } from "../game/leaders";
 import { useTeamLeadersEmployeesStore } from "./team-leaders.store";
 
 const store = () => useTeamLeadersEmployeesStore.getState();
@@ -29,7 +29,6 @@ describe("the leaders on the payroll", () => {
     store().tickTeamLeaders(XP_AT[2], () => 1);
     expect(store().employees[0].rank).toBe(2);
     const pick = store().employees[0];
-    const { perkOffer } = require("../game/leaders");
     const offered = perkOffer(pick) as string[];
     store().pickPerk(c.id, offered[0] as never);
     store().pickPerk(c.id, "nonsense" as never);

@@ -107,7 +107,8 @@ export const useLinkedOutStore = create<LinkedOutState>()(
           let next = { ...p };
           // Everyone due, however long it has been. @see makeApplicant
           while (next.left > 0 && next.nextAt <= Math.min(now, next.closesAt)) {
-            const a = makeApplicant(p.role, reputation(moraleRemembered, s.letGoThisRun), next.nextAt);
+            // (The reputation the window shows, the content farm's star with it. @see stars)
+            const a = makeApplicant(p.role, reputation(moraleRemembered, s.letGoThisRun, contentFarmStars()), next.nextAt);
             if (a.leavesAt > now) applicants = [...applicants, a];
             next = { ...next, left: next.left - 1, nextAt: next.nextAt + between(ARRIVES_EVERY) };
           }

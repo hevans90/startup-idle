@@ -93,7 +93,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
     window.addEventListener("pointermove", move, { passive: true });
     return () => { window.removeEventListener("pointermove", move); if (frame) cancelAnimationFrame(frame); };
   }, [calm, shows, broken, zoom]);
-  const font = pitch / LINES, reading = open != null ? SEALS[open - 1] : null, words = width >= WORDS;
+  const font = pitch / LINES, words = width >= WORDS;
   return (
     <aside ref={box} data-home-seals={broken} aria-label={known ? "The ten seals" : "Redacted"}
       className={twMerge("pointer-events-none absolute left-0 items-center overflow-clip max-lg:hidden", shows ? "flex" : "hidden", !calm && !known && "seal-hush")}
@@ -112,20 +112,22 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
               return (
                 <Row key={s.n} seal={s} state={state} known={known} calm={calm} words={words} hushed={open != null && open !== s.n} last={i === STAGES - 1}
                   art={sealArt(s.n, state, known, tick.beat, gaze, tick.shut === s.n)} slip={tick.slip?.n === s.n && state === "broken" ? tick.slip : null}
-                  reveal={reveals ? 0.4 + i * 0.2 : null} onOpen={() => setOpen(s.n)} />
+                  reveal={reveals ? 0.4 + i * 0.2 : null} onOpen={() => setOpen(s.n)}>
+                  {/* ITS CARD, straight after it: Tab goes from a seal to its own card's button, and then to the next seal. */}
+                  {open === s.n && <Card seal={s} state={state} known={known} held={held} pitch={pitch} narrow={!words} onReplay={onReplay} />}
+                </Row>
               );
             })}
           </ol>
-          {reading && <Card seal={reading} state={sealState(reading.n)} known={known} held={held} pitch={pitch} narrow={!words} onReplay={onReplay} />}
         </div>
       )}
     </aside>
   );
 }
 
-function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal, onOpen }: {
+function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal, onOpen, children }: {
   seal: Seal; state: SealState; known: boolean; calm: boolean; words: boolean; hushed: boolean; last: boolean; art: [string, string, string];
-  slip: { at: number; as: string } | null; reveal: number | null; onOpen: () => void;
+  slip: { at: number; as: string } | null; reveal: number | null; onOpen: () => void; children?: ReactNode;
 }) {
   const broken = state === "broken";
   // What can be read of it: the broken and the next, and nothing past that. @see sealReadable
@@ -152,11 +154,12 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
               {named && <span className="opacity-70">{` -- ${IN_FORCE[state]}`}</span>}
             </span>
             <span className={twMerge("line-clamp-2 whitespace-normal", named && state === "next" ? "text-ai" : "text-fg-faint")}>
-              {named ? word(state === "held" ? heldGives(seal.n) : seal.benefit || "Nothing.") : <Blocks text={seal.benefit || "nothing is offered for this"} />}
+              {named ? word((state === "held" ? heldGives(seal.n) : seal.benefit) || "Nothing.") : <Blocks text={seal.benefit || "nothing is offered for this"} />}
             </span>
           </span>
         )}
       </button>
+      {children}
     </li>
   );
 }
@@ -171,13 +174,13 @@ function Fact({ label, className, narrow, children }: { label: string; className
   );
 }
 
-/** ITS CARD: in the same box, beside its seal, over its own words and nothing else. */
+/** ITS CARD: in the same box, beside its seal, over its own words and nothing else. (Placed against the list of seals, which it is in.) */
 function Card({ seal, state, known, held, pitch, narrow, onReplay }: { seal: Seal; state: SealState; known: boolean; held: number; pitch: number; narrow: boolean; onReplay?: (n: number) => void }) {
   const broken = state === "broken", named = known && sealReadable(seal.n), costed = named && (broken || state === "held");
   const ink = named ? INK[state] : "var(--ui-fg-faint)", upper = seal.n <= STAGES / 2;
   return (
     <div id="seal-card" role="tooltip" data-seal-card={seal.n} className="pointer-events-auto absolute right-0 z-10 border border-dashed bg-surface-0 px-2.5 py-2 text-fg"
-      style={{ left: `calc(${narrow ? "1rem" : "2rem"} + 8.2em)`, fontFamily: READOUT, ...(upper ? { top: `calc(1.5em + ${pitch * (seal.n - 1)}px)` } : { bottom: pitch * (STAGES - seal.n) + pitch / LINES }),
+      style={{ left: narrow ? "calc(8.2em - 1rem)" : "8.2em", fontFamily: READOUT, ...(upper ? { top: pitch * (seal.n - 1) } : { bottom: pitch * (STAGES - seal.n) + pitch / LINES }),
         borderColor: `color-mix(in srgb, ${ink} 55%, transparent)` }}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] uppercase leading-none" style={{ color: ink }}>
         <span className="min-w-0 truncate">{named ? `#${String(seal.n).padStart(2, "0")} ${seal.name}` : <Blocks text={`#00 ${seal.name}`} />}</span>

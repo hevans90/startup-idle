@@ -182,6 +182,14 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
       const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
       if (!all.length) return;
       const [a, z] = [all[0], all[all.length - 1]];
+      // Focus on nothing (the dimmed backdrop was pressed): back inside, not on through the page behind. Only the
+      // topmost dialog does it; focus in something else — a popover of its own, over it — is left alone.
+      const at = document.activeElement;
+      if (!at || at === document.body) {
+        const open = document.querySelectorAll("[role=dialog][aria-modal=true]");
+        if (open[open.length - 1] === box.current) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
+        return;
+      }
       if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     };

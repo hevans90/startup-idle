@@ -27,9 +27,13 @@ export type SectionId = (typeof SECTIONS)[number][0];
 
 /**
  * A line of text. `[[id]]` links to a page by its id, `[[id|words]]` with
- * other words; `**bold**` for a figure that matters.
+ * other words; `**bold**` for a figure that matters; `*italic*` for a word
+ * stood apart — a variable, what the game itself says.
  */
 export type Line = string;
+
+/** A line's markup: a link (its id, its words), bold, italic. What the overlay draws, and what the tests read by. @see Inline */
+export const MARKUP = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 
 export type Block =
   /** A paragraph. */

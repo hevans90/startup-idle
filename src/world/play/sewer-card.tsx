@@ -35,7 +35,7 @@ export function SewerCard() {
     return (
       <div className={CARD}>
         <p className="flex justify-between gap-4 tabular-nums">
-          <b>Connection · {l.plan.fresh} tiles</b><span>{formatCurrency(pipeCost(l.plan.fresh).toNumber())}</span>
+          <b>Connection · {l.plan.fresh} tile{l.plan.fresh === 1 ? "" : "s"}</b><span>{formatCurrency(pipeCost(l.plan.fresh).toNumber())}</span>
         </p>
         {names.length > 0 && <p className="text-fg-muted">Drains the {names.join(", the ")}</p>}
         {l.plan.exit ? <p className="text-good" title={`Up to ${sewerFlow().toFixed(2)} slop a second`}>Into the sewer</p>
@@ -55,7 +55,7 @@ export function SewerCard() {
     <div className={CARD}>
       <p className="flex justify-between gap-4 tabular-nums"
         title="Each tile costs more the deeper it is dug; a span three tiles; a lift station as a pump">
-        <b>Sewer · {plan.fresh} tiles</b><span>{formatCurrency(plan.price)}</span>
+        <b>Sewer · {plan.fresh} tile{plan.fresh === 1 ? "" : "s"}</b><span>{formatCurrency(plan.price)}</span>
       </p>
       {ground && (
         <p className="text-fg-muted" title="Spans cross dips on piers; a lift station pumps slop up where the pipe would lie too deep, and costs money a second to run">

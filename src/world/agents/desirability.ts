@@ -29,7 +29,7 @@ import { floodReachOf } from "../events/flood-reach";
 import { FLOODED } from "../events/flood";
 import { fusionNow } from "../../game/fusion";
 import { placesOf, type Place } from "./roads";
-import { RANGE, serviceIn, townRevNow } from "./services";
+import { RANGE, serviceIn, serviceReach, townRevNow } from "./services";
 import { NEED_KIND, NEEDS, serviceDef, type NeedId } from "./needs";
 import { serviceOpen, wantsAny } from "./unlocks";
 
@@ -130,7 +130,7 @@ export function isGreen(maps: DesireMaps, g: Grid, s: Structure): boolean {
 }
 
 /** The maps, from the map and where its doors are. */
-export function desireMapsOf(g: Grid, places: readonly Place[]): DesireMaps {
+export function desireMapsOf(g: Grid, places: readonly Place[], range = RANGE, extra: (s: Structure) => number = () => 0): DesireMaps {
   const doorOf = new Map<number, Place>();
   for (const p of places) if (p.kind === "door" && p.structure !== undefined && !p.building) doorOf.set(p.structure, p);
   const doorsOf = (pred: (s: Structure) => boolean) => {
@@ -143,7 +143,17 @@ export function desireMapsOf(g: Grid, places: readonly Place[]): DesireMaps {
     return out;
   };
   const need = {} as Record<NeedId, Int32Array>;
-  for (const n of Object.keys(NEED_KIND) as NeedId[]) need[n] = roadsFrom(g, doorsOf((s) => { const sv = serviceIn(s); return !!sv && serviceOpen(g, sv) && serviceDef(sv)!.need === n; }), RANGE);
+  for (const n of Object.keys(NEED_KIND) as NeedId[]) {
+    const meets = (s: Structure) => { const sv = serviceIn(s); return !!sv && serviceOpen(g, sv) && serviceDef(sv)!.need === n; };
+    // As far as the town counts them reached: `range`, and those `extra` says reach further searched apart. @see coverageOf
+    const d = need[n] = roadsFrom(g, doorsOf((s) => meets(s) && !extra(s)), range);
+    const mores = new Set<number>();
+    for (const s of g.structures.values()) if (!s.build && extra(s) && meets(s)) mores.add(extra(s));
+    for (const more of mores) {
+      const far = roadsFrom(g, doorsOf((s) => meets(s) && extra(s) === more), range + more);
+      for (let i = 0; i < d.length; i++) if (far[i] >= 0 && (d[i] < 0 || far[i] < d[i])) d[i] = far[i];
+    }
+  }
   const work: Partial<Record<GeneratorId, Int32Array>> = {};
   for (const [who, defs] of Object.entries(WORKPLACES) as [GeneratorId, readonly string[]][]) {
     const doors = doorsOf((s) => defs.includes(s.def));
@@ -170,7 +180,7 @@ export function desireMapsOf(g: Grid, places: readonly Place[]): DesireMaps {
   return { need, work, derelicts, wonders, water, green: greenAround(g), flood: floodReachOf(g).reach.depth, fields: fieldsAround(g) };
 }
 
-let memo: { g: Grid | null; rev: number; veg: number; town: number; sites: number; deck: number; value: DesireMaps | null } = { g: null, rev: -1, veg: -1, town: -1, sites: -1, deck: -1, value: null };
+let memo: { g: Grid | null; rev: number; veg: number; town: number; sites: number; deck: number; reach: string; value: DesireMaps | null } = { g: null, rev: -1, veg: -1, town: -1, sites: -1, deck: -1, reach: "", value: null };
 
 /** The maps for this map now, worked out again only when it has changed. */
 export function liveDesireMaps(g: Grid, net: Network): DesireMaps {
@@ -178,9 +188,11 @@ export function liveDesireMaps(g: Grid, net: Network): DesireMaps {
   for (const s of g.structures.values()) if (s.build) sites++;
   // And the culture deck: Shuttle Bus moves what a commute costs. @see CARDS
   const deck = cultureVersion();
+  // And how far the services reach now, as the coverage has it. @see serviceReach
+  const reach = serviceReach(g);
   // (And the trees, as they grow, are felled and burn.)
-  if (memo.g !== g || memo.rev !== g.rev || memo.veg !== g.veg.rev || memo.town !== townRevNow() || memo.sites !== sites || memo.deck !== deck || !memo.value) {
-    memo = { g, rev: g.rev, veg: g.veg.rev, town: townRevNow(), sites, deck, value: { ...desireMapsOf(g, placesOf(g, net)), street: liveBeauty(g, net).tile } };
+  if (memo.g !== g || memo.rev !== g.rev || memo.veg !== g.veg.rev || memo.town !== townRevNow() || memo.sites !== sites || memo.deck !== deck || memo.reach !== reach.key || !memo.value) {
+    memo = { g, rev: g.rev, veg: g.veg.rev, town: townRevNow(), sites, deck, reach: reach.key, value: { ...desireMapsOf(g, placesOf(g, net), reach.range, reach.more), street: liveBeauty(g, net).tile } };
   }
   return memo.value!;
 }

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { SECTIONS, linkWords } from "./model";
+import { MARKUP, SECTIONS, linkWords } from "./model";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { hasLots } from "../game/housing";
+import { SPONSORS, itSponsor } from "../game/sponsors";
 import { bakedFiles } from "./images";
-import { linksOf, pageById, pageForHint, pages, search } from "./registry";
+import { childrenOf, linksOf, pageById, pageForHint, pages, pagesIn, parentOf, search } from "./registry";
 
 describe("the wiki", () => {
   test("every page has a unique id, a title, a summary, and a known section", () => {
@@ -32,13 +34,13 @@ describe("the wiki", () => {
     expect(broken).toEqual([]);
   });
 
-  test("no markup is left to show as written, and no word doubled: every line reads clean once its links and bold are drawn", () => {
-    // As the overlay's Inline draws a line: a link its words, bold its text drawn the same way again.
-    const RE = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|\*\*([^*]+)\*\*/g;
-    const drawn = (t: string): string => t.replace(RE, (_, id?: string, w?: string, b?: string, at?: number) =>
-      (id ? (w ?? linkWords(pageById(id)?.title ?? id, t.slice(0, at))) : drawn(b!)));
+  test("no markup is left to show as written, and no word doubled: every line reads clean once its links, bold and italic are drawn", () => {
+    // As the overlay's Inline draws a line: a link its words, bold and italic their text drawn the same way again.
+    const drawn = (t: string): string => t.replace(MARKUP, (_, id?: string, w?: string, b?: string, i?: string, at?: number) =>
+      (id ? (w ?? linkWords(pageById(id)?.title ?? id, t.slice(0, at))) : drawn((b ?? i)!)));
+    expect(drawn("Card *n* needs **2** and *the [[upgrades]]*.")).toBe("Card n needs 2 and the Upgrades.");
     // (…and no word said twice over, as a link's title after the same word can: "the The skill tree", "board Board mandates".)
-    const MARK = /\[\[|\]\]|\*\*|\b(\w{3,}) \1\b|\b(the|a|an) (the|a|an)\b/i;
+    const MARK = /\[\[|\]\]|\*|\b(\w{3,}) \1\b|\b(the|a|an) (the|a|an)\b/i;
     const left: string[] = [];
     for (const p of pages()) {
       // Never drawn as markup: the title, the summary (hovers, search), headings, figures' labels, tables' heads.
@@ -58,6 +60,56 @@ describe("the wiki", () => {
     const lines = pageById("offline")!.body().flatMap((b) => ("list" in b ? b.list : "p" in b ? [b.p] : []));
     expect(lines.some((l) => /stands still/i.test(l))).toBe(false);
     expect(lines.some((l) => l.includes("[[building-sites|") && /carries on/.test(l))).toBe(true);
+  });
+
+  test("a page is filed under its kind's page in its own section only: Building sites is listed in Landmarks, not among the buildings", () => {
+    expect(parentOf(pageById("building-sites")!)).toBeUndefined();
+    expect(pagesIn("landmarks").map((p) => p.id)).toContain("building-sites");
+    expect(childrenOf("buildings").map((p) => p.id)).not.toContain("building-sites");
+    expect(childrenOf("buildings").length).toBeGreaterThan(10);
+    for (const p of pages()) { const up = parentOf(p); if (up) expect(pageById(up)!.section, p.id).toBe(p.section); }
+  });
+
+  /** Every line of a page's body, tables' cells and figures' values among them. */
+  const linesOf = (id: string): string[] => pageById(id)!.body().flatMap((b) => ("p" in b ? [b.p] : "note" in b ? [b.note] : "list" in b ? [...b.list]
+    : "stats" in b ? b.stats.map(([l, v]) => `${l}: ${v}`) : "table" in b ? b.table.rows.map((r) => r.join(" | ")) : []));
+
+  test("the map page puts the season top right, over comms, as the map does", () => {
+    const lines = linesOf("map");
+    expect(lines.find((l) => l.startsWith("**Top right**"))).toContain("[[seasons|");
+    expect(lines.find((l) => l.startsWith("**Top left**"))).not.toContain("[[seasons|");
+  });
+
+  test("the Settings page has every setting of the popover: the music, the menu's horror and the main menu too", () => {
+    const rows = linesOf("settings").map((l) => l.split(" | ")[0]);
+    for (const name of ["Theme", "Motion", "Day and night", "Seasons", "Map events", "Show FPS", "Sound", "Music", "Tick on hover", "Tutorial", "Menu horror", "Main menu", "Reset game"]) expect(rows, name).toContain(name);
+  });
+
+  test("an event's weight names every sponsor who changes it", () => {
+    for (const s of [...SPONSORS, itSponsor(0)]) for (const kind of Object.keys(s.weights ?? {})) {
+      const weight = linesOf(`event-${kind}`).find((l) => l.startsWith("Weight: "))!;
+      expect(weight, `${kind}, ${s.name}`).toMatch(new RegExp(`\\b${s.name.replace(/^the /i, "")}\\b`));
+      expect(weight, `${kind}, ${s.name}`).toContain(`×${s.weights![kind as keyof typeof s.weights]}`);
+    }
+  });
+
+  test("what needs a road is said the same on the map page and the Road tool's: all but a flood wall", () => {
+    for (const id of ["map", "tool-paintRoad"]) {
+      const said = [pageById(id)!.summary, ...linesOf(id)].filter((l) => /needs (a road|one) beside it|needs no road/.test(l));
+      expect(said.length, id).toBeGreaterThan(0);
+      for (const l of said) expect(l, id).toMatch(/flood wall/);
+    }
+  });
+
+  test("the Build tool's page offers no housing lot for 10x devs", () => {
+    expect(hasLots("10x_dev")).toBe(false);
+    expect(linesOf("tool-placeStructure").find((l) => l.startsWith("**For each kind you can hire**"))).toMatch(/for 10x devs[^.]*no lot/);
+  });
+
+  test("no link is run on to the punctuation before it", () => {
+    const run: string[] = [];
+    for (const p of pages()) for (const l of linesOf(p.id)) if (/[;,.!?]\[\[/.test(l)) run.push(`${p.id}: ${l}`);
+    expect(run).toEqual([]);
   });
 
   test("a handle in the game finds its page", () => {

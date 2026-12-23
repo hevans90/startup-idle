@@ -105,13 +105,16 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
   label: string;
   size?: keyof typeof SIZE;
 }) {
-  const move = (dir: number) => {
+  // The focus goes with the choice: the ring is on the one now chosen.
+  const move = (dir: number, group: HTMLElement) => {
     const i = options.findIndex((o) => o.value === value);
-    onChange(options[(i + dir + options.length) % options.length].value);
+    const j = (i + dir + options.length) % options.length;
+    onChange(options[j].value);
+    group.querySelectorAll<HTMLElement>("[role=radio]")[j]?.focus();
   };
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex border border-line"
-      onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); } }}>
+      onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1, e.currentTarget); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1, e.currentTarget); } }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -126,16 +129,20 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
   );
 }
 
+/** The keys that move a slider. */
+const SLIDER_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+
 /** A slider, in the console's colour or its tone's. */
 export function Slider({ value, onChange, min = 0, max = 1, step = 0.05, label, disabled, onCommit, tone = "console", id, className }: {
   value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; label: string; disabled?: boolean;
-  /** When the pointer lets go: to hear what it set. */
+  /** When the pointer lets go, or a key that moves it does: to hear what it set. */
   onCommit?: () => void;
   tone?: Tone; id?: string; className?: string;
 }) {
   return (
     <input id={id} type="range" min={min} max={max} step={step} value={value} aria-label={label} disabled={disabled}
-      onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit} style={toneVar(tone)}
+      onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit}
+      onKeyUp={onCommit && ((e) => { if (SLIDER_KEYS.has(e.key)) onCommit(); })} style={toneVar(tone)}
       className={twMerge("h-1 w-24 cursor-pointer accent-[var(--tone)] disabled:cursor-not-allowed disabled:opacity-40", FOCUS, className)} />
   );
 }

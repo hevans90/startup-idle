@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { createGrid, type Structure } from "../grid";
-import { MOOD, MOVE_OUT_EVERY, NEED_MOOD, moodOffsets, moodsOf, moodWord, stepMood, tooUnhappy } from "./mood";
+import { createGrid, fillTerrain, idx, type Structure } from "../grid";
+import { MOOD, MOVE_OUT_EVERY, NEED_MOOD, liveMoods, moodOffsets, moodsOf, moodWord, stepMood, tooUnhappy } from "./mood";
 import type { NeedId } from "./services";
+import { commit, createHistory } from "../edit/commands";
+import { createNetwork } from "../roads/network";
+import { structureDef } from "../structures/def";
+import { placeCommand } from "../structures/place";
 
 /** A grid with these structures on it, by id. */
 function town(list: Partial<Structure>[]) {
@@ -110,5 +114,25 @@ describe("the town's mood", () => {
     expect(stepMood(u, g, moods, 2)).toEqual([1]);
     expect(g.structures.get(1)!.residents).toBe(1);
     expect(g.structures.get(2)!.residents).toBe(2);
+  });
+});
+
+describe("the moods kept", () => {
+  test("are worked out again when people move in, which is no edit of the map", () => {
+    const g = createGrid(40, 10);
+    fillTerrain(g, 1);
+    for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 5)] = 1;
+    const h = createHistory();
+    for (const [def, x] of [["garage", 0], ["kit:intern.t0", 38]] as const) {
+      const d = structureDef(def)!;
+      commit(g, h, placeCommand(g, d, x, 5 - d.footprint.h)!);
+    }
+    const net = createNetwork(g), house = [...g.structures.values()].find((s) => s.def === "kit:intern.t0")!;
+    house.residents = 0;
+    const was = liveMoods(g, net), rev = g.rev;
+    expect(liveMoods(g, net)).toBe(was);
+    house.residents = 2;
+    expect(g.rev).toBe(rev);
+    expect(liveMoods(g, net)).not.toBe(was);
   });
 });

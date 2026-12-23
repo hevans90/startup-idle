@@ -174,13 +174,15 @@ export function stepBuses(t: Town, g: Grid, G: LaneGraph, h: number, extra: { n:
   // WAITING, and GETTING ON where a bus stands.
   const standing = new Map<string, Mover>();
   for (const m of t.movers) if (m.bus && m.bus.at !== undefined && (m.wait ?? 0) > 0) standing.set(`${m.bus.route},${m.bus.at}`, m);
+  const ticked = new Set<Mover>();
   for (const w of t.movers) {
     if (!w.atStop || !w.ride) continue;
     const r = w.ride;
     const bus = standing.get(`${r.route},${r.on}`);
     if (bus && bus.bus!.riders.length < SEATS) {
       const L = bus.bus!;
-      L.board -= h;
+      // (Its gap runs down once a frame, however many are waiting.)
+      if (!ticked.has(bus)) { ticked.add(bus); L.board -= h; }
       if (L.board <= 0 && !gone.has(w)) {
         L.riders.push({ off: r.off, to: r.to });
         L.board = BOARD_GAP;

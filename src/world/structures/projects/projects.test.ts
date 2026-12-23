@@ -381,7 +381,8 @@ describe("a site's ground is worked by machines that stand on it", () => {
     const f = { w: 3, h: 3 }, b = lookOf("hq", f), G = groundPlan(b, f), n = G.piles.length;
     expect(rigAt(G, { dig: 0.5, piles: 0 })).toBeNull();
     expect(rigAt(G, { dig: 1, piles: 1 })).toBeNull();
-    let last = rigAt(G, { dig: 1, piles: 1e-6 })!, drove = new Set<number>();
+    let last = rigAt(G, { dig: 1, piles: 1e-6 })!;
+    const drove = new Set<number>();
     for (let x = 1e-6; x < 1; x += 1 / (n * 400)) {
       const r = rigAt(G, { dig: 1, piles: x })!;
       expect(Math.hypot(r.u - last.u, r.v - last.v)).toBeLessThan(0.04);

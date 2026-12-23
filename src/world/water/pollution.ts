@@ -138,7 +138,7 @@ export function upstreamOfTown(field: WaterField, g: Grid): Set<number> {
   };
   // WHAT THE TOWN USES: the water by each intake, and in each house's view.
   for (let i = 0; i < g.mainEnd.length; i++) {
-    if (g.mainEnd[i] !== MAIN_END.intake) continue;
+    if (g.mainEnd[i] !== MAIN_END.intake && g.mainEnd[i] !== MAIN_END.pump) continue;
     const x = i % w, y = (i / w) | 0;
     seed(x, y);
     for (const [dx, dy] of SIDES) seed(x + dx, y + dy);

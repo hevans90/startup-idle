@@ -91,7 +91,7 @@ export const SEALS: readonly Seal[] = NAMED.map((s) => ({
   benefit: PLAIN[s.n]?.benefit ?? says(GIVES[s.n], 1, again(GIVES, s.n)),
   cost: PLAIN[s.n]?.cost ?? says(TAKES[s.n], 1, again(TAKES, s.n)),
 }));
-/** What a seal gives while it is only held: a part of its benefit, said with its own number. */
+/** What a seal gives while it is only held: a part of its benefit, said with its own number. Nothing said, for a seal that gives nothing. */
 export const heldGives = (n: number): string => says(GIVES[n], HELD_SHARE);
 
 /** What stands where something would be said and is not: a bar a letter, the words' own lengths. */
@@ -137,8 +137,10 @@ export const offerOf = (n: number, held = heldTimes()): number => Math.min(OFFER
 export const HOLD_PAYS = 0.25;
 export const holdPays = (n: number): number => offerOf(n, 0) * HOLD_PAYS;
 
-/** The share more this Ascension banks, for the seal answered this run. Spent by the Ascension. @see runOver */
-export const offerNow = (): number => kept(OFFER_KEY) / 100;
+/** What is owed for the seal, in hundredths: under nought when what was said as it broke took more than was owed. @see sealAftermath */
+const owed = (): number => { try { return Math.max(-100, Math.floor(Number(window.localStorage.getItem(OFFER_KEY)) || 0)); } catch { return 0; } };
+/** The share more this Ascension banks, for the seal answered this run: under nought, the share fewer. Spent by the Ascension. @see runOver */
+export const offerNow = (): number => owed() / 100;
 
 /** APPROVED: what was offered is owed, and the run has had its seal. The breach itself counts the seal. @see nextBreach */
 export function sealApproved(n: number): void {
@@ -167,7 +169,9 @@ export function aftermathNow(): { it: number; floor: number } {
 export function sealAftermath(a: { it: number; weights: number; floor: number }): void {
   keep(AFTER_IT_KEY, a.it !== 0 ? Math.round(a.it * 100) + 100 : 0);
   keep(AFTER_FLOOR_KEY, Math.round(a.floor * 100));
-  keep(OFFER_KEY, Math.max(0, kept(OFFER_KEY) + Math.round(a.weights * 100)));
+  // (Fewer Weights are fewer even with nothing owed, as after a seal fought for and lost: down to an Ascension that banks none.)
+  const now = Math.max(-100, owed() + Math.round(a.weights * 100));
+  try { if (now !== 0) window.localStorage.setItem(OFFER_KEY, String(now)); else window.localStorage.removeItem(OFFER_KEY); } catch { /* no storage: nothing kept */ }
 }
 /** TAKEN: fought for and lost. Nothing is paid. The breach itself counts the seal. */
 export function sealTaken(): void { sealsChanged(); keep(OFFER_KEY, 0); keep(ASKED_KEY, 1); keep(HELD_KEY, 0); }

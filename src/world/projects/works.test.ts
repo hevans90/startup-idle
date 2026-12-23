@@ -466,7 +466,8 @@ describe("what a contractor builds", () => {
     const wallet = { money: 5000 }, c = CONTRACTS["office-intern"];
     expect(site.build).toMatchObject({ done: 0, delivered: 0, deliveries: c.loads, cost: 800 });
     // (One run of it: a town made again would lose the lorries on its roads, and pay for their loads twice.)
-    let away = 0, early = -1, frames = 0;
+    const away = 0;
+    let early = -1, frames = 0;
     run(g, c.seconds * 5, wallet, { intern: 10 }, () => { frames++; if (frames === 20 * 30) early = site.build?.done ?? -1; });
     expect(away).toBe(0);
     // No sooner than its gang could do it — and done before long, its loads coming by road.

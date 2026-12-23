@@ -53,7 +53,7 @@ export const NATURES: Record<NatureId, { name: string; corner?: { autonomy: 1 | 
   swarm: {
     name: "The Swarm", corner: { autonomy: 1, machine: 1 },
     gives: (l) => `Raises an AI node free every ${+(SWARM_BUILD_S[l] / 60).toFixed(1)} min, ${SWARM_NODES[l]} at most`,
-    costs: (l) => `Marks one of your buildings to take every ${Math.round(SWARM_TAKE_S[l] / 60)} min`,
+    costs: (l) => `Marks one of your buildings to take every ${+(SWARM_TAKE_S[l] / 60).toFixed(1)} min`,
   },
   caretaker: {
     name: "The Caretaker", corner: { autonomy: -1, machine: -1 },

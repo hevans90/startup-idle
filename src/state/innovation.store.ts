@@ -146,7 +146,8 @@ export function getManagerRefund(key: ManagerKeys): {
   };
 }
 
-const estimateTimeToNextTierFormatted = (
+/** How long to the next tier, as a bare length of time ("5 minutes": the row says "next in"); "∞…" when there is none coming. */
+export const estimateTimeToNextTierFormatted = (
   manager: {
     assignment: Decimal;
     progress: Decimal;
@@ -174,7 +175,6 @@ const estimateTimeToNextTierFormatted = (
   const estimatedDate = new Date(Date.now() + estimatedTimeMs);
 
   return formatDistanceToNow(estimatedDate, {
-    addSuffix: true,
     includeSeconds: true,
   });
 };
@@ -431,7 +431,9 @@ export const useInnovationStore = create<InnovationState>()(
               );
             }
 
-            return { managers: newManagers, globalLastTick: now };
+            // The clock to the last whole tick, not to now: what is left over of this gap counts towards the next
+            // one, so a tick is the interval the estimate reckons by however often this is called.
+            return { managers: newManagers, globalLastTick: state.globalLastTick + ticks * MANGER_TICK_INTERVAL };
           });
         } else set({ globalLastTick: now });
       },

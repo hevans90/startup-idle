@@ -438,7 +438,10 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
     }
     // AT THE EXITS: a processor first, as much as it takes; an outfall, all of it.
     let spilt = 0, over = 0, overWet = 0;
-    for (let k = 0; k < n; k++) {
+    // (The outfalls first: what each lets out of its own is so much less it can let out for an inlet.)
+    const used = new Map<number, number>(), left = (e: number) => lets(e) - (used.get(e) ?? 0);
+    const exits = [...t.exit.keys()].sort((a, b) => (t.exit[a] === SEWER_FIT.inlet ? 1 : 0) - (t.exit[b] === SEWER_FIT.inlet ? 1 : 0));
+    for (const k of exits) {
       if (!t.exit[k] || has[k] <= 0) continue;
       const cell = t.cells[k];
       if (t.exit[k] === SEWER_FIT.inlet) {
@@ -448,7 +451,7 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
         if (got > 0) { hooks.take(p!.building, got); has[k] -= got; r.trunk.delivered += got / dt; }
         // The rest out of the network's outfalls, as much as they let out between them.
         if (outfalls.length) {
-          const most = outfalls.reduce((m, e) => m + lets(e), 0) - over;
+          const most = outfalls.reduce((m, e) => m + left(e), 0) - over;
           const goes = Math.min(has[k], Math.max(0, most)), w = has[k] > 0 ? wat[k] * (goes / has[k]) : 0;
           over += goes; overWet += w; has[k] -= goes; wat[k] -= w;
         }
@@ -456,12 +459,13 @@ function frame(g: Grid, tanks: ReadonlyMap<number, { level: number }>, dt: numbe
         const goes = Math.min(has[k], letsAt[k]), w = wat[k] * (goes / has[k]);
         if (goes > 0) hooks.release(cell % g.w, (cell / g.w) | 0, goes, 1 - w / goes);
         r.trunk.delivered += goes / dt;
+        used.set(cell, goes);
         has[k] -= goes; wat[k] -= w;
       }
     }
     if (over > 0) {
       // Shared by how much each lets out; in the open, evenly.
-      const each = outfalls.map((e) => lets(e)), free = each.filter((v) => v === Infinity).length;
+      const each = outfalls.map((e) => left(e)), free = each.filter((v) => v === Infinity).length;
       const sum = each.reduce((m, v) => m + (v === Infinity ? 0 : v), 0);
       outfalls.forEach((e, j) => {
         const part = free ? (each[j] === Infinity ? 1 / free : 0) : sum > 0 ? each[j] / sum : 0;

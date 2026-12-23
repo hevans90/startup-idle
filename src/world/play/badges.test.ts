@@ -38,6 +38,16 @@ describe("a building's badge, at rest", () => {
     expect(problemOf(at("rack"), ctx({ racksPowered: new Set([7]) }))).toBeNull();
   });
 
+  test("the Campus, where people live, is a workplace too: no heating, or its desks full", () => {
+    const campus = at("campus", { w: 4, h: 4, residents: 3 });
+    expect(problemOf(campus, ctx({ cold: () => true }))).toEqual({ icon: "cold", text: "No heating", tone: "warn" });
+    const desks = new Map([[7, { used: 40, of: 40 }]]);
+    expect(problemOf(at("agency", { w: 4, h: 4 }), ctx({ desks, deskless: { "10x_dev": 2 } }))?.text).toBe("Desks full");
+    // Its own people's morale first, as a house's.
+    expect(problemOf(campus, ctx({ cold: () => true, moods: mood(-6) }))?.icon).toBe("mood");
+    expect(problemOf(campus, ctx())).toBeNull();
+  });
+
   test("full desks only matter while some of their kind have none", () => {
     const office = at("office-intern", { w: 2, h: 2 });
     const desks = new Map([[7, { used: 40, of: 40 }]]);

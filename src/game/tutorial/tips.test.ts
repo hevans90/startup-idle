@@ -15,8 +15,6 @@ const state = (over: Partial<TipState> = {}): TipState => ({
   season: "spring", weather: "dry", freezing: false, night: false, overflowed: false, nature: null, canSell: false, trunks: 0, sewered: 0,
   ...over,
 });
-/** Past the map tip, the first a company ever sees. */
-const after = new Set(["map"]);
 
 describe("the tutorials", () => {
   const tut = (id: string) => TIPS.find((t) => t.id === id)!;

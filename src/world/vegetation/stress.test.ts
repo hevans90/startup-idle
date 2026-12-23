@@ -37,7 +37,7 @@ describe("stress", () => {
   test("fouled water sickens what stands by it, reeds least; long enough and a wood thins", () => {
     const g = land();
     g.veg.cover[idx(g, 20, 14)] = COVER.reeds; g.veg.cover[idx(g, 20, 4)] = COVER.hedge;
-    const fouled = (x: number, y: number) => x >= 21;
+    const fouled = (x: number, _y: number) => x >= 21;
     run(g, 0.4, { fouled });
     expect(H(g, 20, 14)).toBeGreaterThan(H(g, 20, 4) + 40);
     expect(H(g, 10, 14)).toBe(255);

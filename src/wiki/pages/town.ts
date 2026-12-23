@@ -290,7 +290,7 @@ export const TOWN_PAGES: Page[] = [
         ] },
         { h: "What it costs" },
         { p: `Each kind's **attendance** is the share of its people at a desk (not [[building-sites|building]] or arriving) times the average work their commutes leave. It multiplies everything they make. Commutes also cost [[home-mood|mood]], as in the table.` },
-        { p: `Extra free tiles come from ${cardsWith("freeCommute")};${keystoneWith("noStranded")} gets stranded houses to work anyway.` },
+        { p: `Extra free tiles come from ${cardsWith("freeCommute")}; ${keystoneWith("noStranded")} gets stranded houses to work anyway.` },
         { note: "Build offices where the houses are, not houses where the office is: a sprawling town with one office works at half speed.", tone: "tip" },
       ];
     },

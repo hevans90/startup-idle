@@ -187,6 +187,8 @@ type GeneratorState = {
   loseGenerator: (id: GeneratorId, n: number) => void;
   /** Deal an offer again, for innovation. @see rerollSeconds */
   rerollOffer: (offer: number) => void;
+  /** Whether a reroll would deal anything: the offer's track has a card not on it. */
+  canRerollOffer: (offer: number) => boolean;
   /** Self-Improving's rule: every card a rank up, from now for `SURGE_SECONDS`. */
   surgeDeck: (now?: number) => void;
   /** A pause, over: the surge's end and Hire Freeze's start moved on by the time it stood still. @see shiftClocks */
@@ -471,7 +473,9 @@ export const useGeneratorStore = create<GeneratorState>()(
             frac -= 1;
             iter += 1;
           }
-          acc[gen.id] = frac;
+          // What could not be bought is not owed for later: one hire waits, no more — or a stretch short of money
+          // or beds would end in all of them at once, whatever the rate.
+          acc[gen.id] = iter < maxIter ? Math.min(frac, 1) : frac;
         }
 
         return { ...em, autoBuyAcc: acc };
@@ -543,8 +547,16 @@ export const useGeneratorStore = create<GeneratorState>()(
           const price = culture.rerollSeconds(o) * get().getInnovationPerSecond();
           const inv = useInnovationStore.getState();
           if (inv.innovation.lt(price)) return;
+          // With no other card to deal, nothing is dealt and nothing charged. @see reroll
+          const next = culture.reroll(d, offer, employs(), Math.random, ascended());
+          if (next === d) return;
           inv.spendInnovation(price);
-          setDeck(culture.reroll(d, offer, employs(), Math.random, ascended()));
+          setDeck(next);
+        },
+
+        canRerollOffer: (offer) => {
+          const d = get().employeeManagement.deck;
+          return culture.reroll(d, offer, employs(), Math.random, ascended()) !== d;
         },
 
         surgeDeck: (now = Date.now()) => setDeck({ ...get().employeeManagement.deck, surgeUntil: now + culture.SURGE_SECONDS * 1000 }),

@@ -38,7 +38,7 @@ export const FIRE: EventDef = {
       id: "hose", label: "Hose it from the hydrants",
       note: () => `out in ${minutes(HOSE_OUT_MS)} · every tank emptied, and none filled till then`,
       unavailable: (v) => (v.smoking?.hydrant ? undefined : "No mains reach it"),
-      act: (v) => v.smoking?.hose(),
+      act: (v) => v.smoking?.hose(), atStrike: true,
     },
     { id: "brigade", label: "Call the fire brigade", price: (v) => v.income * BRIGADE_SECONDS, note: () => `out in ${minutes(BRIGADE_OUT_MS)}` },
     { id: "burn", label: "Let it burn", note: () => `burnt out, and it spreads to what is next to it without water` },

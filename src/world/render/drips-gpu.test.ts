@@ -15,7 +15,10 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { dripShaderSource } from "./drips-gpu";
+import { Container } from "pixi.js";
+
+import type { BandLayer } from "./bands";
+import { createGpuDripLayer, destroyGpuDripLayer, dripShaderSource } from "./drips-gpu";
 
 /**
  * A source stripped of everything that is only dialect.
@@ -110,5 +113,25 @@ describe("the drip shaders", () => {
       expect(src.bead).toContain("sqrt(max(0.0, 1.0 - rr))");
       expect(src.bead).toContain("dot(n, light)");
     }
+  });
+});
+
+describe("the drip layer put away", () => {
+  test("takes its textures, its buffers, its geometries and its shaders with its meshes", () => {
+    const tiers = Array.from({ length: 3 }, () => new Container());
+    const dl = createGpuDripLayer({ bands: tiers, structureOf: tiers } as unknown as BandLayer);
+    const { source, tint, meshes } = dl, { geometries, shaders, buffers } = dl.parts;
+    const made = [...meshes];
+    expect(made).toHaveLength(3);
+    expect(geometries).toHaveLength(3);
+    expect(buffers).toHaveLength(2);
+    destroyGpuDripLayer(dl);
+    expect(tiers.every((t) => t.children.length === 0)).toBe(true);
+    expect(made.every((m) => m.destroyed)).toBe(true);
+    expect(source.destroyed && tint.destroyed).toBe(true);
+    expect(buffers.every((b) => b.destroyed)).toBe(true);
+    // (A geometry destroyed has let go of its buffers; a shader, of what it was bound to.)
+    expect(geometries.every((g) => g.buffers === null)).toBe(true);
+    expect(shaders.every((s) => s.resources === null)).toBe(true);
   });
 });

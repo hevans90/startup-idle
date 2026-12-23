@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
-import { useInnovationStore } from "./innovation.store";
+import { estimateTimeToNextTierFormatted, useInnovationStore } from "./innovation.store";
 
 /** Write a raw localStorage payload and rehydrate the store from it. */
 async function hydrateWith(innovationValue: unknown) {
@@ -82,5 +82,23 @@ describe("the tab's features, opened by projects", () => {
     expect(s.innovation.toNumber()).toBeCloseTo(11);
     expect(s.unlocks.managers).toEqual({ unlocked: true, cost: new Decimal(0) });
     expect(s.unlocks.employeeManagement.unlocked).toBe(false);
+  });
+});
+
+describe("the time to a manager's next tier", () => {
+  const manager = (assignment: number, growthRate = 1) => ({
+    assignment: new Decimal(assignment), progress: new Decimal(0), tier: new Decimal(0),
+    tierScalingExponent: new Decimal(2), growthRate: new Decimal(growthRate),
+  });
+
+  test("is a bare length of time, for the row's \"next in\" to go before", () => {
+    const text = estimateTimeToNextTierFormatted(manager(1));
+    expect(text).not.toMatch(/^in /);
+    expect(text).toMatch(/second|minute|hour|day|month|year/);
+  });
+
+  test("with nothing assigned, or no gain, starts with ∞: the row shows it as idle", () => {
+    expect(estimateTimeToNextTierFormatted(manager(0)).startsWith("∞")).toBe(true);
+    expect(estimateTimeToNextTierFormatted(manager(1, 0)).startsWith("∞")).toBe(true);
   });
 });

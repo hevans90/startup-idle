@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { installDom } from "../../test/dom";
 import { ConsoleMotionOverride } from "../motion";
-import { Button, CountUp, Dialog, ErrorScreen, Frame, Locked, Meter, Panel, Tabs, Text } from "./index";
+import { Button, CountUp, Dialog, ErrorScreen, Frame, Locked, Meter, Panel, Segmented, Slider, Tabs, Text } from "./index";
 
 let dom: ReturnType<typeof installDom>;
 beforeAll(() => { jest.useRealTimers(); dom = installDom(); });
@@ -133,6 +133,44 @@ describe("the console's kit", () => {
     await unmount();
   });
 
+  test("an arrow key takes the focus with the choice, on tabs and on a choice of a few", async () => {
+    function Both() {
+      const [v, setV] = useState<"a" | "b">("a");
+      const [w, setW] = useState<"x" | "y">("x");
+      return <>
+        <Tabs label="Rail" value={v} onChange={setV} tabs={[{ id: "a", label: "A" }, { id: "b", label: "B" }]} />
+        <Segmented label="Pick" value={w} onChange={setW} options={[{ value: "x", label: "X" }, { value: "y", label: "Y" }]} />
+      </>;
+    }
+    const { host, unmount } = await render(<Both />);
+    const right = (el: Element) => act(async () => el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    (host.querySelector("[role=tab]") as HTMLElement).focus();
+    await right(document.activeElement!);
+    expect(document.activeElement!.textContent).toBe("B");
+    expect(document.activeElement!.getAttribute("aria-selected")).toBe("true");
+    (host.querySelector("[role=radio]") as HTMLElement).focus();
+    await right(document.activeElement!);
+    expect(document.activeElement!.textContent).toBe("Y");
+    expect(document.activeElement!.getAttribute("aria-checked")).toBe("true");
+    await unmount();
+  });
+
+  test("a slider commits when a key that moves it is let go, as when the pointer is", async () => {
+    let heard = 0;
+    const { host, unmount } = await render(<Slider label="Effects volume" value={0.5} onChange={() => {}} onCommit={() => heard++} />);
+    const input = host.querySelector("input")!;
+    // (Its handler called as React holds it: a key event sent to an input does not reach React in this DOM.)
+    const props = (input as unknown as Record<string, { onKeyUp?: (e: { key: string }) => void }>)[Object.keys(input).find((k) => k.startsWith("__reactProps$"))!];
+    const up = (key: string) => act(async () => props.onKeyUp?.({ key }));
+    await up("ArrowRight");
+    expect(heard).toBe(1);
+    await up("Tab");
+    expect(heard).toBe(1);
+    await up("Home");
+    expect(heard).toBe(2);
+    await unmount();
+  });
+
   test("a dialog takes the focus, keeps it inside, and closes on Esc", async () => {
     let closed = 0;
     const { unmount } = await render(
@@ -145,6 +183,14 @@ describe("the console's kit", () => {
     buttons[buttons.length - 1].focus();
     await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })));
     expect(document.activeElement).toBe(buttons[0]);
+    // Focus lost to the page (the backdrop pressed): Tab brings it back inside, Shift+Tab to the last.
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })));
+    expect(document.activeElement).toBe(buttons[0]);
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true })));
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
     await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     expect(closed).toBe(1);
     await unmount();

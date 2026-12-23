@@ -209,7 +209,7 @@ function OfferStage({ onDone, onLater }: { onDone: () => void; onLater: () => vo
         ))}
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button size="md" variant="secondary" disabled={!!picked || innovation.lt(price)} onClick={() => g.rerollOffer(0)}>
+        <Button size="md" variant="secondary" disabled={!!picked || innovation.lt(price) || !g.canRerollOffer(0)} onClick={() => g.rerollOffer(0)}>
           Reroll · {formatCurrency(price, { showDollarSign: false })} innovation
         </Button>
         <Button size="md" variant="quiet" disabled={!!picked} onClick={onLater}>Decide later</Button>

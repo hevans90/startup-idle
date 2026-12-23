@@ -157,7 +157,7 @@ describe("keys", () => {
 
 describe("a highway", () => {
   // Four cells wide, a side road off its far kerb at x = 20, another crossing it whole at x = 40 (lights).
-  const g = grid(60, 24, [
+  grid(60, 24, [
     ...[8, 9, 10, 11].flatMap((y) => row(y, 0, 59)),
     ...col(20, 12, 23),
     ...col(40, 0, 23).filter(([, y]) => y < 8 || y > 11),
@@ -212,7 +212,7 @@ describe("a wide road ending at another: the head of a T", () => {
   // Three cells wide along y 10-12, into a two-cell road down x 30-31.
   const cells: [number, number][] = [...col(30, 0, 23), ...col(31, 0, 23)];
   for (let x = 0; x < 30; x++) for (const y of [10, 11, 12]) cells.push([x, y]);
-  const g = grid(40, 24, cells);
+  grid(40, 24, cells);
 
 });
 

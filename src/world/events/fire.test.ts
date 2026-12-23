@@ -5,6 +5,7 @@ import { FIRE_REPAIR_SECONDS, burn, damage, damageCause, firstOverheated, repair
 import { EVENT_DEFS } from "./defs";
 import { BRIGADE_OUT_MS, FIRE_AFTER_MS, FIRE_MS, FIRE_WARN_MS, HOSE_OUT_MS } from "./defs/fire";
 import { HEAT_MS } from "./defs/heatwave";
+import { WELLNESS_DAY, WELLNESS_MS } from "./defs/sponsor-events";
 import { startEvent, stepEvents, type GameEvent, type TownView } from "./events";
 import { spreadTargets } from "./fire-spread";
 
@@ -44,6 +45,10 @@ describe("a fire", () => {
     const calls: string[] = [];
     const v = (now: number) => town(now, { smoking: smoking(true, calls) });
     let evs = [{ ...startEvent(EVENT_DEFS.fire, v(0), 1)!, chosen: "hose" }];
+    // (Not while it only smokes: the hoses run as long as the fire does, from when it catches.)
+    const smoke = step(evs, v(1000));
+    expect(smoke.acts).toEqual([]);
+    evs = smoke.events;
     const struck = step(evs, v(FIRE_WARN_MS));
     for (const act of struck.acts) act();
     expect(calls).toEqual(["hose"]);
@@ -55,7 +60,7 @@ describe("a fire", () => {
   test("unanswered it burns, the whole time, and is burnt out after", () => {
     const calls: string[] = [];
     const v = (now: number) => town(now, { smoking: smoking(true, calls) });
-    let evs = step([startEvent(EVENT_DEFS.fire, v(0), 1)!], v(FIRE_WARN_MS)).events;
+    const evs = step([startEvent(EVENT_DEFS.fire, v(0), 1)!], v(FIRE_WARN_MS)).events;
     expect(evs[0]).toMatchObject({ chosen: "burn", endsAt: FIRE_WARN_MS + FIRE_MS });
     const over = step(evs, v(FIRE_WARN_MS + FIRE_MS));
     expect(over.events[0].outcome).toMatch(/1 next to it/);
@@ -66,6 +71,25 @@ describe("a fire", () => {
   test("called off when the crew gets to it first", () => {
     const evs = [startEvent(EVENT_DEFS.fire, town(0, { smoking: smoking(true) }), 1)!];
     expect(step(evs, town(1000)).events[0]).toMatchObject({ phase: "over", outcome: "The crew cooled it in time." });
+  });
+});
+
+describe("a wellness day", () => {
+  test("shuts the office when the day comes, for as long as the day, not from when it was agreed", () => {
+    const shut: number[] = [];
+    const v = (now: number) => town(now, { offices: { x: 1, y: 1, id: 4, dirty: false, close: (_id, seconds) => { shut.push(now, seconds); } } });
+    // (Whoever the sponsor is: the day itself is what is asked about.)
+    const defs = { "wellness-day": { ...WELLNESS_DAY, where: () => ({ x: 1, y: 1 }) } };
+    const ev = { ...startEvent(defs["wellness-day"], v(0), 1)!, chosen: "close" };
+    const agreed = stepEvents([ev], v(1000), defs);
+    agreed.acts.forEach((a) => a());
+    expect(shut).toEqual([]);
+    const day = stepEvents(agreed.events, v(WELLNESS_DAY.warnMs), defs);
+    day.acts.forEach((a) => a());
+    expect(day.events[0]).toMatchObject({ phase: "active", endsAt: WELLNESS_DAY.warnMs + WELLNESS_MS });
+    expect(shut).toEqual([WELLNESS_DAY.warnMs, WELLNESS_MS / 1000]);
+    // Once.
+    expect(stepEvents(day.events, v(WELLNESS_DAY.warnMs + 1000), defs).acts).toEqual([]);
   });
 });
 

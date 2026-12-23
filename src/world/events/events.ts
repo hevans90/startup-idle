@@ -184,6 +184,8 @@ export type ChoiceDef = {
   unavailable?: (v: TownView) => string | undefined;
   /** What it does on the map the moment it is taken, once. @see stepEvents */
   act?: (v: TownView) => void;
+  /** Its act waits for the event to strike: for one that lasts as long as the event is on. */
+  atStrike?: boolean;
 };
 
 /**
@@ -352,7 +354,9 @@ export function stepEvents(
       if (e.endsAt !== undefined && v.now >= e.endsAt) end();
     }
     // A CHOICE TAKEN does what it does on the map, once — answered or taken by default.
-    const act = e.chosen !== undefined && e.acted !== e.chosen && e.phase !== "over" ? d.choices.find((c) => c.id === e.chosen)?.act : undefined;
+    // (One timed with the event, not before it strikes. @see ChoiceDef.atStrike)
+    const taken = e.chosen !== undefined && e.acted !== e.chosen && e.phase !== "over" ? d.choices.find((c) => c.id === e.chosen) : undefined;
+    const act = taken?.atStrike && e.phase !== "active" ? undefined : taken?.act;
     if (act) { e.acted = e.chosen; acts.push(() => act(v)); }
     out.push(e);
   }

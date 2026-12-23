@@ -272,7 +272,7 @@ describe("a drought", () => {
 
   test("trucking is paid a minute at a time; unanswered, the homes are rationed", () => {
     expect(start("drought", at(0))[0].choices[2].price).toBe(100 * TRUCK_SECONDS * (DROUGHT_MS / 60_000));
-    let evs = step(start("drought", at(0)), at(60_000)).events;
+    const evs = step(start("drought", at(0)), at(60_000)).events;
     expect(evs[0].chosen).toBe("ration");
     const over = step(evs, at(60_000 + DROUGHT_MS));
     expect(over.events[0].outcome).toContain(`−${RATION_MORALE} morale`);

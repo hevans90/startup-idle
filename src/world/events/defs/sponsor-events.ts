@@ -161,7 +161,7 @@ export const WELLNESS_DAY: EventDef = {
   choices: [
     {
       id: "close", label: "Close the office", note: () => `an office shut for ${minutes(WELLNESS_MS)} · then +${WELLNESS_MORALE} morale for everyone for a day`,
-      act: (v) => v.offices?.close(v.offices.id, WELLNESS_MS / 1000),
+      act: (v) => v.offices?.close(v.offices.id, WELLNESS_MS / 1000), atStrike: true,
     },
     { id: "usual", label: "Business as usual", note: () => `−${WELLNESS_SNUB} morale for everyone for a day` },
   ],

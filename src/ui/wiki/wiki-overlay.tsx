@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 import { IconArrowLeft, IconBook2, IconSearch, IconX } from "@tabler/icons-react";
 
-import { SECTIONS, linkWords, type Block, type Line, type Page } from "../../wiki/model";
+import { MARKUP, SECTIONS, linkWords, type Block, type Line, type Page } from "../../wiki/model";
 import { childrenOf, pageById, pagesIn, parentOf, search } from "../../wiki/registry";
 import { picturesOf, type Pic } from "../../wiki/images";
 import { FOUNDERS } from "../../game/founders.catalog";
@@ -19,15 +19,14 @@ import { useWikiStore } from "../../state/wiki.store";
 import { FOCUS, Kbd } from "../console";
 import { KindWords } from "../tutorial/kind-words";
 
-/** A line's words: its links, its bold, and the kinds in their colours. */
+/** A line's words: its links, its bold and italic, and the kinds in their colours. */
 export function Inline({ text }: { text: Line }) {
   const go = useWikiStore((s) => s.go);
   // (A link to the page open — one merged into it, say — is just its words.)
   const here = useWikiStore((s) => (s.page ? pageById(s.page)?.id : undefined));
   const parts: ReactNode[] = [];
-  const re = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|\*\*([^*]+)\*\*/g;
   let last = 0, k = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(MARKUP)) {
     if (m.index! > last) parts.push(<KindWords key={k++} text={text.slice(last, m.index)} />);
     if (m[1]) {
       const to = pageById(m[1]);
@@ -36,7 +35,8 @@ export function Inline({ text }: { text: Line }) {
         ? <button key={k++} type="button" onClick={() => go(to.id)} title={to.summary}
             className={twMerge("cursor-pointer text-console underline decoration-console/40 underline-offset-2 hover:decoration-console", FOCUS)}><KindWords text={words} /></button>
         : <span key={k++}>{words}</span>);
-    } else parts.push(<b key={k++} className="font-bold text-fg tabular-nums"><Inline text={m[3]} /></b>);
+    } else if (m[3]) parts.push(<b key={k++} className="font-bold text-fg tabular-nums"><Inline text={m[3]} /></b>);
+    else parts.push(<i key={k++}><Inline text={m[4]} /></i>);
     last = m.index! + m[0].length;
   }
   if (last < text.length) parts.push(<KindWords key={k++} text={text.slice(last)} />);

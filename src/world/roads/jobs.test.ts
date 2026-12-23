@@ -11,9 +11,9 @@ import { generateMap } from "../gen/generate-map";
 import { paveRoad } from "../play/build-actions";
 import { structureDef } from "../structures/def";
 import { touchesRoad, validatePlacement } from "../structures/place";
-import { idx, setHeight, type Grid } from "../grid";
+import { createGrid, fillTerrain, idx, setHeight, type Grid } from "../grid";
 import { roadCost } from "../../game/build-cost";
-import { ARRIVE, GANGS, GAP, PACE, SET_GAP, SET_STEPS, TILES_PER_LOAD, frontAt, frontOf, jobSeconds, lengthsOf, loadPrice, plannedGrid, setOutAt, setOutSeconds, stageOf, startOf } from "./jobs";
+import { ARRIVE, GANGS, GAP, PACE, SET_GAP, SET_STEPS, TILES_PER_LOAD, cancelRoadJobs, freshIn, frontAt, frontOf, jobSeconds, lengthsOf, loadPrice, loadsFor, orderRoad, plannedGrid, setOutAt, setOutSeconds, stageOf, startOf, takeOn } from "./jobs";
 import { forestTrees } from "../render/forest";
 import { COVER } from "../vegetation/fields";
 import { connects, isPaved } from "./mask";
@@ -404,4 +404,29 @@ test("what stands or lies on the line goes as the digger comes to it, what is ah
     expect(G.roadJobs).toHaveLength(0);
     expect(G.veg.cover[idx(G, last.x, last.y)]).toBe(COVER.grass);
   } finally { setGroundMode(ground); done(); }
+});
+
+describe("a road ordered over one still to be built, which is then cancelled", () => {
+  test("builds the tiles the other was to have built: new, with their loads, at the price a tile of it was ordered at", () => {
+    const g = createGrid(24, 24);
+    fillTerrain(g, 1);
+    const line = (x0: number, y0: number, x1: number, y1: number) => Array.from({ length: Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1 }, (_, k) => ({ x: x0 + Math.sign(x1 - x0) * k, y: y0 + Math.sign(y1 - y0) * k }));
+    const a = orderRoad(g, line(2, 10, 14, 10));
+    if (!("job" in a)) throw new Error("not ordered");
+    takeOn(g, a);
+    const b = orderRoad(g, line(6, 5, 6, 15));
+    if (!("job" in b)) throw new Error("not ordered");
+    b.job.cost = 100;
+    takeOn(g, b);
+    const crossing = b.job.cells.find((c) => c.x === 6 && c.y === 10)!;
+    expect(crossing.fresh).toBe(false);
+    expect(freshIn(b.job)).toBe(10);
+    const { cancelled } = cancelRoadJobs(g, new Set([idx(g, 2, 10)]));
+    expect(cancelled.map((c) => c.job)).toEqual([a.job]);
+    expect(g.roadJobs).toEqual([b.job]);
+    expect(crossing.fresh).toBe(true);
+    expect(freshIn(b.job)).toBe(11);
+    expect(b.job.deliveries).toBe(loadsFor(11));
+    expect(b.job.cost).toBeCloseTo(110, 9);
+  });
 });

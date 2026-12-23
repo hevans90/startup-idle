@@ -136,7 +136,7 @@ export function SealFacts({ n, broken }: { n: number; broken: number }) {
       {named && (
         <div className="flex flex-col">
           <Label>Gives</Label>
-          <span className="text-fg">{state === "held" ? heldGives(n) : seal.benefit || "Nothing."}</span>
+          <span className="text-fg">{(state === "held" ? heldGives(n) : seal.benefit) || "Nothing."}</span>
         </div>
       )}
       {named && seal.cost && state !== "held" && state !== "intact" && (

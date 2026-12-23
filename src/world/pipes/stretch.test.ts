@@ -9,7 +9,8 @@ import Decimal from "break_infinity.js";
 import { boreCost } from "../../game/build-cost";
 import { useMoneyStore } from "../../state/money.store";
 import { useWorldStore } from "../../state/world.store";
-import { MAIN_BORE, MAIN_END, createGrid, fillTerrain, idx, type Grid } from "../grid";
+import { DIR, NEIGHBOUR } from "../../iso/dir";
+import { MAIN_BORE, MAIN_END, createGrid, edited, fillTerrain, idx, type Grid } from "../grid";
 import { findMains, layMain, planMain } from "../water/mains";
 import { pipeGraph } from "./graph";
 import { deleteStretch, movableEnd, sameStretch, stretchAt } from "./stretch";
@@ -191,5 +192,37 @@ describe("by stretch, from the card", () => {
     expect(g.main[at(g, 10, 5)]).not.toBe(0);
     expect(st().tool).toBe("pipe");
     expect(st().stroke?.pins).toEqual([{ x: 10, y: 5 }]);
+  });
+});
+
+describe("a ring with no fitting on it", () => {
+  /** An eight-tile ring round (3, 3), joined all the way, and an unrelated main of four tiles elsewhere. */
+  function ring(): { g: Grid; tiles: number[] } {
+    const g = createGrid(24, 16);
+    fillTerrain(g, 1);
+    lay(g, line(10, 12, 13, 12));
+    const round = [[2, 2], [3, 2], [4, 2], [4, 3], [4, 4], [3, 4], [2, 4], [2, 3]];
+    round.forEach(([x, y], k) => {
+      const [nx, ny] = round[(k + 1) % round.length];
+      const side = (["N", "E", "S", "W"] as const).find((s) => NEIGHBOUR[s][0] === nx - x && NEIGHBOUR[s][1] === ny - y)!;
+      g.main[at(g, x, y)] |= DIR[side];
+      g.main[at(g, nx, ny)] |= DIR[({ N: "S", S: "N", E: "W", W: "E" } as const)[side]];
+    });
+    edited(g);
+    return { g, tiles: round.map(([x, y]) => at(g, x, y)) };
+  }
+
+  test("is one stretch of its own tiles, each once, whatever else is on the map", () => {
+    const { g, tiles } = ring();
+    for (const cell of tiles) {
+      const s = stretchAt(g, cell)!;
+      expect(s.cells).toHaveLength(8);
+      expect([...s.cells].sort((a, b) => a - b)).toEqual([...tiles].sort((a, b) => a - b));
+      expect(s.narrow).toBe(8);
+    }
+    // Lifted, all of it goes and nothing else.
+    const gone = deleteStretch(g, stretchAt(g, tiles[3])!);
+    expect(gone).toHaveLength(8);
+    expect(gone.every((c) => c.main === 0 && c.end === 0)).toBe(true);
   });
 });

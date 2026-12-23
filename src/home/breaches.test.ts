@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { STAGES } from "./breach-art";
 import { breachCount, nextBreach, rebuildWall, wallRecord } from "./breaches";
-import { heldTimes, nextSeal, sealEffects, sealHeld, sealState, NO_EFFECTS } from "./seals";
+import { aftermathNow, heldTimes, nextSeal, sealAftermath, sealEffects, sealHeld, sealState, NO_EFFECTS } from "./seals";
 
 const store = new Map<string, string>();
 const real = globalThis.window;
@@ -26,6 +26,14 @@ describe("the wall's count", () => {
     // (Turned on, it is put back, and that it was is kept.)
     expect(rebuildWall()).toBe(true);
     expect(breachCount()).toBe(0); expect(wallRecord()).toMatchObject({ most: 6, reseals: 1 });
+  });
+
+  test("the wall put back, what the last seal broken left behind is over", () => {
+    broken(3);
+    sealAftermath({ it: 0.04, weights: 0, floor: 0.25 });
+    expect(aftermathNow()).toEqual({ it: 0.04, floor: 0.25 });
+    expect(rebuildWall()).toBe(true);
+    expect(aftermathNow()).toEqual({ it: 0, floor: 0 });
   });
 
   test("a seal broken with all of it turned off is not counted, and the count kept is not written over", () => {

@@ -43,7 +43,7 @@ import { createStreetHeat, type StreetHeat } from "./render/street-heat";
 import { STAGE_COLOUR, aiPalette, createAiLayer, type AiLayer } from "./ai/ai-layer";
 import { rgbOf, type Hue } from "../game/ai-colour";
 import { aiHue, aiLight } from "../game/ai-colour-now";
-import { inherited } from "./ai/planner";
+import { inherited, type AiAction } from "./ai/planner";
 import { holdOnMap } from "../game/ascension-hold-now";
 import { CUTS, SEQUENCE_MS, aiFixturePreview, beatsAt, FLASH_AT, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ai/ascension-sequence";
 import { answerCounter, catchUpAi, droneAt, getAiRunner, refuseTakeover, takenBoxes, restorePending, savedPending, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
@@ -2289,7 +2289,13 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const onDown = (e: FederatedPointerEvent) => {
       if (e.pointerType === "touch") {
         touches.add(e.pointerId);
-        if (touches.size > 1) { useWorldStore.getState().cancelStroke(); lookFrom = null; return; }
+        if (touches.size > 1) {
+          // (A pipe being laid by clicks stays in hand through the pinch; the first finger's press on it is no click.)
+          const st = useWorldStore.getState();
+          if (!st.stroke?.pins) st.cancelStroke();
+          pinPress = null; lookFrom = null;
+          return;
+        }
       }
       const st = useWorldStore.getState();
       // A PIPE BEING LAID BY CLICKS: the right button takes its last pin back; the left is a click on it, answered when let go. @see pinnedClick
@@ -2409,8 +2415,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const st = useWorldStore.getState(), s0 = st.stroke;
       if (!s0 || !st.playing || (s0.tool !== "pipe" && s0.tool !== "sewer")) return;
       if (ev.key === "Escape" && s0.pins) { ev.stopPropagation(); st.cancelStroke(); }
-      else if (ev.key === "Enter" && s0.pins) st.endStroke();
-      else if (ev.key.toLowerCase() === "p" && s0.tool === "pipe" && !s0.sewer) st.toggleStrokePump();
+      // (Enter on a button or a link is that one's own press; a chord with P is the browser's.)
+      else if (ev.key === "Enter" && s0.pins) { if (!t?.closest?.("button, a[href], select, summary")) st.endStroke(); }
+      else if (ev.key.toLowerCase() === "p" && s0.tool === "pipe" && !s0.sewer && !ev.ctrlKey && !ev.metaKey && !ev.altKey) st.toggleStrokePump();
     };
     window.addEventListener("keydown", onKey, true);
     const noMenu = (ev: Event) => { if (useWorldStore.getState().stroke?.pins) ev.preventDefault(); };
@@ -2693,6 +2700,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       for (const [id, m] of sl.mounted) {
         const d = desks.get(id);
         if (!d || !d.of) continue;
+        // Damaged, it wears its cause's tint; mended, it is left white, so its desks' tint is put back. @see DAMAGED_TINT
+        if (isDamaged(id)) { shown.delete(id); continue; }
         const tint = deskTint(d.used / d.of), was = shown.get(id);
         if (was && was.h === m.handle && was.tint === tint) continue;
         shown.set(id, { h: m.handle, tint });
@@ -4063,15 +4072,17 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           const runner = getAiRunner(), at = Date.now();
           const aiNow = { stage: stageNow().stage, running: runningAgents(), agents: useAgentsStore.getState().agents };
           // WHILE YOU WERE AWAY, once, on the first look. @see catchUpAi
+          // What it did then is acted on as a job done now is: an objective waiting on a building, the Lattice begun.
+          const away: AiAction[] = [];
           if (!aiPrimed.current) {
             aiPrimed.current = true;
             const since = useSessionStore.getState().aiAt;
             // ITS TAKEOVERS ANNOUNCED, as they stood: the warning goes on where it left off. @see restorePending
             restorePending(runner, useSessionStore.getState().aiPending ?? [], at);
-            const memos = since ? catchUpAi(runner, st.grid, aiNow, since, at) : [];
+            const memos = since ? catchUpAi(runner, st.grid, aiNow, since, at, Math.random, away) : [];
             if (memos.length) st.setAiReport(memos.map((m) => m.text));
           }
-          for (const a of stepAi(runner, st.grid, aiNow, dt, at)) {
+          for (const a of [...away, ...stepAi(runner, st.grid, aiNow, dt, at)]) {
             // A TAKEOVER is announced, and the Lattice begun. @see planner "repurpose", latticeFor
             // Every takeover said when it is done, a house as well as an office. @see planner "convert"
             if (a.kind === "convert" || (a.kind === "place" && a.def === "lattice")) st.pushAiMemo(a.why);
@@ -5115,7 +5126,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       plRef.current?.painter?.flush(); groundCacheRef.current?.late();
     };
     app.ticker.add(up, null, UPDATE_PRIORITY.LOW + 1);
-    return () => { app.ticker.remove(up, null); };
+    // (The app can already be torn down by now, when the whole map unmounts.)
+    return () => { app.ticker?.remove(up, null); };
   }, [app]);
   // HELD, while the whole screen is covered: its clock stopped, nothing drawn; started again when it is let go. @see holdRender
   useEffect(() => {

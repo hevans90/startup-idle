@@ -6,7 +6,7 @@
  * stands; head and tail lamps at night. Pure: the masks they light are baked.
  * @see cars/raster LAMPS, town-render, render/car-glow
  */
-import { dot, right, sub, type Pt } from "./lanes/geometry";
+import { dot, KEEP, right, sub, type Pt } from "./lanes/geometry";
 import { inside, isChange } from "./lanes/drive";
 import type { LaneGraph } from "./lanes/graph";
 import type { Mover } from "./town";
@@ -33,19 +33,21 @@ const heading = (a: Pt, b: Pt): Pt => { const d = sub(b, a), l = Math.hypot(d.x,
 export function signalOf(G: LaneGraph | null, m: Mover): Signal {
   const d = m.drive;
   if (!d || m.park || m.siren) return 0;
-  // A BUS AT A STOP, stood in its lane: hazards; and out from it, or from a bay, to the left.
+  // A BUS AT A STOP, stood in its lane: hazards; and out from it, or from a bay, away from the kerb.
   if (m.bus && (m.wait ?? 0) > 0 && m.bus.from !== undefined && m.bus.from < PULLED) return 2;
-  if (m.leaving) return -1;
+  // (The kerb's side is the one traffic keeps to: `KEEP` is its signal, −1 left, 1 right.)
+  if (m.leaving) return -KEEP as Signal;
   const end = m.at[m.at.length - 1] - m.s;
   // IN TO THE KERB: a bay, or a bus to its stop.
-  if ((m.bayTo || (m.bus && m.bus.k >= 0 && (m.bus.to ?? 0) >= PULLED)) && end < PULL_LOOK) return 1;
+  if ((m.bayTo || (m.bus && m.bus.k >= 0 && (m.bus.to ?? 0) >= PULLED)) && end < PULL_LOOK) return KEEP;
   if (!G || d.graph !== G) return 0;
   // A LANE CHANGE OR A TURN, soon: whichever comes first.
   for (let j = d.k; j < d.lanes.length && d.start[j] - m.s < LOOK; j++) {
     const l = G.lanes[d.lanes[j]];
     if (j > d.k && isChange(G, d.lanes[j - 1], d.lanes[j])) {
       const was = G.lanes[d.lanes[j - 1]];
-      return dot(sub(l.pts[0], was.pts[0]), right(heading(was.pts[0], was.pts[1]))) > 0 ? 1 : -1;
+      // (`right` is the nearside, whichever side that is.)
+      return dot(sub(l.pts[0], was.pts[0]), right(heading(was.pts[0], was.pts[1]))) > 0 ? KEEP : -KEEP as Signal;
     }
     if (inside(l) && l.pts.length >= 2) {
       const n = l.pts.length, a = heading(l.pts[0], l.pts[1]), b = heading(l.pts[n - 2], l.pts[n - 1]);

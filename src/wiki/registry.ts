@@ -21,7 +21,8 @@ const PARENTS: Record<string, string> = {
 export function parentOf(p: Page): string | undefined {
   const head = p.id.split("-")[0];
   const parent = PARENTS[head];
-  return parent && parent !== p.id && byId.has(parent) ? parent : undefined;
+  // (In its own section only: "Building sites" is a page of Landmarks, not one of the buildings.)
+  return parent && parent !== p.id && byId.get(parent)?.section === p.section ? parent : undefined;
 }
 /** The pages filed under one. */
 export const childrenOf = (id: string): Page[] => ALL_PAGES.filter((p) => parentOf(p) === id);

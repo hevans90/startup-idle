@@ -884,6 +884,8 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     field: BufferImageSource | null; fieldView: GPUTextureView | null; fieldBind: GPUBindGroup | null;
     /** Where there is lit water to be seen, a tile a texel: Pixi's texture, written here. @see MASK_WGSL */
     mask: BufferImageSource | null; maskView: GPUTextureView | null; maskBind: GPUBindGroup | null;
+    /** What the furthest cascade reads in place of one further still: kept to be destroyed with the rest. */
+    blank: GPUTexture;
   };
   let sized: Sized | null = null;
   const unsize = () => {
@@ -896,7 +898,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
       for (const c of s.chain) c.texture.destroy();
       s.emit.destroy();
       for (const l of s.layers) { l.emitU.destroy(); l.finalU.destroy(); for (const v of l.levels) v.u.destroy(); }
-      s.glint?.destroy(); s.field?.destroy();
+      s.glint?.destroy(); s.field?.destroy(); s.mask?.destroy(); s.blank.destroy();
       const geo = s.mesh.geometry; s.mesh.destroy(); geo.destroy(true); s.light.destroy(); s.scene.destroy(); s.beamTex.destroy();
     }, 500);
   };
@@ -990,7 +992,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     world.addChild(mesh);
     seenWalls = options.walls;
     const glintU = new UniformGroup({ uGlint: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" } });
-    return (sized = { key, count, px, py, heights, box, bx, by, scene, sceneGpu, beamTex, beamView, beamBind, emit, emitViews, shrinkBinds, chain, layers, light, lightView, mesh, sheetU, glint: null, glintU, glintOf: null, field: null, fieldView: null, fieldBind: null, mask: null, maskView: null, maskBind: null });
+    return (sized = { key, count, px, py, heights, box, bx, by, scene, sceneGpu, beamTex, beamView, beamBind, emit, emitViews, shrinkBinds, chain, layers, light, lightView, mesh, sheetU, glint: null, glintU, glintOf: null, field: null, fieldView: null, fieldBind: null, mask: null, maskView: null, maskBind: null, blank });
   };
 
   // HOW LONG IT TOOK, where the device can say: the first pass's start to the last's end.
@@ -1331,7 +1333,7 @@ export function createGi(renderer: Renderer, world: Container, zIndex: number, w
     },
     destroy() {
       unsize();
-      setTimeout(() => { noFace.destroy(); beamBuf.destroy(); lightBuf.destroy(); windowBuf?.destroy(); stamps?.set.destroy(); stamps?.resolve.destroy(); stamps?.read.destroy(); }, 600);
+      setTimeout(() => { noFace.destroy(); beamBuf.destroy(); lightBuf.destroy(); windowBuf?.destroy(); stamps?.set.destroy(); stamps?.resolve.destroy(); stamps?.read.destroy(); beamU.destroy(); fieldU.destroy(); maskU.destroy(); glareU.destroy(); }, 600);
     },
   };
 }
