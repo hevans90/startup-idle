@@ -19,6 +19,7 @@ import { usePrestigeStore } from "../../state/prestige.store";
 import { useQuestStore } from "../../state/quest.store";
 import { useSessionStore } from "../../state/session.store";
 import { useUpgradeStore } from "../../state/upgrades.store";
+import { MANDATES, useValuationStore } from "../../state/valuation.store";
 import { getNetwork, useWorldStore } from "../../state/world.store";
 import { liveCommutes, workplaceKind } from "../agents/commute";
 import { liveMoods } from "../agents/mood";
@@ -78,7 +79,9 @@ export function tutorialSnapshot(): TipState {
   const unlocked = gateUnlocksNow();
   const built = builtProjects(grid);
   const sites = new Set(sitesOf(grid).map((s) => projectForStructure(s.def)?.id).filter((id): id is NonNullable<typeof id> => !!id));
-  const ready = new Set(PROJECTS.filter((p) => !built.has(p.id) && !sites.has(p.id) && !ruledOut(grid, p) && p.ready(owned, unlocked)).map((p) => p.id));
+  const oneKind = useFounderStore.getState().onlyGenerator != null;
+  // (As Landmarks offers them: ONE AT A TIME, and to a founder held to one kind, none that opens another. @see LandmarksPanel)
+  const ready = new Set(PROJECTS.filter((p) => !sites.size && !(oneKind && p.unlocks) && !built.has(p.id) && !ruledOut(grid, p) && p.ready(owned, unlocked)).map((p) => p.id));
   let lots = 0, services = 0, offices = 0, labs = 0, levees = 0, racks = 0, ports = 0, heated = 0;
   const boilers = boilersOn(grid) > 0;
   for (const s of grid.structures.values()) {
@@ -112,6 +115,7 @@ export function tutorialSnapshot(): TipState {
   const weather = weatherAt(year);
   const quest = useQuestStore.getState();
   const inn = useInnovationStore.getState(), managersOpen = inn.unlocks.managers?.unlocked ?? false;
+  const val = useValuationStore.getState();
   const meter = useAiSingularityStore.getState().value;
   return {
     on: onScreen(),
@@ -128,6 +132,9 @@ export function tutorialSnapshot(): TipState {
     managed: ManagerKeyValues.reduce((n, k) => n + inn.managers[k].assignment.toNumber(), 0),
     canPilot: managersOpen && useAgentsStore.getState().pilotBlocked() === null,
     piloted: useAgentsStore.getState().pilot,
+    canMandate: run && MANDATES.some((m) => val.canAffordMandate(m.id)),
+    mandates: MANDATES.reduce((n, m) => n + (val.mandateLevels[m.id] ?? 0), 0),
+    bought: unlocked, oneKind,
     upgrades: useUpgradeStore.getState().availableUpgrades.length,
     residents: residents.intern + residents.vibe_coder + residents["10x_dev"],
     awaiting: Object.values(away).reduce((n, v) => n + (v ?? 0), 0),

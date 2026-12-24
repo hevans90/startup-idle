@@ -4,7 +4,7 @@ import { projectDef } from "../projects";
 import { UPGRADES } from "../../state/upgrades.store";
 import { EVENT_DEFS } from "../../world/events/defs";
 import { useTutorialStore } from "../../state/tutorial.store";
-import { TIPS, cardsFor, isGone, mapReading, nextTip, seenTip, sideOf, skipKey, takenUp, urgentOver, waitsForMap, type TipState } from "./tips";
+import { TIPS, cardsFor, isGone, mapReading, nextTip, seenTip, sideOf, skipKey, stageOpen, standsBy, takenUp, urgentOver, waitsForMap, type TipState } from "./tips";
 
 const state = (over: Partial<TipState> = {}): TipState => ({
   on: new Set(), run: true, map: true, loaded: true, tool: "inspect",
@@ -14,6 +14,7 @@ const state = (over: Partial<TipState> = {}): TipState => ({
   labs: 0, racks: 0, ports: 0, levees: 0, atRisk: 0, wallsOpen: true, deskless: 0, hot: 0, pipes: 0, frostNear: false, heated: 0, wintered: false,
   events: new Set(), stage: null, pending: 0, offer: null, objective: false,
   season: "spring", weather: "dry", freezing: false, night: false, overflowed: false, nature: null, canSell: false, trunks: 0, sewered: 0, vibeBeds: 0, piped: false,
+  canMandate: false, mandates: 0, bought: new Set(), oneKind: false,
   canManage: false, managed: 0, canPilot: false, piloted: false,
   ...over,
 });
@@ -26,7 +27,7 @@ describe("the tutorials", () => {
   test("a few, each a run of stages, every line short", () => {
     const ids = TIPS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(TIPS.length).toBeLessThanOrEqual(26);
+    expect(TIPS.length).toBeLessThanOrEqual(27);
     for (const id of ["map", "upgrades", "tool-sewer", "project-hq", "project-campus", "project-datacentre"]) expect(tut(id).cards.length).toBeGreaterThanOrEqual(3);
     for (const c of TIPS.flatMap((t) => t.cards)) {
       expect(c.title.length).toBeGreaterThan(0);
@@ -176,7 +177,7 @@ describe("the tutorials", () => {
 
   test("nothing asks for innovation before there is any to spend: managers and the pilot wait for their price, not the HQ", () => {
     const seen = new Set(["map", "upgrades", "project-hq"]), open = state({ ready: new Set(), built: new Set(["garage", "hq"]) });
-    expect(titles("project-hq", state())).toEqual(["Company HQ", "Building it", "Valuation", "Board mandates"]);
+    expect(titles("project-hq", state())).toEqual(["Company HQ", "Building it", "Valuation"]);
     expect(nextTip(open, seen).show).toBeNull();
     expect(nextTip({ ...open, canManage: true }, seen).show?.id).toBe("managers");
     expect(nextTip({ ...open, canManage: true, managed: 1 }, seen).settled).toContain("managers");
@@ -184,6 +185,38 @@ describe("the tutorials", () => {
     expect(nextTip({ ...open, built: new Set(["garage", "hq", "datacentre"]), canPilot: true }, seen).settled).toContain("pilot");
     // Innovation is met with the kind that makes it.
     expect(titles("project-campus", state())).toEqual(["The Campus", "Building it", "10x devs", "Innovation", "Labs"]);
+  });
+
+  test("the vibe coder's introduction comes when their studio can be sited, and not before", () => {
+    const up = tut("upgrades"), studio = up.cards.find((c) => c.title === "The Vibe Coder Studio")!;
+    const bought = new Set(["intern_upgrade_1"]);
+    // Micromanagement bought is that stage done, whatever else is going up; the studio waits for it to stand.
+    const busy = state({ ready: new Set(), built: new Set(["garage"]), sites: new Set(["harbour"]), bought });
+    expect(titles("upgrades", busy)[0]).toBe("The Vibe Coder Studio");
+    expect(stageOpen(studio, busy)).toBe(false);
+    expect(stageOpen(studio, { ...busy, sites: new Set(), ready: new Set(["studio"]) })).toBe(true);
+    // Up, and another landmark begun first: it stands by. Its own begun: it is done.
+    expect(standsBy(studio, busy)).toBe(true);
+    expect(standsBy(studio, { ...busy, sites: new Set(["studio"]) })).toBe(false);
+  });
+
+  test("a founder held to one kind is told of no other: no garage, no studio, no campus", () => {
+    const s = state({ oneKind: true, upgrades: 2, owned: hired(0, 20), built: new Set(["hq"]), bought: new Set(["vibe_coder_upgrade_2"]) });
+    const under = { skipped: new Set<string>(), left: new Set(["map", "upgrades", "project-campus"]) };
+    expect(nextTip(s, new Set()).show).toBeNull();
+    expect(nextTip(s, new Set(), () => true, under).show).toBeNull();
+    expect(nextTip({ ...s, oneKind: false, owned: hired(20) }, new Set(["map"])).show?.id).toBe("upgrades");
+  });
+
+  test("mandates are told of once the board would pass one, not with the HQ", () => {
+    const seen = new Set(["map", "upgrades", "project-hq"]), open = state({ ready: new Set(), built: new Set(["garage", "hq"]) });
+    expect(nextTip({ ...open, canMandate: true }, seen).show?.id).toBe("board-mandates");
+    expect(nextTip({ ...open, canMandate: true, mandates: 1 }, seen).settled).toContain("board-mandates");
+  });
+
+  test("with no company, only a menu's", () => {
+    const none = state({ run: false, map: false, loaded: false });
+    for (const t of TIPS) expect(waitsForMap(t, none)).toBe(!t.menu);
   });
 
   test("a stage skipped is that stage only: the rest comes once it is done, and other tutorials meanwhile", () => {

@@ -37,9 +37,15 @@ export type TipState = {
   /** The AI tab open and the innovation held for the pilot; and the pilot begun. */
   canPilot: boolean;
   piloted: boolean;
-  /** Upgrades on offer now, not bought. */
+  /** A mandate the board would pass now; and how many it has, in any company. */
+  canMandate: boolean;
+  mandates: number;
+  /** Upgrades on offer now, not bought; and the ones bought. */
   upgrades: number;
-  /** Projects standing, with a site going up, and ready to start. */
+  bought: ReadonlySet<string>;
+  /** A founder held to one kind: no studio, no campus, nobody else to hire. */
+  oneKind: boolean;
+  /** Projects standing, with a site going up, and ready to start NOW — none while another goes up. @see tutorialSnapshot */
   built: ReadonlySet<string>;
   sites: ReadonlySet<string>;
   ready: ReadonlySet<string>;
@@ -109,6 +115,8 @@ export type Card = {
   wiki?: string;
   /** Part of the tutorial only if so when it starts. */
   only?: (s: TipState) => boolean;
+  /** Up only while this holds: a landmark's site is asked for while it can be chosen. Till then the tutorial stands by, and others may come. */
+  when?: (s: TipState) => boolean;
   /** A stage TO DO: done when this holds. Without, a stage to read. */
   until?: (s: TipState) => boolean;
 };
@@ -124,6 +132,8 @@ export type Tip = {
   done?: (s: TipState) => boolean;
   /** About the map: only while it is up and in play. */
   map?: boolean;
+  /** About the kinds a company grows into: not for a founder held to one. */
+  kinds?: boolean;
   /** About a screen between companies (or over the game, its own): shown with no company running. */
   menu?: boolean;
   /**
@@ -141,7 +151,7 @@ export const isGone = (t: Pick<Tip, "gone">, card: Pick<Card, "until">, s: TipSt
 
 const has = (h: string) => (s: TipState) => s.on.has(h);
 /** The upgrade the studio waits on. */
-const STUDIO_GATE = PROJECTS.find((p) => p.id === "studio")!.gate.upgrade;
+const STUDIO_GATE = PROJECTS.find((p) => p.id === "studio")!.gate.upgrade!;
 
 /** A stage's handles, the most particular first. */
 export const targetsOf = (t: Pick<Card, "target">): readonly string[] => (t.target === undefined ? [] : typeof t.target === "string" ? [t.target] : t.target);
@@ -167,7 +177,7 @@ export const NEW_KIND: Partial<Record<string, string>> = {
 const landmark = (id: string, name: string, line: string, builders: string): Card[] => [
   {
     title: name, target: [`landmark-${id}`, "projects"], opens: "landmarks", lines: [line, "Choose its site in Landmarks, beside a road."],
-    until: (s) => s.sites.has(id) || s.built.has(id),
+    when: (s) => s.ready.has(id), until: (s) => s.sites.has(id) || s.built.has(id),
   },
   { title: "Building it", lines: [`${builders} build it, away from their desks. Raise its priority in Landmarks to go faster.`], target: [`landmark-${id}`, "projects"], until: (s) => s.built.has(id) },
 ];
@@ -199,7 +209,7 @@ const BASE: readonly Tip[] = [
 
   // ——— YOUR FIRST COMPANY: from the map to people at work in it ———
   {
-    id: "map", map: true, when: (s) => s.map,
+    id: "map", map: true, kinds: true, when: (s) => s.map,
     was: ["garage-site", "garage-wait", "first-hire", "zone-lots", "money", "arrivals", "morale", "tool-paintRoad", "tool-placeStructure"],
     done: (s) => s.built.has("garage") && s.owned.intern > 0 && s.residents > 0,
     cards: [
@@ -226,14 +236,15 @@ const BASE: readonly Tip[] = [
 
   // ——— A NEW KIND: the first upgrade, the studio, vibe coders ———
   {
-    id: "upgrades", was: ["gates", "project-studio", "vibe-coders", "innovation"], when: (s) => s.upgrades > 0,
+    id: "upgrades", was: ["gates", "project-studio", "vibe-coders", "innovation"], kinds: true, when: (s) => s.upgrades > 0,
     done: (s) => s.built.has("studio") && s.owned.vibe_coder > 0,
     cards: [
       { title: "Upgrades", target: "upgrades", tab: "employees", lines: ["One-off buys that multiply a kind's output or cut its costs. A new one comes as you hire."] },
       {
         title: "Micromanagement", target: [`upgrade-${STUDIO_GATE}`, "upgrades"], tab: "employees",
         lines: ["The Vibe Coder Studio waits on this upgrade. Hire up to it, then buy it."],
-        until: (s) => s.ready.has("studio") || s.sites.has("studio") || s.built.has("studio"),
+        // (Bought, not `ready`: that waits on whatever else is going up, and this would go on asking for what was bought.)
+        until: (s) => s.bought.has(STUDIO_GATE) || s.sites.has("studio") || s.built.has("studio"),
       },
       ...landmark("studio", "The Vibe Coder Studio", NEW_KIND.studio!, "Your interns"),
       // (Their beds first: the studio opens with none, and the button beside the next card would read "No beds".)
@@ -268,15 +279,17 @@ const BASE: readonly Tip[] = [
     ],
   },
 
-  // ——— THE HQ: managers and valuation ———
+  // ——— THE HQ: valuation ———
   {
-    id: "project-hq", was: ["valuation", "mandates"], map: true, when: (s) => s.ready.has("hq"), done: (s) => s.built.has("hq"),
+    id: "project-hq", was: ["valuation"], map: true, when: (s) => s.ready.has("hq"), done: (s) => s.built.has("hq"),
     cards: [
       ...landmark("hq", "Company HQ", pitch("hq"), "Your people"),
-      { title: "Valuation", target: "counter-valuation", lines: ["Valuation grows with your revenue. The more a company builds up, the more a sale pays."] },
-      { title: "Board mandates", target: ["mandates", "tab-valuation"], tab: "valuation", lines: ["Spend valuation on small permanent bonuses. Mandates outlast a sale."] },
+      { title: "Valuation", target: ["counter-valuation", "tab-valuation"], lines: ["Valuation grows with your revenue. The more a company builds up, the more a sale pays."] },
     ],
   },
+  // (Once the board would pass one: it meets in its Boardroom, long after the HQ.)
+  note("board-mandates", "Board mandates", "Spend valuation on small permanent bonuses. Mandates outlast a sale.", (s) => s.canMandate,
+    { was: ["mandates"], done: (s) => s.mandates > 0, target: ["mandates", "tab-valuation"], tab: "valuation" }),
 
   // ——— WHAT INNOVATION BUYS, each once there is enough of it: the HQ stands long before the first whole point does ———
   {
@@ -296,7 +309,7 @@ const BASE: readonly Tip[] = [
 
   // ——— THE CAMPUS: 10x devs ———
   {
-    id: "project-campus", was: ["hire-10x", "labs"], map: true, when: (s) => s.ready.has("campus"), done: (s) => s.built.has("campus") && s.labs > 0,
+    id: "project-campus", was: ["hire-10x", "labs"], map: true, kinds: true, when: (s) => s.ready.has("campus"), done: (s) => s.built.has("campus") && s.labs > 0,
     cards: [
       ...landmark("campus", "The Campus", NEW_KIND.campus!, "Your interns and vibe coders"),
       { title: "10x devs", target: "hire-10x_dev", tab: "employees", lines: ["A hundred interns' worth of output in one hoodie. Hire one."], until: (s) => s.owned["10x_dev"] > 0 },
@@ -308,11 +321,12 @@ const BASE: readonly Tip[] = [
   // ——— THE AI: the Data Centre and its agents ———
   {
     id: "project-datacentre", was: ["tab-ai", "agents", "datacentre", "ai-meter", "training"], map: true,
-    when: (s) => s.ready.has("datacentre"), done: (s) => s.built.has("datacentre") && s.racks > 0,
+    // (The AI tab, where it is commissioned, comes with the HQ.)
+    when: (s) => s.ready.has("datacentre") && s.built.has("hq"), done: (s) => s.built.has("datacentre") && s.racks > 0,
     cards: [
       {
         title: "The Data Centre", target: ["site-datacentre", "datacentre", "tab-ai"], tab: "ai", lines: [pitch("datacentre"), "It is commissioned in the AI tab: choose a site beside a road."],
-        until: (s) => s.sites.has("datacentre") || s.built.has("datacentre"),
+        when: (s) => s.ready.has("datacentre") && s.built.has("hq"), until: (s) => s.sites.has("datacentre") || s.built.has("datacentre"),
       },
       { title: "Building it", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["Your vibe coders and 10x devs build it, away from their desks. Raise its priority in the AI tab to go faster."], until: (s) => s.built.has("datacentre") },
       { title: "The AI", target: "tab-ai", lines: ["The Data Centre woke the company's AI. Agents at work and training fill its meter; at 100% it asks to go."] },
@@ -346,7 +360,7 @@ const BASE: readonly Tip[] = [
     cards: [{
       title: "Wonders", target: ["landmark-conference", "landmark-hackerspace", "landmark-ipo", "projects"], opens: "landmarks",
       lines: ["A wonder can be built: a bonus for good while it stands. Choose a site from Landmarks."],
-      until: (s) => [...s.sites, ...s.built].some(wonder),
+      when: (s) => [...s.ready].some(wonder), until: (s) => [...s.sites, ...s.built].some(wonder),
     }],
   },
   note("leaders", "Leaders", "Post a job on LinkedOut and applicants arrive over minutes. Hire with innovation, then place the leader where their kind works.", has("leaders"), { was: ["linkedout"], target: "leaders", tab: "employees" }),
@@ -393,8 +407,8 @@ export function mapReading(m: { run: boolean; playing: boolean; hidden: boolean;
   return { map: up && !m.hidden, loaded: up || (m.run && m.playing && m.still) };
 }
 
-/** Whether a tip must wait for the map: one about it, till it is up and in sight; any other in a company, till it has loaded. */
-export const waitsForMap = (t: Pick<Tip, "map">, s: Pick<TipState, "run" | "map" | "loaded">): boolean => (!!t.map && !s.map) || (s.run && !s.loaded);
+/** Whether a tip must wait for the map: one about it, till it is up and in sight; any other in a company, till it has loaded. Only a menu's is for no company. */
+export const waitsForMap = (t: Pick<Tip, "map" | "menu">, s: Pick<TipState, "run" | "map" | "loaded">): boolean => (!!t.map && !s.map) || (s.run ? !s.loaded : !t.menu);
 
 /** Whether a tutorial has been seen: it, or any older tip it stands for. */
 export const seenTip = (t: Pick<Tip, "id" | "was">, seen: ReadonlySet<string>): boolean => seen.has(t.id) || !!t.was?.some((id) => seen.has(id));
@@ -406,6 +420,12 @@ export function cardsFor(t: Tip, s: TipState): readonly Card[] {
   cards.forEach((c, k) => { if (c.until?.(s)) from = k + 1; });
   return cards.slice(from);
 }
+
+/** Whether a stage may come up now: its own moment has come. @see Card.when */
+export const stageOpen = (c: Pick<Card, "when">, s: TipState): boolean => !c.when || c.when(s);
+
+/** Whether a stage to do, up now, is to stand by: what it asks can no longer be done, and was not. Another landmark begun first, say. */
+export const standsBy = (c: Pick<Card, "when" | "until">, s: TipState): boolean => !stageOpen(c, s) && !c.until?.(s);
 
 /** A stage skipped, as it is remembered: its tutorial and itself. */
 export const skipKey = (t: Pick<Tip, "id">, c: Pick<Card, "title">): string => `${t.id}/${c.title}`;
@@ -430,7 +450,7 @@ export function nextTip(
 ): { show: Tip | null; settled: string[] } {
   const settled = TIPS.filter((t) => !seenTip(t, seen) && ((!left.has(t.id) && t.done?.(s)) || !cardsFor(t, s).length)).map((t) => t.id);
   const goesOn = (t: Tip) => s.run && left.has(t.id) && cardsFor(t, s).length < t.cards.length;
-  const show = TIPS.find((t) => !seenTip(t, seen) && !settled.includes(t.id) && !waitsOnSkipped(t, s, skipped) && (t.when(s) || goesOn(t)) && can(t)) ?? null;
+  const show = TIPS.find((t) => !seenTip(t, seen) && !settled.includes(t.id) && !(t.kinds && s.oneKind) && !waitsOnSkipped(t, s, skipped) && (t.when(s) || goesOn(t)) && can(t)) ?? null;
   return { show, settled };
 }
 

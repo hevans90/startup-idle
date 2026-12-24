@@ -29,25 +29,28 @@ const held = () => usePauseStore.getState().holds.includes("tutorial");
 const turn = (to: string) => act(async () => { visibility = to; document.dispatchEvent(new Event("visibilitychange")); });
 const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 
-test("a stage done while they are away leads on once they are back, and a stage read is held for only while they are there", async () => {
+test("a stage done closes its card and brings up no other itself; a stage read is held for only while they are there", async () => {
   let built = false;
-  const cards: Card[] = [{ title: "Build it", lines: ["Build it."], until: () => built }, { title: "Valuation", lines: ["It is worth something."] }];
+  const all: Card[] = [{ title: "Build it", lines: ["Build it."], until: () => built }, { title: "Valuation", lines: ["It is worth something."] }];
+  const ended: string[] = [];
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host), up: { current: Card | null } = { current: null };
-  await act(async () => { root.render(<TipCard cards={cards} run up={up} onClose={() => {}} />); });
+  await act(async () => { root.render(<TipCard cards={all} run up={up} onClose={(how) => ended.push(how)} />); });
   expect(up.current?.title).toBe("Build it");
   expect(held()).toBe(false);
+  expect(document.querySelector("[data-tutorial]")!.textContent).toContain("1/2");
 
-  await turn("hidden");
   built = true;
   await wait(400);
+  expect(ended[0]).toBe("done");
   expect(up.current?.title).toBe("Build it");
   expect(held()).toBe(false);
 
-  await turn("visible");
-  await wait(400);
+  // Its next, come up when it may: numbered as in the whole.
+  await act(async () => { root.render(<TipCard key="next" cards={all.slice(1)} all={all} run up={up} onClose={() => {}} />); });
   expect(up.current?.title).toBe("Valuation");
+  expect(document.querySelector("[data-tutorial]")!.textContent).toContain("2/2");
   expect(held()).toBe(true);
   await turn("hidden");
   expect(held()).toBe(false);
