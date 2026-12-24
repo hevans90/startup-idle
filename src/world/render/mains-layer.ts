@@ -891,7 +891,9 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
       // Each sign this frame; the one under the pointer opened out after them all.
       const signs: { key: string; x: number; y: number; r: number; colour: number; say: Say }[] = [];
       const signTip = () => {
-        const ptr = pointerRead(), unit = 1 / (flow.worldTransform.a || 1);
+        // (Worked out now, not read from `worldTransform`: that is the last render's, and wrong on lone frames — the
+        // card was drawn a third too big for one of them and back again, over and over.)
+        const ptr = pointerRead(), unit = 1 / Math.max(1e-3, Math.abs(overlay.getGlobalTransform(scratch, false).a));
         let hit: (typeof signs)[number] | null = null;
         if (ptr) {
           const keep = opened && signs.find((q) => q.key === opened!.key);

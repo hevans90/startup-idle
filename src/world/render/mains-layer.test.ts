@@ -113,6 +113,43 @@ describe("levels of detail, kept", () => {
 });
 
 describe("what is drawn over the mains every frame", () => {
+  test("a sign opened out keeps its size, whatever the last render left behind: it flickered", async () => {
+    const { Container, Graphics, Matrix } = await import("pixi.js");
+    const { createBandLayer } = await import("./bands");
+    const { createMainsLayer } = await import("./mains-layer");
+    const { createWaterField } = await import("../water/field");
+    const { runMains } = await import("../water/mains");
+    const { pointerSaw } = await import("../debug/pointer-at");
+    const { DIR } = await import("../../iso/dir");
+    const g = createGrid(12, 6);
+    for (let x = 2; x <= 8; x++) g.main[idx(g, x, 2)] = (x > 2 ? DIR.N : 0) | (x < 8 ? DIR.S : 0);
+    g.rev++;
+    runMains(createWaterField(g), g, 1 / 30);
+    const overlay = new Container(), layer = createMainsLayer(createBandLayer(g.w, g.h), overlay);
+    // (Off a page there is no canvas to measure words on: what is asked here is the card's scale alone.)
+    const tip = overlay.children.find((c) => c.children.length === 3)!;
+    for (const t of tip.children.slice(1)) Object.defineProperty(t, "height", { get: () => 12 });
+    layer.sync(g, 1, 1);
+    const at = overlay.children.filter((c) => c instanceof Graphics)[0];
+    const sizes: number[] = [];
+    try {
+      layer.tick(g, 1, 1000);
+      // Over the sign, wherever on the map it is: the pointer tried across it.
+      for (let wx = -400; wx <= 800 && !tip.visible; wx += 6) for (let wy = -400; wy <= 600 && !tip.visible; wy += 6) {
+        pointerSaw({ wx, wy, fx: 0, fy: 0 });
+        layer.tick(g, 1, 1000);
+      }
+      expect(tip.visible).toBe(true);
+      for (const a of [1, 0.75, 1]) {
+        Object.defineProperty(at, "worldTransform", { configurable: true, get: () => new Matrix(a, 0, 0, a, 0, 0) });
+        layer.tick(g, 1, 1000);
+        sizes.push(tip.scale.x);
+      }
+    } finally { pointerSaw(null); }
+    expect(new Set(sizes).size).toBe(1);
+    layer.destroy();
+  });
+
   test("is always batched, and has a number for every point: a sign drawn alone blinked, and a point that is no number is drawn as rubbish", async () => {
     const { Container, Graphics } = await import("pixi.js");
     const { createBandLayer } = await import("./bands");

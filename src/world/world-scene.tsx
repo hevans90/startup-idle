@@ -4933,7 +4933,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         if (litRef.current) litRef.current.tick(laid && o.floors ? nightNow : 0, litClock, litNow, collapsedNow());
         if (laid && !o.glows) glowNight = 0;
       }
-      if (lightsRef.current && blNow) {
+      // WHERE THE MAP IS, worked out now, not read from `worldTransform`: that is the last render's, and four times a
+      // second the last was the water's mirror, drawn smaller. @see mirror renderStrip
+      const mapAt = blNow && (lightsRef.current || carGlowRef.current) ? blNow.root.getGlobalTransform(undefined, false) : null;
+      if (lightsRef.current && blNow && mapAt) {
         // Put where the map is now whenever it has changed — whichever of the
         // scene and the lights was made first. @see createLights
         const st = useWorldStore.getState();
@@ -4945,11 +4948,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           lightsRef.current.sync(st.grid, scale, crunch);
           e();
         }
-        lightsRef.current.tick(glowNight, blNow.root.worldTransform, now / 1000);
+        lightsRef.current.tick(glowNight, mapAt, now / 1000);
       }
       // (A car's lamps are lit either way; the pool they throw on the road is the map's own light's, where that is laid.)
       // (Its glows and its pool of light are the old night's: put by where the map's own light is laid.)
-      if (carGlowRef.current && blNow) carGlowRef.current.tick(getTown(), glowNight, blNow.root.worldTransform, scale);
+      if (carGlowRef.current && mapAt) carGlowRef.current.tick(getTown(), glowNight, mapAt, scale);
       // THE AI ON THE MAP. @see createAiLayer
       const ai = aiLayerRef.current;
       // In development, `__aiPreview` shows it in the editor at any stage.
