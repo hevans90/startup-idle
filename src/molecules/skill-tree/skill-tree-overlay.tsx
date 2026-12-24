@@ -75,7 +75,7 @@ export const SkillTreeOverlay = ({ onClose }: { onClose: () => void }) => {
         </div>
 
         <div className="relative">
-          <IconSearch size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
+          <IconSearch size="0.9375rem" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
           <input
             type="text"
             value={search}
@@ -86,7 +86,7 @@ export const SkillTreeOverlay = ({ onClose }: { onClose: () => void }) => {
           />
           {search && (
             <IconButton label="Clear search" className="absolute right-0.5 top-1/2 -translate-y-1/2" onClick={() => useSkillTreeUiStore.getState().setSearch("")}>
-              <IconX size={14} />
+              <IconX size="0.875rem" />
             </IconButton>
           )}
         </div>
@@ -104,7 +104,7 @@ export const SkillTreeOverlay = ({ onClose }: { onClose: () => void }) => {
           </Button>
           {/* THE WAY OUT, said and set apart from the respecs; in the corner on a phone. */}
           <Button size="sm" title="Esc" onClick={onClose} className="ml-4 max-md:absolute max-md:right-3 max-md:top-2">
-            Close <IconX aria-hidden size={14} />
+            Close <IconX aria-hidden size="0.875rem" />
           </Button>
         </div>
       </div>

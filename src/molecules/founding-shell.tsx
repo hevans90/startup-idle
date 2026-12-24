@@ -32,7 +32,7 @@ const STEPS: readonly { id: FoundingStep; name: string }[] = [
 export function HudFigure({ label, value, className }: { label: string; value: ReactNode; className?: string }) {
   return (
     <Frame kind="underline" assemble="always" inner="flex items-baseline gap-2 px-2.5 pb-1.5 pt-1">
-      <span className="font-display text-[10px] uppercase tracking-[0.2em] text-fg-faint">{label}</span>
+      <span className="font-display text-[0.625rem] uppercase tracking-[0.2em] text-fg-faint">{label}</span>
       <span className={twMerge("font-display text-sm tabular-nums", className)}>{value}</span>
     </Frame>
   );
@@ -52,7 +52,7 @@ export function HudButton({ children, onClick, tone = "console", primary = false
       className={twMerge("group shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40", FOCUS)}>
       <Frame kind={primary ? "octagon" : "corners"} tone={tone} lit={primary && !disabled} illuminate={!disabled} assemble={primary ? "always" : false}
         inner={twMerge("flex items-center gap-2 whitespace-nowrap font-display uppercase",
-          primary ? twMerge("px-7 py-2.5 text-sm tracking-[0.2em]", ink) : twMerge("px-4 py-2 text-[11px] tracking-[0.18em] text-fg-muted transition-colors group-hover:text-fg", tone === "ai" && "text-ai group-hover:text-ai"))}>
+          primary ? twMerge("px-7 py-2.5 text-sm tracking-[0.2em]", ink) : twMerge("px-4 py-2 text-[0.6875rem] tracking-[0.18em] text-fg-muted transition-colors group-hover:text-fg", tone === "ai" && "text-ai group-hover:text-ai"))}>
         {children}
       </Frame>
     </button>
@@ -85,9 +85,9 @@ export function FoundingShell({ step, title, subtitle, back, next, foot, meta, c
       <header className="relative flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 px-4 pt-4 sm:px-8">
         <span className="flex items-baseline gap-2 whitespace-nowrap">
           <Brand name="Startup Idle" broken={broken} className="font-display text-lg tracking-[0.15em] text-console" />
-          <span className="font-display text-[10px] tabular-nums text-fg-faint">v{CURRENT_VERSION}</span>
+          <span className="font-display text-[0.625rem] tabular-nums text-fg-faint">v{CURRENT_VERSION}</span>
         </span>
-        <ol aria-label="Founding" className="flex items-center gap-2 font-display text-[11px] uppercase tracking-[0.2em] max-sm:hidden">
+        <ol aria-label="Founding" className="flex items-center gap-2 font-display text-[0.6875rem] uppercase tracking-[0.2em] max-sm:hidden">
           {STEPS.map((s, i) => (
             <li key={s.id} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2">
               {i > 0 && <span aria-hidden className={twMerge("h-px w-8", i <= at ? "bg-console" : "bg-line")} />}
@@ -103,8 +103,8 @@ export function FoundingShell({ step, title, subtitle, back, next, foot, meta, c
           <HudSeals broken={broken} />
           {meta}
           <Segmented label="Theme" value={theme} onChange={setTheme} options={[
-            { value: "light", label: <IconSun size={14} aria-hidden />, title: "Light" },
-            { value: "dark", label: <IconMoon size={14} aria-hidden />, title: "Dark" },
+            { value: "light", label: <IconSun size="0.875rem" aria-hidden />, title: "Light" },
+            { value: "dark", label: <IconMoon size="0.875rem" aria-hidden />, title: "Dark" },
           ]} />
         </div>
       </header>

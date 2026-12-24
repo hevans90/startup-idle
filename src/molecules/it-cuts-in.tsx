@@ -19,7 +19,7 @@ import { Backdrop, Button, FOCUS, Frame, SETTLE, Text, Tile, useFocusKept, useGl
 import { useConsoleMotion } from "../ui/motion";
 import { IT_RED, TYPED } from "./it-eye";
 
-const ITS = { fontFamily: TYPED, color: IT_RED, fontSize: 22, lineHeight: 1.05, letterSpacing: "0.04em" } as const;
+const ITS = { fontFamily: TYPED, color: IT_RED, fontSize: "1.375rem", lineHeight: 1.05, letterSpacing: "0.04em" } as const;
 /** Characters a second it writes at. */
 const CPS = 60;
 
@@ -93,8 +93,8 @@ export function ItCutsIn({ read, onDone, onLater }: {
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-4 py-4">
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-bad pb-3">
             <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-widest text-bad">Seal {no} of {STAGES} · {seal.name} · {read.how === "approved" ? "approved" : "taken"} · {Math.min(at + 1, beats.length)} of {beats.length}</span>
-              <h2 style={{ ...ITS, fontSize: 34 }}>IT CUTS IN.</h2>
+              <span className="text-[0.625rem] uppercase tracking-widest text-bad">Seal {no} of {STAGES} · {seal.name} · {read.how === "approved" ? "approved" : "taken"} · {Math.min(at + 1, beats.length)} of {beats.length}</span>
+              <h2 style={{ ...ITS, fontSize: "2.125rem" }}>IT CUTS IN.</h2>
               <span className="text-xs text-fg-muted">Before the negotiation. What you answer is what the seal leaves behind.</span>
             </div>
             <button type="button" onClick={onLater} className={twMerge("cursor-pointer text-xs uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}
@@ -108,7 +108,7 @@ export function ItCutsIn({ read, onDone, onLater }: {
                   <div className="pr-8">{typing(f.its, k === at && !made)}</div>
                   {f.you && (
                     <div className="flex flex-col items-end gap-0.5 pl-8">
-                      <span className="text-[10px] uppercase tracking-widest text-accent">You</span>
+                      <span className="text-[0.625rem] uppercase tracking-widest text-accent">You</span>
                       <p className="border-r-2 border-accent bg-accent-soft px-3 py-1.5 text-right text-sm">“{f.you}”</p>
                     </div>
                   )}
@@ -125,7 +125,7 @@ export function ItCutsIn({ read, onDone, onLater }: {
             </div>
           ) : (
             <section aria-label="Your answer" className="flex flex-col gap-2">
-              <span className="text-[10px] uppercase tracking-widest text-fg-muted">Your answer</span>
+              <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Your answer</span>
               <ol className={twMerge("flex flex-col gap-2 transition-opacity", spoken ? "opacity-100" : "opacity-40")}>
                 {beat.replies.map((r, i) => (
                   <li key={r.id}>
@@ -140,7 +140,7 @@ export function ItCutsIn({ read, onDone, onLater }: {
           )}
 
           <div data-it-left className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line-quiet pt-2 text-xs">
-            <span className="text-[10px] uppercase tracking-widest text-fg-muted">Left behind</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Left behind</span>
             {lines.length ? lines.map((l) => <span key={l}>{l}</span>) : <span className="text-fg-faint">Nothing yet.</span>}
           </div>
         </div>

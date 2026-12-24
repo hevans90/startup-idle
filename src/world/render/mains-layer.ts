@@ -46,6 +46,7 @@ import {
   K, cellPaths, hoop, outlet, pipeCell, pipeMesh, solid, valve, ZT,
   type Fitting, type Limb, type PipeMesh, type Support,
 } from "./pipe-mesh";
+import { uiScale } from "../../ui/scale";
 
 const SIDES = ["N", "E", "S", "W"] as const;
 /**
@@ -590,7 +591,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
     tx.visible = true;
     if (tx.text !== text) tx.text = text;
     tx.style.fill = colour;
-    tx.scale.set(px);
+    tx.scale.set(px * uiScale());
     tx.position.set(at[0], at[1]);
   };
 
@@ -902,10 +903,12 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
         opened = { key: hit.key, box: openSign(hit, unit) };
       };
       /** A sign opened out: a dark card from its right, its title in its colour, what is wrong under it. Returns its box. */
-      const openSign = (q: (typeof signs)[number], unit: number): [number, number, number, number] => {
+      const openSign = (q: (typeof signs)[number], px: number): [number, number, number, number] => {
+        const unit = px * uiScale();
         tipTitle.text = q.say.title;
         tipTitle.style.fill = q.colour;
         tipText.text = q.say.text;
+        // (Drawn at the interface's scale. @see ui/scale)
         const w = TIP_W, h = TIP_PAD * 2 + tipTitle.height + 3 + tipText.height;
         tipTitle.position.set(TIP_PAD, TIP_PAD);
         tipText.position.set(TIP_PAD, TIP_PAD + tipTitle.height + 3);

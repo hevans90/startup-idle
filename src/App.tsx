@@ -79,9 +79,9 @@ function PhoneMoney() {
   const getMoneyPerSecond = useGeneratorStore((s) => s.getMoneyPerSecond);
   const mps = getMoneyPerSecond();
   return (
-    <button type="button" data-hint="counter-money" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
+    <button type="button" data-hint="counter-money" className="min-w-0 flex-1 cursor-pointer text-left @max-[22.4rem]:order-last @max-[22.4rem]:flex @max-[22.4rem]:basis-full @max-[22.4rem]:items-baseline @max-[22.4rem]:gap-2" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
       <Num role="money" className="block truncate font-display text-base leading-tight">{formatCurrency(money)}</Num>
-      <span className="block truncate text-[11px] text-fg-muted">{formatCurrency(mps)}/s</span>
+      <span className="block truncate text-[0.6875rem] text-fg-muted">{formatCurrency(mps)}/s</span>
     </button>
   );
 }
@@ -253,9 +253,10 @@ function App() {
           <div className="flex h-full w-full flex-col bg-surface-0 text-fg">
             {/* THE HUD: settings, the wiki, music, money (a tap earns), then Map or Company, which never gives way;
                 under them, innovation and the AI. (On 360 px: 16 of padding, 108 of buttons, 16 of gaps and about 108
-                of switch leave the money 112, and "$9,999,999.9", its longest, is 104.) */}
-            <header className="relative border-b border-line-quiet bg-surface-1 py-1">
-              <div className="flex items-center gap-2 px-2">
+                of switch leave the money 112, and "$9,999,999.9", its longest, is 104. Narrower than that — a small phone, or
+                the interface made larger — the money has a line of its own.) */}
+            <header className="@container relative border-b border-line-quiet bg-surface-1 py-1">
+              <div className="flex items-center gap-2 px-2 @max-[22.4rem]:flex-wrap @max-[22.4rem]:justify-between @max-[22.4rem]:gap-y-0">
                 <div className="flex shrink-0">
                   <SettingsPopover className="h-9 w-9 border-none p-1" />
                   <WikiButton className="h-9 w-9" />

@@ -23,6 +23,7 @@ import { EntityGlitch, Label, entityGlitch } from "../ui/console";
 import { InfoPop } from "../ui/InfoPop";
 import { isCalm } from "../ui/motion";
 import { TYPED } from "./it-eye";
+import { rem } from "../ui/scale";
 
 export const SEAL_INK: Record<SealState, string> = { intact: "var(--ui-console)", next: "var(--ui-ai)", held: "var(--ui-console)", broken: "var(--ui-bad)" };
 const JUNK = "#%&$/\\?!;";
@@ -98,7 +99,7 @@ export function useSealGaze(el: RefObject<HTMLElement | null>, on = true): Gaze 
   return gaze;
 }
 
-/** ONE SEAL, typed. `size` is its type's, in pixels: it is three lines high and seven characters wide. */
+/** ONE SEAL, typed. `size` is its type's, in pixels at 100%: it is three lines high and seven characters wide. */
 export function SealGlyph({ n, state, known = true, named = true, tick = STILL, gaze = AHEAD, size = 12, className, style }: {
   n: number;
   state: SealState;
@@ -115,7 +116,7 @@ export function SealGlyph({ n, state, known = true, named = true, tick = STILL, 
   const art = slipped(sealArt(n, state, known, tick.beat, gaze, tick.shut === n), tick.slip?.n === n && state === "broken" ? tick.slip : null);
   return (
     <span aria-hidden data-seal={n} data-seal-state={known ? state : "redacted"} className={`inline-block shrink-0 whitespace-pre ${className ?? ""}`}
-      style={{ fontFamily: TYPED, fontSize: size, lineHeight: `${size}px`, color: known && named ? SEAL_INK[state] : "var(--ui-fg-faint)", opacity: !known ? 0.6 : !named ? 0.6 : state === "broken" ? 0.9 : 1, ...style }}>
+      style={{ fontFamily: TYPED, fontSize: rem(size), lineHeight: rem(size), color: known && named ? SEAL_INK[state] : "var(--ui-fg-faint)", opacity: !known ? 0.6 : !named ? 0.6 : state === "broken" ? 0.9 : 1, ...style }}>
       {art.join("\n")}
     </span>
   );
@@ -131,7 +132,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 export function SealFacts({ n, broken }: { n: number; broken: number }) {
   const seal = sealOf(n), state = stateWith(n, broken), known = broken >= 1, named = known && sealReadable(n, broken);
   return (
-    <div data-seal-facts={n} className="flex flex-col gap-1.5" style={{ fontFamily: TYPED, fontSize: 15, lineHeight: 1.15 }}>
+    <div data-seal-facts={n} className="flex flex-col gap-1.5" style={{ fontFamily: TYPED, fontSize: "0.9375rem", lineHeight: 1.15 }}>
       <span style={{ color: named ? SEAL_INK[state] : undefined }}>{!known ? "Redacted" : named ? STANDS[state] : "Sealed · not in force"}</span>
       {named && (
         <div className="flex flex-col">
@@ -156,7 +157,7 @@ export function SealPop({ n, broken, placement = "top", className, children }: {
   const named = broken >= 1 && sealReadable(n, broken);
   return (
     <InfoPop placement={placement} className={className}
-      title={<span style={{ fontFamily: TYPED, fontSize: 16 }}>{two(n)} {named ? sealOf(n).name.toUpperCase() : <span role="img" aria-label="Redacted">{redacted(sealOf(n).name)}</span>}</span>}
+      title={<span style={{ fontFamily: TYPED, fontSize: "1rem" }}>{two(n)} {named ? sealOf(n).name.toUpperCase() : <span role="img" aria-label="Redacted">{redacted(sealOf(n).name)}</span>}</span>}
       trigger={children}>
       <SealFacts n={n} broken={broken} />
     </InfoPop>
@@ -172,7 +173,7 @@ export function SealRow({ broken, size = 12, gap = 4, className, placement = "to
   const box = useRef<HTMLOListElement>(null);
   const tick = useSealTick(broken, !calm), gaze = useSealGaze(box, !calm && known);
   return (
-    <ol ref={box} data-seal-row={broken} aria-label={known ? `Seals: ${Math.min(broken, STAGES)} of ${STAGES} broken` : "Redacted"} className={`flex items-center ${className ?? ""}`} style={{ gap }}>
+    <ol ref={box} data-seal-row={broken} aria-label={known ? `Seals: ${Math.min(broken, STAGES)} of ${STAGES} broken` : "Redacted"} className={`flex items-center ${className ?? ""}`} style={{ gap: rem(gap) }}>
       {Array.from({ length: STAGES }, (_, k) => k + 1).map((n) => {
         const state = stateWith(n, broken), named = known && sealReadable(n, broken);
         const glyph = <SealGlyph n={n} state={state} known={known} named={named} tick={tick} gaze={gaze} size={size} />;

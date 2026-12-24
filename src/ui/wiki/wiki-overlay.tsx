@@ -54,7 +54,7 @@ function BlockView({ b }: { b: Block }) {
     <dl className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
       {b.stats.map(([label, v]) => (
         <div key={label} className="border border-line-quiet bg-surface-2/40 px-3 py-2">
-          <dt className="text-[10px] uppercase tracking-widest text-fg-muted">{label}</dt>
+          <dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{label}</dt>
           <dd className="mt-0.5 text-sm tabular-nums"><Inline text={v} /></dd>
         </div>
       ))}
@@ -63,7 +63,7 @@ function BlockView({ b }: { b: Block }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-xs">
-        <thead><tr>{b.table.head.map((h) => <th key={h} className="border-b border-line px-2 py-1.5 text-left font-display text-[10px] uppercase tracking-widest text-fg-muted">{h}</th>)}</tr></thead>
+        <thead><tr>{b.table.head.map((h) => <th key={h} className="border-b border-line px-2 py-1.5 text-left font-display text-[0.625rem] uppercase tracking-widest text-fg-muted">{h}</th>)}</tr></thead>
         <tbody>{b.table.rows.map((r, i) => (
           <tr key={i} className="odd:bg-surface-2/30">{r.map((c, j) => <td key={j} className="border-b border-line-quiet px-2 py-1.5 align-top tabular-nums"><Inline text={c} /></td>)}</tr>
         ))}</tbody>
@@ -80,11 +80,11 @@ function Picture({ pic, big }: { pic: Pic; big?: boolean }) {
   return (
     <figure className="flex flex-col items-center gap-1">
       <div className={twMerge("flex items-center justify-center overflow-hidden border border-line-quiet bg-surface-2/40", !shot && "p-2", big ? "h-52 w-full" : "h-36 w-full")}>
-        {f && <f.icon size={big ? 120 : 72} stroke={1.2} className="text-console" aria-hidden />}
+        {f && <f.icon size={big ? "7.5rem" : "4.5rem"} stroke={1.2} className="text-console" aria-hidden />}
         {"baked" in pic && <img src={`${import.meta.env.BASE_URL}wiki-art/${pic.baked}`} alt={pic.caption ?? ""} loading="lazy" draggable={false}
           className={shot ? "h-full w-full object-cover" : "max-h-full max-w-full object-contain"} />}
       </div>
-      {pic.caption && <figcaption className="text-center text-[11px] text-fg-muted"><KindWords text={pic.caption} /></figcaption>}
+      {pic.caption && <figcaption className="text-center text-[0.6875rem] text-fg-muted"><KindWords text={pic.caption} /></figcaption>}
     </figure>
   );
 }
@@ -108,7 +108,7 @@ function PageView({ p }: { p: Page }) {
   const up = parentOf(p);
   return (
     <article className="mx-auto flow-root max-w-3xl text-sm text-fg [&>*+*]:mt-3">
-      <div className="text-[10px] uppercase tracking-widest text-fg-muted">{section}{up && <> · <Inline text={`[[${up}]]`} /></>}</div>
+      <div className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{section}{up && <> · <Inline text={`[[${up}]]`} /></>}</div>
       <h2 className="font-display text-2xl tracking-wide"><KindWords text={p.title} /></h2>
       {/* ITS PICTURES: one beside the words, or several in a row. @see picturesOf */}
       {pics.length === 1 && <div className="mb-3 w-full sm:float-right sm:mb-2 sm:ml-5 sm:w-64"><Picture pic={pics[0]} big /></div>}
@@ -123,7 +123,7 @@ function PageView({ p }: { p: Page }) {
           <h3 className="mb-2 font-display text-xs uppercase tracking-widest text-fg-muted">Every one ({kids.length})</h3>
           {groupsOf(kids).map(([g, ks]) => (
             <div key={g ?? ""} className="mt-2 first-of-type:mt-0">
-              {g && <h4 className="mb-1 text-[10px] uppercase tracking-widest text-fg-faint">{g}</h4>}
+              {g && <h4 className="mb-1 text-[0.625rem] uppercase tracking-widest text-fg-faint">{g}</h4>}
               <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-4 gap-y-1">{ks.map((k) => <span key={k.id}><Inline text={`[[${k.id}]]`} /></span>)}</div>
             </div>
           ))}
@@ -195,11 +195,11 @@ function Side({ at: asked }: { at: string }) {
                       <ul className="ml-2 border-l border-line-quiet">
                         {groupsOf(childrenOf(p.id)).map(([g, ks]) => (
                           <li key={g ?? ""}>
-                            {g && <div className="px-2 pt-1.5 pb-0.5 text-[10px] uppercase tracking-widest text-fg-faint">{g}</div>}
+                            {g && <div className="px-2 pt-1.5 pb-0.5 text-[0.625rem] uppercase tracking-widest text-fg-faint">{g}</div>}
                             <ul>
                               {ks.map((k) => (
                                 <li key={k.id}><button type="button" onClick={() => go(k.id)}
-                                  className={twMerge("w-full cursor-pointer px-2 py-0.5 text-left text-[11px]", k.id === at ? "bg-surface-2 text-console" : "text-fg-muted hover:text-fg", FOCUS)}><KindWords text={k.title} /></button></li>
+                                  className={twMerge("w-full cursor-pointer px-2 py-0.5 text-left text-[0.6875rem]", k.id === at ? "bg-surface-2 text-console" : "text-fg-muted hover:text-fg", FOCUS)}><KindWords text={k.title} /></button></li>
                               ))}
                             </ul>
                           </li>
@@ -266,13 +266,13 @@ function WikiScreen({ at }: { at: string }) {
         {/* TO THE CONTENTS, from any page: on a phone there is no list of them at the side. */}
         <button type="button" onClick={() => { go(""); setQ(""); }} aria-label="The contents" title="Contents" data-wiki-contents
           className={twMerge("flex h-8 shrink-0 cursor-pointer items-center gap-2 px-1 hover:text-console", FOCUS)}>
-          <IconBook2 size={18} className="shrink-0 text-console" aria-hidden />
+          <IconBook2 size="1.125rem" className="shrink-0 text-console" aria-hidden />
           <span className="font-display text-sm uppercase tracking-widest max-sm:hidden">Wiki</span>
         </button>
         <button type="button" onClick={goBack} disabled={!back} aria-label="Back"
-          className={twMerge("flex h-8 w-8 cursor-pointer items-center justify-center text-fg-muted hover:text-fg disabled:cursor-default disabled:opacity-30", FOCUS)}><IconArrowLeft size={16} /></button>
+          className={twMerge("flex h-8 w-8 cursor-pointer items-center justify-center text-fg-muted hover:text-fg disabled:cursor-default disabled:opacity-30", FOCUS)}><IconArrowLeft size="1rem" /></button>
         <div className="relative mx-auto w-full max-w-xl">
-          <IconSearch size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
+          <IconSearch size="0.875rem" aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
           <input ref={box} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the wiki" aria-label="Search the wiki"
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") { e.preventDefault(); setPick((k) => Math.min(found.length - 1, k + 1)); }
@@ -296,7 +296,7 @@ function WikiScreen({ at }: { at: string }) {
           )}
         </div>
         <button type="button" onClick={close} aria-label="Close the wiki"
-          className={twMerge("flex h-8 cursor-pointer items-center gap-1.5 px-2 text-fg-muted hover:text-fg", FOCUS)}><Kbd>Esc</Kbd><IconX size={16} /></button>
+          className={twMerge("flex h-8 cursor-pointer items-center gap-1.5 px-2 text-fg-muted hover:text-fg", FOCUS)}><Kbd>Esc</Kbd><IconX size="1rem" /></button>
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="w-60 shrink-0 overflow-y-auto border-r border-line-quiet bg-surface-1/60 p-2 max-md:hidden">

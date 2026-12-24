@@ -45,7 +45,7 @@ function GateChip({ part, project, owned }: { part: GatePart; project: ProjectDe
         : "border-line text-fg-muted";
     return (
       <InfoPop
-        className={twMerge("border px-1 py-px text-[10px]", tone)}
+        className={twMerge("border px-1 py-px text-[0.625rem]", tone)}
         trigger={<><span aria-hidden>{mark}</span><span>{u.name}</span></>}
         title={part.met ? `${u.name}: bought` : `${project.name} needs ${u.name}`}>
         <UpgradeSummary upg={u} />
@@ -67,7 +67,7 @@ function GateChip({ part, project, owned }: { part: GatePart; project: ProjectDe
   if (part.kind === "built") {
     const name = projectDef(part.project)?.name ?? part.project;
     return (
-      <span className={twMerge("border px-1 py-px text-[10px]", part.met ? "border-good text-good" : "border-line text-fg-muted")}
+      <span className={twMerge("border px-1 py-px text-[0.625rem]", part.met ? "border-good text-good" : "border-line text-fg-muted")}
         title={part.met ? `${name}: built` : `${project.name} needs the ${name} built first`}>
         <span aria-hidden>{part.met ? DONE : LOCK}</span><span>{name}</span>
       </span>
@@ -89,7 +89,7 @@ function StaffCount({ part }: { part: Extract<GatePart, { kind: "staff" }> }) {
       trigger={
         <>
           {/* (Too narrow for both, the count goes under the name: neither is cut short.) */}
-          <span className="flex flex-wrap justify-between gap-x-1 text-[10px] leading-tight tabular-nums">
+          <span className="flex flex-wrap justify-between gap-x-1 text-[0.625rem] leading-tight tabular-nums">
             <span className="whitespace-nowrap">{KIND[part.who][1]}</span>
             <span className={part.met ? "text-good" : undefined}>{Math.min(part.have, part.need)}/{part.need}</span>
           </span>

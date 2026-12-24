@@ -26,6 +26,7 @@ import { partsOf } from "./holograms";
 import { EASE, createTweens } from "./tween";
 import { sfx } from "../../audio/sound";
 import { aiLight } from "../../game/ai-colour-now";
+import { uiScale } from "../../ui/scale";
 
 /** How far a new building drops, screen pixels at scale 1, and over how long. */
 const DROP_PX = 14;
@@ -402,7 +403,7 @@ export function createJuice(opts: { texture?: (kind: Recipe["texture"]) => Textu
       if (layer) {
         const t = new Text({ text: name, style: { fontFamily: "Space Mono, monospace", fontSize: 13, fontWeight: "700", fill: 0xffffff, stroke: { color: colour, width: 3 } } });
         t.anchor.set(0.5, 1);
-        t.scale.set(ctx.scale);
+        t.scale.set(ctx.scale * uiScale());
         t.zIndex = 1e6;
         t.eventMode = "none";
         const y0 = wy - (50 + 14 * Math.max(s.w, s.h)) * ctx.scale;

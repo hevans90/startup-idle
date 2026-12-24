@@ -35,8 +35,8 @@ export function ReportCard({ e }: { e: CommsEntry }) {
   useGlitch(box, { active: e.from === "ai", arrive: true, every: null, strength: 1, burst: 0.5 });
   return (
     <div ref={box}>
-    <Card tone={e.from === "ai" ? "ai" : "console"} onClose={() => dismiss(e.id)} className="w-[min(24rem,calc(100vw-1rem))]"
-      title={e.title ? <span className="text-[10px] uppercase tracking-widest" style={{ color: e.from === "ai" ? "var(--ui-ai)" : undefined }}>{e.title}</span> : undefined}>
+    <Card tone={e.from === "ai" ? "ai" : "console"} onClose={() => dismiss(e.id)} className="map-card"
+      title={e.title ? <span className="text-[0.625rem] uppercase tracking-widest" style={{ color: e.from === "ai" ? "var(--ui-ai)" : undefined }}>{e.title}</span> : undefined}>
       {e.text && <p className={e.from === "ai" ? "italic" : undefined}>{e.from === "ai" ? `“${e.text}”` : e.text}</p>}
       {e.lines && <ul className="flex flex-col gap-0.5">{e.lines.map((l, k) =>
         // WHAT A STAGE BRINGS (+) AND TAKES (−): its rules, not its words. @see stageChanges
@@ -56,8 +56,8 @@ function ProblemCard({ p }: { p: TownProblem }) {
     if (s) showMe({ x: s.x + (s.w - 1) / 2, y: s.y + (s.h - 1) / 2 });
   };
   return (
-    <Card tone="warn" className="w-[min(24rem,calc(100vw-1rem))]"
-      title={<span className="text-[10px] uppercase tracking-widest">{name[0].toUpperCase() + name.slice(1)} unhappy at home</span>}>
+    <Card tone="warn" className="map-card"
+      title={<span className="text-[0.625rem] uppercase tracking-widest">{name[0].toUpperCase() + name.slice(1)} unhappy at home</span>}>
       <p className="flex items-center justify-between gap-2"><span>{p.houses} houses, {p.why}</span><Button size="sm" onClick={show}>Show</Button></p>
     </Card>
   );
@@ -73,8 +73,8 @@ function PipeFaultCard({ r }: { r: PipeRow }) {
     showMe({ x: r.cell % st.grid.w, y: Math.floor(r.cell / st.grid.w) });
   };
   return (
-    <Card tone={r.tone === "bad" ? "bad" : "warn"} className="w-[min(24rem,calc(100vw-1rem))]"
-      title={<span className="text-[10px] uppercase tracking-widest">{r.kind === "main" ? "Water main" : "Sewer"}: {r.title}</span>}>
+    <Card tone={r.tone === "bad" ? "bad" : "warn"} className="map-card"
+      title={<span className="text-[0.625rem] uppercase tracking-widest">{r.kind === "main" ? "Water main" : "Sewer"}: {r.title}</span>}>
       <p className="flex items-center justify-between gap-2"><span title={r.text}>{r.joins}</span><Button size="sm" onClick={show}>Show</Button></p>
     </Card>
   );

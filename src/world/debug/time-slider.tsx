@@ -63,7 +63,7 @@ export function TimeSlider() {
 
   return (
     <div className="absolute right-2 top-2 z-10 w-[24rem] max-w-[calc(100%-23rem)] rounded border border-line
-      bg-surface-1/85 px-2.5 py-1.5 font-mono text-[11px] leading-tight text-fg shadow-sm">
+      bg-surface-1/85 px-2.5 py-1.5 font-mono text-[0.6875rem] leading-tight text-fg shadow-sm">
       <div className="flex items-center gap-2">
         <span className="w-24 shrink-0 truncate" title={seasonName(year)}>{dateOf(year)} <span className="text-fg-muted">{seasonName(year)}</span></span>
         <input type="range" min={0} max={0.9999} step={1 / 360} value={year} aria-label="Day of the year"
@@ -71,10 +71,10 @@ export function TimeSlider() {
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
         <button type="button" title="Run with the clock" aria-label="Run with the clock" aria-pressed={live} onClick={() => { look(null, null); turnSun(null); holdTemp(null); hurry(1); }}
           className={`shrink-0 rounded p-0.5 ${live ? "text-accent" : "text-fg-muted hover:text-fg"}`}>
-          <IconClock size={14} />
+          <IconClock size="0.875rem" />
         </button>
       </div>
-      <div className="mt-0.5 flex pl-[6.5rem] pr-6 text-[9px] text-fg-muted">
+      <div className="mt-0.5 flex pl-[6.5rem] pr-6 text-[0.5625rem] text-fg-muted">
         {MONTHS.map((m) => <span key={m} className="flex-1 text-center">{m[0]}</span>)}
       </div>
       <div className="mt-1 flex items-center gap-2">
@@ -82,7 +82,7 @@ export function TimeSlider() {
         <input type="range" min={0} max={0.9999} step={1 / 96} value={phase} aria-label="Time of day"
           onChange={(e) => setHour(Number(e.target.value))}
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
-        <span className="w-[18px] shrink-0" />
+        <span className="w-[1.125rem] shrink-0" />
       </div>
       <div className="mt-1 flex items-center gap-2">
         <span className="w-24 shrink-0" title="Bearing, height">Sun {bearing}° <span className="text-fg-muted">{height}°</span></span>
@@ -100,14 +100,14 @@ export function TimeSlider() {
         <input type="range" min={-30} max={30} step={0.5} value={cold.held ?? cold.temp ?? 0} aria-label="Temperature"
           onChange={(e) => holdTemp(Number(e.target.value))}
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
-        <span className="w-[18px] shrink-0" />
+        <span className="w-[1.125rem] shrink-0" />
       </div>
       <div className="mt-1 flex items-center gap-2">
         <span className={`w-24 shrink-0 ${fast !== 1 ? "text-accent" : ""}`} title="How fast ice forms and melts">Ice ×{fast}</span>
         <input type="range" min={1} max={50} step={1} value={fast} aria-label="Ice speed"
           onChange={(e) => hurry(Number(e.target.value))}
           className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ui-accent)]" />
-        <span className="w-[18px] shrink-0" />
+        <span className="w-[1.125rem] shrink-0" />
       </div>
     </div>
   );

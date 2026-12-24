@@ -73,7 +73,7 @@ export function Transmission({ kicker, title, lines, options, preferred, at, lef
       <Backdrop kind="dots" />
       <div role="dialog" aria-label={title} className="relative flex flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-[10px] uppercase tracking-widest text-ai">
+          <p className="text-[0.625rem] uppercase tracking-widest text-ai">
             {kicker} · <Text mode="decipher" text={title} className="font-bold" />
           </p>
           <IconButton label="Put it away: it waits" onClick={() => setAway(true)}>–</IconButton>
@@ -90,7 +90,7 @@ export function Transmission({ kicker, title, lines, options, preferred, at, lef
                 <DecisionCard key={i} option={o} at={at} armed={armed === i} chosen={chosen === i} preferred={i === preferred} onPick={() => pick(i)} />
               ))}
             </div>
-            <p className="text-[10px] text-fg-muted">Unanswered, it chooses for itself in {clock(left)}.</p>
+            <p className="text-[0.625rem] text-fg-muted">Unanswered, it chooses for itself in {clock(left)}.</p>
           </>
         )}
       </div>

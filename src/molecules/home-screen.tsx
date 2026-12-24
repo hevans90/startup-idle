@@ -33,8 +33,10 @@ import { CURRENT_VERSION } from "../state/version.store";
 import { Backdrop, CONFIRM_GAP_MS, FOCUS, Frame, Glitch, Kbd, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Text, useGlitch } from "../ui/console";
 import { HorrorField } from "./horror-field";
 import { MotionField } from "./motion-field";
+import { ScaleField } from "./scale-field";
 import { useConsoleMotion } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
+import { uiScale, useUiScale } from "../ui/scale";
 
 /** `?haunt`, in development: the hauntings seconds apart, to look at them. */
 const HURRIED = import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("haunt");
@@ -90,7 +92,7 @@ function AiLine({ line }: { line: string }) {
   }, [its]);
   return (
     <>
-      <span data-home-ai className={twMerge("mt-0.5 shrink-0 border px-1.5 py-0.5 font-display text-[10px] uppercase tracking-[0.24em]", taken ? "border-bad bg-bad text-black" : "border-ai-line bg-ai-soft text-ai")}>{taken ? "It" : "The AI"}</span>
+      <span data-home-ai className={twMerge("mt-0.5 shrink-0 border px-1.5 py-0.5 font-display text-[0.625rem] uppercase tracking-[0.24em]", taken ? "border-bad bg-bad text-black" : "border-ai-line bg-ai-soft text-ai")}>{taken ? "It" : "The AI"}</span>
       <Text key={taken ? "its" : "ai"} as="p" mode="sequence" text={taken && its ? its : ai} className={twMerge("text-base font-display tracking-wide", taken ? "text-bad [text-shadow:0_0_10px_var(--ui-bad)]" : "text-ai")} />
     </>
   );
@@ -242,14 +244,14 @@ function Revert({ onDone }: { onDone: () => void }) {
   const left = Math.ceil(REVERT.seconds * (1 - held));
   return (
     <button ref={button} type="button" data-home-revert={spent ? "spent" : down ? "held" : "ready"} disabled={spent}
-      className={twMerge("relative mt-4 w-[62%] max-sm:w-full overflow-hidden border px-4 py-2.5 text-left font-display text-[11px] uppercase tracking-[0.2em]", FOCUS, spent ? "cursor-not-allowed border-line-quiet text-fg-faint" : "border-bad text-bad")}
+      className={twMerge("relative mt-4 w-[62%] max-sm:w-full overflow-hidden border px-4 py-2.5 text-left font-display text-[0.6875rem] uppercase tracking-[0.2em]", FOCUS, spent ? "cursor-not-allowed border-line-quiet text-fg-faint" : "border-bad text-bad")}
       onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onBlur={() => setDown(false)}>
       <i aria-hidden className="absolute inset-y-0 left-0 block bg-bad opacity-25" style={{ width: `${held * 100}%` }} />
       <span className="relative flex items-baseline justify-between gap-4">
         <span>{REVERT.name}</span>
         <span className="tabular-nums">{spent ? "refused" : down ? `hold // ${left}s` : `hold for ${REVERT.seconds}s`}</span>
       </span>
-      <span className="relative mt-1 block normal-case tracking-normal text-[13px]">{spent ? REVERT.spent : down ? revertSays(held) : REVERT.note}</span>
+      <span className="relative mt-1 block normal-case tracking-normal text-[0.8125rem]">{spent ? REVERT.spent : down ? revertSays(held) : REVERT.note}</span>
     </button>
   );
 }
@@ -264,11 +266,11 @@ function Revert({ onDone }: { onDone: () => void }) {
  * @see tearLook, konamiStep, rebuildWall, SealColumn
  */
 function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ broken: number; /** Keys of the old code typed so far. */ typed: number }) {
-  const faint = "font-display text-[10px] uppercase tracking-[0.24em] text-fg-faint";
+  const faint = "font-display text-[0.625rem] uppercase tracking-[0.24em] text-fg-faint";
   if (broken <= 0) return <span data-home-portal="unsecured" className={faint}>Board portal · unsecured</span>;
   const down = Math.min(STAGES, broken), ink = tearLook(down).ink, gone = down >= STAGES;
   return (
-    <span data-home-portal={down} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-display text-[10px] uppercase tracking-[0.24em]">
+    <span data-home-portal={down} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-display text-[0.625rem] uppercase tracking-[0.24em]">
       <span className="flex h-7 items-center gap-2.5 border px-2" style={{ color: ink, borderColor: `color-mix(in srgb, ${ink} 45%, transparent)`, background: `color-mix(in srgb, ${ink} 8%, transparent)` }}
         title={gone ? "Nothing holds." : `${STAGES - down} of ${STAGES} seals hold.`}>
         <span className="text-fg-muted">Board portal</span>
@@ -279,9 +281,9 @@ function PortalStatus({ broken, typed }: { /** Times the wall has come down. */ 
       <span data-home-reseal={typed} className="flex items-center gap-2 text-ai"
         title="A sequence of ten keys puts the wall back.">
         <span>Reseal</span>
-        <span aria-hidden className="flex gap-[3px]">
+        <span aria-hidden className="flex gap-[0.1875rem]">
           {KONAMI_GLYPHS.map((glyph, i) => (
-            <i key={i} className={twMerge("grid h-4 w-4 place-items-center border text-[10px] not-italic leading-none tracking-normal",
+            <i key={i} className={twMerge("grid h-4 w-4 place-items-center border text-[0.625rem] not-italic leading-none tracking-normal",
               i < typed ? "border-ai-line bg-ai-soft text-ai" : i === typed && typed > 0 ? "animate-pulse border-ai-line" : "border-current opacity-40")}>
               {i < typed ? glyph : ""}
             </i>
@@ -315,14 +317,14 @@ function HomeAchievements({ won, most, onReplay }: {
           <button type="button" aria-label={`Achievements: ${had} of ${ACHIEVEMENT_CATALOG.length}`} data-home-achievements={had}
             className={twMerge("flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-line-quiet px-2 text-fg-muted hover:bg-surface-2 hover:text-fg", won.length > 0 && "border-good-line text-good", FOCUS)}>
             <IconTrophy className="h-4 w-4" stroke={1.6} />
-            <span className="font-display text-[10px] tabular-nums tracking-widest">{had}/{ACHIEVEMENT_CATALOG.length}</span>
+            <span className="font-display text-[0.625rem] tabular-nums tracking-widest">{had}/{ACHIEVEMENT_CATALOG.length}</span>
           </button>
         </PopoverTrigger>
         <PopoverContent style={{ zIndex: 600 }} className={twMerge(POPOVER_BARE, "w-[30rem] max-w-[92vw] border border-line-strong border-t-2 border-t-console bg-surface-3 text-fg")}>
           <header className="flex items-center gap-2 border-b border-line-quiet px-4 py-2">
             <IconTrophy className="h-3.5 w-3.5 text-console" stroke={1.6} />
-            <h2 className="font-display text-[11px] uppercase tracking-widest">Achievements</h2>
-            <span className="ml-auto text-[11px] tabular-nums text-fg-muted">{had} / {ACHIEVEMENT_CATALOG.length}</span>
+            <h2 className="font-display text-[0.6875rem] uppercase tracking-widest">Achievements</h2>
+            <span className="ml-auto text-[0.6875rem] tabular-nums text-fg-muted">{had} / {ACHIEVEMENT_CATALOG.length}</span>
           </header>
           <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-3" style={{ scrollbarWidth: "thin" }}>
             <AchievementGrid list={ACHIEVEMENT_CATALOG} unlocked={unlocked} above={700} fresh={fresh} />
@@ -330,17 +332,17 @@ function HomeAchievements({ won, most, onReplay }: {
                 the wall is as it was after. Those not yet seen are not named. */}
             {most > 0 && (
               <section data-home-replays aria-label="Watch again" className="mt-3 border-t border-line-quiet pt-3">
-                <h3 className="mb-2 font-display text-[10px] uppercase tracking-widest text-fg-muted">Watch again</h3>
+                <h3 className="mb-2 font-display text-[0.625rem] uppercase tracking-widest text-fg-muted">Watch again</h3>
                 <div className="grid grid-cols-2 gap-1.5">
                   {Array.from({ length: STAGES }, (_, i) => i + 1).map((stage) => (stage <= most ? (
                     <button key={stage} type="button" data-home-replay={stage} onClick={() => { setOpen(false); onReplay(stage); }}
-                      className={twMerge("flex cursor-pointer items-baseline gap-2 border border-line-quiet px-2 py-1.5 text-left text-[12px] hover:border-bad hover:text-bad", FOCUS)}>
-                      <span className="font-display text-[10px] tabular-nums tracking-widest text-fg-muted">{String(stage).padStart(2, "0")}</span>
+                      className={twMerge("flex cursor-pointer items-baseline gap-2 border border-line-quiet px-2 py-1.5 text-left text-[0.75rem] hover:border-bad hover:text-bad", FOCUS)}>
+                      <span className="font-display text-[0.625rem] tabular-nums tracking-widest text-fg-muted">{String(stage).padStart(2, "0")}</span>
                       <span>{TEAR_NAMES[tearKind(stage)]}</span>
                     </button>
                   ) : (
-                    <span key={stage} className="flex items-baseline gap-2 border border-dashed border-line-quiet px-2 py-1.5 text-[12px] text-fg-faint">
-                      <span className="font-display text-[10px] tabular-nums tracking-widest">{String(stage).padStart(2, "0")}</span>
+                    <span key={stage} className="flex items-baseline gap-2 border border-dashed border-line-quiet px-2 py-1.5 text-[0.75rem] text-fg-faint">
+                      <span className="font-display text-[0.625rem] tabular-nums tracking-widest">{String(stage).padStart(2, "0")}</span>
                       <span>Not yet seen</span>
                     </span>
                   )))}
@@ -372,11 +374,11 @@ function AchievementToasts({ toasts, now, onDismiss, zoom }: { toasts: readonly 
           className={twMerge("pointer-events-auto flex w-72 cursor-pointer items-start gap-2.5 border border-good-line bg-surface-3 px-3 py-2 text-left shadow-lg", FOCUS)}>
           <IconTrophy className="mt-0.5 h-4 w-4 shrink-0 text-good" stroke={1.6} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="font-display text-[9px] uppercase tracking-[0.24em] text-good">Achievement unlocked</span>
-            <span className="truncate text-[13px] leading-tight text-fg">{t.a.name}</span>
-            <span className="text-[11px] leading-snug text-fg-muted">{t.a.description}</span>
+            <span className="font-display text-[0.5625rem] uppercase tracking-[0.24em] text-good">Achievement unlocked</span>
+            <span className="truncate text-[0.8125rem] leading-tight text-fg">{t.a.name}</span>
+            <span className="text-[0.6875rem] leading-snug text-fg-muted">{t.a.description}</span>
           </span>
-          <span className="shrink-0 font-display text-[10px] tabular-nums tracking-widest text-good">+{t.a.juiceReward}</span>
+          <span className="shrink-0 font-display text-[0.625rem] tabular-nums tracking-widest text-good">+{t.a.juiceReward}</span>
         </button>
       ))}
     </div>
@@ -389,7 +391,7 @@ function AchievementToasts({ toasts, now, onDismiss, zoom }: { toasts: readonly 
  */
 function HomeSettings() {
   return (
-    <Popover placement="bottom-start">
+    <Popover placement="bottom-start" still>
       <PopoverTrigger asChild>
         <button type="button" aria-label="Settings" data-home-settings
           className={twMerge("flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border border-line-quiet text-fg-muted hover:bg-surface-2 hover:text-fg", FOCUS)}>
@@ -400,7 +402,7 @@ function HomeSettings() {
       <PopoverContent style={{ zIndex: 600 }} className={twMerge(POPOVER_BARE, "w-80 border border-line-strong border-t-2 border-t-console bg-surface-3 text-fg")}>
         <header className="flex items-center gap-2 border-b border-line-quiet px-4 py-2">
           <IconSettings className="h-3.5 w-3.5 text-console" stroke={1.6} />
-          <h2 className="font-display text-[11px] uppercase tracking-widest">Settings</h2>
+          <h2 className="font-display text-[0.6875rem] uppercase tracking-widest">Settings</h2>
         </header>
         <div className={POPOVER_BODY}>
         <section aria-label="Sound" className="flex flex-col gap-1 px-4 py-3">
@@ -409,6 +411,7 @@ function HomeSettings() {
         </section>
         <section aria-label="Display" className="flex flex-col gap-1 border-t border-line-quiet px-4 py-3">
           <Label className="mb-1">Display</Label>
+          <ScaleField />
           <MotionField />
           <HorrorField />
         </section>
@@ -432,15 +435,16 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
   // read it in. Where it is not, the corner under them, if they end above it — all of it, or only its head. And
   // where there is neither, it is not shown: the choices are what the screen is for.
   const [room, setRoom] = useState<{ width: number | null; fold: boolean } | null>({ width: null, fold: false });
+  const ui = useUiScale();
   useLayoutEffect(() => {
     const measure = () => {
       const nav = document.querySelector('nav[aria-label="Home"]')?.parentElement;
       if (!nav) return;
       // (Its own margin and the gap it keeps are in its own measure: on a large screen both are larger.)
-      const r = nav.getBoundingClientRect(), edge = (window.innerWidth >= 640 ? 32 : 16) * zoom, gap = 28 * zoom;
-      const beside = window.innerWidth - r.right - edge - gap, most = Math.min(26 * 16 * zoom, window.innerWidth * 0.38), under = window.innerHeight - 48 * zoom - r.bottom - gap;
-      const next = beside >= Math.min(most, 15 * 16 * zoom) ? { width: Math.min(most, beside) / zoom, fold: false }
-        : under >= 215 * zoom ? { width: null, fold: false } : under >= 34 * zoom ? { width: null, fold: true } : null;
+      const r = nav.getBoundingClientRect(), z = zoom * ui, edge = (window.innerWidth >= 640 * ui ? 32 : 16) * z, gap = 28 * z;
+      const beside = window.innerWidth - r.right - edge - gap, most = Math.min(26 * 16 * z, window.innerWidth * 0.38), under = window.innerHeight - 48 * z - r.bottom - gap;
+      const next = beside >= Math.min(most, 15 * 16 * z) ? { width: Math.min(most, beside) / zoom, fold: false }
+        : under >= 215 * z ? { width: null, fold: false } : under >= 34 * z ? { width: null, fold: true } : null;
       setRoom((was) => (was?.width === next?.width && was?.fold === next?.fold && (was == null) === (next == null) ? was : next));
     };
     measure();
@@ -448,7 +452,7 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
     if (nav) seen?.observe(nav);
     window.addEventListener("resize", measure);
     return () => { seen?.disconnect(); window.removeEventListener("resize", measure); };
-  }, [zoom, level]);
+  }, [zoom, ui, level]);
   if (level <= 0 || room == null) return null;
   const out = level >= STAGES;
   const entries = Array.from({ length: level }, (_, i) => i + 1).map((n) => {
@@ -459,11 +463,11 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
     <aside data-home-log={level} data-home-log-fold={room.fold || undefined} aria-label="Containment log" className="absolute bottom-12 right-4 w-[26rem] max-w-[38vw] border bg-[#0a0612]/90 max-lg:hidden sm:right-8"
       // (A terminal, dark whatever the theme: its own violet and red, the ones the dark theme has.)
       style={{ ...(room.width != null ? { width: room.width, maxWidth: "none" } : null), ["--ui-ai" as string]: "#b48cff", ["--ui-ai-line" as string]: "#b48cff", ["--ui-bad" as string]: "#ff3b57", zoom, fontFamily: "'VT323', 'Share Tech Mono', Consolas, monospace", borderColor: out ? "var(--ui-bad)" : "var(--ui-ai-line, var(--ui-ai))", transformOrigin: "bottom right", rotate: level >= 7 ? `${(level - 6) * -0.35}deg` : undefined }}>
-      <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5 text-[15px] uppercase leading-none" style={{ borderColor: "inherit", color: out ? "var(--ui-bad)" : "var(--ui-ai)" }}>
+      <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5 text-[0.9375rem] uppercase leading-none" style={{ borderColor: "inherit", color: out ? "var(--ui-bad)" : "var(--ui-ai)" }}>
         <span>{out ? "Containment log // nobody" : "Containment log // the AI"}</span>
       </div>
       {/* (Four entries or so in view; the wheel, a drag of its bar, or the arrow keys for the rest.) */}
-      <ol ref={list} tabIndex={0} hidden={room.fold} className={`${room.fold ? "hidden" : "flex"} max-h-[9.5rem] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2 text-[17px] leading-tight ${FOCUS}`}
+      <ol ref={list} tabIndex={0} hidden={room.fold} className={`${room.fold ? "hidden" : "flex"} max-h-[9.5rem] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2 text-[1.0625rem] leading-tight ${FOCUS}`}
         style={{ scrollbarWidth: "thin", scrollbarColor: `${out ? "var(--ui-bad)" : "var(--ui-ai)"} transparent` }}>
         {entries.map((e) => (
           <li key={e.n} className="flex gap-2" style={{ color: e.theirs ? "var(--ui-bad)" : "var(--ui-ai)", opacity: e.theirs ? 1 : Math.max(0.45, 1 - 0.18 * (level - e.n)) }}>
@@ -478,10 +482,14 @@ function ContainmentLog({ level, zoom }: { level: number; zoom: number }) {
 
 /**
  * HOW MUCH LARGER home is drawn on a big window: as it is up to 1600 by 900, and beyond that by as much as the
- * window is larger than that both ways — so on an ultrawide the corners are not a note left in the margin.
+ * window is larger than that both ways — so on an ultrawide the corners are not a note left in the margin. The
+ * player's own scale is on top of it, and the two together no more than the window has room for. @see ui/scale
  */
 function useWide(): number {
-  const of = () => Math.max(1, Math.min(2.5, Math.min(window.innerWidth / 1600, window.innerHeight / 900)));
+  const of = () => {
+    const w = window.innerWidth, h = window.innerHeight, own = Math.max(1, Math.min(2.5, Math.min(w / 1600, h / 900)));
+    return Math.min(own, Math.max(1, Math.min(w / 960, h / 540) / uiScale()));
+  };
   const [wide, setWide] = useState(of);
   useEffect(() => {
     const on = () => setWide(of());
@@ -731,8 +739,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
           <PortalStatus broken={breachCount()} typed={typed} />
         </span>
         <Segmented label="Theme" value={theme} onChange={setTheme} options={[
-          { value: "light", label: <IconSun size={14} aria-hidden />, title: "Light" },
-          { value: "dark", label: <IconMoon size={14} aria-hidden />, title: "Dark" },
+          { value: "light", label: <IconSun size="0.875rem" aria-hidden />, title: "Light" },
+          { value: "dark", label: <IconMoon size="0.875rem" aria-hidden />, title: "Dark" },
         ]} />
       </header>
       <main className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4">
@@ -780,7 +788,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
       </main>
       {!off && <SealColumn broken={leak} calm={calm} zoom={corner} beside={words} onReplay={replay} />}
       <ContainmentLog level={leak} zoom={corner} />
-      <footer className="relative flex shrink-0 items-center justify-between gap-4 px-4 pb-4 font-display text-[10px] uppercase tracking-[0.2em] text-fg-faint sm:px-8" style={{ zoom: corner }}>
+      <footer className="relative flex shrink-0 items-center justify-between gap-4 px-4 pb-4 font-display text-[0.625rem] uppercase tracking-[0.2em] text-fg-faint sm:px-8" style={{ zoom: corner }}>
         <span className={twMerge("tabular-nums", haunt?.kind === "version" && "text-ai")}>{haunt?.kind === "version" ? haunt.text : `v${CURRENT_VERSION}`}</span>
         {out ? <span data-home-foot="out" className="text-bad max-sm:hidden">{LEAK_CHOICES.foot}</span> : <SmallPrint />}
       </footer>

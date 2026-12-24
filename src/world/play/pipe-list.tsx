@@ -20,7 +20,7 @@ export const PIPE_KEY: { tone: PipeTone; label: string; dot: string; line: strin
 ];
 const DOT: Record<PipeTone, string> = { good: PIPE_KEY[0].dot, warn: PIPE_KEY[1].dot, bad: PIPE_KEY[2].dot, idle: "bg-surface-3 dark:bg-surface-3" };
 const BAR: Record<PipeTone, string> = { ...DOT };
-const SIDE = "px-2 py-0.5 text-[10px] uppercase tracking-widest";
+const SIDE = "px-2 py-0.5 text-[0.625rem] uppercase tracking-widest";
 
 function Row({ r, w }: { r: PipeRow; w: number }) {
   return (
@@ -62,7 +62,7 @@ export function PipeList({ className }: { className?: string }) {
       </div>
       {!rows.length && <p className="text-fg-muted">{side === "water" ? "No water mains yet." : "No sewers yet."}</p>}
       <div className="max-h-48 overflow-y-auto">{rows.map((r) => <Row key={r.key} r={r} w={g.w} />)}</div>
-      <p className="mt-1.5 flex items-center gap-3 border-t border-line-quiet pt-1.5 text-[10px] text-fg-muted">
+      <p className="mt-1.5 flex items-center gap-3 border-t border-line-quiet pt-1.5 text-[0.625rem] text-fg-muted">
         {PIPE_KEY.map((k) => (
           <span key={k.tone} className="flex items-center gap-1"><span aria-hidden className={twMerge("w-4 border-t-2", k.line)} />{k.label}</span>
         ))}

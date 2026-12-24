@@ -20,6 +20,7 @@ import { STAGES } from "../home/breach-art";
 import { SEALS, heldGives, heldTimes, sealReadable, sealState, type Seal, type SealState } from "../home/seals";
 import { Text } from "../ui/console";
 import { SEAL_INK, sealArt, slipped, useSealTick, type Gaze } from "./seal-glyph";
+import { useUiScale } from "../ui/scale";
 
 /** The face it is typed in: the terminal's, as the containment log is. */
 const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
@@ -48,7 +49,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
   /** A broken seal's breach, watched again. */
   onReplay?: (n: number) => void;
 }) {
-  const known = broken >= 1, held = heldTimes(), out = broken >= STAGES;
+  const known = broken >= 1, held = heldTimes(), out = broken >= STAGES, ui = useUiScale();
   // THE FIRST TIME it is seen with anything to read: it is typed in, a seal after another. Once.
   const [reveals] = useState(() => { try { return known && window.localStorage.getItem(REVEALED_KEY) == null; } catch { return false; } });
   useEffect(() => { if (known) { try { window.localStorage.setItem(REVEALED_KEY, "1"); } catch { /* typed in each time, then */ } } }, [known]);
@@ -61,7 +62,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
     const measure = () => {
       const s = screen.getBoundingClientRect(), head = screen.querySelector(":scope > header")?.getBoundingClientRect(), foot = screen.querySelector(":scope > footer")?.getBoundingClientRect();
       const top = (head ? head.bottom : s.top + 64) - s.top + EDGE, bottom = (foot ? foot.top : s.bottom - 48) - s.top - EDGE;
-      const next = { top: Math.round(top), height: Math.max(0, Math.round(bottom - top)), width: Math.max(0, Math.round(menu.getBoundingClientRect().left - s.left - GAP * zoom)) };
+      const next = { top: Math.round(top), height: Math.max(0, Math.round(bottom - top)), width: Math.max(0, Math.round(menu.getBoundingClientRect().left - s.left - GAP * ui * zoom)) };
       setFit((was) => (was && was.top === next.top && was.height === next.height && was.width === next.width ? was : next));
     };
     measure();
@@ -69,10 +70,10 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
     seen?.observe(screen); seen?.observe(menu);
     window.addEventListener("resize", measure);
     return () => { seen?.disconnect(); window.removeEventListener("resize", measure); };
-  }, [beside, zoom]);
+  }, [beside, zoom, ui]);
   // In its own measure: how wide, and how high a seal can be for ten of them and a line over them to go in.
-  const width = fit ? Math.floor(fit.width / zoom) : 0, pitch = fit ? Math.min(PITCH.most, Math.floor(fit.height / zoom / (STAGES + 0.5))) : 0;
-  const shows = fit != null && width >= LEAST && pitch >= PITCH.least;
+  const width = fit ? Math.floor(fit.width / zoom) : 0, pitch = fit ? Math.min(PITCH.most * ui, Math.floor(fit.height / zoom / (STAGES + 0.5))) : 0;
+  const shows = fit != null && width >= LEAST * ui && pitch >= PITCH.least * ui;
   // WHICH IS BEING READ: the one under the pointer, or with the focus.
   const [open, setOpen] = useState<number | null>(null);
   // WHAT IS IN THE BROKEN ONES LOOKS WHERE THE POINTER IS; now and then one of them shuts, or a character of its box
@@ -93,7 +94,7 @@ export function SealColumn({ broken, calm, zoom = 1, beside, onReplay }: {
     window.addEventListener("pointermove", move, { passive: true });
     return () => { window.removeEventListener("pointermove", move); if (frame) cancelAnimationFrame(frame); };
   }, [calm, shows, broken, zoom]);
-  const font = pitch / LINES, words = width >= WORDS;
+  const font = pitch / LINES, words = width >= WORDS * ui;
   return (
     <aside ref={box} data-home-seals={broken} aria-label={known ? "The ten seals" : "Redacted"}
       className={twMerge("pointer-events-none absolute left-0 items-center overflow-clip max-lg:hidden", shows ? "flex" : "hidden", !calm && !known && "seal-hush")}
@@ -168,8 +169,8 @@ function Row({ seal, state, known, calm, words, hushed, last, art, slip, reveal,
 function Fact({ label, className, narrow, children }: { label: string; className: string; narrow: boolean; children: ReactNode }) {
   return (
     <div className={twMerge("grid items-baseline gap-x-2", !narrow && "grid-cols-[3.4rem_1fr]", className)}>
-      <dt className="text-[13px] uppercase opacity-60">{label}</dt>
-      <dd className="text-[16px] leading-[1.05]">{children}</dd>
+      <dt className="text-[0.8125rem] uppercase opacity-60">{label}</dt>
+      <dd className="text-[1rem] leading-[1.05]">{children}</dd>
     </div>
   );
 }
@@ -182,7 +183,7 @@ function Card({ seal, state, known, held, pitch, narrow, onReplay }: { seal: Sea
     <div id="seal-card" role="tooltip" data-seal-card={seal.n} className="pointer-events-auto absolute right-0 z-10 border border-dashed bg-surface-0 px-2.5 py-2 text-fg"
       style={{ left: narrow ? "calc(8.2em - 1rem)" : "8.2em", fontFamily: READOUT, ...(upper ? { top: pitch * (seal.n - 1) } : { bottom: pitch * (STAGES - seal.n) + pitch / LINES }),
         borderColor: `color-mix(in srgb, ${ink} 55%, transparent)` }}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] uppercase leading-none" style={{ color: ink }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.875rem] uppercase leading-none" style={{ color: ink }}>
         <span className="min-w-0 truncate">{named ? `#${String(seal.n).padStart(2, "0")} ${seal.name}` : <Blocks text={`#00 ${seal.name}`} />}</span>
         <span className="shrink-0 opacity-80">{named ? `[${STATE_SAYS[state]}${state === "held" && held > 1 ? ` x${held}` : ""}]` : known ? "[Sealed]" : "[Redacted]"}</span>
       </div>
@@ -190,7 +191,7 @@ function Card({ seal, state, known, held, pitch, narrow, onReplay }: { seal: Sea
         <Fact label="Gives" narrow={narrow} className={named ? "text-ai" : "text-fg-faint"}>{named ? seal.benefit || "Nothing." : <Blocks className="whitespace-normal" text={seal.benefit || "nothing is offered for this"} />}</Fact>
         <Fact label="Costs" narrow={narrow} className={costed ? "text-bad" : "text-fg-faint"}>{costed ? seal.cost : <Blocks className="whitespace-normal" text={seal.cost} />}</Fact>
         {broken && onReplay && (
-          <button type="button" onClick={() => onReplay(seal.n)} className="self-start text-[15px] uppercase leading-none text-bad outline-none hover:bg-bad hover:text-black focus-visible:bg-bad focus-visible:text-black">
+          <button type="button" onClick={() => onReplay(seal.n)} className="self-start text-[0.9375rem] uppercase leading-none text-bad outline-none hover:bg-bad hover:text-black focus-visible:bg-bad focus-visible:text-black">
             {"[ > Watch again ]"}
           </button>
         )}

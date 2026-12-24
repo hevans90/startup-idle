@@ -30,7 +30,7 @@ function KindMark({ id }: { id: string }) {
   return (
     <span aria-hidden className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center border"
       style={{ borderColor: hex, color: hex, background: `color-mix(in oklab, ${hex} 14%, transparent)` }}>
-      <Icon size={14} stroke={1.8} />
+      <Icon size="0.875rem" stroke={1.8} />
     </span>
   );
 }
@@ -125,12 +125,13 @@ export const Generators = () => {
               key={gen.id}
               data-hint={`hire-${gen.id}`}
               tabIndex={0}
-              className={twMerge("flex responsive-text-sm items-center gap-1 px-2 py-1 hover:cursor-help hover:bg-surface-2", FOCUS)}
+              className={twMerge("flex flex-wrap responsive-text-sm items-center gap-1 px-2 py-1 hover:cursor-help hover:bg-surface-2", FOCUS)}
             >
               <KindMark id={gen.id} />
               {/* WHAT THEY ALL EARN under their name, not a column of its own:
-                  at three-digit exponents the row had no room for both. */}
-              <span className="flex min-w-0 grow flex-col">
+                  at three-digit exponents the row had no room for both.
+                  (Nor, in a narrow sidebar, for the button: it goes on a line of its own.) */}
+              <span className="flex min-w-0 grow basis-24 flex-col">
                 {gen.id === "vibe_coder" ? (
                   <RainbowText className="truncate" text={gen.name} />
                 ) : gen.id === "10x_dev" ? (
@@ -143,7 +144,7 @@ export const Generators = () => {
                   <span title="What they all earn">{formatCurrency(genMps(gen.id, gen.amount))}/s</span>
                   {gen.amount > 0 && (
                     <span className="flex items-center gap-0.5 text-innovation" title="The innovation they all make">
-                      <IconBulb size={12} aria-label="Innovation" />{formatRate(genIps(gen.id, gen.amount)).formatted}
+                      <IconBulb size="0.75rem" aria-label="Innovation" />{formatRate(genIps(gen.id, gen.amount)).formatted}
                     </span>
                   )}
                 </span>
@@ -152,7 +153,7 @@ export const Generators = () => {
               <span className="shrink-0 text-right tabular-nums">{gen.amount}</span>
               <Manual>
                 {/* (A press that hires is not one on the row. With no beds it is the row's: the button says no more than that.) */}
-                <span className="shrink-0" onClick={(e) => { if (roomFor(gen.id, gen.amount) >= 1) e.stopPropagation(); }}>
+                <span className="ml-auto shrink-0" onClick={(e) => { if (roomFor(gen.id, gen.amount) >= 1) e.stopPropagation(); }}>
                   <GeneratorBuyButton
                     id={gen.id}
                     className="ml-1 w-auto min-w-28 whitespace-nowrap px-2 responsive-text-xs"

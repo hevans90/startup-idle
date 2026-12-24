@@ -156,7 +156,8 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
       <LeaderTags />
       {/* WHAT WAS LOOKED AT, beside it: a water main's card. @see Anchored */}
       <LookedCard />
-      <BuildBar className="absolute bottom-3 left-1/2 z-10 max-w-[calc(100%-1rem)] -translate-x-1/2 items-center" />
+      {/* (A tray it has open was asked for: over the cards, which are not. @see DockTray) */}
+      <BuildBar className="absolute bottom-3 left-1/2 z-10 has-[[data-dock-tray]]:z-30 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center" />
     </div>
   );
 }

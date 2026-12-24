@@ -140,19 +140,19 @@ function buildBadge(s: Structure, ctx: BadgeContext): Badge | null {
   return null;
 }
 
-/** Roughly how big a badge is on the screen, px: an icon, the text at 10 px, padding. */
+/** Roughly how big a badge is on the screen, px at 100%: an icon, the text at 10 px, padding. */
 const badgeSize = (b: Badge, more: number) => ({ w: 26 + (b.text.length + (more ? 7 : 0)) * 6.2, h: 18 });
 
-/** Two badges saying the same thing merge from this far apart, px: a street of one problem is one badge. */
+/** Two badges saying the same thing merge from this far apart, px at 100%: a street of one problem is one badge. */
 const SAME_GAP = 48;
 
 /**
  * WHERE THE BADGES GO: the worst first, each where it stands unless it would
  * meet one already placed — or come near one saying the same — then that one
  * counts it instead. Worst first, so what is kept where two meet is what most
- * wants the player.
+ * wants the player. `ui`: the interface's scale, which a badge is drawn at. @see ui/scale
  */
-export function placeBadges<T extends { x: number; y: number; badge: Badge; band: number }>(items: readonly T[], gap = 2): (T & { more: number })[] {
+export function placeBadges<T extends { x: number; y: number; badge: Badge; band: number }>(items: readonly T[], gap = 2, ui = 1): (T & { more: number })[] {
   const order = [...items].sort((a, b) => TONE_RANK[b.badge.tone] - TONE_RANK[a.badge.tone] || b.band - a.band);
   const placed: (T & { more: number })[] = [];
   for (const it of order) {
@@ -160,7 +160,7 @@ export function placeBadges<T extends { x: number; y: number; badge: Badge; band
     const hit = placed.find((p) => {
       const t = badgeSize(p.badge, p.more);
       const g = p.badge.icon === it.badge.icon && p.badge.text === it.badge.text ? SAME_GAP : gap;
-      return Math.abs(p.x - it.x) * 2 < s.w + t.w + g && Math.abs(p.y - it.y) * 2 < s.h + t.h + g;
+      return Math.abs(p.x - it.x) * 2 < (s.w + t.w + g) * ui && Math.abs(p.y - it.y) * 2 < (s.h + t.h + g) * ui;
     });
     if (hit) hit.more++;
     else placed.push({ ...it, more: 0 });

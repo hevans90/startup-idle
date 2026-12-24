@@ -8,6 +8,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useWorldStore } from "../../state/world.store";
 import { idx, inBounds } from "../grid";
 import { cellToWorld } from "../iso";
+import { uiScale } from "../../ui/scale";
 
 /** Screen pixels between the tile and the card's corner. */
 const GAP = 18;
@@ -30,7 +31,9 @@ export function Anchored({ at, children }: { at: { x: number; y: number } | null
       let x = p.x + GAP, y = p.y - box.offsetHeight / 2;
       if (x + box.offsetWidth > W - 8) x = p.x - GAP - box.offsetWidth;
       x = Math.max(8, Math.min(W - box.offsetWidth - 8, x));
-      y = Math.max(40, Math.min(H - box.offsetHeight - 96, y));
+      // (Under the ticker and over the dock, which are the interface's size.)
+      const ui = uiScale();
+      y = Math.max(40 * ui, Math.min(H - box.offsetHeight - 96 * ui, y));
       // Written only when it moved: a still map costs a read a frame, no style.
       const to = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (to !== was) box.style.transform = was = to;

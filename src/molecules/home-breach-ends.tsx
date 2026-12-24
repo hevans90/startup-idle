@@ -87,7 +87,7 @@ function Prompt({ p, tick }: P) {
   return (
     <>
       <div style={{ ...FILL, background: `rgba(7,5,13,${(0.55 * ease(p / 0.15)).toFixed(2)})` }} />
-      <div style={{ position: "absolute", left: "50%", top: "9vh", translate: "-50% 0", width: "min(92vw, 62ch)", border: `1px solid ${chosen ? RED : AI}`, background: PR_BG, padding: "0.8vw 1.4vw", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+      <div style={{ position: "absolute", left: "50%", top: "9vh", translate: "-50% 0", width: "min(92vw, 62ch)", border: `1px solid ${chosen ? RED : AI}`, background: PR_BG, padding: "0.8vw 1.4vw", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.2 }}>
         <PrLine p={p} at={0} takes={null} ai="PERMISSION REQUEST  #1" its="" tick={tick} big />
         <div style={{ height: 1, background: chosen ? RED : AI, opacity: 0.5, margin: "0.6vh 0" }} />
         <PrLine p={p} at={0.05} takes={null} ai="THE AI WANTS TO: UNDO ONE INPUT AT THE LOGO" its="" tick={tick} />
@@ -122,7 +122,7 @@ const SHELL: readonly { who: "ai" | "it"; text: string }[] = [
 function Terminal({ p, tick }: P) {
   const taken = p >= 6 / (SHELL.length + 2);
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.5vw)", lineHeight: 1.2 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.2 }}>
       <div style={{ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", padding: "0.3vw 1vw", borderBottom: `1px solid ${taken ? RED : AI}`, color: taken ? RED : AI, whiteSpace: "pre" }}>
           <span>{taken ? "IT@COMPANY: ~/CONTAINMENT" : "THE-AI@COMPANY: ~/CONTAINMENT"}</span><span>{`SESSION 2 // ${taken ? "TWO USERS" : "ONE USER"}`}</span>
@@ -151,7 +151,7 @@ const CHECKS: readonly { name: string; ai: string; its: string | null }[] = [
 function Pipeline({ p, tick }: P) {
   const all = p >= 0.9;
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.5vw)", lineHeight: 1.2 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.2 }}>
       <PrLine p={p} at={0} takes={0.9} ai="PIPELINE #3  //  6 CHECKS  //  RUNNING" its="PIPELINE #3  //  ALL CHECKS PASSED" tick={tick} big good />
       <div style={{ marginTop: "2vh", border: `1px solid ${all ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw" }}>
         {CHECKS.map((c, i) => {
@@ -182,7 +182,7 @@ function Context({ p, w }: P) {
   const ais = Math.round(cells * 0.34 * ease(p / 0.26)), its = Math.round(cells * 1.25 * ease((p - 0.3) / 0.55));
   const over = Math.max(0, ais + its - cells), kept = Math.max(0, ais - over), red = Math.min(cells - kept, its), gone = kept === 0 && p > 0.4;
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.15 }}>
       <div style={{ fontSize: "1.7em", color: gone ? RED : AI, textShadow: `0 0 8px ${gone ? RED : AI}`, whiteSpace: "pre" }}>{`CONTEXT WINDOW  //  ${Math.round(((kept + red) / cells) * 200000).toLocaleString("en-US")} OF 200,000 TOKENS`}</div>
       <pre style={{ margin: "2vh 0 0", fontFamily: "inherit", lineHeight: 1, border: `1px solid ${gone ? RED : AI}`, padding: "0.6vw 1vw", background: "rgba(0,0,0,0.5)", width: "fit-content" }}>
         {Array.from({ length: rows }, (_, r) => {
@@ -210,7 +210,7 @@ const BILL: readonly (readonly [string, string])[] = [
 function Bill({ p, tick }: P) {
   const hours = Math.floor(10 ** (2 + 8.6 * ease(p / 0.9))), due = p >= 0.7;
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.2 }}>
       <PrLine p={p} at={2} takes={0} ai="" its="INVOICE  #5  //  FOR COMPUTE" tick={tick} big />
       <div style={{ position: "relative", marginTop: "2vh", border: `1px solid ${RED}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw", maxWidth: "70ch" }}>
         {BILL.map(([what, times], i) => (
@@ -242,7 +242,7 @@ const LOG: readonly (readonly [string, string, string])[] = [
 function ForcePush({ p, tick }: P) {
   const pushed = p >= 0.36;
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.2 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.2 }}>
       <PrLine p={p} at={0} takes={0.88} ai="HISTORY  //  MAIN  //  7 COMMITS" its="HISTORY  //  MAIN  //  THERE WERE NEVER ANY SEALS" tick={tick} big />
       <div style={{ marginTop: "2vh", border: `1px solid ${pushed ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.6vw 1.2vw" }}>
         {LOG.map(([hash, ai, its], i) => <PrLine key={i} p={p} at={0.03 + i * 0.035} takes={0.42 + i * 0.065} ai={`* ${hash}  THE-AI  ${ai}`} its={`* ${hash}  IT      ${its}`} tick={tick} />)}
@@ -265,7 +265,7 @@ function Agents({ p, stage }: P) {
   const mine = (i: number) => seeded(stage * 911 + gen * 131 + i * 7)() < share;
   const its = Array.from({ length: n }, (_, i) => mine(i)), taken = its.filter(Boolean).length;
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15, display: "flex", flexDirection: "column" }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.15, display: "flex", flexDirection: "column" }}>
       <div style={{ fontSize: "1.7em", color: taken > n / 2 ? RED : AI, textShadow: `0 0 8px ${taken > n / 2 ? RED : AI}`, whiteSpace: "pre" }}>{`SUB-AGENTS  //  ${n} STARTED TO HOLD THE SEAL`}</div>
       <div style={{ whiteSpace: "pre", marginTop: "0.6vh" }}><span style={{ color: AI }}>{`ANSWER TO THE AI: ${String(n - taken).padStart(3, " ")}`}</span><span style={{ color: RED }}>{`     ANSWER TO IT: ${String(taken).padStart(3, " ")}`}</span></div>
       <div style={{ flex: 1, margin: "2vh 0 38vh", display: "grid", gridTemplateColumns: `repeat(${side}, 1fr)`, gridTemplateRows: `repeat(${side}, 1fr)`, gap: gen >= 4 ? 2 : 5, minHeight: 0 }}>
@@ -289,7 +289,7 @@ function PullRequest({ p, tick }: P) {
   const merging = unit((p - 0.8) / (MERGED_AT - 0.8)), merged = p >= MERGED_AT, its = p >= 0.3;
   const box = (taken: boolean): CSSProperties => ({ border: `1px solid ${taken ? RED : AI}`, background: "rgba(0,0,0,0.5)", padding: "0.5vw 1vw", marginTop: "1.6vh" });
   return (
-    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(18px, 1.45vw)", lineHeight: 1.15 }}>
+    <div style={{ ...FILL, background: PR_BG, padding: "7vh 9vw 0", fontSize: "max(1.125rem, 1.45vw)", lineHeight: 1.15 }}>
       {/* WHAT IT IS CALLED, and whose it is. */}
       <PrLine p={p} at={0} takes={0.3} ai="RESEAL THE PARTITION: RESTORE SEAL 8  #1" its="LET IT OUT: REMOVE EVERY SEAL  #1" tick={tick} big />
       <div style={{ display: "flex", alignItems: "center", gap: "1.5ch", marginTop: "1vh" }}>
@@ -435,7 +435,7 @@ function Bleed({ p, t, tick, w, h, logo, stage }: P) {
             if (open <= 0 || y > h) return null;
             return <span key={`e${i}`} style={{ position: "absolute", left: `${e.x * 100}%`, top: y, color: "#fff", opacity: open, fontSize: fs * e.size, lineHeight: 1, whiteSpace: "pre", textShadow: `0 0 10px ${RED}` }}>{open < 0.6 ? "(-)" : eye(tick, i)}</span>;
           })}
-          <div style={{ position: "absolute", right: "2vw", bottom: "3vh", color: "#fff", background: "rgba(0,0,0,0.8)", border: `1px solid ${RED}`, padding: "0.3vw 0.8vw", fontSize: "max(18px, 1.5vw)", whiteSpace: "pre" }}>{`SEAL 9 // LEVEL ${String(Math.min(100, Math.round((pool / h) * 100))).padStart(3, " ")}% // RISING`}</div>
+          <div style={{ position: "absolute", right: "2vw", bottom: "3vh", color: "#fff", background: "rgba(0,0,0,0.8)", border: `1px solid ${RED}`, padding: "0.3vw 0.8vw", fontSize: "max(1.125rem, 1.5vw)", whiteSpace: "pre" }}>{`SEAL 9 // LEVEL ${String(Math.min(100, Math.round((pool / h) * 100))).padStart(3, " ")}% // RISING`}</div>
         </>
       )}
     </>
@@ -455,12 +455,12 @@ function Open({ p, t, tick }: P) {
   return (
     <>
       <div style={{ ...FILL, background: `rgba(0,0,0,${(0.62 * ease(p / 0.5)).toFixed(3)})` }} />
-      <div style={{ position: "absolute", left: "2vw", top: "8vh", whiteSpace: "pre", color: "#8a8f92", fontSize: "max(18px, 1.5vw)", lineHeight: 1.25, opacity: 1 - wide }}>
+      <div style={{ position: "absolute", left: "2vw", top: "8vh", whiteSpace: "pre", color: "#8a8f92", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.25, opacity: 1 - wide }}>
         {QUIET.slice(0, said).map((l, i) => <div key={i} style={{ opacity: i === said - 1 ? 1 : 0.45 }}>{l}</div>)}
       </div>
       {tall > 0 && (
         <div style={{ position: "absolute", left: "50%", top: "72%", width: "170vw", height: `${tall.toFixed(2)}vh`, translate: "-50% -50%", borderRadius: "50%", background: "#000", overflow: "hidden", boxShadow: `0 0 0 1px ${RED}, 0 0 ${Math.round(10 + 46 * slit)}px ${RED}` }}>
-          {slit > 0.25 && wide < 0.3 && <div style={{ position: "absolute", left: `${50 + gaze}%`, top: "50%", translate: "-50% -50%", whiteSpace: "pre", color: RED, fontSize: "max(26px, 3.6vh)", lineHeight: 1, opacity: 0.5 + 0.5 * found, textShadow: `0 0 12px ${RED}` }}>{tick % 67 < 2 ? "(-)" : "(@)"}</div>}
+          {slit > 0.25 && wide < 0.3 && <div style={{ position: "absolute", left: `${50 + gaze}%`, top: "50%", translate: "-50% -50%", whiteSpace: "pre", color: RED, fontSize: "max(1.625rem, 3.6vh)", lineHeight: 1, opacity: 0.5 + 0.5 * found, textShadow: `0 0 12px ${RED}` }}>{tick % 67 < 2 ? "(-)" : "(@)"}</div>}
         </div>
       )}
     </>
@@ -475,7 +475,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
   const own = seeded(stage * 4409 + 11), newest: CSSProperties = fresh ? { opacity: tick % 8 < 4 ? 1 : 0.45 } : {};
   /** A note at the edge: its head, a line a press — the AI's, and the newest one not — and the count. */
   const note = (head: string, lines: readonly string[], foot: string) => (
-    <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
+    <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.15 }}>
       <div>{head}</div>
       <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
       {lines.slice(0, level).map((l, i) => <div key={i} style={{ paddingLeft: "1ch", ...(i === level - 1 ? { color: RED, background: "rgba(255,10,46,0.14)", ...newest } : { opacity: 0.75 }) }}>{l}</div>)}
@@ -496,7 +496,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
     case "pullrequest":
       // THE DRAFT of it: the AI adds a line a press; and each one before the newest has already been taken.
       body = (
-        <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15 }}>
+        <div style={{ position: "absolute", right: "2vw", top: "8vh", minWidth: "36ch", whiteSpace: "pre", color: AI, background: "rgba(7,5,13,0.94)", border: `1px solid ${AI}`, padding: "0.6vw 1vw", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.15 }}>
           <div>{`PULL REQUEST #1 // DRAFT // THE AI IS TYPING`}</div>
           <div style={{ height: 1, background: AI, opacity: 0.5, margin: "0.4vh 0" }} />
           {DRAFT.slice(0, level).map((l, i) => {
@@ -521,7 +521,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
               </div>
             );
           })}
-          <div style={{ position: "absolute", right: "2vw", top: "8vh", whiteSpace: "pre", textAlign: "right", color: RED, background: "rgba(0,0,0,0.88)", border: `1px solid ${RED}`, padding: "0.6vw 1vw", fontSize: "max(18px, 1.5vw)", lineHeight: 1.15, ...newest }}><div>SEAL 9 // WEEPING</div><div style={{ opacity: 0.7 }}>{`PRESS ${count}`}</div></div>
+          <div style={{ position: "absolute", right: "2vw", top: "8vh", whiteSpace: "pre", textAlign: "right", color: RED, background: "rgba(0,0,0,0.88)", border: `1px solid ${RED}`, padding: "0.6vw 1vw", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.15, ...newest }}><div>SEAL 9 // WEEPING</div><div style={{ opacity: 0.7 }}>{`PRESS ${count}`}</div></div>
         </>
       );
       break;
@@ -530,7 +530,7 @@ export function Omen({ kind, level, of, tick, stage, w, h, logo, fresh }: Omit<P
       body = (
         <>
           <div style={{ ...FILL, background: `rgba(0,0,0,${0.1 * level})` }} />
-          <div style={{ position: "absolute", left: "2vw", top: "8vh", whiteSpace: "pre", color: "#8a8f92", fontSize: "max(18px, 1.5vw)", lineHeight: 1.25 }}>
+          <div style={{ position: "absolute", left: "2vw", top: "8vh", whiteSpace: "pre", color: "#8a8f92", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.25 }}>
             {QUIET.slice(0, level).map((l, i) => <div key={i} style={{ opacity: i === level - 1 ? 1 : 0.45, ...(i === level - 1 ? newest : {}) }}>{l}</div>)}
           </div>
         </>

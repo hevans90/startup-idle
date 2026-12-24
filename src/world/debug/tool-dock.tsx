@@ -66,11 +66,11 @@ function ToolTile({ id }: { id: ToolId }) {
   const on = useWorldStore((s) => s.tool === id), t = TOOLS[id]!, Icon = TOOL_ICON[id] ?? IconBrush;
   return (
     <button type="button" aria-pressed={on} aria-label={t.name} onClick={() => pickTool(id)}
-      className={twMerge("group/tip relative flex h-12 w-15 cursor-pointer flex-col items-center justify-center gap-1 border font-display text-[10px] tracking-[0.1em] uppercase transition-all duration-150 active:scale-95", FOCUS,
+      className={twMerge("group/tip relative flex h-12 w-15 cursor-pointer flex-col items-center justify-center gap-1 border font-display text-[0.625rem] tracking-[0.1em] uppercase transition-all duration-150 active:scale-95", FOCUS,
         on ? "border-tone bg-tone-fill text-fg" : "border-transparent text-fg-muted hover:bg-surface-2 hover:text-fg")}>
-      <Icon size={20} stroke={1.7} className={on ? "text-tone" : undefined} />
+      <Icon size="1.25rem" stroke={1.7} className={on ? "text-tone" : undefined} />
       {t.name}
-      {t.key && <span className="absolute top-0.5 right-1 font-mono text-[9px] text-fg-faint">{t.key.toUpperCase()}</span>}
+      {t.key && <span className="absolute top-0.5 right-1 font-mono text-[0.5625rem] text-fg-faint">{t.key.toUpperCase()}</span>}
       <Tip name={t.name} hint={t.hint} k={t.key} />
     </button>
   );
@@ -80,7 +80,7 @@ function ToolTile({ id }: { id: ToolId }) {
 function Choice({ on, onClick, name, k, children, wide }: { on: boolean; onClick: () => void; name: string; k?: string; children: ReactNode; wide?: boolean }) {
   return (
     <button type="button" aria-pressed={on} aria-label={name} onClick={onClick}
-      className={twMerge("group/tip relative flex h-7 cursor-pointer items-center justify-center gap-1.5 px-2 text-[11px] transition-colors", !wide && "w-9 px-0", FOCUS,
+      className={twMerge("group/tip relative flex h-7 cursor-pointer items-center justify-center gap-1.5 px-2 text-[0.6875rem] transition-colors", !wide && "w-9 px-0", FOCUS,
         on ? "bg-tone-fill text-fg shadow-[inset_0_0_0_1px_var(--tone)]" : "text-fg-muted hover:bg-surface-3 hover:text-fg")}>
       {children}
       {!wide && <Tip name={name} k={k} />}
@@ -95,11 +95,11 @@ function BrushPart() {
   return (
     <Part title="Brush" note={`${radius * 2 + 1}×${radius * 2 + 1}`}>
       <div className="flex flex-col gap-0.5">
-        <Run>{BRUSH.map(([id, name, Icon, k]) => <Choice key={id} name={name} k={k} on={brush === id} onClick={() => setBrush(id)}><Icon size={17} stroke={1.8} /></Choice>)}</Run>
+        <Run>{BRUSH.map(([id, name, Icon, k]) => <Choice key={id} name={name} k={k} on={brush === id} onClick={() => setBrush(id)}><Icon size="1.0625rem" stroke={1.8} /></Choice>)}</Run>
         <Run>
           {[0, 1, 2, 3, 4].map((r) => (
             <button key={r} type="button" aria-label={`${r * 2 + 1}×${r * 2 + 1}`} aria-pressed={radius === r} onClick={() => setRadius(r)}
-              className={twMerge("group/tip relative grid h-6 w-[21.6px] cursor-pointer place-items-center hover:bg-surface-3", FOCUS)}>
+              className={twMerge("group/tip relative grid h-6 w-[1.35rem] cursor-pointer place-items-center hover:bg-surface-3", FOCUS)}>
               <span className={twMerge("rotate-45 rounded-[2px] transition-colors", radius === r ? "bg-tone" : "bg-fg-faint")} style={{ width: 4 + r * 2.4, height: 4 + r * 2.4 }} />
               <Tip name={`${r * 2 + 1}×${r * 2 + 1}`} k="[ ]" />
             </button>
@@ -113,7 +113,7 @@ function BrushPart() {
 /** A patch of colour to paint with. */
 function Swatch({ on, onClick, name, colours }: { on: boolean; onClick: () => void; name: string; colours: [string, string] }) {
   return (
-    <button type="button" aria-pressed={on} aria-label={name} onClick={onClick} className={twMerge("group/tip relative flex w-17 cursor-pointer flex-col items-center gap-1 text-[10px]", FOCUS, on ? "text-fg" : "text-fg-muted hover:text-fg")}>
+    <button type="button" aria-pressed={on} aria-label={name} onClick={onClick} className={twMerge("group/tip relative flex w-17 cursor-pointer flex-col items-center gap-1 text-[0.625rem]", FOCUS, on ? "text-fg" : "text-fg-muted hover:text-fg")}>
       <span className={twMerge("relative h-9 w-full overflow-hidden border-2 transition-all", on ? "border-tone" : "border-transparent group-hover/tip:border-line-strong")}
         style={{ background: `radial-gradient(circle at 25% 30%, ${colours[1]} 0 14%, transparent 15%), radial-gradient(circle at 70% 65%, ${colours[1]} 0 18%, transparent 19%), radial-gradient(circle at 85% 20%, ${colours[1]} 0 9%, transparent 10%), linear-gradient(160deg, ${colours[0]}, ${colours[1]})` }} />
       <span className="max-w-full truncate">{name}</span>
@@ -185,9 +185,9 @@ function PlantPart() {
         const [name, Icon] = PLANT[p], on = planting === p;
         return (
           <button key={p} type="button" aria-pressed={on} onClick={() => setPlanting(p)}
-            className={twMerge("flex h-14 w-18 cursor-pointer flex-col items-center justify-center gap-1 border text-[11px] transition-all active:scale-95", FOCUS,
+            className={twMerge("flex h-14 w-18 cursor-pointer flex-col items-center justify-center gap-1 border text-[0.6875rem] transition-all active:scale-95", FOCUS,
               on ? "border-tone bg-tone-fill text-fg" : "border-transparent text-fg-muted hover:bg-surface-2 hover:text-fg")}>
-            <Icon size={21} stroke={1.6} className={on ? "text-tone" : undefined} />{name}
+            <Icon size="1.3125rem" stroke={1.6} className={on ? "text-tone" : undefined} />{name}
           </button>
         );
       })}
@@ -218,14 +218,14 @@ function PickerHead<T extends string>({ tabs, tab, setTab, find, setFind, what }
   return (
     <div className="flex min-w-0 items-center gap-1">
       <label className="flex h-6 shrink-0 items-center gap-1 bg-surface-1 px-2 text-fg-muted focus-within:shadow-[inset_0_0_0_1px_var(--tone)]">
-        <IconSearch size={13} />
+        <IconSearch size="0.8125rem" />
         <input value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setFind(""); e.currentTarget.blur(); } }}
-          aria-label={what} className="w-20 bg-transparent text-[11px] text-fg outline-none" />
+          aria-label={what} className="w-20 bg-transparent text-[0.6875rem] text-fg outline-none" />
       </label>
       <div className="dock-scroll flex min-w-0 gap-0.5 overflow-x-auto">
         {tabs.map((k) => (
           <button key={k} type="button" aria-pressed={!find.trim() && tab === k} onClick={() => { setFind(""); setTab(k); }}
-            className={twMerge("h-6 cursor-pointer px-2 text-[11px] whitespace-nowrap", FOCUS, !find.trim() && tab === k ? "bg-tone-fill text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg")}>{k}</button>
+            className={twMerge("h-6 cursor-pointer px-2 text-[0.6875rem] whitespace-nowrap", FOCUS, !find.trim() && tab === k ? "bg-tone-fill text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg")}>{k}</button>
         ))}
       </div>
     </div>
@@ -235,7 +235,7 @@ function PickerHead<T extends string>({ tabs, tab, setTab, find, setFind, what }
 const PickerRow = ({ children }: { children: ReactNode }) => (
   <div className="dock-scroll flex gap-1 overflow-x-auto overflow-y-hidden pb-1" onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}>{children}</div>
 );
-const CARD = "relative flex h-[68px] w-21 shrink-0 cursor-pointer flex-col items-center justify-end gap-0.5 border px-1 pb-1 text-[10px] transition-all active:scale-95";
+const CARD = "relative flex h-[4.25rem] w-21 shrink-0 cursor-pointer flex-col items-center justify-end gap-0.5 border px-1 pb-1 text-[0.625rem] transition-all active:scale-95";
 const CARD_ON = "border-tone bg-tone-fill text-fg", CARD_OFF = "border-line-quiet bg-surface-1 text-fg-muted hover:border-line-strong hover:text-fg";
 
 function BuildPart() {
@@ -258,7 +258,7 @@ function BuildPart() {
               className={twMerge(CARD, FOCUS, on ? CARD_ON : CARD_OFF)}>
               <BuildingThumb def={d} />
               <span className="max-w-full truncate">{nameOf(d)}</span>
-              <span className="absolute top-0.5 right-1 font-mono text-[9px] text-fg-faint">{d.footprint.w}×{d.footprint.h}</span>
+              <span className="absolute top-0.5 right-1 font-mono text-[0.5625rem] text-fg-faint">{d.footprint.w}×{d.footprint.h}</span>
             </button>
           );
         })}
@@ -287,16 +287,16 @@ function FixtureTray() {
         <PickerRow>
           {now && !q && (
             <button type="button" onClick={() => location.assign(fixtureAddress(location.href, null))} className={twMerge(CARD, FOCUS, CARD_OFF, "border-dashed")}>
-              <IconFolder size={24} stroke={1.5} className="mb-1.5" /><span>My map</span>
+              <IconFolder size="1.5rem" stroke={1.5} className="mb-1.5" /><span>My map</span>
             </button>
           )}
           {shown.map(({ id, name, Icon }) => {
             const on = id === now;
             return (
               <button key={id} type="button" aria-label={name} aria-pressed={on} onClick={() => location.assign(fixtureAddress(location.href, id))} className={twMerge(CARD, FOCUS, on ? CARD_ON : CARD_OFF)}>
-                <Icon size={24} stroke={1.5} className={twMerge("mb-1.5", on && "text-tone")} />
+                <Icon size="1.5rem" stroke={1.5} className={twMerge("mb-1.5", on && "text-tone")} />
                 <span className="max-w-full truncate">{name}</span>
-                {FIXTURE_SIZE[id] && <span className="absolute top-0.5 right-1 font-mono text-[9px] text-fg-faint">{FIXTURE_SIZE[id]}²</span>}
+                {FIXTURE_SIZE[id] && <span className="absolute top-0.5 right-1 font-mono text-[0.5625rem] text-fg-faint">{FIXTURE_SIZE[id]}²</span>}
               </button>
             );
           })}
@@ -329,15 +329,15 @@ function History() {
   })));
   return (
     <>
-      <BarButton name="Undo" k="⌘Z" hint={undoName ?? undefined} dead={!undoDepth} onClick={doUndo}><IconArrowBackUp size={20} /></BarButton>
-      <BarButton name="Redo" k="⇧⌘Z" hint={redoName ?? undefined} dead={!redoDepth} onClick={doRedo}><IconArrowForwardUp size={20} /></BarButton>
+      <BarButton name="Undo" k="⌘Z" hint={undoName ?? undefined} dead={!undoDepth} onClick={doUndo}><IconArrowBackUp size="1.25rem" /></BarButton>
+      <BarButton name="Redo" k="⇧⌘Z" hint={redoName ?? undefined} dead={!redoDepth} onClick={doRedo}><IconArrowForwardUp size="1.25rem" /></BarButton>
     </>
   );
 }
 /** Where the pointer is on the map: its own, since it moves with every move of the mouse. */
 function Hover() {
   const hover = useWorldStore((s) => s.hover);
-  return <span className={twMerge("w-16 text-center font-mono text-[11px] tabular-nums max-xl:hidden", hover ? "text-fg-muted" : "text-fg-faint")}>{hover ? `${hover.x}, ${hover.y}` : "—"}</span>;
+  return <span className={twMerge("w-16 text-center font-mono text-[0.6875rem] tabular-nums max-xl:hidden", hover ? "text-fg-muted" : "text-fg-faint")}>{hover ? `${hover.x}, ${hover.y}` : "—"}</span>;
 }
 
 export function ToolDock({ panel, setPanel }: { panel: PanelId | null; setPanel: (p: PanelId | null) => void }) {
@@ -372,17 +372,17 @@ export function ToolDock({ panel, setPanel }: { panel: PanelId | null; setPanel:
             return (
               <DockTool key={x.id} name={x.name} k={`⇧${x.key}`} tone={x.tone} on={on} data-group={x.id}
                 onClick={() => { if (fixtures) { setFixtures(false); setShut(false); if (!on) pickGroup(x.id); } else if (on) setShut(!shut); else pickGroup(x.id); }}>
-                <Icon size={18} stroke={1.7} />
+                <Icon size="1.125rem" stroke={1.7} />
               </DockTool>
             );
           })}
         </Slide>
         <Rule />
-        <BarButton name="Play rules" hint="Housing needs a road and costs money; the night falls" on={playing} onClick={() => setPlaying(!playing)}><IconPlayerPlayFilled size={17} /></BarButton>
-        <BarButton name="Fixtures" k="⇧7" tone={FIXTURE_TONE} on={fixtures} onClick={() => setFixtures(!fixtures)} data-fixtures=""><IconFlask size={20} /></BarButton>
-        <BarButton name="View" on={panel === "view"} onClick={() => toggle("view")}><IconAdjustmentsHorizontal size={20} /></BarButton>
-        <BarButton name="Map" on={panel === "map"} onClick={() => toggle("map")}><IconMap size={20} /></BarButton>
-        <BarButton name="Main menu" hint="Leave the editor for home; its map is kept" onClick={goHome}><IconHome size={20} /></BarButton>
+        <BarButton name="Play rules" hint="Housing needs a road and costs money; the night falls" on={playing} onClick={() => setPlaying(!playing)}><IconPlayerPlayFilled size="1.0625rem" /></BarButton>
+        <BarButton name="Fixtures" k="⇧7" tone={FIXTURE_TONE} on={fixtures} onClick={() => setFixtures(!fixtures)} data-fixtures=""><IconFlask size="1.25rem" /></BarButton>
+        <BarButton name="View" on={panel === "view"} onClick={() => toggle("view")}><IconAdjustmentsHorizontal size="1.25rem" /></BarButton>
+        <BarButton name="Map" on={panel === "map"} onClick={() => toggle("map")}><IconMap size="1.25rem" /></BarButton>
+        <BarButton name="Main menu" hint="Leave the editor for home; its map is kept" onClick={goHome}><IconHome size="1.25rem" /></BarButton>
         <Hover />
       </DockBar>
     </div>

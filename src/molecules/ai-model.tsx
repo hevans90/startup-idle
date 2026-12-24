@@ -223,7 +223,7 @@ function Curriculum() {
       // GROUND TRUTH banked by the farms' drones: what the next level spends. @see groundTruth
       controls={(notable("drones") || truth > 0) && (
         <InfoPop title="Ground truth" placement="bottom"
-          trigger={<span className="border border-ai/40 px-1 text-[10px] tabular-nums text-ai">Truth {Math.floor(truth)}/{TRUTH_CAP}</span>}>
+          trigger={<span className="border border-ai/40 px-1 text-[0.625rem] tabular-nums text-ai">Truth {Math.floor(truth)}/{TRUTH_CAP}</span>}>
           <PopGroup>
             <PopRow label="From" value="Drone harvests" />
             <PopRow label="A level done spends" value={TRUTH_RUN} />

@@ -116,8 +116,8 @@ function sideEffect(id: GeneratorId, score: number): ReactNode {
 function KeystoneNote() {
   const neutralized = usePrestigeStore((s) => s.modifiers.satisfactionNeutralized);
   const positive = usePrestigeStore((s) => s.modifiers.satisfactionPositiveMult);
-  if (neutralized) return <p className="text-[11px] text-bad">Crunch Mode: morale has no effect.</p>;
-  if (positive !== 1) return <p className="text-[11px] text-bad">Enshittify: good morale counts for {Math.round(positive * 100)}%.</p>;
+  if (neutralized) return <p className="text-[0.6875rem] text-bad">Crunch Mode: morale has no effect.</p>;
+  if (positive !== 1) return <p className="text-[0.6875rem] text-bad">Enshittify: good morale counts for {Math.round(positive * 100)}%.</p>;
   return null;
 }
 
@@ -139,14 +139,14 @@ export function MoralePanel({ className }: { className?: string }) {
                 <span className="font-display text-base tabular-nums">{signed(score)}</span>
               </div>
               <MoraleBar score={score} />
-              <p className="flex flex-wrap justify-between gap-x-3 text-[11px] text-fg-muted">
+              <p className="flex flex-wrap justify-between gap-x-3 text-[0.6875rem] text-fg-muted">
                 <span>
                   <ModifierTag modKey={`satisfactionRevenue.${id}`}>money {times(satisfactionRevenueMultiplier(eff))}</ModifierTag>
                   {" · "}{sideEffect(id, eff)}
                 </span>
                 {Math.round(target) !== Math.round(score) && <span className="tabular-nums">heading for {signed(target)}</span>}
               </p>
-              <ul className="flex flex-wrap gap-1 text-[11px]">
+              <ul className="flex flex-wrap gap-1 text-[0.6875rem]">
                 {MORALE_PARTS.filter((k) => k === "home" || Math.round(p[k]) !== 0).map((k) => {
                   const body = <><span className="text-fg-muted">{PART_NAME[k]}</span> <b className={twMerge("tabular-nums", p[k] > 0.5 ? "text-good" : p[k] < -0.5 ? "text-bad" : "text-fg")}>{signed(p[k])}</b></>;
                   return (
@@ -181,13 +181,13 @@ export function MoraleStrip({ className }: { className?: string }) {
         <h3 className="flex items-center gap-2 font-display text-xs uppercase tracking-widest">
           <span aria-hidden className="h-3 w-0.5 bg-console" />Morale
         </h3>
-        <button type="button" onClick={() => setOverlay(true)} className={twMerge("cursor-pointer text-[10px] uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}>
+        <button type="button" onClick={() => setOverlay(true)} className={twMerge("cursor-pointer text-[0.625rem] uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}>
           Show homes on the map
         </button>
       </header>
       <KeystoneNote />
       {kinds.map((id) => (
-        <div key={id} className="grid grid-cols-[6rem_1fr_auto] items-center gap-2 text-[11px]">
+        <div key={id} className="grid grid-cols-[6rem_1fr_auto] items-center gap-2 text-[0.6875rem]">
           <span className="truncate"><Kind id={id} /></span>
           <MoraleBar score={scores[id]} />
           <span className="tabular-nums text-fg-muted">

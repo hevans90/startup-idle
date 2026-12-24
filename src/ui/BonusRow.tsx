@@ -40,7 +40,7 @@ export const BonusSection = ({
   children: ReactNode;
 }) => (
   <div className="flex min-w-40 flex-1 flex-col gap-2">
-    <p className="text-[10px] uppercase tracking-widest text-fg-faint">
+    <p className="text-[0.625rem] uppercase tracking-widest text-fg-faint">
       {title}
     </p>
     <div className="flex flex-col gap-1 text-xs">{children}</div>

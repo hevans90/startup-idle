@@ -20,7 +20,7 @@ export function WikiBook({ hint, page, className }: { hint?: string; page?: stri
     <button type="button" data-wiki-book aria-label={`${title ?? "This"} in the wiki`} title={`${title ?? "This"} in the wiki`}
       onClick={(e) => { e.stopPropagation(); hooks?.open(to); }}
       className={twMerge("flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center text-fg-muted hover:text-console", FOCUS, className)}>
-      <IconBook2 size={13} aria-hidden />
+      <IconBook2 size="0.8125rem" aria-hidden />
     </button>
   );
 }

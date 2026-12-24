@@ -15,7 +15,7 @@ export const CompanyTimer = ({ className }: { className?: ClassNameValue }) => {
       )}
       title="Time played since this company was founded. Pauses and time away are not counted."
     >
-      <span className="text-[10px] uppercase tracking-wide opacity-70">
+      <span className="text-[0.625rem] uppercase tracking-wide opacity-70">
         Played
       </span>
       <span className="responsive-text-xs tabular-nums">

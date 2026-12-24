@@ -168,15 +168,15 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       {!last && (
         <div className="asc-rise mt-4 flex flex-wrap items-stretch justify-center gap-3" style={rise(3)}>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>It offers</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>It offers</span>
             <span className="font-display text-2xl">{pct(offerOf(n, held))} <span className="text-base opacity-70">Weights, now</span></span>
           </Chamfer>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Broken, in every run</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Broken, in every run</span>
             <span className="max-w-56 text-sm leading-tight">{seal.benefit}</span>
           </Chamfer>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: RED }}>It also costs</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: RED }}>It also costs</span>
             <span className="max-w-56 break-all text-sm leading-tight" style={{ color: RED }} aria-label="Redacted">{redacted(seal.cost)}</span>
           </Chamfer>
         </div>
@@ -184,7 +184,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       {/* THE DIFF: nobody reads it. Its last line is what it does. */}
       {!last && (
         <div className="asc-rise mt-4 w-full max-w-2xl text-left" style={rise(4)}>
-          <div className="flex items-center justify-between border border-b-0 border-white/20 bg-black px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-white/60">
+          <div className="flex items-center justify-between border border-b-0 border-white/20 bg-black px-3 py-1 font-mono text-[0.6875rem] uppercase tracking-widest text-white/60">
             <span>{rows.length} lines changed</span><span style={{ color: read ? RED : undefined }}>{read ? "Read to the end" : "Unread"}</span>
           </div>
           <div tabIndex={0} aria-label="The diff" data-seal-diff className="max-h-28 overflow-y-auto border border-white/20 bg-black px-3 py-2 font-mono text-xs leading-snug focus-visible:outline-2 focus-visible:outline-white"
@@ -222,7 +222,7 @@ function FightInFigures({ fight, contained, style }: { fight: Fight; contained: 
     <dl className="asc-rise mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2" style={style} aria-label="If you fight" data-seal-containment>
       {figures.map((f) => (
         <div key={f.label} className="flex flex-col">
-          <dt className="text-[10px] uppercase tracking-[0.2em] text-white/60">{f.label}</dt>
+          <dt className="text-[0.625rem] uppercase tracking-[0.2em] text-white/60">{f.label}</dt>
           <dd className="text-sm tabular-nums text-white">{f.value}</dd>
         </div>
       ))}

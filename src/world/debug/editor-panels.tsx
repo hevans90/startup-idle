@@ -59,7 +59,7 @@ export function EditorPanels({ open, close }: { open: PanelId | null; close: () 
     <aside className={`${open ? "dock-panel-in" : "hidden"} absolute top-[5.875rem] right-3 z-20 flex max-h-[calc(100%-18.125rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface-0/90 text-xs text-fg backdrop-blur-xl`}>
       <header className="flex shrink-0 items-center justify-between border-b border-line-quiet px-4 py-2.5">
         <h2 className="font-display text-sm tracking-widest uppercase">{open ?? ""}</h2>
-        <button type="button" aria-label="close" onClick={close} className="cursor-pointer rounded-lg p-1 text-fg-muted hover:bg-surface-2 hover:text-fg"><IconX size={16} /></button>
+        <button type="button" aria-label="close" onClick={close} className="cursor-pointer rounded-lg p-1 text-fg-muted hover:bg-surface-2 hover:text-fg"><IconX size="1rem" /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
         {seen.has("view") && (

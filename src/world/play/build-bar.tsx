@@ -69,7 +69,7 @@ import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconBackhoe, IconBuildingSkyscraper, IconBulldozer, IconCoin, IconDroplet, IconFlower,
   IconMoodSmile, IconPlant2, IconPlugConnected, IconPointer, IconRoad, IconRobot, IconSubtask, IconTag, IconTree, IconTrees,
 } from "@tabler/icons-react";
-import { DockBar, DockButton, DockCard, DockTip, DockTool, DockTray, Part, Rule, Slide, Tip, usePresence } from "./dock";
+import { DockBar, DockRows, DockButton, DockCard, DockTip, DockTool, DockTray, Part, Rule, Slide, Tip, usePresence } from "./dock";
 import { Button } from "../../ui/console";
 import { TYPED } from "../../molecules/it-eye";
 import { BuildingThumb } from "./building-thumb";
@@ -241,7 +241,7 @@ function PeopleStats() {
   }
 
   return (
-          <div className="flex shrink-0 items-center gap-3 px-1.5 font-mono text-[11px] tabular-nums">
+          <div className="flex shrink-0 items-center gap-3 px-1.5 font-mono text-[0.6875rem] tabular-nums">
           {KINDS.filter((id) => hireable.has(id)).map((id) => {
             const g = generators.find((x) => x.id === id)!;
             const have = beds[id] ?? 0;
@@ -454,16 +454,16 @@ export function BuildBar({ className }: { className?: string }) {
   const views = (
     <>
       <DockButton name="Morale" hint="Tint every house by its morale" data-hint="mood" on={moodOverlay} onClick={() => setMoodOverlay(!moodOverlay)}>
-        <IconMoodSmile size={18} stroke={1.7} />
+        <IconMoodSmile size="1.125rem" stroke={1.7} />
       </DockButton>
       <DockButton name="Earnings" data-hint="earnings" hint="Tint every street by what it earns, and list the best" on={earningsOverlay} onClick={() => setEarningsOverlay(!earningsOverlay)}>
-        <IconCoin size={18} stroke={1.7} />
+        <IconCoin size="1.125rem" stroke={1.7} />
       </DockButton>
       {(mainsOpen || sewersOpen) && (
         <DockButton name="Pipes" data-hint="pipes-view" hint="Every pipe by what it is doing, and a list of them: water or sewers. On too with the Pipe or Sewer tool in hand"
           on={waterOverlay || sewerView || tool === "pipe" || tool === "sewer"}
           onClick={() => { const on = waterOverlay || sewerView; setWaterOverlay(!on && mainsOpen); setSewerView(!on && !mainsOpen); }}>
-          <IconDroplet size={18} stroke={1.7} />
+          <IconDroplet size="1.125rem" stroke={1.7} />
         </DockButton>
       )}
       {open && (
@@ -472,11 +472,11 @@ export function BuildBar({ className }: { className?: string }) {
           // THE HANDOVER, said: the company's AI takes the whole of it now. @see ownDesk
           if (!aiMode && useFounderStore.getState().selectedFounderId !== "model") useWorldStore.getState().pushAiMemo("I'll take it from here. Say if you want something back.");
         }}>
-          <IconRobot size={18} stroke={1.7} />
+          <IconRobot size="1.125rem" stroke={1.7} />
         </DockButton>
       )}
       <DockButton name="Labels" data-hint="labels" hint="Show or hide what each building is and how it is doing" on={labels} onClick={() => setLabels(!labels)}>
-        <IconTag size={18} stroke={1.7} />
+        <IconTag size="1.125rem" stroke={1.7} />
       </DockButton>
     </>
   );
@@ -514,11 +514,11 @@ export function BuildBar({ className }: { className?: string }) {
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex items-baseline justify-between gap-1">
-                          <b className="truncate font-display text-[11px] font-normal tracking-[0.1em] uppercase">{tileName(def)}</b>
-                          <span className={twMerge("font-mono text-[11px] tabular-nums", afford ? "text-money" : "text-bad")}>{formatCurrency(price)}</span>
+                          <b className="truncate font-display text-[0.6875rem] font-normal tracking-[0.1em] uppercase">{tileName(def)}</b>
+                          <span className={twMerge("font-mono text-[0.6875rem] tabular-nums", afford ? "text-money" : "text-bad")}>{formatCurrency(price)}</span>
                         </span>
-                        <span className="text-[10px] leading-tight text-fg-muted">{tileNote(def)}</span>
-                        {loads > 0 && <span className="truncate text-[10px] text-fg-muted tabular-nums">{loads === 1 ? "1 load" : `${loads} loads, ${formatCurrency(price / loads)}`}</span>}
+                        <span className="text-[0.625rem] leading-tight text-fg-muted">{tileNote(def)}</span>
+                        {loads > 0 && <span className="truncate text-[0.625rem] text-fg-muted tabular-nums">{loads === 1 ? "1 load" : `${loads} loads, ${formatCurrency(price / loads)}`}</span>}
                         {/* HOW NEAR: what there is of its price, while it is out of reach. */}
                         {!afford && (
                           <span aria-hidden className="mt-0.5 h-0.5 overflow-hidden bg-line-quiet">
@@ -542,8 +542,8 @@ export function BuildBar({ className }: { className?: string }) {
               const [name, Icon] = PLANT[what], on = planting === what;
               return (
                 <DockCard key={what} on={on} i={i} onClick={() => setPlanting(what)}
-                  className={twMerge("flex h-8 items-center gap-1.5 px-2.5 font-display text-[10px] tracking-[0.14em] uppercase", on ? "text-fg" : "text-fg-muted group-hover:text-fg")}>
-                  <Icon size={16} stroke={1.6} className={twMerge("transition-colors", on ? "text-tone" : "group-hover:text-tone")} />{name}
+                  className={twMerge("flex h-8 items-center gap-1.5 px-2.5 font-display text-[0.625rem] tracking-[0.14em] uppercase", on ? "text-fg" : "text-fg-muted group-hover:text-fg")}>
+                  <Icon size="1rem" stroke={1.6} className={twMerge("transition-colors", on ? "text-tone" : "group-hover:text-tone")} />{name}
                 </DockCard>
               );
             })}
@@ -553,7 +553,7 @@ export function BuildBar({ className }: { className?: string }) {
 
       <DockBar ai={driving} aria-label="build tools">
         {/* THE PEOPLE: a chip a district, its figures as icons. @see Stat */}
-        {KINDS.some((id) => hireable.has(id)) && <><PeopleStats /><Rule /></>}
+        <DockRows first={KINDS.some((id) => hireable.has(id)) && <PeopleStats />}>
 
         {/* THE TOOLS: a rail that scrolls, on a phone and on a map too narrow for all of it. */}
         <div className="dock-scroll flex min-w-0 items-center max-md:overflow-x-auto @max-5xl:overflow-x-auto">
@@ -568,7 +568,7 @@ export function BuildBar({ className }: { className?: string }) {
                 hint={aiRoads && ROAD_TOOLS.has(t.id) ? `${t.hint} — outside the AI's district: its streets are its own now` : t.hint}
                 label={t.id === "placeStructure" && chosen && on ? saleName(chosen.def) : undefined}
                 aria-keyshortcuts={t.k} data-tool={t.id} data-hint={t.id === "placeStructure" ? "build" : undefined}>
-                <t.Icon size={18} stroke={1.7} />
+                <t.Icon size="1.125rem" stroke={1.7} />
               </DockTool>
             );
           })}
@@ -576,7 +576,7 @@ export function BuildBar({ className }: { className?: string }) {
           {/* THE AI IS BUILDING: its latest memo on hover. @see stepAi */}
           {aiBuilding && (
             <span role="img" aria-label="The AI is building" style={{ "--tone": "var(--ui-ai)" } as CSSProperties} className="relative grid size-9 shrink-0 place-items-center text-ai">
-              <IconRobot size={18} stroke={1.7} className="animate-pulse" aria-hidden />
+              <IconRobot size="1.125rem" stroke={1.7} className="animate-pulse" aria-hidden />
               <Tip name="The AI is building" hint={aiMemo ? <span style={{ fontFamily: TYPED }} className="text-sm leading-tight">{aiMemo}</span> : undefined} />
             </span>
           )}
@@ -587,7 +587,7 @@ export function BuildBar({ className }: { className?: string }) {
               tone="var(--ui-warn)" on={false} onClick={undoLastBuild} className="text-warn"
               meter={<span key={lastBuild!.at} aria-hidden className="absolute inset-x-2 -bottom-px h-px origin-left bg-tone"
                 style={{ animation: `dock-drain ${Math.max(0, lastBuild!.at + UNDO_WINDOW_MS - Date.now())}ms linear forwards` }} />}>
-              <IconArrowBackUp size={18} stroke={1.7} />
+              <IconArrowBackUp size="1.125rem" stroke={1.7} />
             </DockTool>
           )}
           </>)}
@@ -595,11 +595,12 @@ export function BuildBar({ className }: { className?: string }) {
           <Rule />
           {phone ? (
             <DockButton name="Views" data-hint="views" hint="What the map shows" aria-expanded={viewsOpen} on={viewsOpen} onClick={() => setViewsOpen(!viewsOpen)}>
-              <IconAdjustmentsHorizontal size={18} stroke={1.7} />
+              <IconAdjustmentsHorizontal size="1.125rem" stroke={1.7} />
             </DockButton>
           ) : views}
           {phone && viewsOpen && views}
         </div>
+        </DockRows>
       </DockBar>
       </div>
     </div>

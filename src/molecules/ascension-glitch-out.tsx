@@ -155,9 +155,9 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
       {t >= TITLE_AT && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-4">
           <h2 data-text="ASCENDING" className="talk-glitch-title font-display text-4xl tracking-[0.15em] text-white sm:text-7xl sm:tracking-[0.3em]">ASCENDING</h2>
-          <ol className="flex w-full max-w-md flex-col gap-0.5 font-mono text-[11px] text-[#00f0ff] sm:text-xs">
+          <ol className="flex w-full max-w-md flex-col gap-0.5 font-mono text-[0.6875rem] text-[#00f0ff] sm:text-xs">
             {shown.map((l, k) => (
-              <li key={k} className="talk-line-in" style={l.it ? { color: IT_RED, fontFamily: TYPED, fontSize: 16, lineHeight: 1 } : undefined}>
+              <li key={k} className="talk-line-in" style={l.it ? { color: IT_RED, fontFamily: TYPED, fontSize: "1rem", lineHeight: 1 } : undefined}>
                 {"> "}{l.text}{k === shown.length - 1 && <span className="animate-pulse">▌</span>}
               </li>
             ))}
@@ -168,7 +168,7 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
     {/* IT DOES NOT DIE CLEANLY: on the line the picture is crushed to, its eye — shut, and then open. (Outside the screen, which is crushed.) */}
     {dying && watched && createPortal(
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center whitespace-pre"
-        style={{ fontFamily: TYPED, fontSize: 44, lineHeight: 1, color: IT_RED }}>
+        style={{ fontFamily: TYPED, fontSize: "2.75rem", lineHeight: 1, color: IT_RED }}>
         {t >= DIES_AT + EYE_OPENS ? "<( o )>" : "<(---)>"}
       </div>, document.body)}
     </>

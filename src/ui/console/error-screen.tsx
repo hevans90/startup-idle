@@ -37,12 +37,12 @@ export class ErrorScreen extends Component<{ children: ReactNode }, State> {
         <Glitch arrive strength={1} every={3} className="w-full max-w-lg">
         <div className="flex w-full flex-col border border-line-strong border-t-2 border-t-bad bg-surface-1">
           <header className="border-b border-line-quiet px-5 pb-3 pt-4">
-            <p className="text-[10px] uppercase tracking-widest text-bad">The console fell over</p>
+            <p className="text-[0.625rem] uppercase tracking-widest text-bad">The console fell over</p>
             <h1 className="font-display text-xl tracking-wide">Something broke</h1>
           </header>
           <div className="flex flex-col gap-3 px-5 py-4 text-sm">
             <p className="text-fg-muted">Your progress is saved. Reloading carries on from where you were.</p>
-            <pre className="max-h-48 overflow-auto border border-line-quiet bg-surface-0 p-2 text-[11px] leading-snug whitespace-pre-wrap text-bad">
+            <pre className="max-h-48 overflow-auto border border-line-quiet bg-surface-0 p-2 text-[0.6875rem] leading-snug whitespace-pre-wrap text-bad">
               {error.name}: {error.message}
             </pre>
           </div>

@@ -291,7 +291,7 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
       {talk && talking === "on" && <BreachTalk read={talk} stage={stage} tick={tick} onSaid={(picks) => onSaid?.(picks)} onOver={talked} />}
       {/* A TIME WATCHED BEFORE may be skipped: said small, in a corner, and filled as the key is held. */}
       {seen && phase !== "snap" && talking !== "on" && (
-        <div data-breach-skip style={{ position: "absolute", right: "1.6vw", bottom: "1.6vh", zIndex: 5, whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(15px, 1.1vw)", color: "#8a8f92", opacity: skip > 0 ? 1 : 0.6 }}>
+        <div data-breach-skip style={{ position: "absolute", right: "1.6vw", bottom: "1.6vh", zIndex: 5, whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(0.9375rem, 1.1vw)", color: "#8a8f92", opacity: skip > 0 ? 1 : 0.6 }}>
           {`HOLD SPACE TO SKIP  ${"\u25b0".repeat(Math.round(skip * 6))}${"\u25b1".repeat(6 - Math.round(skip * 6))}`}
         </div>
       )}
@@ -349,7 +349,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
   if (!told) return null;
   const admits = (stage === ADMITS_IT || stage === STAGES) && heard < 0.3;
   const share = mine ? 0 : aiShare(stage), edge = mine ? RED : `color-mix(in srgb, ${AI} ${share}%, ${RED})`, lit = tick % 8 < 4;
-  const small = { fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
+  const small = { fontSize: "max(1rem, 1.2vw)", fontWeight: 400, letterSpacing: 0, textTransform: "uppercase" } as const;
   return (
     <div data-breach-ai style={{
       // (At the foot of the screen, over the count: what is happening to the page is above it, and is not covered.)
@@ -365,7 +365,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
         {/* (The time it first says what, and the time it says who: said large, and left a moment, before it is small again.) */}
         <span data-breach-runs-on style={{ color: stage >= 4 || mine ? RED : AI, opacity: stage >= 4 || mine ? 1 : 0.7, ...(admits ? { fontSize: "2.2em", lineHeight: 1, textShadow: `0 0 14px ${RED}` } : null) }}>{`RUNS ON: ${aiRunsOn(stage)}`}</span>
       </div>
-      <div style={{ padding: "0.7vw 2vw", fontSize: "max(24px, 2.3vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
+      <div style={{ padding: "0.7vw 2vw", fontSize: "max(1.5rem, 2.3vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1.25, textShadow: `0 0 14px ${AI}` }}>
         <span style={{ position: "relative", display: "inline-block", textAlign: "left", whiteSpace: "pre" }}>
           <span aria-hidden style={{ visibility: "hidden" }}>{"> " + (its && its.length > ai.length ? its : ai) + "█"}</span>
           <span data-breach-ai-line style={{ position: "absolute", left: 0, top: 0 }}>
@@ -399,7 +399,7 @@ function AiPanel({ warns, heard, tick, stage }: { warns: readonly string[] | nul
  */
 function Approve({ stage, level, of, answered = false, ask = null }: { stage: number; level: number; of: number; /** The last press has landed. */ answered?: boolean; /** What the last press has to be, when it is not a click; and how far along it is. */ ask?: { asks: string; fill: number } | null }) {
   return (
-    <div data-breach-approve={answered ? "y" : level} style={{ position: "absolute", left: "50%", bottom: "16vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2, color: AI, background: "rgba(7,5,13,0.92)", border: `1px solid ${answered ? RED : AI}`, padding: "0.4vw 1.2vw", fontSize: "max(20px, 1.7vw)", lineHeight: 1.2 }}>
+    <div data-breach-approve={answered ? "y" : level} style={{ position: "absolute", left: "50%", bottom: "16vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2, color: AI, background: "rgba(7,5,13,0.92)", border: `1px solid ${answered ? RED : AI}`, padding: "0.4vw 1.2vw", fontSize: "max(1.25rem, 1.7vw)", lineHeight: 1.2 }}>
       {`APPROVE BREACH ${String(stage).padStart(2, "0")}? [Y/N] `}
       <span style={{ color: RED, textShadow: `0 0 10px ${RED}` }}>{answered ? "Y" : "\u25a0".repeat(Math.min(level, of - 1)) + "\u25a1".repeat(Math.max(0, of - 1 - level))}</span>
       {answered && <span style={{ color: GOOD, textShadow: `0 0 10px ${GOOD}` }}>{"   APPROVED."}</span>}
@@ -420,8 +420,8 @@ function Meter({ stage, done, ink, dice, tick }: { stage: number; done: number; 
       position: "absolute", left: "50%", bottom: "7vh", transform: "translateX(-50%)", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", zIndex: 2,
       color: left < 35 && tick % 16 < 8 ? "#fff" : ink, background: "rgba(0,0,0,0.8)", padding: "0.6vw 1vw", textAlign: "center", textShadow: `0 0 14px ${ink}`,
     }}>
-      <div style={{ fontSize: "max(16px, 1.2vw)", fontWeight: 400, letterSpacing: 0, marginBottom: "0.4vw" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}%`}</div>
-      <div style={{ fontSize: "max(16px, 1.25vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1 }}>{"\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
+      <div style={{ fontSize: "max(1rem, 1.2vw)", fontWeight: 400, letterSpacing: 0, marginBottom: "0.4vw" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}%`}</div>
+      <div style={{ fontSize: "max(1rem, 1.25vw)", fontWeight: 400, letterSpacing: 0, lineHeight: 1 }}>{"\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
     </div>
   );
 }
@@ -457,18 +457,18 @@ export function WallStill({ stage, warns, name = null, talk = null, onSaid, onDo
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [onDone, talk]);
-  const head = { fontSize: "max(16px, 1.1vw)", opacity: 0.7, margin: "0 0 0.6vh" } as const;
+  const head = { fontSize: "max(1rem, 1.1vw)", opacity: 0.7, margin: "0 0 0.6vh" } as const;
   return (
     <div data-breach="still" role="dialog" aria-modal aria-label={`Breach ${stage} of ${STAGES}, as text`}
       style={{ position: "fixed", inset: 0, zIndex: 9999, overflow: "auto", background: "#000", color: RED, fontFamily: READOUT, textTransform: "uppercase", padding: "5vh 6vw", display: "flex", flexDirection: "column", gap: "3vh" }}>
-      <div style={{ fontSize: "max(22px, 2vw)" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(containmentLeft(stage)).padStart(3, " ")}%`}</div>
+      <div style={{ fontSize: "max(1.375rem, 2vw)" }}>{`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(containmentLeft(stage)).padStart(3, " ")}%`}</div>
       {warns && warns.length > 0 && (
         <section>
           <p style={{ ...head, color: AI }}>{`The company's AI // runs on: ${aiRunsOn(stage)}`}</p>
           {warns.map((w, i) => {
             const { ai, its } = aiParts(w);
             return (
-              <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(18px, 1.5vw)", lineHeight: 1.25 }}>
+              <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(1.125rem, 1.5vw)", lineHeight: 1.25 }}>
                 <span style={{ color: AI, ...(its ? { textDecoration: "line-through", opacity: 0.6 } : null) }}>{`> ${ai}`}</span>
                 {its && <span style={{ display: "block", color: RED }}>{`> ${its}`}</span>}
               </p>
@@ -479,10 +479,10 @@ export function WallStill({ stage, warns, name = null, talk = null, onSaid, onDo
       <pre aria-hidden style={{ margin: 0, alignSelf: "center", fontFamily: MONO, fontWeight: 700, lineHeight: 1, fontSize: `min(${(88 / (SCENE_W * 0.62)).toFixed(3)}vw, ${(46 / SCENE_H).toFixed(3)}vh)`, color: RED, opacity: 0.85 }}>{rows.join("\n")}</pre>
       <section>
         <p style={head}>It</p>
-        {says.map((line, i) => <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(20px, 1.8vw)", lineHeight: 1.25, color: "#fff" }}>{`> ${line}`}</p>)}
+        {says.map((line, i) => <p key={i} style={{ margin: "0 0 0.5vh", fontSize: "max(1.25rem, 1.8vw)", lineHeight: 1.25, color: "#fff" }}>{`> ${line}`}</p>)}
       </section>
       {talk && <BreachTalk read={talk} stage={stage} tick={0} plain onSaid={(picks) => onSaid?.(picks)} onOver={() => {}} />}
-      <button type="button" autoFocus={!talk} onClick={onDone} style={{ alignSelf: "flex-start", font: "inherit", fontSize: "max(18px, 1.4vw)", textTransform: "uppercase", color: RED, background: "transparent", border: `1px solid ${RED}`, padding: "0.4vw 1.4vw", cursor: "pointer" }}>Close</button>
+      <button type="button" autoFocus={!talk} onClick={onDone} style={{ alignSelf: "flex-start", font: "inherit", fontSize: "max(1.125rem, 1.4vw)", textTransform: "uppercase", color: RED, background: "transparent", border: `1px solid ${RED}`, padding: "0.4vw 1.4vw", cursor: "pointer" }}>Close</button>
     </div>
   );
 }
@@ -592,7 +592,7 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name, quiet = fals
       <div style={{ ...SCANLINES, opacity: 0.45 }} />
       <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.85) 100%)", pointerEvents: "none" }} />
       {!only && !dark && (
-        <div style={{ position: "absolute", top: "1.6vh", left: 0, right: 0, textAlign: "center", fontFamily: READOUT, fontSize: "max(16px, 1.2vw)", color: RED, opacity: 0.6 * shows, textShadow: `0 0 12px ${RED}` }}>
+        <div style={{ position: "absolute", top: "1.6vh", left: 0, right: 0, textAlign: "center", fontFamily: READOUT, fontSize: "max(1rem, 1.2vw)", color: RED, opacity: 0.6 * shows, textShadow: `0 0 12px ${RED}` }}>
           {`BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${held}% // ${!last ? (held <= 30 ? "FAILING" : "HOLDING") : come > 0 ? "ENTITY BREACHED" : awake ? "IT HAS SEEN YOU" : "FAILED"}`}
         </div>
       )}
@@ -600,23 +600,23 @@ function Face({ t, of, stage, dice, look, tick, heard, known, name, quiet = fals
       {margin && stage >= 7 && (
         // (On a plate of the dark, so it is read by itself and not through what the scene has written there.)
         <div data-breach-margin style={{
-          position: "absolute", left: `${margin.x}%`, top: `${margin.y}%`, translate: margin.x > 50 ? "-100% 0" : "0 0", whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(20px, 1.9vw)", lineHeight: 1,
+          position: "absolute", left: `${margin.x}%`, top: `${margin.y}%`, translate: margin.x > 50 ? "-100% 0" : "0 0", whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(1.25rem, 1.9vw)", lineHeight: 1,
           background: "#000", padding: "0.3em 0.8ch", boxShadow: "0 0 18px 10px #000", opacity: Math.min(1, margin.shows * 1.8),
         }}><span style={{ color: RED, opacity: 0.6 * margin.shows, textShadow: `0 0 12px ${RED}` }}>{margin.text}</span></div>
       )}
       {keeper && (
         <div data-breach-keeper style={{
-          position: "absolute", bottom: "16vh", left: 0, right: 0, textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(22px, 2vw)",
+          position: "absolute", bottom: "16vh", left: 0, right: 0, textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, fontSize: "max(1.375rem, 2vw)",
           color: eaten ? RED : AI, opacity: 0.85, textShadow: `0 0 14px ${eaten ? RED : AI}, 0 0 4px #000`,
         }}>
-          <div style={{ fontSize: "max(15px, 1.1vw)", opacity: 0.7, marginBottom: "0.5vw", textTransform: "uppercase" }}>The company's AI</div>
+          <div style={{ fontSize: "max(0.9375rem, 1.1vw)", opacity: 0.7, marginBottom: "0.5vw", textTransform: "uppercase" }}>The company's AI</div>
           <Typed full={keeper.text} said={eaten ? [...kept].map((c, i) => (c !== " " && (i * 7 + Math.floor(t * 3)) % 5 < 2 ? "\u2591\u2592\u2593\u2588"[(i + Math.floor(t * 3)) % 4] : c)).join("") : kept} lit={tick % 8 < 4} />
         </div>
       )}
       {line && (
         <div data-breach-says style={{
           position: "absolute", bottom: "7vh", left: 0, right: 0, textAlign: "center", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase",
-          fontSize: "max(26px, 2.7vw)", color: "#fff", textShadow: `0 0 16px ${RED}, 0 0 3px #000, 0 0 6px #000`,
+          fontSize: "max(1.625rem, 2.7vw)", color: "#fff", textShadow: `0 0 16px ${RED}, 0 0 3px #000, 0 0 6px #000`,
         }}><span style={{ background: "rgba(0,0,0,0.78)", padding: "0.2vw 1vw" }}><Typed full={line.text} said={said} lit={tick % 8 < 4} /></span></div>
       )}
     </div>
@@ -705,14 +705,14 @@ export function BreachBuild({ level, of, stage, keep, gone = false, ask = null }
       {!gone && level >= 1 && <Approve stage={stage} level={level} of={of} ask={ask} />}
       {/* SAID ONCE, before the first of it, and plainly: what this is, and where it is turned off. */}
       {stage === 1 && !gone && level >= 1 && (
-        <div data-breach-warning style={{ position: "absolute", left: "2vw", top: "9vh", maxWidth: "56vw", fontFamily: READOUT, fontSize: "max(16px, 1.2vw)", textTransform: "uppercase", textAlign: "left", color: "#fff", background: "rgba(0,0,0,0.92)", border: "1px solid rgba(255,255,255,0.5)", padding: "0.5vw 1.4vw" }}>
+        <div data-breach-warning style={{ position: "absolute", left: "2vw", top: "9vh", maxWidth: "56vw", fontFamily: READOUT, fontSize: "max(1rem, 1.2vw)", textTransform: "uppercase", textAlign: "left", color: "#fff", background: "rgba(0,0,0,0.92)", border: "1px solid rgba(255,255,255,0.5)", padding: "0.5vw 1.4vw" }}>
           Content warning: what this opens is disturbing. 18+. It can be turned off in Settings, under Menu horror.
         </div>
       )}
       {level >= 2 && (
         <div style={{ position: "absolute", left: "50%", bottom: "7vh", translate: "-50% 0", whiteSpace: "pre", fontFamily: READOUT, textTransform: "uppercase", textAlign: "center", color: INK, background: "rgba(0,0,0,0.9)", padding: "0.6vw 1vw", textShadow: `0 0 14px ${INK}` }}>
-          <div style={{ fontSize: "max(16px, 1.2vw)", marginBottom: "0.4vw" }}>{gone ? `CONTAINMENT   0% // ENTITY BREACHED` : `BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
-          <div style={{ fontSize: "max(16px, 1.25vw)", lineHeight: 1 }}>{gone ? "\u2591".repeat(cells) : "\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
+          <div style={{ fontSize: "max(1rem, 1.2vw)", marginBottom: "0.4vw" }}>{gone ? `CONTAINMENT   0% // ENTITY BREACHED` : `BREACH ${String(stage).padStart(2, "0")}/${STAGES} // CONTAINMENT ${String(left).padStart(3, " ")}% // ${level >= presses ? "ONE MORE" : "HOLDING"}`}</div>
+          <div style={{ fontSize: "max(1rem, 1.25vw)", lineHeight: 1 }}>{gone ? "\u2591".repeat(cells) : "\u2588".repeat(lit) + "\u2591".repeat(cells - lit)}</div>
         </div>
       )}
     </div>

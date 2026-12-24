@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import { sfx } from "../../audio/sound";
 import { useCommsStore } from "../../state/comms.store";
+import { uiScale } from "../scale";
 
 export function NoticeToast() {
   const notices = useCommsStore((s) => s.live).filter((e) => e.kind === "notice");
@@ -27,7 +28,8 @@ export function NoticeToast() {
     sfx("deny");
   }, [last]);
   if (!last) return null;
-  const x = Math.min(at.current.x + 14, window.innerWidth - 300), y = Math.min(at.current.y + 18, window.innerHeight - 48);
+  const ui = uiScale();
+  const x = Math.min(at.current.x + 14, window.innerWidth - 300 * ui), y = Math.min(at.current.y + 18, window.innerHeight - 48 * ui);
   return (
     <p role="status" className="pointer-events-none fixed z-[70] max-w-[18rem] border border-line-strong border-l-2 border-l-bad bg-surface-3 px-2.5 py-1.5 text-xs text-fg"
       style={{ left: Math.max(8, x), top: Math.max(8, y) }}>

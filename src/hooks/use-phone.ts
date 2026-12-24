@@ -3,8 +3,9 @@ import { useSyncExternalStore } from "react";
 /**
  * THE PHONE: a screen this narrow or narrower gets the phone's layout — the
  * map and the company a tab each, comms one card, the build bar's views behind
- * a button, dialogs the whole screen. By the window as it is now: the layout
- * goes with it. @see App
+ * a button, dialogs the whole screen. By the window as it is now, and never by
+ * the interface's scale: a larger one is held to what the desktop has room
+ * for, a smaller one leaves a phone a phone. @see App, fitScale
  */
 export const PHONE_MAX = 768;
 

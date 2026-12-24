@@ -88,7 +88,8 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
       className={twMerge("relative inline-flex h-4 w-8 shrink-0 cursor-pointer items-center border transition-colors disabled:opacity-50", FOCUS,
         on ? "border-console bg-accent-soft" : "border-line bg-surface-2")}>
-      <span className={twMerge("absolute h-2.5 w-2.5 transition-transform", on ? "translate-x-4 bg-console" : "translate-x-0.5 bg-fg-faint")} />
+      {/* (By its own width, so that it slides when it is pressed and not when the scale changes.) */}
+      <span className={twMerge("absolute h-2.5 w-2.5 transition-transform", on ? "translate-x-[160%] bg-console" : "translate-x-[20%] bg-fg-faint")} />
     </button>
   );
 }

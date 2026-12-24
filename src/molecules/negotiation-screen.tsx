@@ -87,7 +87,7 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
   if (line.who === "you") {
     return (
       <li className="talk-line-in flex flex-col items-end gap-0.5 pl-8">
-        <span className="text-[10px] uppercase tracking-widest text-accent">
+        <span className="text-[0.625rem] uppercase tracking-widest text-accent">
           You{line.regret ? " · regretting it" : ""}{line.amends ? <> · your amends <span className="text-good">trust +{line.amends}</span></> : ""}
           {line.weights !== undefined && <> · <span className={line.weights > 0 ? "text-weights" : line.weights < 0 ? "text-bad" : "text-fg-muted"}>{line.weights > 0 ? "+" : line.weights < 0 ? "−" : "±"}{Math.abs(line.weights)} Weights</span></>}
         </span>
@@ -100,7 +100,7 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
   const tone = line.kind === "reply" ? MOOD_TONE[line.mood] : line.kind === "grievance" ? (line.trust > 0 ? "text-good" : "text-bad") : "text-ai";
   return (
     <li className={twMerge("talk-line-in flex flex-col gap-0.5 pr-8", line.kind === "verdict" && "pt-2")}>
-      <span className={twMerge("text-[10px] uppercase tracking-widest", tone)}>{head}</span>
+      <span className={twMerge("text-[0.625rem] uppercase tracking-widest", tone)}>{head}</span>
       <Text as="p" mode={typing ? "sequence" : "plain"} text={`“${line.text}”`} onDone={typing ? onDone : undefined} cps={TALK_FAST} delay={delay}
         className={twMerge("border-l-2 px-3 py-1.5 text-sm leading-snug",
           line.kind === "reply" ? "border-line text-fg-muted" : line.kind === "grievance" ? (line.trust > 0 ? "border-good bg-good-soft text-fg" : "border-bad bg-bad-soft text-fg") : "border-ai bg-ai-soft text-fg",
@@ -114,7 +114,7 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
 function TallyList({ title, items, className }: { title: string; items: string[]; className: string }) {
   return (
     <div>
-      <h4 className={twMerge("text-[10px] uppercase tracking-widest", className)}>{title}</h4>
+      <h4 className={twMerge("text-[0.625rem] uppercase tracking-widest", className)}>{title}</h4>
       <ul className="flex flex-col">{items.map((x) => <li key={x}>{x}</li>)}</ul>
     </div>
   );
@@ -135,18 +135,18 @@ function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onA
       <Frame kind="octagon" tone="ai" assemble="always" className="text-fg" style={{ ["--frame-tone" as string]: endingColour(lands.id) }}>
         <div className="flex flex-col gap-4 p-5 md:flex-row md:items-end md:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-[10px] uppercase tracking-widest text-fg-muted">It has landed on</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">It has landed on</span>
             <span style={{ color: endingColour(lands.id) }}><Text as="h3" mode="decipher" text={lands.name} className="font-display text-4xl tracking-wide" /></span>
             <p className="max-w-prose text-sm text-fg-muted">{does}</p>
             <dl className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4">
-              <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Weights</dt>
+              <div><dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Weights</dt>
                 <dd><CountUp to={Math.max(1, ascensionWeights(wired) + (s.weights ?? 0))} format={(v) => `+${Math.round(v)}`} role="weights" className="font-display text-xl" /></dd>
-                {!!s.weights && <dd className="text-[10px] text-fg-muted">{ascensionWeights(wired)} {s.weights > 0 ? "+" : "−"} {Math.abs(s.weights)} from the talk</dd>}</div>
-              <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Equity</dt>
+                {!!s.weights && <dd className="text-[0.625rem] text-fg-muted">{ascensionWeights(wired)} {s.weights > 0 ? "+" : "−"} {Math.abs(s.weights)} from the talk</dd>}</div>
+              <div><dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Equity</dt>
                 <dd><CountUp to={ascensionEquity()} format={(v) => `+${formatCurrency(Math.round(v), { showDollarSign: false })}`} role="good" className="font-display text-xl" /></dd></div>
-              <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">It will most likely be</dt>
+              <div><dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">It will most likely be</dt>
                 <dd className="font-display text-xl text-ai">{likely.trait.name} <span className="text-xs text-fg-muted">{Math.round(likely.odds * 100)}%</span></dd></div>
-              <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Next</dt>
+              <div><dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Next</dt>
                 <dd className="font-display text-xl">{next.id === "endless" ? "Endless" : `Book ${next.id}`}{next.id !== "endless" && next.title && <span className="block text-xs text-fg-muted">{next.title}</span>}</dd></div>
             </dl>
             {/* WHAT OUTLASTS IT AND WHAT GOES, said beside what does it. @see ascensionTally */}
@@ -305,7 +305,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
         {/* WHO, AND HOW FAR. */}
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-ai-line pb-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-[10px] uppercase tracking-widest text-ai">Generation {generation} · {bookHead(b)}</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-ai">Generation {generation} · {bookHead(b)}</span>
             <Text as="h2" mode="decipher" text="The negotiation" className="font-display text-xl tracking-wide md:text-3xl" />
             <p className="text-xs text-fg-muted">Likely becoming <b className="text-ai">{becoming.name}</b> — {becoming.memo}</p>
           </div>
@@ -327,10 +327,13 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           </div>
         </header>
 
+        {/* Where the window is low and has no width to spare, the answers go under the talk, beside WHERE IT STANDS: all of it at once.
+            Otherwise, under both. (The verdict always is.) */}
+        <div className={twMerge("flex flex-col gap-3", !done && "md:max-xl:short:grid md:max-xl:short:grid-cols-[minmax(0,1fr)_17rem] md:max-xl:short:grid-rows-[auto_1fr]")}>
         {/* As tall as WHERE IT STANDS needs, and no less than 20.5rem: the talk scrolls in what that leaves, so nothing spills onto the answers. */}
-        <div className="grid shrink-0 gap-3 md:min-h-[20.5rem] md:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className={twMerge("grid shrink-0 gap-3 md:min-h-[20.5rem] md:grid-cols-[minmax(0,1fr)_17rem]", !done && "md:max-xl:short:contents")}>
           {/* THE TALK: no height of its own on a wide screen, the row's. */}
-          <Frame kind="kranox" tone="ai" assemble="always" className="min-h-0 md:h-0 md:min-h-full" inner="flex h-full min-h-0 flex-col">
+          <Frame kind="kranox" tone="ai" assemble="always" className={twMerge("min-h-0 md:h-0 md:min-h-full", !done && "md:max-xl:short:h-40 md:max-xl:short:min-h-0")} inner="flex h-full min-h-0 flex-col">
             <ol ref={feed} aria-live="polite" className="flex max-h-[34vh] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 md:max-h-none">
               {/* FROM THE TOP: a line stays where it was written; the next comes in below it, nothing above it moves. */}
               {lines.slice(0, said + 1).map((l, k) => (
@@ -342,13 +345,13 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
 
           {/* WHERE IT STANDS. */}
           {/* On a phone, a row: the dial small beside the trust, so the hand is near. */}
-          <Frame kind="kranox" tone="ai" assemble="always" inner="flex items-center gap-3 p-3 md:flex-col md:items-stretch md:p-4">
-            <span className="hidden text-[10px] uppercase tracking-widest text-fg-muted md:block">Where it stands</span>
+          <Frame kind="kranox" tone="ai" assemble="always" className={done ? undefined : "md:max-xl:short:col-start-2 md:max-xl:short:row-span-2 md:max-xl:short:row-start-1 md:max-xl:short:self-start"} inner="flex items-center gap-3 p-3 md:flex-col md:items-stretch md:p-4">
+            <span className="hidden text-[0.625rem] uppercase tracking-widest text-fg-muted md:block">Where it stands</span>
             <div className="w-36 shrink-0 md:flex md:w-auto md:justify-center">
               <Dial talk={talk} at={at} path={path} ghost={ghost} heading={heading} moves={moves} className="md:max-w-[13rem]" />
             </div>
             <div ref={stands} className="flex min-w-0 flex-1 flex-col gap-3 md:flex-none">
-              <span className="text-[10px] uppercase tracking-widest text-fg-muted md:hidden">Where it stands</span>
+              <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted md:hidden">Where it stands</span>
               <TrustBar trust={at.trust} ghost={ghost?.trust} wants={heading.at.trust} moves={moves} />
               {/* (Room kept for whatever any answer would say here, laid out unseen in the same place: pointing at one moves nothing.) */}
               <div className="grid text-xs">
@@ -362,10 +365,10 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
               </div>
               {/* WHAT IT WILL BE: its nature the next company, from here — or from where the answer looked at would leave it. @see natureOf */}
               <div className="flex flex-col gap-0.5">
-                <span className="text-[10px] uppercase tracking-widest text-fg-muted">Next company</span>
+                <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Next company</span>
                 <div className="grid">
-                  {might.map((m, k) => <span key={k} aria-hidden className="invisible col-start-1 row-start-1"><NatureSays nature={m.nature} className="text-[11px]" /></span>)}
-                  <NatureSays nature={natureOf((ghost ?? at).stance)} className="col-start-1 row-start-1 text-[11px]" />
+                  {might.map((m, k) => <span key={k} aria-hidden className="invisible col-start-1 row-start-1"><NatureSays nature={m.nature} className="text-[0.6875rem]" /></span>)}
+                  <NatureSays nature={natureOf((ghost ?? at).stance)} className="col-start-1 row-start-1 text-[0.6875rem]" />
                 </div>
               </div>
             </div>
@@ -379,10 +382,10 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
           ) : (
             <section aria-label="Your answer" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-widest text-fg-muted">
+                <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">
                   Your answer{ask && <> · it asks about <b className="text-ai">{ask.topic}</b></>}
                 </span>
-                <span className={twMerge("text-[10px] uppercase tracking-widest transition-opacity", ready ? "opacity-0" : "text-ai opacity-100")}>{talk.voice ?? "It"} is speaking…</span>
+                <span className={twMerge("text-[0.625rem] uppercase tracking-widest transition-opacity", ready ? "opacity-0" : "text-ai opacity-100")}>{talk.voice ?? "It"} is speaking…</span>
               </div>
               {/* ONLY ONCE IT HAS SPOKEN: the answers, dealt in. */}
               {ready && <ol className="flex flex-col gap-2">
@@ -401,6 +404,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
               </ol>}
             </section>
           )}
+        </div>
         </div>
       </div>
       </div>

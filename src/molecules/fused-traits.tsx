@@ -18,7 +18,7 @@ export function FusedTraits({ founder }: { founder: string }) {
   const bound = imprintsOf(founder);
   if (!traits.length && !anyMarks(bound) && !anyMarks(pending)) return null;
   return (
-    <div className="mt-2 border-l-2 border-ai bg-ai-soft px-2 py-1.5 text-[11px] leading-snug text-ai">
+    <div className="mt-2 border-l-2 border-ai bg-ai-soft px-2 py-1.5 text-[0.6875rem] leading-snug text-ai">
       {traits.length > 0 && <p className="font-semibold">Fused with the AI</p>}
       {traits.map((t, k) => (
         <p key={k} title={trait(t).memo}><b>{trait(t).name}</b>: {FUSIONS[t].text}</p>

@@ -13,6 +13,7 @@ import { useTutorialStore } from "../state/tutorial.store";
 import { HorrorField } from "./horror-field";
 import { Button, FOCUS, Field, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Toggle } from "../ui/console";
 import { MotionField } from "./motion-field";
+import { ScaleField } from "./scale-field";
 import { SoundControls } from "./sound-controls";
 import { WaterDiagnostic } from "./water-diagnostic";
 
@@ -55,6 +56,7 @@ export const SettingsPopover = ({
       open={open}
       onOpenChange={setOpen}
       placement="bottom-start"
+      still
     >
       <PopoverTrigger asChild>
         <button
@@ -69,7 +71,7 @@ export const SettingsPopover = ({
       <PopoverContent className={twMerge(POPOVER_BARE, "w-80 border border-line-strong border-t-2 border-t-console bg-surface-3 text-fg")}>
         <header className="flex shrink-0 items-center gap-2 border-b border-line-quiet px-4 py-2">
           <IconSettings className="h-3.5 w-3.5 text-console" stroke={1.6} />
-          <h2 className="font-display text-[11px] uppercase tracking-widest">Settings</h2>
+          <h2 className="font-display text-[0.6875rem] uppercase tracking-widest">Settings</h2>
         </header>
         {/* The groups scroll under the header, on a window too short for them all. @see POPOVER_BODY */}
         <div data-settings-body className={POPOVER_BODY}>
@@ -78,6 +80,7 @@ export const SettingsPopover = ({
             <Segmented label="Theme" value={theme} onChange={setTheme}
               options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
           </Field>
+          <ScaleField />
           <MotionField />
           <Field label="Day and night">
             <Toggle label="Day and night on the map" on={dayNight} onChange={setDayNight} />

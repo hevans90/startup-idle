@@ -41,7 +41,7 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
           )}
         >
           <span ref={self} className="flex min-w-0 items-center gap-2">
-            <Icon size={18} className="shrink-0 opacity-80" />
+            <Icon size="1.125rem" className="shrink-0 opacity-80" />
             <span className="flex min-w-0 flex-col leading-tight">
               {/* The name where there is room for it; the icon alone, and the name on hover, where not. */}
               <span className="hidden max-w-[10rem] truncate text-sm font-medium whitespace-nowrap @2xl:inline">
@@ -49,7 +49,7 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
               </span>
               {/* THE SPONSOR'S GOAL, how far along: the one the run was signed for, always in sight. The rest of it on a hover or a press. */}
               {term && (
-                <span data-goal className={twMerge("max-w-[10rem] truncate text-[10px] tabular-nums whitespace-nowrap", term.progress.met ? "text-good" : "text-fg-muted")}>
+                <span data-goal className={twMerge("max-w-[10rem] truncate text-[0.625rem] tabular-nums whitespace-nowrap", term.progress.met ? "text-good" : "text-fg-muted")}>
                   {term.progress.text}
                 </span>
               )}
@@ -59,7 +59,7 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
       </PopoverTrigger>
 
       <PopoverContent className={POPOVER_BARE}>
-        <PopCard title={founder.name} icon={<Icon size={14} className="shrink-0" />} className="w-72"
+        <PopCard title={founder.name} icon={<Icon size="0.875rem" className="shrink-0" />} className="w-72"
           foot={<>Cash <span className="text-money">${founder.startingCash}</span></>}>
           <p className="italic text-fg-muted">{founder.tagline}</p>
           <PopGroup label="Perks">

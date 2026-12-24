@@ -22,7 +22,7 @@ import { Text } from "./text";
 
 /** A small label: a panel's controls, a field, a kicker over a title. */
 export const Label = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <span className={twMerge("text-[10px] uppercase tracking-widest text-fg-muted", className)}>{children}</span>
+  <span className={twMerge("text-[0.625rem] uppercase tracking-widest text-fg-muted", className)}>{children}</span>
 );
 
 /**
@@ -80,7 +80,7 @@ export function Panel({ title, controls, help, tone = "console", className, hint
             {(hint || wiki) && <WikiBook hint={hint} page={wiki} />}
             {help && (
               <Tooltip content={<div className="max-w-64 text-xs">{help}</div>}>
-                <button type="button" aria-label={`About ${title}`} className={twMerge("flex h-5 w-5 cursor-help items-center justify-center rounded-full border border-line text-[10px] text-fg-muted hover:border-line-strong hover:text-fg", FOCUS)}>?</button>
+                <button type="button" aria-label={`About ${title}`} className={twMerge("flex h-5 w-5 cursor-help items-center justify-center rounded-full border border-line text-[0.625rem] text-fg-muted hover:border-line-strong hover:text-fg", FOCUS)}>?</button>
               </Tooltip>
             )}
           </div>
@@ -128,7 +128,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
   return (
     <div className={twMerge("flex min-h-8 items-center justify-between gap-4 text-sm", className)}>
       {hint
-        ? <Tooltip content={hint}><span tabIndex={0} className={twMerge("cursor-help text-fg underline decoration-line-strong decoration-dotted decoration-1 underline-offset-[3px]", FOCUS)}>{label}</span></Tooltip>
+        ? <Tooltip content={hint}><span tabIndex={0} className={twMerge("cursor-help whitespace-nowrap text-fg underline decoration-line-strong decoration-dotted decoration-1 underline-offset-[3px]", FOCUS)}>{label}</span></Tooltip>
         : <span className="text-fg">{label}</span>}
       <span className="flex shrink-0 items-center">{children}</span>
     </div>

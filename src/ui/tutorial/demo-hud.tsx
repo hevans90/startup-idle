@@ -34,10 +34,10 @@ export function DemoHand({ steps, onKeys }: { steps: readonly Step[]; onKeys: (k
             strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
         </svg>
       )}
-      {hand.presses > 0 && <div key={hand.presses} className="tutorial-press absolute h-12 w-12 rounded-full border-2" style={{ left: hand.x - 24, top: hand.y - 24, borderColor: "var(--ui-good)" }} />}
+      {hand.presses > 0 && <div key={hand.presses} className="tutorial-press absolute h-12 w-12 rounded-full border-2" style={{ left: `calc(${hand.x}px - 1.5rem)`, top: `calc(${hand.y}px - 1.5rem)`, borderColor: "var(--ui-good)" }} />}
       <div className="absolute" style={{ left: hand.x, top: hand.y }}>
         {/* THE POINTER. */}
-        <svg width="22" height="26" viewBox="0 0 22 26" className="drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]">
+        <svg width="1.375rem" height="1.625rem" viewBox="0 0 22 26" className="drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]">
           <path d="M1 1 L1 20 L6 15.5 L9.5 24 L13 22.5 L9.5 14.5 L16 14.5 Z" fill="#fff" stroke="#05010c" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
         {/* THE MOUSE, what it holds down lit. */}
@@ -51,7 +51,7 @@ export function DemoHand({ steps, onKeys }: { steps: readonly Step[]; onKeys: (k
 function Mouse({ press, wheel }: { press: Hand["press"]; wheel: Hand["wheel"] }) {
   const lit = "var(--ui-good)", off = "rgb(5 1 12 / 0.85)";
   return (
-    <svg width="26" height="40" viewBox="0 0 26 40" className="absolute left-5 top-5">
+    <svg width="1.625rem" height="2.5rem" viewBox="0 0 26 40" className="absolute left-5 top-5">
       {wheel && <path d={wheel === "in" ? "M13 1 L9 6 L17 6 Z" : "M13 39 L9 34 L17 34 Z"} fill={lit} />}
       <path d="M13 8 C6 8 4 12 4 16 L4 28 C4 33 8 36 13 36 C18 36 22 33 22 28 L22 16 C22 12 20 8 13 8 Z" fill={off} stroke="#fff" strokeWidth="1.3" />
       <path d="M13 8 C6 8 4 12 4 16 L4 19 L13 19 Z" fill={press === "left" ? lit : "transparent"} />

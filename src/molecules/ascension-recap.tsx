@@ -17,7 +17,7 @@ import { Backdrop, Button, CountUp, Frame, Text } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
 import { formatCurrency } from "../utils/money-utils";
 
-const Label = ({ children }: { children: string }) => <dt className="text-[10px] uppercase tracking-widest text-fg-muted">{children}</dt>;
+const Label = ({ children }: { children: string }) => <dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{children}</dt>;
 
 export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: PastGeneration; onLineage: () => void; onMachine?: () => void; onDone: () => void }) {
   const record = useQuestStore((q) => q.record.find((r) => r.generation === gone.generation));
@@ -37,7 +37,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
       <Backdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 p-4 md:p-8">
         <header className="card-slot-in flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-widest text-fg-muted">Generation {gone.generation} · {bookHead(b)}</span>
+          <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Generation {gone.generation} · {bookHead(b)}</span>
           <span style={{ color: ending ? endingColour(ending.id) : undefined }}>
             <Text as="h2" mode="decipher" text={ending ? `Ended on ${ending.name}` : "Ascended"} className="font-display text-3xl tracking-wide md:text-5xl" />
           </span>
@@ -64,12 +64,12 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
 
         {chosen.length > 0 && (
           <section aria-label="Each chapter's choice" className="flex flex-col gap-1.5">
-            <h3 className="text-[10px] uppercase tracking-widest text-fg-muted">The book, as you wrote it</h3>
+            <h3 className="text-[0.625rem] uppercase tracking-widest text-fg-muted">The book, as you wrote it</h3>
             <ol className="flex flex-col gap-1">
               {chosen.map(({ c, i }, k) => (
                 <li key={c!.id} className="talk-line-in grid grid-cols-[12rem_1fr] gap-3 border-l-2 border-ai-line bg-surface-1 px-3 py-2 text-sm max-sm:grid-cols-1 max-sm:gap-0.5"
                   style={{ animationDelay: `${0.3 + k * 0.12}s` }}>
-                  <span className="text-[10px] uppercase tracking-widest text-fg-muted">{chapterKicker(c!)} · {c!.title}</span>
+                  <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{chapterKicker(c!)} · {c!.title}</span>
                   <span>{c!.options[i]?.label ?? "—"}</span>
                 </li>
               ))}
@@ -79,7 +79,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
 
         {Object.entries(gone.bound ?? {}).some(([, m]) => anyMarks(m)) && (
           <section aria-label="Bound to your founders" className="flex flex-col gap-1.5">
-            <h3 className="text-[10px] uppercase tracking-widest text-fg-muted">Bound to your founders, for good</h3>
+            <h3 className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Bound to your founders, for good</h3>
             {Object.entries(gone.bound ?? {}).filter(([, m]) => anyMarks(m)).map(([who, m]) => (
               <p key={who} className="border-l-2 border-ai bg-ai-soft px-3 py-2 text-sm text-ai">
                 <b>{founderOf(who)?.name ?? who}</b>: {imprintRows(m).join(" · ")}

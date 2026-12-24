@@ -32,12 +32,12 @@ export function Tracker({ says, progress, left, action, needs, waits, figure, on
     <div className={twMerge("w-fit border border-line border-l-2 border-l-ai bg-surface-2/95", className)}>
       <div className="flex w-64 flex-col gap-1 px-2.5 py-2 text-xs" role="status" aria-label={`Objective: ${says}`}>
         <p className="flex justify-between gap-2">
-          <span className="text-[10px] uppercase tracking-widest text-ai">Objective</span>
+          <span className="text-[0.625rem] uppercase tracking-widest text-ai">Objective</span>
           <span className={waits ? "text-warn" : "tabular-nums text-fg-muted"}>{waits ?? clock(left)}</span>
         </p>
         <p>{says}</p>
         {figure && (
-          <p className="flex justify-between gap-2 text-[11px]">
+          <p className="flex justify-between gap-2 text-[0.6875rem]">
             {figure.help
               ? <Tooltip content={figure.help}><span className="text-fg-muted underline decoration-fg-faint decoration-dotted underline-offset-2">{figure.label}</span></Tooltip>
               : <span className="text-fg-muted">{figure.label}</span>}
@@ -45,7 +45,7 @@ export function Tracker({ says, progress, left, action, needs, waits, figure, on
           </p>
         )}
         {needs && (
-          <p className="flex flex-wrap gap-x-2 text-[11px]">
+          <p className="flex flex-wrap gap-x-2 text-[0.6875rem]">
             {needs.map((n) => <span key={n.label} className={n.ok ? "text-good" : "text-warn"}>{n.ok ? "✓" : "·"} {n.label}</span>)}
           </p>
         )}

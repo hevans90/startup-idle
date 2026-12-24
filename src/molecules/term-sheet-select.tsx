@@ -55,7 +55,7 @@ function Figures({ sponsor: s, stake, stakeLabel = "Stake" }: { sponsor: Sponsor
       <span className="flex items-end justify-between gap-2 border-t border-line-quiet pt-1.5">
         {figures.map(([label, value]) => (
           <span key={label} className="flex flex-col whitespace-nowrap">
-            <span className="text-[10px] uppercase tracking-widest text-fg-muted">{label}</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{label}</span>
             <span className="font-display text-xs tabular-nums">{value}</span>
           </span>
         ))}
@@ -129,7 +129,7 @@ export function TermSheetSelect({ seed, founder, meta, onBack, onSign }: Props) 
           {its && (
             <Tile role="radio" aria-checked={picked === IT_SPONSOR} selected={picked === IT_SPONSOR} disabled={signing}
               onClick={() => setPicked(IT_SPONSOR)} className="flex flex-col gap-1 px-3 py-2" style={{ borderColor: IT_RED }}>
-              <span style={{ fontFamily: TYPED, fontSize: 20, lineHeight: 1, color: IT_RED, letterSpacing: "0.12em" }}>IT</span>
+              <span style={{ fontFamily: TYPED, fontSize: "1.25rem", lineHeight: 1, color: IT_RED, letterSpacing: "0.12em" }}>IT</span>
               <span className="text-xs text-good">▲ {its.rule.up}</span>
               <span className="text-xs text-bad">▼ {its.rule.down}</span>
               <Figures sponsor={its} stakeLabel="Agents" stake={<span className="text-bad">{pct(its.agents ?? 0)}</span>} />
@@ -185,9 +185,9 @@ function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor:
 
   return (
     <article aria-label={`Term sheet: ${s.name}`}
-      className="relative flex flex-col overflow-hidden border border-line-strong border-t-2 border-t-console bg-surface-1 font-mono text-[12px] leading-relaxed text-fg">
+      className="relative flex flex-col overflow-hidden border border-line-strong border-t-2 border-t-console bg-surface-1 font-mono text-[0.75rem] leading-relaxed text-fg">
       {/* THE BAND: what kind of paper this is. */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-quiet bg-surface-2/60 px-5 py-1.5 text-[10px] uppercase tracking-[0.25em] text-fg-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-quiet bg-surface-2/60 px-5 py-1.5 text-[0.625rem] uppercase tracking-[0.25em] text-fg-muted">
         <span><span className="text-bad">Confidential</span> · Term sheet</span>
         <span className="tabular-nums">Ref {ref}</span>
       </div>
@@ -197,7 +197,7 @@ function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor:
         <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
           <div className="flex flex-col">
             <Text key={`name:${s.id}`} mode="decipher" as="h2" text={s.name} className="font-display text-xl uppercase tracking-[0.2em]" />
-            <span className="text-[10px] uppercase tracking-widest text-fg-faint">{s.motto}</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-faint">{s.motto}</span>
           </div>
           <span className="italic text-fg-muted">“{s.pitch}”</span>
         </header>
@@ -213,7 +213,7 @@ function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor:
           {sections.map((x, i) => (
             <li key={x.title} className="grid grid-cols-[1.75rem_7.5rem_1fr] items-start gap-x-2 py-2">
               <span className="font-display text-console">§{i + 1}</span>
-              <span className="pt-0.5 text-[10px] uppercase tracking-widest text-fg">{x.title}</span>
+              <span className="pt-0.5 text-[0.625rem] uppercase tracking-widest text-fg">{x.title}</span>
               <div className="flex min-w-0 flex-col gap-0.5">{x.body}</div>
             </li>
           ))}
@@ -226,14 +226,14 @@ function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor:
               <div className="flex h-7 items-end border-b border-line-strong">
                 {signing && <Text mode="decipher" as="span" text={x.who.split(",")[0]} className="font-display text-base italic text-console" />}
               </div>
-              <span className="truncate text-[10px] uppercase tracking-widest text-fg-faint">For {x.for} · {x.who}</span>
+              <span className="truncate text-[0.625rem] uppercase tracking-widest text-fg-faint">For {x.for} · {x.who}</span>
             </div>
           ))}
           {/* ITS OWN NAME, under both: whoever was signed with, from the first seal. */}
           {signing && !its && broken >= COUNTERSIGNS_FROM && (
             <div className="flex flex-col gap-0.5 sm:col-span-2">
               <div className="flex h-7 items-end border-b" style={{ borderColor: "#5c0312" }}><ItLine text="It" size={22} typed delay={1.1} /></div>
-              <span className="truncate text-[10px] uppercase tracking-widest text-fg-faint">Witnessed · from behind {broken >= 10 ? "no seal" : `${10 - broken} of 10 seals`}</span>
+              <span className="truncate text-[0.625rem] uppercase tracking-widest text-fg-faint">Witnessed · from behind {broken >= 10 ? "no seal" : `${10 - broken} of 10 seals`}</span>
             </div>
           )}
           {signing && (

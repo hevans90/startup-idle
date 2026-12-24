@@ -247,13 +247,14 @@ export const INTERFACE_PAGES: Page[] = [
   },
   {
     id: "settings", title: "Settings", section: "interface",
-    summary: "Theme, motion, day and night, seasons, events, sound and music, tutorial, menu horror, the main menu and reset.",
-    aliases: ["options", "preferences", "theme", "dark mode", "sound", "music", "volume", "mute", "horror", "main menu", "home", "reset", "fps"],
+    summary: "Theme, UI scale, motion, day and night, seasons, events, sound and music, tutorial, menu horror, the main menu and reset.",
+    aliases: ["options", "preferences", "theme", "dark mode", "scale", "text size", "zoom", "sound", "music", "volume", "mute", "horror", "main menu", "home", "reset", "fps"],
     see: ["tutorial", "seasons", "night", "events"],
     body: () => [
       { p: "Click the cog, top left." },
       { table: { head: ["Setting", "Does"], rows: [
         ["Theme", "Light or dark."],
+        ["UI scale", "Everything but the map, larger or smaller. It goes no larger than your window has room for."],
         ["Motion", "Full, or Calm. It is held at Calm while your system asks for less motion."],
         ["Day and night", "[[night|Night]] falls, or it's always day."],
         ["Seasons", "Off holds the year still. See [[seasons]]."],

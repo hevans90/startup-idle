@@ -100,7 +100,7 @@ export const SkillTreeBonuses = () => {
     <div className={twMerge("pointer-events-auto absolute inset-y-0 right-0 w-72 overflow-y-auto border-l border-line bg-surface-1/85 p-3 text-fg",
       isPhone() && "bottom-auto z-20 max-h-[70%] w-full border-b border-l-0 bg-surface-1 pt-0")}>
       {header}
-      <p className="mb-3 text-[11px] opacity-50">
+      <p className="mb-3 text-[0.6875rem] opacity-50">
         {nodes.length} {nodes.length === 1 ? "node" : "nodes"} · {totals.length}{" "}
         {totals.length === 1 ? "stat" : "stats"} affected
       </p>
@@ -186,7 +186,7 @@ const Section = ({
   children: React.ReactNode;
 }) => (
   <div className="mb-3">
-    <p className={`mb-1 text-[10px] uppercase tracking-widest ${color}`}>
+    <p className={`mb-1 text-[0.625rem] uppercase tracking-widest ${color}`}>
       {label}
     </p>
     <div className="flex flex-col gap-1.5">{children}</div>
@@ -209,7 +209,7 @@ const Row = ({
   >
     <div className="text-xs font-medium">{title}</div>
     {rows.map((row, i) => (
-      <div key={i} className={`text-[11px] ${toneClass(row.tone)}`}>
+      <div key={i} className={`text-[0.6875rem] ${toneClass(row.tone)}`}>
         {row.label}
       </div>
     ))}

@@ -73,7 +73,7 @@ export function BreachTalk({ read, stage, tick, plain = false, onSaid, onOver }:
 
   // SMALL, AND OUT OF THE WAY: a strip at the foot of the screen, in sizes that do not grow with it — what is behind
   // it is the thing to be looked at. Nothing in it changes size when it is pointed at: only its colour.
-  const META = "clamp(14px, 0.9vw, 17px)", SAYS = "clamp(19px, 1.3vw, 25px)", ROW = "clamp(16px, 1.05vw, 20px)";
+  const META = "clamp(0.875rem, 0.9vw, 1.0625rem)", SAYS = "clamp(1.1875rem, 1.3vw, 1.5625rem)", ROW = "clamp(1rem, 1.05vw, 1.25rem)";
   const button = { font: "inherit", fontSize: ROW, textTransform: "uppercase", textAlign: "left", lineHeight: 1.1, margin: 0 } as const;
   return (
     <div data-breach-talk role="group" aria-label="It speaks to you"

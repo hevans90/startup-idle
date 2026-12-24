@@ -59,34 +59,34 @@ function LeaderCard({ l, owned }: { l: Leader; owned: number }) {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-baseline justify-between gap-2">
             <b className="truncate text-sm">{l.name}</b>
-            <span className="shrink-0 font-display text-[11px] tabular-nums text-warn">Rank {l.rank}</span>
+            <span className="shrink-0 font-display text-[0.6875rem] tabular-nums text-warn">Rank {l.rank}</span>
           </div>
-          <span className="text-[11px] text-fg-muted"><b className="text-fg">{p.name}</b> · {p.says}</span>
+          <span className="text-[0.6875rem] text-fg-muted"><b className="text-fg">{p.name}</b> · {p.says}</span>
           <div role="progressbar" aria-label={`${l.name}: to the next rank`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="mt-1 h-1 bg-surface-3">
             <div className="h-full bg-warn transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
         </div>
       </div>
       {/* What their profile did not say, shown once they started. @see RED_FLAGS */}
-      {flag && <p className={twMerge("text-[11px]", flag.bad ? "text-bad" : "text-good")}>{flag.name}: {flag.says}</p>}
-      <p className={twMerge("text-[11px]", where.ok ? "text-fg-muted" : "text-bad")}>
+      {flag && <p className={twMerge("text-[0.6875rem]", flag.bad ? "text-bad" : "text-good")}>{flag.name}: {flag.says}</p>}
+      <p className={twMerge("text-[0.6875rem]", where.ok ? "text-fg-muted" : "text-bad")}>
         {placing ? `Click a building where your ${KIND_PLURAL[l.role]} work.` : where.text}
       </p>
       {offer.length > 0 && !driving && (
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-widest text-warn">Rank {l.perks.length + 1}: pick one</span>
+          <span className="text-[0.625rem] uppercase tracking-widest text-warn">Rank {l.perks.length + 1}: pick one</span>
           <div className="grid grid-cols-3 gap-1">
             {offer.map((k) => (
               <Tile key={k} lit onClick={() => pickPerk(l.id, k)} className="flex flex-col items-start gap-0.5 px-1.5 py-1">
-                <span className="text-[11px] font-bold">{LEADER_PERKS[k].name}</span>
-                <span className="text-[10px] leading-snug text-fg-muted">{LEADER_PERKS[k].says}</span>
+                <span className="text-[0.6875rem] font-bold">{LEADER_PERKS[k].name}</span>
+                <span className="text-[0.625rem] leading-snug text-fg-muted">{LEADER_PERKS[k].says}</span>
               </Tile>
             ))}
           </div>
         </div>
       )}
       {l.perks.length > 0 && (
-        <p className="flex flex-wrap gap-1 text-[10px]">
+        <p className="flex flex-wrap gap-1 text-[0.625rem]">
           {l.perks.map((k) => <span key={k} title={LEADER_PERKS[k].says} className="border border-line-quiet px-1 py-px">{LEADER_PERKS[k].name}</span>)}
         </p>
       )}

@@ -320,7 +320,7 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
               <span className="flex-1" />
               {step && <span className="text-xs tabular-nums text-fg-muted">{step}</span>}
               {/* MORE ON IT, in the wiki: the tip stays up behind. @see WikiOverlay */}
-              {wiki && <Button size="sm" variant="quiet" onClick={() => openWiki(wiki)}><IconBook2 size={14} aria-hidden /> Wiki</Button>}
+              {wiki && <Button size="sm" variant="quiet" onClick={() => openWiki(wiki)}><IconBook2 size="0.875rem" aria-hidden /> Wiki</Button>}
               {doing
                 ? <Button size="sm" variant="quiet" onClick={onSkip}>Skip</Button>
                 : <Button ref={ok} size="sm" variant="primary" onClick={onNext}>{last ? "Got it" : "Next"} <Kbd>↵</Kbd></Button>}

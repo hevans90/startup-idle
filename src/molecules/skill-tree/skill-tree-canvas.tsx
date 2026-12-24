@@ -19,6 +19,7 @@ import { useSkillTreeUiStore } from "../../state/skill-tree-ui.store";
 import { useThemeStore } from "../../state/theme.store";
 import { tokenNumber, type Theme } from "../../ui/theme/tokens";
 import { isPhone } from "../../hooks/use-phone";
+import { uiScale } from "../../ui/scale";
 import { useResizeToWrapper } from "../../hooks/use-resize-to-wrapper";
 import { useDisableDOMZoom } from "../../utils/use-disable-dom-zoom";
 import { applyViewportControls } from "../../utils/viewport-controls";
@@ -79,7 +80,7 @@ const discTint = (cluster: string, theme: "light" | "dark") =>
     ? (CLUSTER_FILL_DARK[cluster] ?? PALETTE.dark.inner)
     : (CLUSTER_FILL_LIGHT[cluster] ?? PALETTE.light.inner);
 
-/** How wide the bonuses' panel is beside the tree, px: its `w-72`. @see SkillTreeBonuses */
+/** How wide the bonuses' panel is beside the tree, px at 100%: its `w-72`. @see SkillTreeBonuses */
 const BONUSES_WIDTH = 288;
 
 /**
@@ -424,7 +425,7 @@ const TreeViewport = memo(function TreeViewport({
     const phone = isPhone();
     // CLEAR OF THE BONUSES, open beside it: fitted to the width left of them. On a phone they are shut, and the
     // whole tree would be specks: closer in, on its root.
-    const width = sizeRef.current.width - (phone ? 0 : BONUSES_WIDTH);
+    const width = sizeRef.current.width - (phone ? 0 : BONUSES_WIDTH * uiScale());
     const b = treeBounds(SKILL_TREE);
     const cx = TREE_CAMERA.center?.x ?? (phone ? 0 : (b.minX + b.maxX) / 2);
     const cy = TREE_CAMERA.center?.y ?? (phone ? 0 : (b.minY + b.maxY) / 2);
@@ -432,7 +433,7 @@ const TreeViewport = memo(function TreeViewport({
     const fitScale = width / Math.max(treeW, width); // ≤ 1 — fit the whole tree
     const scale = TREE_CAMERA.initialScale ?? (phone ? Math.max(fitScale, TREE_CAMERA.phoneScale) : fitScale);
     vp.setZoom(scale, true);
-    vp.moveCenter(cx + (phone ? 0 : BONUSES_WIDTH / 2 / scale), cy);
+    vp.moveCenter(cx + (phone ? 0 : (BONUSES_WIDTH * uiScale()) / 2 / scale), cy);
     // A PRESS CHOOSES, and spends nothing: the node's card is opened, with its price and the button that buys it;
     // off every node, it is shut. A drag is no press. @see SkillTreeTooltip
     vp.on("clicked", ({ world, event: e }) => {

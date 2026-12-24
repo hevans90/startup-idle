@@ -30,7 +30,7 @@ export function DecisionCard({ option, at, armed, chosen, preferred, onPick, big
   /** Full size, for the chapter film. */
   big?: boolean;
 }) {
-  const sm = big ? "text-sm" : "text-[11px]";
+  const sm = big ? "text-sm" : "text-[0.6875rem]";
   const to = { autonomy: clamp(at.autonomy + (option.axis.autonomy ?? 0)), machine: clamp(at.machine + (option.axis.machine ?? 0)) };
   const rows = [...effectRows(option.effects), ...axisRows(at, to, aiBuildsHere())];
   // WHAT IT BINDS TO YOUR FOUNDER at the Ascension. @see game/imprints
@@ -43,7 +43,7 @@ export function DecisionCard({ option, at, armed, chosen, preferred, onPick, big
       <Frame kind="corners" tone="ai" assemble="always" illuminate lit={armed} className={big ? "h-full p-4" : "p-2"}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className={twMerge("font-bold", big && "font-display text-lg uppercase tracking-[0.08em]")}>{option.label}{preferred && <span className="ml-1 text-[10px] font-normal text-ai">(its choice)</span>}</p>
+            <p className={twMerge("font-bold", big && "font-display text-lg uppercase tracking-[0.08em]")}>{option.label}{preferred && <span className="ml-1 text-[0.625rem] font-normal text-ai">(its choice)</span>}</p>
             {option.cost && <p className={twMerge(sm, "text-warn")}>Cost: {option.cost}</p>}
           </div>
           <DispositionChart at={at} to={to} size={big ? 64 : 38} />

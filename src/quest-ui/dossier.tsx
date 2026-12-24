@@ -36,7 +36,7 @@ export type DossierProps = {
   bare?: boolean;
 };
 
-const TITLE = "text-[10px] font-bold uppercase tracking-widest text-ai";
+const TITLE = "text-[0.625rem] font-bold uppercase tracking-widest text-ai";
 
 const TONE = { good: "text-good", bad: "text-bad" };
 
@@ -53,7 +53,7 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
                 <li key={c.id} className="flex flex-1 items-center gap-1">
                   <button type="button" disabled={!done} onClick={() => setOpen(open === c.id ? null : c.id)} title={done || now ? c.title : "Still to come"}
                     className={twMerge(
-                      "h-5 w-5 shrink-0 rounded-full border-2 text-[10px] font-bold",
+                      "h-5 w-5 shrink-0 rounded-full border-2 text-[0.625rem] font-bold",
                       done ? "cursor-pointer border-ai bg-ai text-surface-0"
                         : now ? "animate-pulse border-ai text-ai"
                           : "border-line text-fg-faint",

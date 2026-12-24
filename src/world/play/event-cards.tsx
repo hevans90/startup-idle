@@ -53,7 +53,7 @@ export function EventCard({ e }: { e: GameEvent }) {
   const unanswered = (e.phase === "warning" || openStill) && !chosen && !driving
     ? e.choices.find((c) => c.id === defaultOf(EVENT_DEFS[e.kind], e, useMoneyStore.getState().money.toNumber())) : undefined;
   return (
-    <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("w-[min(24rem,calc(100vw-1rem))]", e.phase === "over" && "opacity-70")}
+    <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("map-card", e.phase === "over" && "opacity-70")}
       title={<span className="flex items-baseline justify-between gap-2"><span>{e.title}</span>
         <span className="flex items-baseline gap-1.5">
           {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - Date.now())}</span>}
@@ -71,13 +71,13 @@ export function EventCard({ e }: { e: GameEvent }) {
                 <Tile key={c.id} selected={e.chosen === c.id} disabled={!!not || driving} title={not}
                   onClick={() => { respond(e.id, c.id); answerOffer(e, c.id); }} className="flex flex-col items-start gap-0.5 px-2 py-1.5 pointer-coarse:min-h-11">
                   <span className="font-bold">{c.label}</span>
-                  <span className="text-[10px] text-fg-muted">{not ?? c.cost}</span>
+                  <span className="text-[0.625rem] text-fg-muted">{not ?? c.cost}</span>
                 </Tile>
               );
             })}
           </div>
         )}
-        <div className="flex items-center justify-between text-[10px] text-fg-muted">
+        <div className="flex items-center justify-between text-[0.625rem] text-fg-muted">
           <span title={driving && chosen ? chosen.cost : undefined}>{answerLine(e) ?? (unanswered ? `If unanswered: ${unanswered.label.toLowerCase()}` : "")}</span>
           <span className="flex gap-1">
             <Button size="sm" variant="secondary" onClick={() => showMe(e.where)}>Show me</Button>

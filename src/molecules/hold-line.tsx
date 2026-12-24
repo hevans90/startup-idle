@@ -38,6 +38,7 @@ import { isCalm } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
 import { IT_RED } from "./it-eye";
 import { SealRow } from "./seal-glyph";
+import { uiScale } from "../ui/scale";
 
 /** From the end to what follows, ms. */
 const END_MS = 1800;
@@ -225,7 +226,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
     let dead = false, ready = false, raf = 0, last = performance.now(), shown = "";
     const size = () => {
       const room = Math.max(200, window.innerHeight * 0.62) - GAP * (F.lanes - 1);
-      const c = Math.max(CELL.least, Math.min(CELL.most, Math.floor((el.clientWidth - LINE_W) / COLS), Math.floor(room / F.lanes)));
+      const c = Math.max(CELL.least, Math.min(CELL.most * uiScale(), Math.floor((el.clientWidth - LINE_W) / COLS), Math.floor(room / F.lanes)));
       geo.current = { c, w: LINE_W + c * COLS, h: F.lanes * c + (F.lanes - 1) * GAP };
       el.style.height = `${geo.current.h}px`;
       if (ready) app.renderer.resize(geo.current.w, geo.current.h);
@@ -340,7 +341,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
   const lostSays = "It got through";
   const ended = phase === "won" || phase === "lost";
   const billed = F.budget != null;
-  const icons: Record<UnitKind, ReactNode> = { sentry: <IconViewfinder size={18} />, wall: <IconShieldLock size={18} style={{ color: WALL }} />, purge: <IconBolt size={18} style={{ color: WALL }} /> };
+  const icons: Record<UnitKind, ReactNode> = { sentry: <IconViewfinder size="1.125rem" />, wall: <IconShieldLock size="1.125rem" style={{ color: WALL }} />, purge: <IconBolt size="1.125rem" style={{ color: WALL }} /> };
 
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={heading} data-film="shutdown" data-hint={seal ? "seal-fight" : "shutdown"} data-fight={seal?.n}
@@ -356,18 +357,18 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
         {/* THE CLOCK: what is left to hold for. */}
         <div className="flex w-full max-w-5xl items-end justify-between gap-4">
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>{seal ? `Seal ${String(seal.n).padStart(2, "0")} · ${seal.name}` : "Shutdown"}</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.3em]" style={{ color: ITS }}>{seal ? `Seal ${String(seal.n).padStart(2, "0")} · ${seal.name}` : "Shutdown"}</span>
             <h1 data-text={heading} className="asc-chroma font-display text-2xl uppercase tracking-[0.1em] md:text-4xl" style={{ color: `color-mix(in oklab, ${ITS} 55%, #fff)` }}>{heading}</h1>
             {/* WHAT LEAVING COSTS, before it is left. @see fightLeft */}
-            <span data-fight-left className={twMerge("text-[11px]", again ? "text-bad" : "text-fg-muted")}>{again ? "Restarts left 0 · leave the page: lost" : "Restarts left 1 · leave the page: starts over"}</span>
+            <span data-fight-left className={twMerge("text-[0.6875rem]", again ? "text-bad" : "text-fg-muted")}>{again ? "Restarts left 0 · leave the page: lost" : "Restarts left 1 · leave the page: starts over"}</span>
           </div>
           <div className="flex flex-col items-end">
-            <span className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">{!begun.current ? "Place one to begin" : s.t < GRACE_S ? "Set your lanes" : "Hold for"}</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.3em] text-fg-muted">{!begun.current ? "Place one to begin" : s.t < GRACE_S ? "Set your lanes" : "Hold for"}</span>
             <span className="flex items-center gap-3">
               <button type="button" data-fight-pause aria-pressed={paused} disabled={phase !== "play"} title={paused ? "Take it up again" : "Pause the fight, and the game"}
                 onClick={(e) => { setPaused((on) => !on); if (e.detail > 0) box.current?.focus({ preventScroll: true }); }}
                 className="flex cursor-pointer items-center gap-2 border border-white/20 px-2 py-1.5 text-xs text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">
-                <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted max-md:hidden">P</kbd>
+                <kbd className="w-5 border border-white/30 text-center text-[0.6875rem] text-fg-muted max-md:hidden">P</kbd>
                 {paused ? "Resume" : "Pause"}
               </button>
               <span className="font-display text-4xl tabular-nums md:text-5xl" style={{ color: urgent ? "#7ee2a8" : "#fff" }}>
@@ -383,7 +384,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
         <div className="flex w-full max-w-5xl flex-col items-stretch gap-2 md:flex-row md:items-start md:gap-5">
           {/* THE BOARD: the line on the left, it on the right. */}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex justify-between text-[10px] uppercase tracking-[0.3em]">
+            <div className="flex justify-between text-[0.625rem] uppercase tracking-[0.3em]">
               <span className="text-white">The line</span>
               <span style={{ color: ITS }}>{seal ? "It" : "The AI"} »</span>
             </div>
@@ -403,10 +404,10 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
               )}
             </div>
             {/* WHAT COMES, by its shape; and the keys that place. */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.6875rem] text-fg-muted">
               {COMES.map((x) => (
                 <span key={x.name} className="flex items-center gap-1.5">
-                  <svg aria-hidden width="18" height="14" viewBox="0 0 18 14" fill={ITS}>{x.glyph}</svg>
+                  <svg aria-hidden width="1.125rem" height="0.875rem" viewBox="0 0 18 14" fill={ITS}>{x.glyph}</svg>
                   <span><b className="font-normal text-white">{x.name}</b>{x.is && ` · ${x.is}`}</span>
                 </span>
               ))}
@@ -421,14 +422,14 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
           <div className="flex w-full flex-col gap-2 border border-white/15 bg-black/50 p-2 md:max-w-xs md:gap-4 md:p-4">
             {seal && (
               <section data-fight-rule className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: ITS }}>
-                <h2 className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>This seal</h2>
+                <h2 className="text-[0.625rem] uppercase tracking-[0.3em]" style={{ color: ITS }}>This seal</h2>
                 <span className="text-sm leading-snug text-white">{F.rule}</span>
                 <SealRow broken={reseal ? STAGES : seal.n - 1} size={9} gap={2} className="mt-1" />
               </section>
             )}
             <Pips label="The line" of={F.integrity} left={s.integrity} colour="#fff" title="Hits the line can still take. A packet that reaches the line is a hit." />
             <section className="flex items-baseline justify-between max-md:-order-2" title={billed ? "Charge pays for sentries and purges. It is all here; no more comes." : "Charge pays for sentries and purges. It comes in steadily."}>
-              <h2 className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">Charge{billed && " · billed"}</h2>
+              <h2 className="text-[0.625rem] uppercase tracking-[0.3em] text-fg-muted">Charge{billed && " · billed"}</h2>
               <b data-charge className="font-display text-2xl tabular-nums text-white">{Math.floor(s.charge)}</b>
             </section>
             <div className="grid grid-cols-3 gap-1.5 max-md:-order-1 md:grid-cols-1" role="radiogroup" aria-label="What a click places">
@@ -439,11 +440,11 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
                     // (Picked with the pointer, the keys go back to the board: Enter and Space place, and do not press this again.)
                     onClick={(e) => { setPick(t.kind); if (e.detail > 0) box.current?.focus({ preventScroll: true }); }}
                     className={twMerge("flex cursor-pointer items-center gap-x-2 border px-2 py-1.5 text-left hover:bg-white/10 max-md:flex-wrap max-md:justify-center", picked ? "border-white bg-white/10" : "border-white/20", none && "opacity-45")}>
-                    <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted max-md:hidden">{t.key}</kbd>
+                    <kbd className="w-5 border border-white/30 text-center text-[0.6875rem] text-fg-muted max-md:hidden">{t.key}</kbd>
                     {icons[t.kind]}
                     <span className="flex min-w-0 flex-col text-sm text-white max-md:order-1 max-md:w-full max-md:text-center md:flex-1">
-                      <span className="flex items-center gap-2 max-md:justify-center">{t.name}{t.kind === "wall" && <kbd title="A right-click places one, whatever is picked" className="border border-white/30 px-1 text-[10px] text-fg-muted max-md:hidden">RMB</kbd>}</span>
-                      <span className="text-[10px] leading-tight text-fg-muted">{t.does}</span>
+                      <span className="flex items-center gap-2 max-md:justify-center">{t.name}{t.kind === "wall" && <kbd title="A right-click places one, whatever is picked" className="border border-white/30 px-1 text-[0.625rem] text-fg-muted max-md:hidden">RMB</kbd>}</span>
+                      <span className="text-[0.625rem] leading-tight text-fg-muted">{t.does}</span>
                     </span>
                     <b className="font-display text-sm tabular-nums" style={{ color: t.kind === "wall" ? WALL : "#fff" }}>{t.kind === "wall" ? `×${s.firewalls}` : COST[t.kind]}</b>
                   </button>
@@ -451,7 +452,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
               })}
             </div>
             <section className="flex items-baseline justify-between">
-              <h2 className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">Stopped</h2>
+              <h2 className="text-[0.625rem] uppercase tracking-[0.3em] text-fg-muted">Stopped</h2>
               <b data-stopped className="font-display text-lg tabular-nums text-white">{s.stopped}</b>
             </section>
           </div>
@@ -480,7 +481,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
 function Pips({ label, of, left, colour, title }: { label: string; of: number; left: number; colour: string; title: string }) {
   return (
     <section className="flex items-center justify-between gap-3" title={title}>
-      <h2 className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">{label}</h2>
+      <h2 className="text-[0.625rem] uppercase tracking-[0.3em] text-fg-muted">{label}</h2>
       <span className="flex gap-1" role="img" aria-label={`${left} of ${of}`}>
         {Array.from({ length: Math.max(of, left) }, (_, k) => <span key={k} className="h-3 w-5" style={{ background: k < left ? colour : "rgba(255,255,255,0.12)" }} />)}
       </span>
@@ -505,19 +506,19 @@ function FireSaleScreen({ sale, left, onContinue }: { sale: FireSale; /** Lost b
     <div role="alertdialog" aria-label="It has sold the company" data-hint="fire-sale" className="asc-rise absolute inset-0 flex overflow-y-auto bg-black/95 p-4">
       <div className="m-auto flex w-full max-w-xl flex-col gap-5 border border-white/15 p-6" style={{ background: "color-mix(in oklab, var(--ui-ai-glow) 8%, #05010c)" }}>
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown failed{left && " · left twice"}{sale.founder && ` · ${sale.founder}`}</span>
+          <span className="text-[0.625rem] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown failed{left && " · left twice"}{sale.founder && ` · ${sale.founder}`}</span>
           <h2 data-text="It has sold the company" className="asc-chroma font-display text-3xl uppercase tracking-[0.08em] text-white md:text-4xl">It has sold the company</h2>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
           {rows.map((r) => (
             <div key={r.label} className="flex flex-col">
-              <dt className="text-[10px] uppercase tracking-widest text-fg-muted">{r.label}</dt>
+              <dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{r.label}</dt>
               <dd className={twMerge("font-display text-xl tabular-nums", r.bad ? "text-bad" : "text-white")}>{r.value}</dd>
             </div>
           ))}
         </dl>
         <div className="flex flex-col gap-1 border-t border-white/10 pt-4">
-          <span className="text-[10px] uppercase tracking-widest text-fg-muted">Next company</span>
+          <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Next company</span>
           <b className="font-display text-lg" style={{ color: AI }}>{NATURES.rogue.name}</b>
           <span className="text-sm text-bad">{NATURES.rogue.costs(3)}</span>
         </div>

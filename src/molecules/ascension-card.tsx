@@ -163,18 +163,18 @@ export function AscensionCard() {
         </div>
         <div className="asc-rise mt-5 flex flex-wrap items-stretch justify-center gap-3" style={rise(3)}>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
             <span className="font-display text-2xl">{talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" /></span>
             {/* (What the deck's cards have earned on them, if anything. @see deckWeights) */}
-            {deckWeights() > 1.004 && <span className="text-[10px] tabular-nums opacity-70">Culture {times(deckWeights())}</span>}
+            {deckWeights() > 1.004 && <span className="text-[0.625rem] tabular-nums opacity-70">Culture {times(deckWeights())}</span>}
           </Chamfer>
           {/* AND ITS EQUITY, what selling it now would pay. @see ascensionEquity */}
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Equity</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Equity</span>
             <span className="font-display text-2xl"><CountUp to={ascensionEquity()} format={(v) => `+${formatCurrency(Math.round(v), { showDollarSign: false })}`} role="good" /></span>
           </Chamfer>
           <Chamfer>
-            <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Likely trait</span>
+            <span className="text-[0.625rem] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Likely trait</span>
             <span className="font-display text-2xl"><span className="asc-chroma">{likely.trait.name}</span> <span className="text-base opacity-70">{Math.round(likely.odds * 100)}%</span></span>
           </Chamfer>
         </div>
@@ -194,7 +194,7 @@ export function AscensionCard() {
           {/* A RISK: its own look, and a warning on hover. @see HoldLine, failShutdown */}
           <Tooltip content={
             <div className="flex max-w-80 flex-col gap-1.5 border-l-2 pl-2 text-xs" style={{ borderColor: RISK }}>
-              <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size={14} /> Risk</b>
+              <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size="0.875rem" /> Risk</b>
               {/* (The same figures a fight for a seal is offered with. @see fightFigures) */}
               <PopGroup label="A line defence">
                 {fightFigures(SHUTDOWN).map((f) => <PopRow key={f.label} label={f.label} value={f.value} />)}
@@ -269,7 +269,7 @@ export const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HT
           {/* Hazard stripes, brighter under the pointer. */}
           <span aria-hidden className="absolute inset-0 opacity-25 transition-opacity group-hover:opacity-60"
             style={{ background: `repeating-linear-gradient(135deg, ${RISK} 0 6px, transparent 6px 14px)` }} />
-          <IconAlertTriangle aria-hidden size={16} className={twMerge("relative", armed ? "asc-blink" : "asc-blink-hover")} style={{ color: armed ? "#fff" : RISK }} />
+          <IconAlertTriangle aria-hidden size="1rem" className={twMerge("relative", armed ? "asc-blink" : "asc-blink-hover")} style={{ color: armed ? "#fff" : RISK }} />
           <span className="relative font-bold">{armed ? "Press again" : children}</span>
         </span>
       </button>

@@ -146,7 +146,7 @@ function Project({ id }: { id: ProjectId }) {
   if (!p.ready(owned, unlocked)) {
     return (
       <div className="flex items-center gap-2">
-        <span className="w-14 shrink-0 text-[10px] uppercase tracking-widest text-fg-faint">Needs</span>
+        <span className="w-14 shrink-0 text-[0.625rem] uppercase tracking-widest text-fg-faint">Needs</span>
         <GateChips project={p} className="min-w-0 flex-1" />
       </div>
     );
@@ -191,8 +191,8 @@ function Agents() {
             <span className="flex flex-col items-end leading-tight">
               <span className="text-innovation">{fmt(cost)} innovation</span>
               {blocked
-                ? <span className="text-[10px] text-warn">{why[blocked]}</span>
-                : <span className={twMerge("text-[10px]", trade.net >= 1 ? "text-good" : "text-bad")}>{pct(trade.net)} income, after its price</span>}
+                ? <span className="text-[0.625rem] text-warn">{why[blocked]}</span>
+                : <span className={twMerge("text-[0.625rem]", trade.net >= 1 ? "text-good" : "text-bad")}>{pct(trade.net)} income, after its price</span>}
             </span>
           </span>
         </Button>

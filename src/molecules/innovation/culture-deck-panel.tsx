@@ -31,7 +31,7 @@ export function CultureDeckPanel() {
   return (
     <Panel title="Culture deck" hint="culture"
       help="Manager tiers are points: spend them on slots or on a card's next rank. Each track deals its own cards. Swapping cards is free; morale drifts."
-      controls={<span className="whitespace-nowrap text-[10px] uppercase tracking-widest text-fg-muted">{points} {points === 1 ? "point" : "points"}</span>}>
+      controls={<span className="whitespace-nowrap text-[0.625rem] uppercase tracking-widest text-fg-muted">{points} {points === 1 ? "point" : "points"}</span>}>
       {open && <CultureBoard offerFirst={open === "offer"} onClose={() => setOpen(null)} />}
       <div className="flex flex-col gap-4">
         {offers > 0 && !driving && (
@@ -44,11 +44,11 @@ export function CultureDeckPanel() {
         <button type="button" disabled={driving} onClick={() => setOpen("deck")} className="group flex cursor-pointer flex-col gap-1 text-left disabled:cursor-default">
           <span className="flex items-baseline justify-between text-xs">
             <span className="font-display uppercase tracking-wider">In force · {deck.slotted.length}/{deck.slots}</span>
-            <span className="text-[10px] uppercase tracking-widest text-fg-muted group-hover:text-fg">Open deck ›</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted group-hover:text-fg">Open deck ›</span>
           </span>
           {/* And Pivot Weekly's guest, after them. @see pivot */}
           {[...Array.from({ length: deck.slots }, (_, k) => deck.slotted[k]), ...inForce(deck).filter((id) => !deck.slotted.includes(id))].map((id: CardId | undefined, k) => {
-            if (!id) return <span key={`e${k}`} className="border border-dashed border-line-quiet px-2 py-1 text-[10px] uppercase tracking-wider text-fg-muted">Empty slot</span>;
+            if (!id) return <span key={`e${k}`} className="border border-dashed border-line-quiet px-2 py-1 text-[0.625rem] uppercase tracking-wider text-fg-muted">Empty slot</span>;
             const c = card(id), rank = deck.ranks[id]!, guest = k >= deck.slots;
             return (
               <span key={id} style={toneVar(TAG_TONE[c.tag])} className="flex items-center gap-2 border border-l-2 border-line-quiet border-l-tone px-2 py-1 group-hover:border-line-strong group-hover:border-l-tone">

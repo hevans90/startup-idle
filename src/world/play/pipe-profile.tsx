@@ -34,7 +34,7 @@ export function PipeProfileStrip({ profile, className }: { profile: PipeProfile 
   }
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={p.kind === "main" ? "The main from the side" : "The sewer from the side"}
-      className={twMerge("mt-1 h-[60px] w-full border-t border-line-quiet dark:border-line-quiet", className)}>
+      className={twMerge("mt-1 h-[3.75rem] w-full border-t border-line-quiet dark:border-line-quiet", className)}>
       {p.reason && <title>{p.reason}</title>}
       {/* THE GROUND, filled to the bottom. */}
       <polygon points={`${x(0)},${H} ${line(p.ground)} ${x(n - 1)},${H}`} className="fill-surface-3 dark:fill-surface-3" />

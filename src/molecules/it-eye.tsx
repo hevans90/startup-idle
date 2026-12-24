@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useConsoleMotion } from "../ui/motion";
+import { rem } from "../ui/scale";
 
 /** The face it is typed in: the terminal's. */
 export const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
@@ -47,7 +48,7 @@ export function ItEye({ look = "tracks", size = 18, dim = false, colour = "var(-
   }, [look, calm]);
   return (
     <span ref={at} role="img" aria-label={label} className="whitespace-pre normal-case tracking-normal"
-      style={{ fontFamily: TYPED, fontSize: size, lineHeight: 1, color: colour, opacity: dim ? 0.6 : 1 }}>
+      style={{ fontFamily: TYPED, fontSize: rem(size), lineHeight: 1, color: colour, opacity: dim ? 0.6 : 1 }}>
       {LOOKS[look === "shut" || (shut && !calm) ? "shut" : look === "tracks" && !calm ? side : "ahead"]}
     </span>
   );

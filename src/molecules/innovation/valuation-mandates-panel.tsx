@@ -32,9 +32,9 @@ export const ValuationMandatesPanel = () => {
               className="flex flex-col gap-1 p-2.5">
               <span className="flex items-baseline justify-between gap-2">
                 <b className="text-xs">{m.name}</b>
-                <span className="text-[10px] uppercase tracking-widest text-fg-faint">Lv {level}</span>
+                <span className="text-[0.625rem] uppercase tracking-widest text-fg-faint">Lv {level}</span>
               </span>
-              <span className="text-[11px] leading-snug text-fg-muted">{m.description}</span>
+              <span className="text-[0.6875rem] leading-snug text-fg-muted">{m.description}</span>
               <span className="mt-auto pt-1 text-xs tabular-nums text-valuation">
                 {formatCurrency(getMandateCost(m.id), { showDollarSign: false })} valuation
               </span>

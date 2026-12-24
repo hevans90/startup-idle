@@ -33,6 +33,9 @@ type GlobalSettingsStore = {
   /** How much the console moves: in full, or calm — frames simply there, text whole, nothing behind. @see ui/motion */
   motion: "full" | "calm";
   setMotion: (motion: "full" | "calm") => void;
+  /** How large the interface is drawn, 1 as it was made; held to what the window has room for. @see ui/scale */
+  uiScale: number;
+  setUiScale: (scale: number) => void;
   /** Whether the frame rate shows in the bottom right; `?fps` shows it too. @see FpsCounter */
   showFps: boolean;
   setShowFps: (on: boolean) => void;
@@ -61,6 +64,8 @@ export const useGlobalSettingsStore = create<GlobalSettingsStore>()(
       setSound: (s) => set(s),
       motion: "full",
       setMotion: (motion) => set({ motion }),
+      uiScale: 1,
+      setUiScale: (uiScale) => set({ uiScale }),
       showFps: false,
       setShowFps: (showFps) => set({ showFps }),
     }),

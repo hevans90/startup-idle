@@ -23,7 +23,7 @@ export const AchievementsTab = () => {
         : <Panel title="Vape shop" tone="juice"><Locked needs="Hire 100 vibe coders to open the shop" /></Panel>}
 
       {/* THE ACHIEVEMENTS: earned, in good's colour; to come, dashed; hidden ones a "???". */}
-      <Panel title="Achievements" hint="achievements" controls={<span className="text-[11px] tabular-nums text-fg-muted">{unlockedCount} / {ACHIEVEMENT_CATALOG.length}</span>}>
+      <Panel title="Achievements" hint="achievements" controls={<span className="text-[0.6875rem] tabular-nums text-fg-muted">{unlockedCount} / {ACHIEVEMENT_CATALOG.length}</span>}>
         <AchievementGrid list={ACHIEVEMENT_CATALOG} unlocked={unlockedSet} />
       </Panel>
     </div>

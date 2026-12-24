@@ -230,7 +230,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-px" style={edge1(own.top)} />
         <div aria-hidden className="absolute inset-x-0 bottom-1 h-px opacity-40" style={edge1(own.top)} />
         {/* The AI's code running past, two lines, opposite ways; the seals beside them. */}
-        <div aria-hidden className="absolute inset-y-0 left-6 right-[55%] hidden flex-col justify-center gap-1 sm:flex overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
+        <div aria-hidden className="absolute inset-y-0 left-6 right-[55%] hidden flex-col justify-center gap-1 sm:flex overflow-hidden font-mono text-[0.625rem] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
           {/* (Fainter as it becomes Its: the seals say whose it is, and nothing else here does. @see owns) */}
           <CodeLine groups={code[0]} className={own.code ? "asc-code opacity-30" : "asc-code opacity-70"} />
           <CodeLine groups={code[1]} className={own.code2 ? "asc-code-back opacity-15" : "asc-code-back opacity-40"} />

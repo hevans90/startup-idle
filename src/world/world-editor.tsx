@@ -44,7 +44,7 @@ export function WorldEditor() {
     <div className="relative flex h-screen w-screen overflow-hidden bg-surface-0 text-fg">
       {/* canvas — min-width so the flex child can never collapse to zero,
           which is the failure mode that makes v1's map-harness look broken */}
-      <div ref={setRef} className="relative min-h-0 min-w-[420px] flex-1">
+      <div ref={setRef} className="relative min-h-0 min-w-[26.25rem] flex-1">
         <WorldCanvas wrapperRef={wrapperRef} size={size} />
         {/* Off until asked for: they stand over the map being looked at. @see Overlays.labels */}
         {overlays.labels && <BuildingLabels />}

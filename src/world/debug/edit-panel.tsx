@@ -22,7 +22,7 @@ const OFF = "border-line bg-surface-1 text-fg-muted hover:bg-surface-2 hover:tex
 export function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-4">
-      <h3 className="mb-1.5 flex items-baseline justify-between text-[10px] tracking-widest text-fg-faint uppercase">
+      <h3 className="mb-1.5 flex items-baseline justify-between text-[0.625rem] tracking-widest text-fg-faint uppercase">
         <span>{title}</span>
         {note !== undefined && <span className="font-mono tracking-normal text-fg-muted normal-case">{note}</span>}
       </h3>

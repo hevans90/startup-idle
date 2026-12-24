@@ -72,7 +72,7 @@ export function JobHand({ job, className }: { job: JobView; className?: string }
 
 /** Small capitals over a part of the view. */
 const Head = ({ children }: { children: string }) => (
-  <h3 className="flex items-center gap-2 text-[10px] uppercase tracking-[0.25em] text-fg-faint">
+  <h3 className="flex items-center gap-2 text-[0.625rem] uppercase tracking-[0.25em] text-fg-faint">
     <span aria-hidden className="h-2.5 w-0.5 bg-ai" />{children}
   </h3>
 );
@@ -91,7 +91,7 @@ function Meter() {
   const value = useAiSingularityStore((s) => s.value);
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-2 text-[11px]">
+      <div className="flex items-baseline justify-between gap-2 text-[0.6875rem]">
         <span className="font-display uppercase tracking-[0.2em] text-ai">{stageOf(value).name}</span>
         <span className="tabular-nums text-fg-muted">
           <Num role="ai">{value.toFixed(1)}%</Num>
@@ -125,18 +125,18 @@ function Now() {
       <Where at={now?.at} title={now?.why} className="min-w-0">
         <Text key={`${job}|${title}`} text={title} mode="decipher" as="p" className={twMerge("font-display text-lg leading-tight", NOW_TONE[kind])} />
       </Where>
-      {now?.why && <p className="truncate text-[11px] text-fg-muted" title={now.why}>{now.why}</p>}
+      {now?.why && <p className="truncate text-[0.6875rem] text-fg-muted" title={now.why}>{now.why}</p>}
       {saved !== null && (
         <div className="flex flex-col gap-1">
           <div className="h-1.5 bg-surface-2"><div className="h-full bg-warn transition-[width] duration-500" style={{ width: `${saved * 100}%` }} /></div>
-          <p className="flex justify-between text-[11px] tabular-nums text-warn">
+          <p className="flex justify-between text-[0.6875rem] tabular-nums text-warn">
             <span>{price(now!.short, now!.costs)} short</span><span>{clock(now!.seconds)}</span>
           </p>
         </div>
       )}
-      {now?.on && <p className={twMerge("truncate text-[11px]", STATE_TONE[now.state])} title={now.on}>{now.state === "blocked" ? "Can't: " : "After: "}{now.on}</p>}
-      {kind === "stuck" && <p className="text-[11px] text-bad">{says}</p>}
-      {cost && saved === null && <p className="text-[11px] tabular-nums text-fg-muted">{cost}</p>}
+      {now?.on && <p className={twMerge("truncate text-[0.6875rem]", STATE_TONE[now.state])} title={now.on}>{now.state === "blocked" ? "Can't: " : "After: "}{now.on}</p>}
+      {kind === "stuck" && <p className="text-[0.6875rem] text-bad">{says}</p>}
+      {cost && saved === null && <p className="text-[0.6875rem] tabular-nums text-fg-muted">{cost}</p>}
     </div>
   );
 }
@@ -154,7 +154,7 @@ function Next() {
           <li key={j.id} className="group flex items-center gap-2 py-1 text-xs">
             <span className="flex min-w-0 flex-col">
               <Where at={j.at} title={j.why} className="min-w-0 truncate">{j.says}</Where>
-              <span className={twMerge("truncate text-[11px] tabular-nums", STATE_TONE[j.state])}>{j.shown}</span>
+              <span className={twMerge("truncate text-[0.6875rem] tabular-nums", STATE_TONE[j.state])}>{j.shown}</span>
             </span>
             <JobHand job={j} className="ml-auto hidden group-hover:flex group-focus-within:flex" />
           </li>
@@ -176,7 +176,7 @@ function JustDid() {
         {did.map((l, k) => (
           <li key={`${l.at}:${l.says}`} className="ui-fade-in flex items-baseline gap-2 text-xs" style={{ opacity: 1 - k * 0.15 }}>
             <Where at={l.where} title={l.text} className="min-w-0 truncate">{l.says}</Where>
-            {price(l.cost, l.costs) && <span className="ml-auto shrink-0 text-[11px] tabular-nums text-fg-muted">{price(l.cost, l.costs)}</span>}
+            {price(l.cost, l.costs) && <span className="ml-auto shrink-0 text-[0.6875rem] tabular-nums text-fg-muted">{price(l.cost, l.costs)}</span>}
           </li>
         ))}
       </ul>
@@ -199,9 +199,9 @@ function Controls() {
       <div className="flex items-center gap-1">
         <Segmented label="The AI's goal" value={goal} onChange={(v) => steer({ aiGoal: v })} options={GOALS.map((g) => ({ ...g }))} />
         <IconButton label={paused ? "Resume" : "Pause"} aria-pressed={paused} onClick={() => act({ pause: !paused })} className="ml-auto">
-          {paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+          {paused ? <IconPlayerPlayFilled size="0.875rem" /> : <IconPlayerPauseFilled size="0.875rem" />}
         </IconButton>
-        <IconButton label="Reserve" aria-expanded={more} onClick={() => setMore(!more)}><IconSettings size={14} /></IconButton>
+        <IconButton label="Reserve" aria-expanded={more} onClick={() => setMore(!more)}><IconSettings size="0.875rem" /></IconButton>
       </div>
       {more && (
         <div className="flex items-center justify-between gap-2 text-xs" title="Income it keeps back and will not spend">

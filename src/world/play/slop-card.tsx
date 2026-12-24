@@ -64,7 +64,7 @@ export const SlopCard = memo(function SlopCard() {
             <span className="block h-full bg-warn" style={{ width: `${(filling / rows.length) * 100}%` }} />
             <span className="block h-full bg-good" style={{ width: `${(sewered / rows.length) * 100}%` }} />
           </span>
-          <span className="flex justify-between tabular-nums text-fg-muted">
+          <span className="flex flex-wrap justify-between gap-x-1 tabular-nums text-fg-muted">
             <span className={spilling ? "text-bad" : ""}>{spilling} spilling</span>
             <span>{filling} filling</span>
             <span className={sewered ? "text-good" : ""}>{sewered} sewered</span>
@@ -86,4 +86,4 @@ export const SlopCard = memo(function SlopCard() {
     </div>
   );
 });
-const SMALL = "w-56 border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-[11px] text-fg";
+const SMALL = "w-56 border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-[0.6875rem] text-fg";

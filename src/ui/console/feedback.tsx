@@ -55,9 +55,9 @@ export function Stat({ label, value, role, sub, title, className }: {
 }) {
   return (
     <div title={title} className={twMerge("flex min-w-0 flex-col gap-1 px-3 py-2", className)}>
-      <span className="truncate text-[10px] uppercase tracking-[0.18em] text-fg-faint">{label}</span>
+      <span className="truncate text-[0.625rem] uppercase tracking-[0.18em] text-fg-faint max-lg:tracking-tight">{label}</span>
       <Num role={role} className="truncate font-display text-base leading-none">{value}</Num>
-      {sub && <span className="truncate text-[11px] text-fg-muted">{sub}</span>}
+      {sub && <span className="truncate text-[0.6875rem] text-fg-muted">{sub}</span>}
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function Meter({ value, tone = "console", label, detail, ticks, under, cl
 /** A count, or a state, in a small pill. */
 export function Badge({ children, tone = "console" }: { children: ReactNode; tone?: Tone }) {
   return (
-    <span className="inline-flex min-w-4 shrink-0 items-center justify-center whitespace-nowrap px-1 text-[10px] font-bold leading-4 tabular-nums"
+    <span className="inline-flex min-w-4 shrink-0 items-center justify-center whitespace-nowrap px-1 text-[0.625rem] font-bold leading-4 tabular-nums"
       style={{ color: color(tone), background: tone === "console" ? "var(--ui-accent-soft)" : `var(--ui-${tone}-soft)` }}>{children}</span>
   );
 }
@@ -110,14 +110,14 @@ export function Badge({ children, tone = "console" }: { children: ReactNode; ton
 /** A modifier, a gate, a tag: its words on a tint of its tone. */
 export function Chip({ children, tone = "console", title }: { children: ReactNode; tone?: Tone; title?: string }) {
   return (
-    <span title={title} className="inline-flex items-center gap-1 border px-1.5 text-[11px] leading-5"
+    <span title={title} className="inline-flex items-center gap-1 border px-1.5 text-[0.6875rem] leading-5"
       style={{ color: color(tone), borderColor: tone === "console" ? "var(--ui-console)" : `var(--ui-${tone}-line)`, background: tone === "console" ? "var(--ui-accent-soft)" : `var(--ui-${tone}-soft)` }}>{children}</span>
   );
 }
 
 /** A key on the keyboard. */
 export const Kbd = ({ children }: { children: ReactNode }) => (
-  <kbd className="border border-line bg-surface-2 px-1 font-space-mono text-[10px] leading-4 text-fg-muted">{children}</kbd>
+  <kbd className="border border-line bg-surface-2 px-1 font-space-mono text-[0.625rem] leading-4 text-fg-muted">{children}</kbd>
 );
 
 /**
@@ -169,7 +169,7 @@ export function Locked({ needs, onShow, children, className }: { needs: ReactNod
     <div className={twMerge("flex flex-col gap-1.5 border border-dashed border-line bg-surface-1/60 p-2.5 text-fg", className)}>
       {children && <div aria-hidden className="pointer-events-none select-none opacity-30">{children}</div>}
       <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="flex items-center gap-2 text-fg-muted"><IconLock size={14} aria-hidden className="shrink-0" />{needs}</span>
+        <span className="flex items-center gap-2 text-fg-muted"><IconLock size="0.875rem" aria-hidden className="shrink-0" />{needs}</span>
         {onShow && <Button size="sm" variant="secondary" onClick={onShow} className="shrink-0 whitespace-nowrap">Show me</Button>}
       </div>
     </div>

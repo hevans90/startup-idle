@@ -23,6 +23,7 @@ import {
 import * as React from "react";
 import { useAnyPopoverStore } from "../state/modifier-popover.store";
 import { escapeShuts } from "./popover-escape";
+import { uiScale, useUiScale } from "./scale";
 
 /** Clear of the window's edge by this much, px; and never held shorter than the least, however little room there is. */
 const EDGE = 5;
@@ -41,6 +42,11 @@ interface PopoverOptions {
    * hover-only popover never opens on a phone.
    */
   openOnClick?: boolean;
+  /**
+   * Keep the size and the place it opened with, whatever becomes of the interface's scale: for the settings, whose
+   * slider would otherwise run from under the pointer. A window made another size places it anew. @see ScaleField
+   */
+  still?: boolean;
 }
 
 function usePopover({
@@ -52,6 +58,7 @@ function usePopover({
   openOnHover = false,
   persistOnHoverContent = false, // stay open while hovering content
   openOnClick = false,
+  still = false,
 }: PopoverOptions = {}) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(initialOpen);
   const [labelId, setLabelId] = React.useState<string | undefined>();
@@ -66,6 +73,9 @@ function usePopover({
 
   const floatingParentIdFromTree = useFloatingParentNodeId();
 
+  // THE SCALE IT IS HELD AT while it is up, if it is. @see PopoverOptions.still
+  const heldAt = React.useRef<number | null>(null);
+
   const inheritedParentId = React.useContext(FloatingNodeContext);
   const parentId = inheritedParentId ?? floatingParentIdFromTree;
 
@@ -79,7 +89,8 @@ function usePopover({
       byPointer.current = now && reason === "hover";
       setOpen(now);
     },
-    whileElementsMounted: autoUpdate,
+    // (One that is still is placed as it opens, and not looked at again: a pixel more or less would flip it to another side.)
+    whileElementsMounted: still ? undefined : autoUpdate,
     middleware: [
       offset(floatOffset),
       flip({
@@ -98,6 +109,25 @@ function usePopover({
   });
 
   const context = data.context;
+
+  const { refs, update } = data;
+  React.useLayoutEffect(() => {
+    if (!still || !open) return;
+    const by = refs.domReference.current;
+    if (!by) return;
+    let at = by.getBoundingClientRect(), frame = 0;
+    heldAt.current = uiScale();
+    refs.setPositionReference({ getBoundingClientRect: () => at });
+    // (The window's own resize, not the one a new scale is told by. @see installScale)
+    const resized = (e: Event) => {
+      if (!e.isTrusted) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { at = by.getBoundingClientRect(); heldAt.current = uiScale(); rescaled(); update(); });
+    };
+    window.addEventListener("resize", resized);
+    return () => { window.removeEventListener("resize", resized); cancelAnimationFrame(frame); heldAt.current = null; refs.setPositionReference(by); };
+  }, [still, open, refs, update]);
+  const [, rescaled] = React.useReducer((n: number) => n + 1, 0);
 
   // conditionally apply click or hover interaction
   const click = useClick(context, { enabled: !openOnHover || openOnClick });
@@ -135,6 +165,8 @@ function usePopover({
       open,
       setOpen,
       openOnHover,
+      still,
+      heldAt,
       ...interactions,
       ...data,
       labelId,
@@ -152,6 +184,7 @@ function usePopover({
       nodeId,
       parentId,
       openOnHover,
+      still,
     ]
   );
 }
@@ -247,8 +280,12 @@ export const PopoverContent = React.forwardRef<
 >(function PopoverContent({ style, ...props }, propRef) {
   const { context: floatingContext, ...context } = usePopoverContext();
   const ref = useMergeRefs([context.refs.setFloating, propRef]);
+  const scale = useUiScale();
 
   if (!floatingContext.open) return null;
+  // HELD: its box inside the one that is placed, drawn back to the scale it opened at.
+  const { className, ...rest } = props;
+  const held = context.still ? { className, zoom: (context.heldAt.current ?? scale) / scale } : null;
 
   return (
     <FloatingPortal>
@@ -265,9 +302,9 @@ export const PopoverContent = React.forwardRef<
           }}
           aria-labelledby={context.labelId}
           aria-describedby={context.descriptionId}
-          {...context.getFloatingProps(props)}
+          {...context.getFloatingProps(held ? rest : props)}
         >
-          {props.children}
+          {held ? <div data-held className={held.className} style={{ zoom: held.zoom, "--held": held.zoom } as React.CSSProperties}>{props.children}</div> : props.children}
         </div>
       </FloatingFocusManager>
     </FloatingPortal>

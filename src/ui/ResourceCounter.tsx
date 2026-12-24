@@ -45,12 +45,12 @@ export const ResourceCounter = ({
 
   const body = (
     <>
-      {label && <span className="text-[10px] uppercase tracking-[0.18em] text-fg-faint">{label}</span>}
+      {label && <span className="text-[0.625rem] uppercase tracking-[0.18em] text-fg-faint">{label}</span>}
       {/* (On a short bar the rate goes under the value, never away.) */}
-      <span className="flex items-baseline gap-2 whitespace-nowrap @max-5xl:flex-col @max-5xl:items-start @max-5xl:gap-[3px]">
+      <span className="flex items-baseline gap-2 whitespace-nowrap @max-5xl:flex-col @max-5xl:items-start @max-5xl:gap-[0.1875rem]">
         <span className="font-display text-base/none tabular-nums" style={role ? { color: `var(--ui-${role})` } : undefined}>{value}</span>
         {rate != null && (
-          <span className="text-[11px] tabular-nums text-fg-muted">{rate}</span>
+          <span className="text-[0.6875rem] tabular-nums text-fg-muted">{rate}</span>
         )}
       </span>
     </>

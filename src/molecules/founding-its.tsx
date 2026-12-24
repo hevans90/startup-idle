@@ -17,6 +17,7 @@ import { InfoPop } from "../ui/InfoPop";
 import { useConsoleMotion } from "../ui/motion";
 import { SealStrip } from "./ascension-seals";
 import { IT_RED, TYPED } from "./it-eye";
+import { rem } from "../ui/scale";
 
 /** The seals open now, kept in step with its switch in the settings. */
 export function useSeals(): number {
@@ -30,7 +31,7 @@ const ITS: CSSProperties = { fontFamily: TYPED, color: IT_RED };
 /** A LINE OF ITS, small: as it stands, or typed in after `delay` seconds. */
 export function ItLine({ text, size = 15, typed = false, delay = 0, className = "" }: { text: string; size?: number; typed?: boolean; delay?: number; className?: string }) {
   if (!text) return null;
-  const style = { ...ITS, fontSize: size, lineHeight: 1.05, letterSpacing: "0.05em" };
+  const style = { ...ITS, fontSize: rem(size), lineHeight: 1.05, letterSpacing: "0.05em" };
   return typed
     ? <span style={style} className={className}><Text mode="sequence" delay={delay} text={text.toUpperCase()} /></span>
     : <span style={style} className={className}>{text.toUpperCase()}</span>;
@@ -52,13 +53,13 @@ export function ItMotes({ broken }: { broken: number }) {
         @keyframes found-run-y { from { transform: translateY(-4vh); } to { transform: translateY(104vh); } }
       `}</style>
       {Array.from({ length: rising }, (_, k) => (
-        <span key={`r${k}`} className="absolute bottom-[-8px] size-[3px] rounded-full"
+        <span key={`r${k}`} className="absolute bottom-[-0.5rem] size-[0.1875rem] rounded-full"
           style={{ left: `${at(k, 1) * 100}%`, background: IT_RED, animation: `found-rise ${10 + at(k, 2) * 9}s linear ${-at(k, 3) * 19}s infinite` }} />
       ))}
       {Array.from({ length: runners }, (_, k) => (k % 2 === 0
-        ? <span key={`x${k}`} className="absolute left-0 size-[5px]"
+        ? <span key={`x${k}`} className="absolute left-0 size-[0.3125rem]"
             style={{ top: `${8 + at(k, 4) * 84}%`, background: IT_RED, animation: `found-run-x ${7 + at(k, 5) * 6}s steps(${40 + k * 4}, end) ${-at(k, 6) * 13}s infinite` }} />
-        : <span key={`y${k}`} className="absolute top-0 size-[5px]"
+        : <span key={`y${k}`} className="absolute top-0 size-[0.3125rem]"
             style={{ left: `${6 + at(k, 7) * 88}%`, background: IT_RED, animation: `found-run-y ${6 + at(k, 8) * 6}s steps(${36 + k * 4}, end) ${-at(k, 9) * 12}s infinite` }} />))}
     </div>
   );
@@ -78,7 +79,7 @@ export function ForceRows({ broken, veiled = 2 }: { broken: number; veiled?: num
         </div>
       ))}
       {Array.from({ length: shut }, (_, k) => broken + 1 + k).map((n) => (
-        <EntityGlitch key={n} {...entityGlitch(broken, STAGES)} every={4 + ((n * 5) % 7)} className="flex justify-between gap-6" style={{ ...ITS, fontSize: 14 }}>
+        <EntityGlitch key={n} {...entityGlitch(broken, STAGES)} every={4 + ((n * 5) % 7)} className="flex justify-between gap-6" style={{ ...ITS, fontSize: "0.875rem" }}>
           <span>{two(n)} {sealReadable(n, broken) ? sealOf(n).name.toUpperCase() : redacted(sealOf(n).name)}</span>
           <span aria-label="Sealed">███</span>
         </EntityGlitch>
@@ -95,7 +96,7 @@ export function HudSeals({ broken }: { broken: number }) {
       {/* (Each seal says what it is, under the pointer; the count beside them, what all of them have in force.) */}
       <SealStrip broken={broken} size={11} placement="bottom" />
       <InfoPop placement="bottom" title={`${broken} of ${STAGES} seals open`}
-        trigger={<span className="text-bad" style={{ fontFamily: TYPED, fontSize: 16 }}>{broken}/{STAGES}</span>}>
+        trigger={<span className="text-bad" style={{ fontFamily: TYPED, fontSize: "1rem" }}>{broken}/{STAGES}</span>}>
         <ForceRows broken={broken} />
       </InfoPop>
     </span>
@@ -110,7 +111,7 @@ export function ItRailStep({ broken }: { broken: number }) {
     <li aria-label="A fourth step, sealed" className="flex items-center gap-2">
       <span aria-hidden className="h-px w-8" style={{ background: IT_RED, opacity: 0.2 + 0.08 * broken }} />
       <Frame kind="corners" tone="bad" inner="px-2.5 py-1">
-        <EntityGlitch as="span" {...entityGlitch(broken, STAGES)} active={name !== "IT"} style={{ ...ITS, fontSize: 15, lineHeight: 1, letterSpacing: "0.12em" }}>
+        <EntityGlitch as="span" {...entityGlitch(broken, STAGES)} active={name !== "IT"} style={{ ...ITS, fontSize: "0.9375rem", lineHeight: 1, letterSpacing: "0.12em" }}>
           04 {name}
         </EntityGlitch>
       </Frame>

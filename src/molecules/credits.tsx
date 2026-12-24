@@ -18,7 +18,7 @@ export function Credits({ gone, onDone }: { gone: PastGeneration; onDone: () => 
     <div role="dialog" aria-label="The credits" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg">
       <Backdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-xl flex-col items-center justify-center gap-6 p-4 text-center md:p-8">
-        <span className="text-[10px] uppercase tracking-widest text-fg-muted">The end</span>
+        <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">The end</span>
         <span style={{ color: ending ? endingColour(ending.id) : undefined }}>
           <Text as="h2" mode="decipher" text={ending?.name ?? "What You Are"} className="font-display text-4xl tracking-wide md:text-6xl" />
         </span>

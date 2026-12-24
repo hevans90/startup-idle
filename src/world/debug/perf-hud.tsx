@@ -52,7 +52,7 @@ export function PerfHud() {
   return (
     <div
       className="pointer-events-none absolute left-2 top-2 z-10 rounded
-        border border-line bg-surface-1/80 px-2 py-1.5 font-mono text-[11px]
+        border border-line bg-surface-1/80 px-2 py-1.5 font-mono text-[0.6875rem]
         leading-tight text-fg
           "
     >

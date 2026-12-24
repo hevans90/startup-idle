@@ -17,6 +17,9 @@ import './index.css'
 // The console's tokens, before anything is drawn. @see installTheme
 import { installTheme } from './ui/theme/install'
 installTheme()
+// The player's scale for the interface, before anything measures it. @see installScale
+import { installScale } from './ui/scale'
+installScale()
 // …and the AI's colour over them, kept to where it stands. @see installAiColour
 import { installAiColour } from './ui/theme/install-ai'
 installAiColour()

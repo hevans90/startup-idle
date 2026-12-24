@@ -168,7 +168,7 @@ const Landmark = memo(function Landmark({ p, state }: { p: ProjectDef; state: "g
             {state === "ready" && <Badge tone="good">Ready</Badge>}
           </div>
           <p className={twMerge("truncate", waiting ? "text-fg-muted" : "text-good")}>{opensText(p)}</p>
-          {or && <p className="text-[11px] leading-tight text-warn">Or the {or.name}, never both</p>}
+          {or && <p className="text-[0.6875rem] leading-tight text-warn">Or the {or.name}, never both</p>}
         </div>
       </div>
       {state === "ready" && <ReadyFoot p={p} />}
@@ -186,7 +186,7 @@ const Landmark = memo(function Landmark({ p, state }: { p: ProjectDef; state: "g
 function Foot({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-14 shrink-0 text-[10px] uppercase tracking-widest text-fg-faint">{label}</span>
+      <span className="w-14 shrink-0 text-[0.625rem] uppercase tracking-widest text-fg-faint">{label}</span>
       {children}
     </div>
   );
@@ -271,7 +271,7 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
       <div className="flex items-center justify-between gap-2"
         title={p.founderBuilds ? "You build it yourself."
           : `How much of the company builds: ${buildersFor(p, b.priority, owned, site.w * site.h)} of your ${who} now. Builders don't work at their desks.`}>
-        <span className="text-[10px] uppercase tracking-widest text-fg-faint">Priority</span>
+        <span className="text-[0.625rem] uppercase tracking-widest text-fg-faint">Priority</span>
         <Segmented label={`${p.name}: priority`} value={String(b.priority)} onChange={(v) => setPriority(site.id, Number(v) as Priority)}
           options={PRIORITY_NAMES.map((name, k) => ({ value: String(k), label: name }))} />
       </div>

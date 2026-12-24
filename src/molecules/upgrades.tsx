@@ -48,7 +48,7 @@ const OpensMark = ({ upg }: { upg: Upgrade }) => {
   if (!names.length) return null;
   return (
     <IconBuildingCommunity
-      size={14}
+      size="0.875rem"
       aria-label={`Opens ${names.join(", ")}`}
       className="pointer-events-none absolute right-1 bottom-1 text-warn"
     />
@@ -61,7 +61,7 @@ const OpensLine = ({ upg }: { upg: Upgrade }) => {
   if (!names.length) return null;
   return (
     <div className="flex items-center gap-1.5 text-warn">
-      <IconBuildingCommunity size={13} className="shrink-0" />
+      <IconBuildingCommunity size="0.8125rem" className="shrink-0" />
       <span>Opens <b>{names.join(", ")}</b> on the map</span>
     </div>
   );
@@ -88,7 +88,7 @@ const NextHires = ({ upg }: { upg: Upgrade }) => {
 /** And on the card itself where the price goes up, for a phone, which has no hover before the buying. */
 const RiseLine = ({ upg }: { upg: Upgrade }) => {
   const rises = useNextHires(upg).filter((h) => h.after.gt(h.now));
-  return <>{rises.map((h) => <span key={h.id} className="text-[10px] tabular-nums text-bad">Next {KIND[h.id][0]} {formatCurrency(h.after)}</span>)}</>;
+  return <>{rises.map((h) => <span key={h.id} className="text-[0.625rem] tabular-nums text-bad">Next {KIND[h.id][0]} {formatCurrency(h.after)}</span>)}</>;
 };
 
 /** An upgrade's effect lines, first in every popover that shows it. */
@@ -142,7 +142,7 @@ const Wait = ({ cost }: { cost: number }) => {
   const wait = each > 0 ? (cost - useMoneyStore.getState().money.toNumber()) / each : 0;
   if (wait <= 0) return null;
   return (
-    <span className="text-[10px] tabular-nums text-fg-faint" title="Until you can afford it, at the income you have now">
+    <span className="text-[0.625rem] tabular-nums text-fg-faint" title="Until you can afford it, at the income you have now">
       in {wait > LONGEST_WAIT ? "over a year" : formatDuration(Math.ceil(wait) * 1000)}
     </span>
   );
@@ -196,7 +196,7 @@ const NextAt = () => {
   const next = awaitedPerSet(UPGRADES, available, new Set(bought), Object.fromEntries(generators.map((g) => [g.id, g.amount])));
   if (!next.length) return null;
   return (
-    <div data-next-upgrades className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-fg-faint">
+    <div data-next-upgrades className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[0.6875rem] tabular-nums text-fg-faint">
       <span>Next at</span>
       {next.map(({ set, waits }) => <span key={set}>{waits.map((w) => `${KIND[w.who][1]} ${w.have}/${w.need}`).join(" + ")}</span>)}
     </div>
@@ -232,7 +232,7 @@ export const Upgrades = () => {
           {unlockedUpgrades.map((upg) => (
             <Popover key={upg.id} openOnHover={true} openOnClick placement="bottom">
               <PopoverTrigger asChild>
-                <div tabIndex={0} className={twMerge("cursor-help border border-line-quiet bg-surface-2 px-1.5 py-0.5 text-[11px]", FOCUS)}>
+                <div tabIndex={0} className={twMerge("cursor-help border border-line-quiet bg-surface-2 px-1.5 py-0.5 text-[0.6875rem]", FOCUS)}>
                   <GenLabel id={upg.id} text={upg?.abbreviation ?? "UPG"} static />
                 </div>
               </PopoverTrigger>

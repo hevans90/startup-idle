@@ -11,7 +11,7 @@ const BTN =
 
 const DevPanelImpl = () => (
   <div className="pointer-events-auto flex flex-col gap-1 border border-warn/40 bg-surface-1/80 p-1.5">
-    <p className="text-[9px] font-bold uppercase tracking-wider text-warn/70">
+    <p className="text-[0.5625rem] font-bold uppercase tracking-wider text-warn/70">
       dev
     </p>
     <button type="button" className={BTN} onClick={() => useMoneyStore.getState().increaseMoney(1e9)}>

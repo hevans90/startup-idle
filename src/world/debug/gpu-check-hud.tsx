@@ -67,7 +67,7 @@ export function GpuCheckHud() {
 
   if (!device) {
     return (
-      <div className="pointer-events-none absolute left-2 top-32 rounded bg-black/70 px-2 py-1 font-mono text-[10px] text-warn">
+      <div className="pointer-events-none absolute left-2 top-32 rounded bg-black/70 px-2 py-1 font-mono text-[0.625rem] text-warn">
         waiting for a WebGPU device — none on the WebGL path
       </div>
     );
@@ -75,13 +75,13 @@ export function GpuCheckHud() {
   if (!rows) return null;
 
   return (
-    <div className="pointer-events-none absolute left-2 top-32 rounded bg-black/70 px-2 py-1 font-mono text-[10px] leading-tight">
+    <div className="pointer-events-none absolute left-2 top-32 rounded bg-black/70 px-2 py-1 font-mono text-[0.625rem] leading-tight">
       <div className="mb-0.5 text-fg-muted">
         compute passes vs cpu, on this map
       </div>
       {rows.map((r) => (
         <div key={r.pass} className="flex gap-2">
-          <span className="w-[72px] text-fg-muted">{r.pass}</span>
+          <span className="w-[4.5rem] text-fg-muted">{r.pass}</span>
           <span className={r.ok ? "text-good" : "text-bad"}>
             {r.ok ? "agrees" : "DIFFERS"}
           </span>
@@ -95,7 +95,7 @@ export function GpuCheckHud() {
         </div>
       ))}
       {rows.some((r) => r.why) && (
-        <div className="mt-0.5 max-w-[340px] whitespace-pre-wrap text-warn">
+        <div className="mt-0.5 max-w-[21.25rem] whitespace-pre-wrap text-warn">
           {rows.find((r) => r.why)?.why?.slice(0, 160)}
         </div>
       )}

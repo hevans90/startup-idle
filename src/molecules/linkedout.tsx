@@ -72,18 +72,18 @@ function ApplicantCard({ a, now }: { a: Applicant; now: number }) {
           <span className="flex min-w-0 items-baseline gap-2">
             <b className="truncate text-sm">{a.name}</b>
             {/* WHICH KIND THEY WOULD LEAD, in the kind's own colours. */}
-            <span className="shrink-0 border border-line px-1 text-[10px] uppercase tracking-wider">for <KindName id={a.role} /></span>
+            <span className="shrink-0 border border-line px-1 text-[0.625rem] uppercase tracking-wider">for <KindName id={a.role} /></span>
           </span>
-          <span className="shrink-0 text-[10px] tabular-nums text-fg-faint">leaves in {clock(a.leavesAt - now)}</span>
+          <span className="shrink-0 text-[0.625rem] tabular-nums text-fg-faint">leaves in {clock(a.leavesAt - now)}</span>
         </div>
-        <p className="text-[11px] leading-snug text-fg">{a.headline}</p>
-        <p className="text-[11px] italic text-fg-muted">“{a.about}”</p>
-        <p className="text-[11px]">
+        <p className="text-[0.6875rem] leading-snug text-fg">{a.headline}</p>
+        <p className="text-[0.6875rem] italic text-fg-muted">“{a.about}”</p>
+        <p className="text-[0.6875rem]">
           <b>{p.name}</b> <span className="text-fg-muted">· {p.says}</span>
           {a.rank > 0 && <span className="text-warn"> · starts at rank {a.rank}</span>}
         </p>
-        <p className="text-[10px] text-fg-faint">{a.endorsements} endorsements for Synergy · grows into {p.pool.map((k) => LEADER_PERKS[k].name).join(", ")}</p>
-        <p className={twMerge("text-[11px]", !a.flagKnown ? "text-fg-muted" : flag?.bad ? "text-bad" : "text-good")}>
+        <p className="text-[0.625rem] text-fg-faint">{a.endorsements} endorsements for Synergy · grows into {p.pool.map((k) => LEADER_PERKS[k].name).join(", ")}</p>
+        <p className={twMerge("text-[0.6875rem]", !a.flagKnown ? "text-fg-muted" : flag?.bad ? "text-bad" : "text-good")}>
           {!a.flagKnown ? "Background: unknown" : flag ? `${flag.name}: ${flag.says}` : "Background: clean"}
         </p>
         <Manual>
@@ -129,11 +129,11 @@ function Jobs() {
             <div className="flex items-center justify-between gap-2 border-b border-line pb-1.5">
               <span className="font-display text-sm uppercase tracking-wider">Leader of <KindName id={k} plural /></span>
               {open
-                ? <span className="text-[11px] tabular-nums text-fg-muted">Posted · up to {open.left} more · closes in {clock(open.closesAt - now)}</span>
+                ? <span className="text-[0.6875rem] tabular-nums text-fg-muted">Posted · up to {open.left} more · closes in {clock(open.closesAt - now)}</span>
                 : <Manual><Button size="sm" disabled={innovation.lt(cost)} onClick={() => post(k)}><Priced label="Post a job" cost={cost} unit="innovation" /></Button></Manual>}
             </div>
             {theirs.length ? theirs.map((a) => <ApplicantCard key={a.id} a={a} now={now} />)
-              : <p className="py-1 text-[11px] text-fg-muted">{open ? "No one yet." : "No post up: nobody is applying."}</p>}
+              : <p className="py-1 text-[0.6875rem] text-fg-muted">{open ? "No one yet." : "No post up: nobody is applying."}</p>}
           </section>
         );
       })}
@@ -192,7 +192,7 @@ function Connections() {
             <EmployeeAvatar name={c.name} role={c.role} traitId={c.personality} avatarId={c.avatarId} size="sm" />
             <div className="min-w-0 flex-1">
               <b>{c.name}</b> <span className="text-fg-muted">· {PERSONALITIES[c.personality].name} · {KIND_ONE[c.role]}, was rank {c.rankWas}</span>
-              <p className={twMerge("text-[10px]", flag?.bad ? "text-bad" : flag ? "text-good" : "text-fg-faint")}>{flag ? flag.name : "Background: clean"}</p>
+              <p className={twMerge("text-[0.625rem]", flag?.bad ? "text-bad" : flag ? "text-good" : "text-fg-faint")}>{flag ? flag.name : "Background: clean"}</p>
             </div>
             <Manual>
             <Button size="sm" disabled={!kinds.has(c.role) || innovation.lt(REHIRE_COST)} confirm={current ? `${current.name.split(" ")[0]} leaves: sure?` : undefined}
@@ -217,7 +217,7 @@ export function LinkedOut() {
     <Dialog title="LinkedOut" hint="linkedout" kicker={`Your company · ${"★".repeat(stars)}`} wide onClose={() => setOpen(false)}>
       <div className="-mt-2 mb-3 flex items-center justify-between gap-2">
         <Wordmark />
-        <span className="text-[10px] uppercase tracking-widest text-fg-faint">Where leaders are found</span>
+        <span className="text-[0.625rem] uppercase tracking-widest text-fg-faint">Where leaders are found</span>
       </div>
       <Tabs label="LinkedOut" value={tab} onChange={setTab} className="mb-3"
         tabs={[{ id: "jobs", label: "Jobs" }, { id: "company", label: "Company" }, { id: "connections", label: "Connections" }]} />

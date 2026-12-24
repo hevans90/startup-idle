@@ -4,6 +4,7 @@
  * where an option would move it; on the dossier, the path it has come.
  */
 import { AXIS_MOST, type Disposition } from "../game/quests/types";
+import { rem } from "../ui/scale";
 
 export function DispositionChart({ at, to, path = [], size = 44, labels = false }: {
   at: Disposition;
@@ -19,7 +20,7 @@ export function DispositionChart({ at, to, path = [], size = 44, labels = false 
   const Y = (d: Disposition) => pad + ((AXIS_MOST - d.machine) / (2 * AXIS_MOST)) * inner;
   const trail = [{ autonomy: 0, machine: 0 }, ...path];
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`Autonomy ${at.autonomy}, Machine ${at.machine}`}
+    <svg width={rem(size)} height={rem(size)} viewBox={`0 0 ${size} ${size}`} aria-label={`Autonomy ${at.autonomy}, Machine ${at.machine}`}
       className="shrink-0 text-ai">
       <rect x={pad} y={pad} width={inner} height={inner} className="fill-surface-2 stroke-line" strokeWidth={0.5} />
       <line x1={size / 2} y1={pad} x2={size / 2} y2={size - pad} className="stroke-line" strokeWidth={0.5} />

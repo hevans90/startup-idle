@@ -34,7 +34,7 @@ const dragged = (e: DragEvent) => e.dataTransfer.getData("text/plain") as CardId
 
 /** Beneath a card, a card's width: a word on it. */
 const Under = ({ children }: { children: string }) =>
-  <span className="h-6 w-[9.5rem] text-center text-[10px] uppercase leading-6 tracking-wider text-fg-muted">{children}</span>;
+  <span className="h-6 w-[9.5rem] text-center text-[0.625rem] uppercase leading-6 tracking-wider text-fg-muted">{children}</span>;
 
 /** WHAT IT HAS EARNED ON THE WEIGHTS, on hover: how long it has been held, and what that comes to. @see weightsEarned */
 function Earned({ of, mult, children }: { of: WeightKey; mult: number; children: ReactElement<Record<string, unknown>> }) {
@@ -70,16 +70,16 @@ function Journal({ ai }: { ai: boolean }) {
             <div key={tag} style={toneVar(TAG_TONE[tag])} className={twMerge("flex flex-col gap-1.5 border border-l-2 border-line-quiet border-l-tone bg-surface-1/60 px-2.5 py-2", locked && "opacity-60")}>
               <div className="flex items-center gap-1.5">
                 <TagMark tag={tag} className="h-3.5 w-3.5 text-tone" />
-                <span className="flex-1 font-display text-[11px] uppercase tracking-wider">{TAG_NAME[tag]}</span>
-                <span className="text-[10px] tabular-nums text-fg-muted">{n}/{cards.length}</span>
+                <span className="flex-1 font-display text-[0.6875rem] uppercase tracking-wider">{TAG_NAME[tag]}</span>
+                <span className="text-[0.625rem] tabular-nums text-fg-muted">{n}/{cards.length}</span>
               </div>
               {locked
-                ? <span className="text-[11px] text-fg-muted">Dealt after a first Ascension</span>
+                ? <span className="text-[0.6875rem] text-fg-muted">Dealt after a first Ascension</span>
                 : (
                   <ul className="flex flex-wrap gap-1">
                     {cards.map((c) => found.includes(c.id)
-                      ? <li key={c.id} className="border border-tone/60 px-1.5 py-0.5 text-[11px] leading-tight">{c.name}</li>
-                      : <li key={c.id} aria-label="Not found yet" className="border border-dashed border-line-quiet px-1.5 py-0.5 text-[11px] leading-tight text-fg-muted">?</li>)}
+                      ? <li key={c.id} className="border border-tone/60 px-1.5 py-0.5 text-[0.6875rem] leading-tight">{c.name}</li>
+                      : <li key={c.id} aria-label="Not found yet" className="border border-dashed border-line-quiet px-1.5 py-0.5 text-[0.6875rem] leading-tight text-fg-muted">?</li>)}
                   </ul>
                 )}
             </div>
@@ -132,7 +132,7 @@ function Sets({ counts, ai }: { counts: Record<Tag, number>; ai: boolean }) {
             className={twMerge("flex flex-col gap-1.5 border border-l-2 border-line-quiet border-l-tone bg-surface-1/60 px-2.5 py-2", n >= setAt(tag)[0] && "border-tone")}>
             <div className="flex items-center gap-1.5">
               <TagMark tag={tag} className="h-3.5 w-3.5 text-tone" />
-              <span className="flex-1 font-display text-[11px] uppercase tracking-wider">{TAG_NAME[tag]}</span>
+              <span className="flex-1 font-display text-[0.6875rem] uppercase tracking-wider">{TAG_NAME[tag]}</span>
               <span className="flex gap-1" aria-hidden>
                 {Array.from({ length: setAt(tag)[setAt(tag).length - 1] }, (_, j) => j + 1).map((k) => <span key={k} className={twMerge("h-1.5 w-1.5 rotate-45 border border-tone", k <= n && "bg-tone")} />)}
               </span>
@@ -141,7 +141,7 @@ function Sets({ counts, ai }: { counts: Record<Tag, number>; ai: boolean }) {
               {TAG_SETS[tag].map((step, k) => {
                 const lit = n >= setAt(tag)[k];
                 const line = (
-                  <li key={step.text} tabIndex={step.e.weights ? 0 : undefined} className={twMerge("flex gap-1.5 text-[11px] leading-tight", lit ? "text-fg" : "text-fg-muted")}>
+                  <li key={step.text} tabIndex={step.e.weights ? 0 : undefined} className={twMerge("flex gap-1.5 text-[0.6875rem] leading-tight", lit ? "text-fg" : "text-fg-muted")}>
                     <span className={twMerge("w-3 shrink-0 tabular-nums", lit ? "text-tone" : "opacity-70")}>{setAt(tag)[k]}</span>
                     <span className="min-w-0 flex-1">{step.text}</span>
                   </li>
@@ -303,7 +303,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
             )}
             <div className="flex flex-col items-end leading-none">
               <span className="font-display text-2xl tabular-nums">{points}</span>
-              <span className="text-[10px] uppercase tracking-widest text-fg-muted">{points === 1 ? "point" : "points"}</span>
+              <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{points === 1 ? "point" : "points"}</span>
             </div>
             <button type="button" onClick={onClose} aria-label="Close" className={twMerge("cursor-pointer px-2 text-lg text-fg-muted hover:text-fg", FOCUS)}>✕</button>
           </div>
@@ -336,7 +336,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
                             <span className="absolute inset-px bg-surface-0" style={{ clipPath: CARD_CLIP }} />
                             {/* A card's outline, waiting. */}
                             <span className={twMerge("absolute inset-3 flex flex-col items-center justify-center gap-1 border border-dashed text-center", lit ? "border-console text-console" : "border-line-quiet text-fg-muted")}>
-                              <span className="text-[10px] uppercase tracking-widest">{lit ? "Place here" : "Empty slot"}</span>
+                              <span className="text-[0.625rem] uppercase tracking-widest">{lit ? "Place here" : "Empty slot"}</span>
                             </span>
                           </button>
                         )}
@@ -359,7 +359,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center text-fg-muted transition-colors group-enabled:group-hover:text-fg max-sm:flex-row max-sm:gap-3">
                     <span className="flex h-10 w-10 items-center justify-center border border-current text-xl leading-none max-sm:h-7 max-sm:w-7 max-sm:text-base">+</span>
                     <span className="mt-1 font-display text-sm max-sm:mt-0">New slot</span>
-                    <span className="text-[10px] uppercase tracking-widest text-fg-muted">{slotPrice(d)} points</span>
+                    <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{slotPrice(d)} points</span>
                   </span>
                 </button>
                 <span className="h-6 max-sm:hidden" />

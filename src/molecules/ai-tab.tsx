@@ -43,7 +43,7 @@ export function AiTab() {
   const itName = off ? "Oversight" : (
     <EntityGlitch as="span" {...entityGlitch(sealsBroken())} text={false} className="inline-flex items-center gap-1.5">
       <Eye lit={known} />
-      {known && <span className="text-bad" style={{ fontFamily: TYPED, fontSize: 16, lineHeight: 1 }}>IT</span>}
+      {known && <span className="text-bad" style={{ fontFamily: TYPED, fontSize: "1rem", lineHeight: 1 }}>IT</span>}
     </EntityGlitch>
   );
   const alert = a.it > 0;

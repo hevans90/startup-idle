@@ -65,6 +65,7 @@ import { DOTS_FROM } from "./map-focus";
 import { opensSomething } from "./opens";
 import { liveTownProblems } from "./town-problems";
 import { badgeFor, placeBadges, type Badge, type BadgeContext, type BadgeIcon, type BadgeView } from "./badges";
+import { uiScale } from "../../ui/scale";
 
 /** With the Build tool, badges on buildings this many tiles from the pointer. */
 const BUILD_REACH = 12;
@@ -296,7 +297,7 @@ export function BuildingLabels({ className }: { className?: string }) {
         // (Not a dot on every flood wall: a run of them is one thing.)
         else if (dots && s.def !== "levee" && infoFor(s, ctx)) { keep(`d${s.id}`, top); list.push({ key: `d${s.id}`, kind: "dot" }); }
       }
-      for (const b of placeBadges(items)) {
+      for (const b of placeBadges(items, undefined, uiScale())) {
         keep(`b${b.id}`, b);
         list.push({ key: `b${b.id}`, kind: "badge", badge: b.badge, more: b.more });
       }
@@ -392,8 +393,8 @@ export function BuildingLabels({ className }: { className?: string }) {
           const Icon = m.badge.icon === "mood" && m.badge.tone === "ok" ? IconMoodSmile : ICON[m.badge.icon];
           return (
             <div key={m.key} ref={ref(m.key)}
-              className={twMerge("invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-sm border px-1 py-0.5 text-[10px] leading-[12px] tabular-nums", TONE_CLASS[m.badge.tone])}>
-              <Icon size={12} stroke={2} aria-hidden />
+              className={twMerge("invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-sm border px-1 py-0.5 text-[0.625rem] leading-[0.75rem] tabular-nums", TONE_CLASS[m.badge.tone])}>
+              <Icon size="0.75rem" stroke={2} aria-hidden />
               <span>{m.badge.text}</span>
               {m.more > 0 && <span className="border-l border-current/30 pl-1 opacity-70">+{m.more} near</span>}
             </div>
@@ -408,7 +409,7 @@ export function BuildingLabels({ className }: { className?: string }) {
         const { info } = label;
         return (
           <div ref={labelEl}
-            className="absolute left-0 top-0 whitespace-nowrap border border-l-2 border-line-quiet bg-surface-2/95 px-1.5 py-0.5 text-[10px] leading-[13px] text-fg"
+            className="absolute left-0 top-0 whitespace-nowrap border border-l-2 border-line-quiet bg-surface-2/95 px-1.5 py-0.5 text-[0.625rem] leading-[0.8125rem] text-fg"
             style={{ borderLeftColor: hex(info.accent) }}>
             {info.leaks
               ? <Glitch key={label.id} arrive every={2.5} strength={0.8}>

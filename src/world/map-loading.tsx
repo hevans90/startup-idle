@@ -69,7 +69,7 @@ export function MapLoading() {
       style={{ transitionDuration: `${FADE_MS}ms` }}
     >
       <div className="boot-bar"><i /></div>
-      <div className="font-display text-[10px] uppercase tracking-[0.2em] text-fg-muted dark:text-fg-muted">{stage ?? LAST_STAGE}</div>
+      <div className="font-display text-[0.625rem] uppercase tracking-[0.2em] text-fg-muted dark:text-fg-muted">{stage ?? LAST_STAGE}</div>
     </div>
   );
 }

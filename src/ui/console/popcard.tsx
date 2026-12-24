@@ -33,12 +33,12 @@ export function PopCard({ title, value, icon, tone = "console", foot, className,
     <div style={toneVar(tone)} className={twMerge("flex min-h-0 w-64 flex-col border border-line-strong border-t-2 border-t-tone bg-surface-3 text-xs text-fg", className)}>
       {(title || value) && (
         <header className="flex shrink-0 items-baseline justify-between gap-3 border-b border-line-quiet px-3 py-2">
-          <span className="flex min-w-0 items-center gap-2 font-display text-[11px] uppercase tracking-widest">{icon}<span className="truncate">{title}</span></span>
+          <span className="flex min-w-0 items-center gap-2 font-display text-[0.6875rem] uppercase tracking-widest">{icon}<span className="truncate">{title}</span></span>
           {value != null && <span className="shrink-0 font-display text-base tabular-nums text-tone">{value}</span>}
         </header>
       )}
       {children && <div className={twMerge("flex flex-col gap-2.5 px-3 py-2.5", POPOVER_BODY)}>{children}</div>}
-      {foot && <footer className="shrink-0 border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[11px] leading-snug text-fg-muted">{foot}</footer>}
+      {foot && <footer className="shrink-0 border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[0.6875rem] leading-snug text-fg-muted">{foot}</footer>}
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function PopCard({ title, value, icon, tone = "console", foot, className,
 export function PopGroup({ label, children }: { label?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col">
-      {label && <span className="mb-1 text-[10px] uppercase tracking-widest text-fg-faint">{label}</span>}
+      {label && <span className="mb-1 text-[0.625rem] uppercase tracking-widest text-fg-faint">{label}</span>}
       <div className="flex flex-col divide-y divide-line-quiet">{children}</div>
     </div>
   );

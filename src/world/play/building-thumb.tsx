@@ -32,7 +32,7 @@ function Picture({ def, className }: { def: StructureDef; className?: string }) 
   const url = useLandmarkPicture(def.id);
   return url
     ? <img src={url} alt="" draggable={false} className={twMerge("h-10 w-full object-cover", className)} />
-    : <IconBuildingMonument size={26} stroke={1.2} className={twMerge("h-10 text-fg-faint", className)} />;
+    : <IconBuildingMonument size="1.625rem" stroke={1.2} className={twMerge("h-10 text-fg-faint", className)} />;
 }
 
 /** The picture: a home's block when `home` (or its kit is tiles), else the building's photograph. */

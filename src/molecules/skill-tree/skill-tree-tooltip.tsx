@@ -141,8 +141,8 @@ export const SkillTreeTooltip = () => {
     >
       <div className={twMerge("border border-line-strong border-t-2 border-t-console bg-surface-3 text-xs text-fg", docked && "flex max-h-[45dvh] flex-col")}>
         <div className="flex items-baseline justify-between gap-2 border-b border-line-quiet px-3 py-2">
-          <span className="font-display text-[11px] uppercase tracking-widest">{node.title}</span>
-          <span className="flex items-baseline gap-2 text-[10px] uppercase tracking-widest text-fg-faint">
+          <span className="font-display text-[0.6875rem] uppercase tracking-widest">{node.title}</span>
+          <span className="flex items-baseline gap-2 text-[0.625rem] uppercase tracking-widest text-fg-faint">
             {node.kind}
             {pinned && (
               <button type="button" aria-label="Close" onClick={() => useSkillTreeUiStore.getState().setSelected(null)}
@@ -164,7 +164,7 @@ export const SkillTreeTooltip = () => {
           <p className="px-3 py-2 text-fg-muted">Pathway node — no bonus</p>
         )}
 
-        <div className="border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[11px] tabular-nums">
+        <div className="border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[0.6875rem] tabular-nums">
           {refundCount > 0 ? (
             <span
               className={
@@ -209,10 +209,10 @@ export const SkillTreeTooltip = () => {
 
         {(routeTotals.length > 0 || routeStructural.length > 0) && (
           <div className="border-t border-line-quiet px-3 pb-2.5 pt-2">
-            <p className="mb-1 text-[10px] uppercase tracking-widest text-innovation">
+            <p className="mb-1 text-[0.625rem] uppercase tracking-widest text-innovation">
               Route gains
             </p>
-            <div className="flex flex-col gap-0.5 text-[11px] tabular-nums">
+            <div className="flex flex-col gap-0.5 text-[0.6875rem] tabular-nums">
               {routeTotals.map((t) => {
                 const meta = STAT_META[t.stat];
                 const pctGood = meta.good === "up" ? t.pct >= 0 : t.pct <= 0;

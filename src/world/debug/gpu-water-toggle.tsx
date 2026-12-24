@@ -55,7 +55,7 @@ export function GpuWaterToggle() {
   return (
     <div
       className="absolute left-44 top-2 z-10 rounded border border-line
-        bg-surface-1/80 px-2 py-1.5 font-mono text-[11px] leading-tight
+        bg-surface-1/80 px-2 py-1.5 font-mono text-[0.6875rem] leading-tight
         text-fg
         "
     >
@@ -63,7 +63,7 @@ export function GpuWaterToggle() {
         type="button"
         disabled={!ready}
         onClick={() => set(!on)}
-        className={`w-full rounded px-2 py-1 text-left font-mono text-[11px]
+        className={`w-full rounded px-2 py-1 text-left font-mono text-[0.6875rem]
           transition-colors ${
           !ready
             ? "cursor-not-allowed bg-surface-2 text-fg-muted"
@@ -82,14 +82,14 @@ export function GpuWaterToggle() {
               : "GPU compute"}
       </button>
       {note && (
-        <div className="mt-1 whitespace-pre text-[10px] text-fg-muted">
+        <div className="mt-1 whitespace-pre text-[0.625rem] text-fg-muted">
           {note}
         </div>
       )}
       {alarm && (
         <div
           className="mt-1 whitespace-pre-line rounded border border-bad
-            bg-bad-soft/70 px-1 py-0.5 text-[10px] font-bold text-bad
+            bg-bad-soft/70 px-1 py-0.5 text-[0.625rem] font-bold text-bad
               "
         >
           {alarm}

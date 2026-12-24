@@ -12,5 +12,5 @@ export function IncomeTrade({ spend, note, className }: { spend: Decimal | numbe
   useInnovationStore((s) => s.innovation);
   const p = incomeAfter(spend);
   if (!p) return null;
-  return <span className={twMerge("whitespace-nowrap text-[10px] tabular-nums", p.startsWith("+") ? "text-good" : "text-bad", className)}>{p} income{note && ` ${note}`}</span>;
+  return <span className={twMerge("whitespace-nowrap text-[0.625rem] tabular-nums", p.startsWith("+") ? "text-good" : "text-bad", className)}>{p} income{note && ` ${note}`}</span>;
 }

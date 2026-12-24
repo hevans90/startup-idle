@@ -20,7 +20,7 @@ export const ProgressBar = ({
       <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className="h-1.5 flex-1 overflow-hidden bg-surface-3">
         <div className="h-full bg-console transition-[width] duration-300" style={{ width: `${percent}%` }} />
       </div>
-      <span className="w-12 text-right text-[11px] tabular-nums text-fg-muted">{percent.toFixed(1)}%</span>
+      <span className="w-12 text-right text-[0.6875rem] tabular-nums text-fg-muted">{percent.toFixed(1)}%</span>
     </div>
   );
 };

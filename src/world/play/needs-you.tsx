@@ -37,7 +37,7 @@ export function NeedsYouCard() {
   const asks = needsYou({ sale: canAcquire(), ascension: canBegin() === "now", choice, takeover: !!soon });
   if (!asks.length) return null;
   return (
-    <Card tone="ai" className="w-[min(24rem,calc(100vw-1rem))]" title={<span className="text-[10px] uppercase tracking-widest">The AI needs you</span>}>
+    <Card tone="ai" className="map-card" title={<span className="text-[0.625rem] uppercase tracking-widest">The AI needs you</span>}>
       <div role="alert" className="flex flex-col gap-1">
         {asks.map((a) => (
           <p key={a} className="flex items-center justify-between gap-2">

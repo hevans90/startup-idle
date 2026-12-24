@@ -45,7 +45,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 
 /** A kicker over a part of the profile. */
 const Kicker = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <div className={twMerge("font-display text-[10px] uppercase tracking-[0.25em] text-fg-faint", className)}>{children}</div>
+  <div className={twMerge("font-display text-[0.625rem] uppercase tracking-[0.25em] text-fg-faint", className)}>{children}</div>
 );
 
 /**
@@ -82,7 +82,7 @@ export function FounderTile({ founder: f, index, exits, progress = [], unlocked,
           <span className={twMerge("flex size-9 shrink-0 items-center justify-center border",
             selected ? (ai ? "border-ai bg-ai-soft text-ai" : it ? "border-bad text-bad" : "border-console bg-console-soft text-console") : "border-line-quiet text-fg-muted",
             !unlocked && "text-fg-faint")}>
-            {unlocked ? <Icon size={18} stroke={1.5} aria-hidden /> : <IconLock size={16} stroke={1.5} aria-hidden />}
+            {unlocked ? <Icon size="1.125rem" stroke={1.5} aria-hidden /> : <IconLock size="1rem" stroke={1.5} aria-hidden />}
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={twMerge("truncate font-display text-sm uppercase tracking-wider",
@@ -90,7 +90,7 @@ export function FounderTile({ founder: f, index, exits, progress = [], unlocked,
               {it && !unlocked ? <EntityGlitch as="span" {...entityGlitch(broken, STAGES)} style={{ color: IT_RED }}><span role="img" aria-label="Sealed">██</span></EntityGlitch> : f.name}
             </span>
             {!it && (!unlocked || exits > 0) && (unlocked ? [`${exits} exit${exits === 1 ? "" : "s"}`] : progress.length ? progress : [f.unlockCondition?.label]).map((line) => (
-              <span key={line} className="truncate text-[11px] tabular-nums text-fg-faint">{line}</span>
+              <span key={line} className="truncate text-[0.6875rem] tabular-nums text-fg-faint">{line}</span>
             ))}
             <ItLine text={note} size={14} className="truncate" />
           </span>
@@ -112,7 +112,7 @@ function Emblem({ founder: f, broken }: { founder: FounderDef; broken: number })
   // ITS EYE in it: under their mark while it is shut or only looking; in place of it with every seal open — and always, for It. @see emblemEye
   const eye = f.id === "it" ? { look: "tracks" as const, whole: true } : emblemEye(broken);
   return (
-    <div className={twMerge("relative size-40 shrink-0 sm:size-56", f.id === "model" ? "text-ai" : f.id === "it" ? "text-bad" : "text-console")}>
+    <div className={twMerge("relative size-40 shrink-0 sm:size-56 max-lg:short:size-32", f.id === "model" ? "text-ai" : f.id === "it" ? "text-bad" : "text-console")}>
       <svg aria-hidden viewBox="-100 -100 200 200" className="absolute inset-0 h-full w-full overflow-visible">
         <g className="ui-spin" style={{ animationDuration: "60s" }}>
           {TICKS.map((a, k) => (
@@ -126,7 +126,7 @@ function Emblem({ founder: f, broken }: { founder: FounderDef; broken: number })
         <circle r="58" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="20 344" className="ui-spin" style={{ animationDuration: "6s" }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-        {eye?.whole ? <ItEye look={eye.look} size={44} colour={IT_RED} label="It is watching" /> : <Icon stroke={1.25} aria-hidden className="size-12 sm:size-16" />}
+        {eye?.whole ? <ItEye look={eye.look} size={44} colour={IT_RED} label="It is watching" /> : <Icon stroke={1.25} aria-hidden className="size-12 sm:size-16 max-lg:short:size-10" />}
         {eye && !eye.whole && <ItEye look={eye.look} size={18} colour={IT_RED} label="An eye, in the emblem" />}
       </div>
     </div>
@@ -194,7 +194,7 @@ export function FounderProfile({ founder: f, exits, broken = 0, seal }: { founde
         <section>
           <Kicker className="text-bad">Marked</Kicker>
           <InfoPop className="mt-1 w-fit" title={`Seal ${two(seal)}: ${sealOf(seal).name}`}
-            trigger={<span style={{ fontFamily: TYPED, fontSize: 16, color: IT_RED }}>SEAL {two(seal)} · {sealOf(seal).name.toUpperCase()}</span>}>
+            trigger={<span style={{ fontFamily: TYPED, fontSize: "1rem", color: IT_RED }}>SEAL {two(seal)} · {sealOf(seal).name.toUpperCase()}</span>}>
             <span>It opened while this founder ran the company.</span>
             <span>{sealOf(seal).cost}</span>
           </InfoPop>

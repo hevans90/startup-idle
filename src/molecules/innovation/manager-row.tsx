@@ -52,14 +52,14 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-display text-sm uppercase tracking-wider">{managerName}</span>
-            <span className="text-[11px] tabular-nums text-fg-muted">
+            <span className="text-[0.6875rem] tabular-nums text-fg-muted">
               Tier <b className="text-fg">{tier.toNumber()}</b> · {assignment.toFixed(0)} assigned
             </span>
           </div>
           <div role="progressbar" aria-label={`${managerName}: to the next tier`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="h-1 bg-surface-3">
             <div className="h-full bg-innovation transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <div className="flex justify-between gap-2 text-[11px] text-fg-muted">
+          <div className="flex justify-between gap-2 text-[0.6875rem] text-fg-muted">
             <span><ModifierTag modKey={bonus.modKey}>{bonus.label}</ModifierTag> <b className="tabular-nums text-fg">{times(bonusMultiplier?.toNumber() ?? 1)}</b> · {percent(((bonusMultiplierGrowthPerTier?.toNumber() ?? 1) - 1) * 100)} a tier</span>
             <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{stopped || estimateToNextTier === "-" ||estimateToNextTier.startsWith("∞") ? "idle" : `next in ${estimateToNextTier}`}</span>
           </div>

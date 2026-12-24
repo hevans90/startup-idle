@@ -23,18 +23,18 @@ export function AchievementGrid({ list, unlocked, above, fresh }: {
             <PopoverTrigger asChild>
               <div tabIndex={0} data-achievement={a.id} data-earned={done || undefined}
                 className={twMerge(
-                  "flex cursor-help items-center gap-1.5 border px-2 py-1 text-[11px] leading-tight", FOCUS,
+                  "flex cursor-help items-center gap-1.5 border px-2 py-1 text-[0.6875rem] leading-tight", FOCUS,
                   done ? "border-good-line bg-good-soft text-good" : "border-dashed border-line-quiet text-fg-muted",
                   fresh?.has(a.id) && "animate-pulse",
                 )}>
-                {done ? <IconTrophy size={13} className="shrink-0" /> : <IconLock size={13} className="shrink-0 opacity-60" />}
+                {done ? <IconTrophy size="0.8125rem" className="shrink-0" /> : <IconLock size="0.8125rem" className="shrink-0 opacity-60" />}
                 <span className="truncate">{hiddenLocked ? "???" : a.name}</span>
                 <span className="ml-auto shrink-0 tabular-nums opacity-80">+{a.juiceReward}</span>
               </div>
             </PopoverTrigger>
             <PopoverContent className={POPOVER_BARE} style={above != null ? { zIndex: above } : undefined}>
               <PopCard title={hiddenLocked ? "Hidden achievement" : a.name} value={`+${a.juiceReward}`} tone={done ? "good" : "juice"}
-                icon={done ? <IconTrophy size={13} /> : <IconLock size={13} />}
+                icon={done ? <IconTrophy size="0.8125rem" /> : <IconLock size="0.8125rem" />}
                 foot={done ? "Earned." : `Earn it for ${a.juiceReward} juice.`}>
                 {!hiddenLocked && <p className="text-fg-muted">{a.description}</p>}
               </PopCard>

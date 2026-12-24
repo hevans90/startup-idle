@@ -75,8 +75,8 @@ export function CultureCard({ id, rank, size = "md", className, style, children 
         {/* THE HEAD: its tag's colour, the tag named. */}
         <div className="relative h-11 shrink-0" style={{ background: "var(--card-head)" }}>
           <div className="absolute inset-0 opacity-25" style={{ backgroundImage: "repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 7px)" }} />
-          <span className="absolute left-2.5 top-1.5 font-display text-[9px] uppercase tracking-[0.2em] text-fg">{TAG_NAME[c.tag]}</span>
-          <span className="absolute right-2.5 top-1.5 text-[9px] uppercase tracking-wider text-fg-muted">Rank {rank}</span>
+          <span className="absolute left-2.5 top-1.5 font-display text-[0.5625rem] uppercase tracking-[0.2em] text-fg">{TAG_NAME[c.tag]}</span>
+          <span className="absolute right-2.5 top-1.5 text-[0.5625rem] uppercase tracking-wider text-fg-muted">Rank {rank}</span>
         </div>
         {/* THE MEDALLION, on the seam. */}
         <div className={twMerge("absolute left-1/2 top-11 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 rotate-45 items-center justify-center border border-tone", ruled ? "bg-tone" : "bg-surface-1")}>
@@ -87,20 +87,20 @@ export function CultureCard({ id, rank, size = "md", className, style, children 
         <div className="flex min-h-0 flex-1 flex-col pt-6">
           {/* THE NAME: room for two lines, and the kind it is for under them. */}
           <div className="flex h-14 shrink-0 flex-col items-center px-2.5 pt-1 text-center">
-            <span className={twMerge("line-clamp-2 font-display leading-[1.3] tracking-wide text-fg", size === "lg" ? "text-[15px]" : "text-[13px]")}>{c.name}</span>
-            {c.only && <span className="mt-0.5 text-[9px] uppercase tracking-wider text-tone">{ONLY_NAME[c.only]}</span>}
+            <span className={twMerge("line-clamp-2 font-display leading-[1.3] tracking-wide text-fg", size === "lg" ? "text-[0.9375rem]" : "text-[0.8125rem]")}>{c.name}</span>
+            {c.only && <span className="mt-0.5 text-[0.5625rem] uppercase tracking-wider text-tone">{ONLY_NAME[c.only]}</span>}
           </div>
           {/* THE TRADE: gains, then costs, from the same line down. */}
           <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden px-2.5 pt-1">
             {cardLines(c, rank).map((l) => (
-              <li key={l.text} className={twMerge("flex gap-1.5 text-left text-[11px] leading-tight", l.good ? "text-good" : "text-bad")}>
-                <span aria-hidden className="w-2 shrink-0 pt-px text-[8px]">{l.good ? "▲" : "▼"}</span>
+              <li key={l.text} className={twMerge("flex gap-1.5 text-left text-[0.6875rem] leading-tight", l.good ? "text-good" : "text-bad")}>
+                <span aria-hidden className="w-2 shrink-0 pt-px text-[0.5rem]">{l.good ? "▲" : "▼"}</span>
                 <span className="min-w-0 flex-1">{l.text}</span>
               </li>
             ))}
             {/* AND THE NEXT HIRE'S PRICE, where it would move it: a curve's points do not say how far. @see hireAfterCard */}
             {hire && (
-              <li className={twMerge("pl-3.5 text-left text-[10px] leading-tight tabular-nums", hire.after.lt(hire.now) ? "text-good" : "text-bad")}>
+              <li className={twMerge("pl-3.5 text-left text-[0.625rem] leading-tight tabular-nums", hire.after.lt(hire.now) ? "text-good" : "text-bad")}>
                 Next {KIND[hire.id][0]} {priceMove(hire)}
               </li>
             )}
@@ -111,10 +111,10 @@ export function CultureCard({ id, rank, size = "md", className, style, children 
               <span key={r} className={twMerge("h-1.5 w-1.5 rotate-45 border border-tone", r <= rank && "bg-tone", r === 3 && "h-2 w-2", r === 3 && r > rank && "opacity-60")} />
             ))}
           </div>
-          <div className={twMerge("flex h-16 shrink-0 flex-col items-center justify-center gap-0.5 border-t px-2.5 text-center text-[10px] leading-snug",
+          <div className={twMerge("flex h-16 shrink-0 flex-col items-center justify-center gap-0.5 border-t px-2.5 text-center text-[0.625rem] leading-snug",
             ruled ? "border-tone text-fg" : "border-line-quiet text-fg-muted")}
             style={ruled ? { background: "color-mix(in oklab, var(--tone) 16%, transparent)" } : undefined}>
-            <span className={twMerge("text-[9px] uppercase tracking-wider", ruled && "text-tone")}>{ruled ? "Rule" : "Rule at rank 3"}</span>
+            <span className={twMerge("text-[0.5625rem] uppercase tracking-wider", ruled && "text-tone")}>{ruled ? "Rule" : "Rule at rank 3"}</span>
             <span className={twMerge("line-clamp-3", !ruled && "italic")}>{c.keystone}</span>
           </div>
         </div>

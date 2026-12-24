@@ -115,7 +115,7 @@ export function StillPanel() {
   const place = picked ? juicePlace(picked) : null;
 
   return (
-    <Panel title="Vape shop" tone="juice" hint="still" controls={<Num role="juice" className="font-display text-sm">{n0(juice)} <span className="text-[10px] text-fg-muted">juice</span></Num>}>
+    <Panel title="Vape shop" tone="juice" hint="still" controls={<Num role="juice" className="font-display text-sm">{n0(juice)} <span className="text-[0.625rem] text-fg-muted">juice</span></Num>}>
       <div className="relative mx-auto w-full max-w-[36rem]" style={{ aspectRatio: `${W} / ${H}` }}>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
         {/* THE FLASK: what there is, and how fast it goes. Stirred by the pointer. */}
@@ -133,7 +133,7 @@ export function StillPanel() {
         </div>
         {/* THE BRANCHES: what each comes to. */}
         {JUICE_BRANCHES.map((b, col) => (
-          <div key={b} style={{ ...at(16 + col * 32, 101.5), width: "19%" }} className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center border border-line-quiet bg-surface-2 py-0.5 text-[10px] leading-tight dark:bg-surface-2">
+          <div key={b} style={{ ...at(16 + col * 32, 101.5), width: "19%" }} className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center border border-line-quiet bg-surface-2 py-0.5 text-[0.625rem] leading-tight dark:bg-surface-2">
             <span className="text-fg-muted">{STATS[b].name}</span>
             <span className="tabular-nums text-fg">{total(fills, b)}</span>
           </div>
@@ -147,18 +147,18 @@ export function StillPanel() {
                 style={{ ...at(v.at[0], v.at[1]), width: `${(28 / W) * 100}%`, height: `${(25 / H) * 100}%` }}
                 className={twMerge("absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-lg border border-transparent leading-tight hover:border-juice-line", FOCUS, picked === v.id && "border-juice-line",
                   wet ? "text-white dark:text-white" : "text-fg dark:text-fg", locked && "opacity-60")}>
-                <span className="text-[13px] font-bold tabular-nums">{bonus(u)}</span>
-                <span className="text-[10px] tabular-nums">{full ? n0(v.cost) : has > 0 ? `${n0(has)}/${n0(v.cost)}` : n0(v.cost)}</span>
+                <span className="text-[0.8125rem] font-bold tabular-nums">{bonus(u)}</span>
+                <span className="text-[0.625rem] tabular-nums">{full ? n0(v.cost) : has > 0 ? `${n0(has)}/${n0(v.cost)}` : n0(v.cost)}</span>
               </button>
               {!full && (
                 <Hold label={`Pour into ${u.name}`} on={on && flow.way === "pour"} disabled={!canPour(v.id)} set={hold(v.id, "pour")}
                   style={at(v.at[0], v.row === 0 ? 113 : Math.max(v.gate[1] + 3.5, v.at[1] - v.r - 5))}
                   className={twMerge("absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-juice-line bg-surface-2 text-juice transition-transform disabled:size-5 disabled:border-line-quiet disabled:text-fg-faint disabled:shadow-none dark:bg-surface-1", on && flow.way === "pour" && "scale-110 bg-juice-soft dark:bg-juice-soft")}>
-                  {locked ? <IconLock size={11} /> : <IconDropletFilled size={14} />}
+                  {locked ? <IconLock size="0.6875rem" /> : <IconDropletFilled size="0.875rem" />}
                 </Hold>
               )}
               {on && (
-                <span style={at(v.at[0] + (v.col === 4 ? -6.5 : 6.5), v.row === 0 ? 113 : Math.max(v.gate[1] + 3.5, v.at[1] - v.r - 5))} className={twMerge("pointer-events-none absolute z-10 -translate-y-1/2 border border-juice-line bg-surface-2 px-1 text-[10px] tabular-nums text-juice dark:bg-surface-2", v.col === 4 && "-translate-x-full")}>{flow.way === "drain" ? "−" : "+"}{n0(rate)}/s</span>
+                <span style={at(v.at[0] + (v.col === 4 ? -6.5 : 6.5), v.row === 0 ? 113 : Math.max(v.gate[1] + 3.5, v.at[1] - v.r - 5))} className={twMerge("pointer-events-none absolute z-10 -translate-y-1/2 border border-juice-line bg-surface-2 px-1 text-[0.625rem] tabular-nums text-juice dark:bg-surface-2", v.col === 4 && "-translate-x-full")}>{flow.way === "drain" ? "−" : "+"}{n0(rate)}/s</span>
               )}
             </div>
           );
@@ -176,9 +176,9 @@ export function StillPanel() {
             <span className={isFull(fills, place.def) ? "text-good" : "text-fg-muted"}>{place.def.description}</span>
             <span className="flex gap-1.5">
               <Hold label={`Drain ${place.def.name}`} on={flow?.id === place.def.id && flow.way === "drain"} disabled={drainBlock(fills, place.def.id) !== null} set={hold(place.def.id, "drain")}
-                className="flex items-center gap-1 border border-line px-2 py-1 disabled:opacity-40"><IconArrowBackUp size={13} />Hold to drain</Hold>
+                className="flex items-center gap-1 border border-line px-2 py-1 disabled:opacity-40"><IconArrowBackUp size="0.8125rem" />Hold to drain</Hold>
               <Hold label={`Pour into ${place.def.name} (valve)`} on={flow?.id === place.def.id && flow.way === "pour"} disabled={!canPour(place.def.id)} set={hold(place.def.id, "pour")}
-                className="flex items-center gap-1 border border-juice-line bg-juice-soft px-2 py-1 text-juice disabled:opacity-40 dark:bg-juice-soft"><IconDropletFilled size={13} />Hold to pour</Hold>
+                className="flex items-center gap-1 border border-juice-line bg-juice-soft px-2 py-1 text-juice disabled:opacity-40 dark:bg-juice-soft"><IconDropletFilled size="0.8125rem" />Hold to pour</Hold>
             </span>
           </div>
           {pourBlock(fills, place.def.id) === "above" && <span className="text-fg-muted">Fill {place.above!.name} first</span>}

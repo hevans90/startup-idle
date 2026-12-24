@@ -116,7 +116,7 @@ export function TrustBar({ trust, ghost, wants, moves }: { trust: number; ghost?
   const lo = Math.min(trust, ghost ?? trust), hi = Math.max(trust, ghost ?? trust);
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between text-[10px] uppercase tracking-widest text-fg-muted">
+      <div className="flex items-baseline justify-between text-[0.625rem] uppercase tracking-widest text-fg-muted">
         <span>Trust</span>
         <span className="font-display text-sm normal-case tracking-normal text-fg tabular-nums">
           {trust.toFixed(1)}
@@ -166,7 +166,7 @@ export function WeightsChange({ n, className }: { n: number; className?: string 
   return (
     <span className={twMerge("flex items-baseline gap-1 tabular-nums", n > 0 ? "text-weights" : n < 0 ? "text-bad" : "text-fg-muted", className)}>
       <span className="font-display text-2xl leading-none">{n > 0 ? "+" : n < 0 ? "−" : "±"}{Math.abs(n)}</span>
-      <span className="text-[10px] uppercase tracking-widest">Weights</span>
+      <span className="text-[0.625rem] uppercase tracking-widest">Weights</span>
     </span>
   );
 }
@@ -207,16 +207,16 @@ export function AnswerRow({ a, regret, onTopic, e, nature, heads, index, ready, 
         className={twMerge("group flex w-full cursor-pointer items-center gap-4 border-l-4 px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
           regret ? "border-line bg-surface-2 hover:bg-surface-3" : onTopic ? "border-ai bg-ai-soft hover:bg-ai/25" : "border-line-quiet bg-surface-1 hover:bg-surface-2", FOCUS)}>
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className={twMerge("flex items-center gap-2 text-[10px] uppercase tracking-widest", regret ? "text-fg-muted" : onTopic ? "text-ai" : "text-fg-muted")}>
+          <span className={twMerge("flex items-center gap-2 text-[0.625rem] uppercase tracking-widest", regret ? "text-fg-muted" : onTopic ? "text-ai" : "text-fg-muted")}>
             {how}{a.weak && <span className="border border-line px-1 text-fg-muted">Weak ×½</span>}
           </span>
           <span className={twMerge("font-display text-base leading-snug", regret && "italic text-fg-muted")}>“{a.says}”</span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <WeightsChange n={e.weights} className="[&>span:first-child]:text-3xl" />
-          {(e.trust || (nature === undefined && !heads)) && <Does rows={[]} trust={e.trust} className="justify-end text-[11px]" />}
-          {nature !== undefined && <span className="text-[10px] uppercase tracking-widest text-ai">→ {natureName(nature)}</span>}
-          {heads && <span className="text-[10px] uppercase tracking-widest" style={{ color: heads.colour }}>→ {heads.name}</span>}
+          {(e.trust || (nature === undefined && !heads)) && <Does rows={[]} trust={e.trust} className="justify-end text-[0.6875rem]" />}
+          {nature !== undefined && <span className="text-[0.625rem] uppercase tracking-widest text-ai">→ {natureName(nature)}</span>}
+          {heads && <span className="text-[0.625rem] uppercase tracking-widest" style={{ color: heads.colour }}>→ {heads.name}</span>}
         </span>
       </button>
     </li>

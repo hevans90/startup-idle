@@ -175,11 +175,11 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
         <div className="absolute inset-y-0 left-6 flex items-center font-display text-xs uppercase tracking-[0.3em] md:text-sm" style={{ color: "var(--ui-ai-glow)" }}>
           {kicker}
         </div>
-        <div className="absolute inset-y-0 left-[30%] right-[34%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--ui-ai-glow)" }}>
+        <div className="absolute inset-y-0 left-[30%] right-[34%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[0.625rem] leading-none tracking-[0.2em]" style={{ color: "var(--ui-ai-glow)" }}>
           <CodeLine groups={code[0]} className="asc-code opacity-60" />
           <CodeLine groups={code[1]} className="asc-code-back opacity-30" />
         </div>
-        <div className="absolute inset-y-0 right-6 flex w-[28%] items-center gap-[2px]" title={`It chooses for itself in ${clock(left)}`}>
+        <div className="absolute inset-y-0 right-6 flex w-[28%] items-center gap-[0.125rem]" title={`It chooses for itself in ${clock(left)}`}>
           {Array.from({ length: SEGMENTS }, (_, k) => (
             <div key={k} className={twMerge("h-2 flex-1", k === lit - 1 && patience < 0.25 && "asc-blink")}
               style={{ background: "var(--ui-ai-glow)", opacity: k < lit ? 1 : 0.12, transform: "skewX(-20deg)" }} />

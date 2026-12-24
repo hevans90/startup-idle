@@ -29,7 +29,7 @@ import { Row, Rows } from "./ai-parts";
 
 /** The face it is typed in: the terminal's, as on the start screen. @see SealColumn */
 const TYPED = "'VT323', 'Share Tech Mono', Consolas, monospace";
-const FACE = { fontFamily: TYPED, fontSize: 16, lineHeight: 1.15 } as const;
+const FACE = { fontFamily: TYPED, fontSize: "1rem", lineHeight: 1.15 } as const;
 /** What a "?" or a row's popover says: the company's own words, in the UI's face. */
 const Typed = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-1.5">{children}</div>;
 /** What a seal's popover says, in its face: it is drawn outside the list, so it is told. */
@@ -206,7 +206,7 @@ export function AiIt() {
               }
               return (
                 <li key={seal.n} className="py-1">
-                  <InfoPop title={<span style={{ fontFamily: TYPED, fontSize: 15 }}>{no} {seal.name}</span>} placement="right" className="w-full justify-between gap-2"
+                  <InfoPop title={<span style={{ fontFamily: TYPED, fontSize: "0.9375rem" }}>{no} {seal.name}</span>} placement="right" className="w-full justify-between gap-2"
                     trigger={(
                       <>
                         <span className="flex min-w-0 items-center gap-2">

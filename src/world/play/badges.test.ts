@@ -85,4 +85,9 @@ describe("placing badges", () => {
     ]);
     expect(out.map((p) => [p.id, p.more])).toEqual([[3, 0], [2, 1]]);
   });
+  test("drawn larger, they meet from further apart", () => {
+    const two = [{ id: 1, x: 100, y: 100, band: 1, badge: b("warn") }, { id: 2, x: 180, y: 100, band: 2, badge: b("bad") }];
+    expect(placeBadges(two, 2, 1).length).toBe(2);
+    expect(placeBadges(two, 2, 2).map((p) => [p.id, p.more])).toEqual([[2, 1]]);
+  });
 });

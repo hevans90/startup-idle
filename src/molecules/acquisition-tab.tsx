@@ -61,7 +61,7 @@ export const ChipRow = ({ chips }: { chips: Chip[] }) => (
     {chips.map((c) => (
       <span
         key={c.label}
-        className={`px-1.5 py-0.5 text-[10px] tabular-nums ${
+        className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${
           c.good
             ? "bg-good/15 text-good"
             : "bg-bad/15 text-bad"
@@ -86,7 +86,7 @@ const SummaryRow = ({ label, value, valueClass = "" }: { label: string; value: R
 /** Things named in a row, a chip each. */
 const ThingRow = ({ things, className }: { things: readonly string[]; className: string }) => (
   <div className="flex flex-wrap gap-1">
-    {things.map((t) => <span key={t} className={`px-1.5 py-0.5 text-[11px] ${className}`}>{t}</span>)}
+    {things.map((t) => <span key={t} className={`px-1.5 py-0.5 text-[0.6875rem] ${className}`}>{t}</span>)}
   </div>
 );
 
@@ -298,7 +298,7 @@ export const AcquisitionTab = () => {
 
           {chips.length > 0 ? (
             <>
-              <span className="mt-1 text-[10px] uppercase tracking-wide opacity-50">
+              <span className="mt-1 text-[0.625rem] uppercase tracking-wide opacity-50">
                 Active bonuses
               </span>
               <ChipRow chips={chips} />
@@ -344,40 +344,40 @@ export const AcquisitionTab = () => {
             </div>
           )}
           {eligible && premium > 1 && premiumUntil !== null && (
-            <p className="text-[11px] tabular-nums text-warn">
+            <p className="text-[0.6875rem] tabular-nums text-warn">
               An acquirer's premium of +{Math.round((premium - 1) * 100)}% (against +{plain(offer)} without),
               for {formatDuration(Math.max(0, premiumUntil - Date.now()))} more
             </p>
           )}
           {/* THE SPONSOR'S STAKE, off the top of the sale. @see sponsorSaleMult */}
           {sponsorSaleMult() < 1 && (
-            <p className="text-[11px] tabular-nums text-warn"
+            <p className="text-[0.6875rem] tabular-nums text-warn"
               title="The sponsor's stake, as the deal was signed.">
               After the sponsor's stake you keep {Math.round(sponsorSaleMult() * 100)}%
             </p>
           )}
           {/* THE LAST DUE DILIGENCE, on the sale until the next. @see session.store diligence */}
           {Math.abs(diligence - 1) >= 0.005 && (
-            <p className={`text-[11px] tabular-nums ${diligence < 1 ? "text-warn" : "text-good"}`}
+            <p className={`text-[0.6875rem] tabular-nums ${diligence < 1 ? "text-warn" : "text-good"}`}
               title="What investors made of the company: its mood, its spills and its cooling. Stands until the next due diligence.">
               Due diligence ×{diligence.toFixed(2)}
             </p>
           )}
           {townBonusNow() > 0 && (
-            <p className="text-[11px] tabular-nums text-good"
+            <p className="text-[0.6875rem] tabular-nums text-good"
               title="Houses grown, services and wonders on your map. Up to +50%.">
               Includes a town bonus of +{Math.round(townBonusNow() * 100)}%
             </p>
           )}
           {term && (
-            <p className={`text-[11px] tabular-nums ${term.progress.met ? "text-good" : "opacity-70"}`}
+            <p className={`text-[0.6875rem] tabular-nums ${term.progress.met ? "text-good" : "opacity-70"}`}
               title={`${term.sheet.investor}'s term sheet: +${Math.round(term.bonus * 100)}% Equity if it is met when you sell.`}>
               Term sheet: {term.goal} · {term.progress.text}
               {term.progress.met ? ` · includes +${Math.round(term.bonus * 100)}%` : ""}
             </p>
           )}
           <Bar frac={frac} />
-          <p className="text-[11px] tabular-nums opacity-60">
+          <p className="text-[0.6875rem] tabular-nums opacity-60">
             {eligible
               ? `+1 Equity in ${plain(toNext)} more valuation${inTime}`
               : `${plain(toNext)} valuation to your first offer${inTime}`}

@@ -33,6 +33,7 @@ import { SEED_FROM } from "../../game/founding-hold";
 import { lastLand } from "../../home/seals";
 import { ItLine, useSeals } from "../../molecules/founding-its";
 import { InfoPop } from "../../ui/InfoPop";
+import { uiScale } from "../../ui/scale";
 
 /** The sizes on offer, in tiles across. @see FOUNDING_SIZES */
 const SIZE_NAMES = ["Small", "Medium", "Large", "Huge"];
@@ -197,8 +198,9 @@ export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupPro
     const el = box.current;
     if (!el) return;
     const fit = () => {
-      const byWidth = el.clientWidth - 32;
-      const byHeight = (window.innerHeight * 0.62) * 2;
+      const byWidth = el.clientWidth - 32 * uiScale();
+      // (And no taller than what the header, the title and the way on leave, which grow with the interface.)
+      const byHeight = Math.min(window.innerHeight * 0.62, window.innerHeight - 260 * uiScale()) * 2;
       setPx(Math.max(280, Math.min(1400, Math.floor(Math.min(byWidth, byHeight)))));
     };
     fit();
@@ -243,7 +245,7 @@ export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupPro
       <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 lg:flex-row">
         {/* THE PREVIEW */}
         <div className="flex flex-1 flex-col items-center gap-3">
-          <div ref={box} className="relative flex min-h-[290px] w-full items-center justify-center border border-line-quiet bg-surface-1 p-3">
+          <div ref={box} className="relative flex min-h-[18.125rem] w-full items-center justify-center border border-line-quiet bg-surface-1 p-3">
             <canvas ref={canvas} className="h-auto max-w-full" />
             {!map && <span className="absolute text-sm text-fg-muted">Surveying…</span>}
           </div>
@@ -273,10 +275,10 @@ export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupPro
         <div className="flex w-full flex-col gap-4 lg:w-80">
           <div className="flex items-center gap-2">
             <Button className="flex-1 py-2 font-bold" onClick={() => setSeed(randomSeed())}>
-              <IconDice5 size={16} aria-hidden /> New land
+              <IconDice5 size="1rem" aria-hidden /> New land
             </Button>
             <label className="flex items-center gap-2" title="The same seed and settings always give the same land">
-            <span className="text-[10px] uppercase tracking-widest text-fg-muted">Seed</span>
+            <span className="text-[0.625rem] uppercase tracking-widest text-fg-muted">Seed</span>
             <input
               aria-label="Seed"
               className="w-28 border border-line bg-surface-1 px-2 py-2 text-xs tabular-nums"
@@ -299,15 +301,15 @@ export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupPro
           )}
 
           <div>
-            <p className="mb-1 text-[10px] uppercase tracking-widest text-fg-muted">Size</p>
+            <p className="mb-1 text-[0.625rem] uppercase tracking-widest text-fg-muted">Size</p>
             <div className="grid grid-cols-4 gap-1">
               {SIZES.map(([n, name]) => (
                 <Tile key={n} selected={params.size === n} onClick={() => set("size", n)} className="flex flex-col items-center px-2 py-1.5 text-sm"
                   title={`${n}×${n} tiles. The bus from the edge to the middle: about ${busSeconds(n)} s.`}>
                   {name}
-                  <span className="text-[10px] text-fg-muted">{n}×{n}</span>
+                  <span className="text-[0.625rem] text-fg-muted">{n}×{n}</span>
                   {/* WHAT A BIGGER ONE COSTS: every load and every hire comes in from its edge. */}
-                  <span className="flex items-center gap-0.5 text-[10px] tabular-nums text-fg-muted"><IconBus size={11} aria-label="Bus to the middle" />{busSeconds(n)} s</span>
+                  <span className="flex items-center gap-0.5 text-[0.625rem] tabular-nums text-fg-muted"><IconBus size="0.6875rem" aria-label="Bus to the middle" />{busSeconds(n)} s</span>
                 </Tile>
               ))}
             </div>

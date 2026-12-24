@@ -27,7 +27,7 @@ function Pieces() {
   return (
     <div className="flex flex-col gap-4 text-fg">
       <Text as="h2" text="The console · kit" className="font-display text-xl tracking-wide" />
-      <div className="grid grid-cols-4 gap-2 text-[10px] text-fg-muted">
+      <div className="grid grid-cols-4 gap-2 text-[0.625rem] text-fg-muted">
         {KINDS.map((k) => <Frame key={k} kind={k} className="flex h-14 items-end p-1.5">{k}</Frame>)}
         <Frame kind="corners" tone="money" lit className="flex h-14 items-end p-1.5">corners · money · lit</Frame>
       </div>
@@ -40,7 +40,7 @@ function Pieces() {
         <Button variant="quiet">Quiet</Button>
         <Button variant="danger" confirm="Really reset?">Reset game</Button>
         <Button loading>Saving</Button>
-        <IconButton label="Settings"><IconSettings size={16} /></IconButton>
+        <IconButton label="Settings"><IconSettings size="1rem" /></IconButton>
         <Button variant="primary" onClick={() => setDialog(true)}>Open a dialog</Button>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs">

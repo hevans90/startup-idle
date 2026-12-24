@@ -27,7 +27,7 @@ const FACE = "font-display uppercase tracking-[0.14em]";
 /** A tool's own colour as its tone: a hue picked for the dark, taken deeper in the light so it reads there. @see index.css --tone-ink */
 export const toned = (tone: string) => ({ "--tone": tone.startsWith("#") ? `color-mix(in oklab, ${tone}, black var(--tone-ink))` : tone }) as CSSProperties;
 
-export const Key = ({ k }: { k: string }) => <kbd className="border border-line bg-surface-2 px-1 font-mono text-[10px] leading-4 text-fg-muted">{k.toUpperCase()}</kbd>;
+export const Key = ({ k }: { k: string }) => <kbd className="border border-line bg-surface-2 px-1 font-mono text-[0.625rem] leading-4 text-fg-muted">{k.toUpperCase()}</kbd>;
 
 /**
  * THE DOCK'S ONE BUBBLE: what is hovered, its key, and what it does. One for the whole page, so two never stack;
@@ -117,7 +117,7 @@ export function DockTip() {
   const tone = getComputedStyle(t.el).getPropertyValue("--tone").trim() || "var(--ui-console)";
   return createPortal(
     <div ref={box} role="tooltip" style={{ left: at?.x ?? -9999, top: at?.y ?? -9999, "--tone": tone } as CSSProperties}
-      className="pointer-events-none fixed z-[1000] w-max max-w-64 -translate-y-full border-l-2 border-tone bg-surface-3 py-1.5 pr-3 pl-2.5 text-left text-[11px] leading-snug font-normal tracking-normal whitespace-normal text-fg normal-case">
+      className="pointer-events-none fixed z-[1000] w-max max-w-64 -translate-y-full border-l-2 border-tone bg-surface-3 py-1.5 pr-3 pl-2.5 text-left text-[0.6875rem] leading-snug font-normal tracking-normal whitespace-normal text-fg normal-case">
       <span className="flex items-center gap-2 font-semibold text-fg">{t.name}{t.k && <Key k={t.k} />}</span>
       {t.hint && <span className="mt-0.5 block text-fg-muted">{t.hint}</span>}
     </div>,
@@ -131,7 +131,7 @@ export const Rule = () => <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg
 /** A heading over a part of a tray, and a hair's rule between parts. */
 export const Part = ({ title, note, children, className }: { title: ReactNode; note?: ReactNode; children: ReactNode; className?: string }) => (
   <section className={twMerge("flex min-w-0 shrink-0 flex-col gap-1.5 border-line-quiet px-3 not-first:border-l first:pl-1 last:pr-1", className)}>
-    <h3 className={twMerge("flex h-4 items-center justify-between gap-3 text-[10px] text-fg-faint", FACE, "tracking-[0.2em]")}>
+    <h3 className={twMerge("flex h-4 items-center justify-between gap-3 text-[0.625rem] text-fg-faint", FACE, "tracking-[0.2em]")}>
       <span className="flex items-center gap-1.5">
         {typeof title === "string" ? <><span aria-hidden className="size-1 bg-tone" />{title}</> : title}
       </span>
@@ -155,7 +155,7 @@ export function DockTool({ on, onClick, name, label, hint, k, tone, children, de
   const said = label ?? name;
   return (
     <button type="button" aria-label={name} aria-pressed={on} disabled={dead} onClick={onClick} style={toned(tone)} data-slide="" {...rest}
-      className={twMerge("group/tip relative z-[1] flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 px-2 text-[10px] whitespace-nowrap transition-colors duration-200", FACE, DOCK_FOCUS,
+      className={twMerge("group/tip relative z-[1] flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 px-2 text-[0.625rem] whitespace-nowrap transition-colors duration-200", FACE, DOCK_FOCUS,
         dead ? "text-fg-faint opacity-40" : "cursor-pointer", !dead && !on && HOVER, !dead && (on ? "text-fg" : "text-fg-muted hover:text-fg"), className)}>
       <span className={twMerge("grid place-items-center transition-[color,transform] duration-200 group-active/tip:scale-90", on ? "text-tone" : "group-hover/tip:text-tone")}>{children}</span>
       {/* (On a phone, the one in hand's only: there is no hover there to name it.) */}
@@ -235,6 +235,36 @@ export function DockBar({ ai = false, className, children, ...rest }: { ai?: boo
 }
 
 /**
+ * THE BAR'S TWO PARTS, on one row with a hair between — or, on a map too narrow for both, the first on a row over the
+ * second, and no hair. (On a phone always one row: what does not fit scrolls.)
+ */
+export function DockRows({ first, children }: { first?: ReactNode; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(false);
+  const has = !!first;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !has) return;
+    const look = () => { const a = over.current, b = rest.current; if (a && b) setSplit(b.offsetTop >= a.offsetTop + a.offsetHeight); };
+    look();
+    // (Either part may grow — another digit, another tool — and the row may not.)
+    const sized = new ResizeObserver(look);
+    for (const part of [el, over.current, rest.current]) if (part) sized.observe(part);
+    return () => sized.disconnect();
+  }, [has]);
+  return (
+    <div ref={box} className="flex min-w-0 items-center justify-center md:flex-wrap">
+      {has && <div ref={over} className="flex h-9 shrink-0 items-center">{first}</div>}
+      <div ref={rest} className="flex min-w-0 items-center">
+        {/* (Kept in its place, unseen: were it gone, there might be room for both again.) */}
+        {has && <span className={twMerge("flex shrink-0", split && "invisible")}><Rule /></span>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A TRAY over the bar: a cut panel, tethered by a line to what opened it — `from`, a selector
  * among the dock's own — and heard opening and closing. Leaving, it sinks away as it rose.
  */
@@ -260,14 +290,14 @@ export function DockTray({ from, tone, leaving, className, children }: { from?: 
   }, [from]);
   const t = toned(tone ?? "var(--ui-console)");
   return (
-    <div ref={box} style={{ ...t, "--frame-tone": "var(--tone)" } as CSSProperties} className={twMerge("relative max-w-full", leaving ? "dock-tray-out pointer-events-none" : "dock-tray-in")}>
+    <div ref={box} data-dock-tray style={{ ...t, "--frame-tone": "var(--tone)" } as CSSProperties} className={twMerge("relative max-w-full", leaving ? "dock-tray-out pointer-events-none" : "dock-tray-in")}>
       <Frame kind="cut" assemble={false} style={{ "--frame-tone": "var(--tone)", "--arwes-frames-bg-color": "var(--ui-surface-0)" } as CSSProperties}
         className="pointer-events-auto max-w-full" inner={twMerge("flex max-w-full px-2.5 py-2", className)}>
         {children}
       </Frame>
       {x !== null && (
         <span aria-hidden style={{ left: x }} className="pointer-events-none absolute top-full flex h-2 -translate-x-1/2 flex-col items-center transition-[left] duration-200">
-          <span className="w-px flex-1 bg-tone" /><span className="size-[3px] bg-tone" />
+          <span className="w-px flex-1 bg-tone" /><span className="size-[0.1875rem] bg-tone" />
         </span>
       )}
     </div>
@@ -304,7 +334,7 @@ export function DockButton({ on, dead, onClick, name, k, hint, tone, children, .
 export function Choice({ on, onClick, name, hint, children }: { on: boolean; onClick: () => void; name: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={on} aria-label={name} onClick={onClick}
-      className={twMerge("group/tip relative flex h-7 cursor-pointer items-center justify-center gap-1.5 px-2 text-[10px] whitespace-nowrap transition-colors", FACE, DOCK_FOCUS,
+      className={twMerge("group/tip relative flex h-7 cursor-pointer items-center justify-center gap-1.5 px-2 text-[0.625rem] whitespace-nowrap transition-colors", FACE, DOCK_FOCUS,
         on ? "bg-tone-soft text-tone" : twMerge("text-fg-muted hover:text-fg", HOVER))}>
       {children}
       {hint && <Tip name={name} hint={hint} />}
