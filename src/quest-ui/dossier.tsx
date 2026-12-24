@@ -7,6 +7,8 @@
 import { useState } from "react";
 import { twMerge } from "tailwind-merge";
 
+import { founderOf } from "../game/founders.catalog";
+import { anyMarks, imprintRows } from "../game/imprints";
 import { landing, TRUST_START } from "../game/negotiation";
 import { bookNow } from "../game/quests/books";
 import { aiBuildsHere, axisRows, effectRows } from "../game/quests/describe";
@@ -28,6 +30,8 @@ export type DossierProps = {
   remembers: readonly string[];
   /** What the book's choices do now, a row each. */
   inForce?: readonly EffectRow[];
+  /** THE MARKS this generation's answers have left so far, a founder each: bound to them at the Ascension. @see game/imprints */
+  marked?: readonly { who: string; rows: readonly string[] }[];
   /** Without its panel: folded into a row of the AI tab. @see Fold */
   bare?: boolean;
 };
@@ -36,7 +40,7 @@ const TITLE = "text-[10px] font-bold uppercase tracking-widest text-ai";
 
 const TONE = { good: "text-good", bad: "text-bad" };
 
-export function DossierView({ chapters, chosen, current, at, path, remembers, inForce = [], bare }: DossierProps) {
+export function DossierView({ chapters, chosen, current, at, path, remembers, inForce = [], marked = [], bare }: DossierProps) {
   const [open, setOpen] = useState<string | null>(null);
   const body = (
       <div className="flex flex-col gap-3 text-xs">
@@ -81,6 +85,12 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
             {inForce.map((r, i) => <p key={i} className={TONE[r.tone]}>{r.label}</p>)}
           </div>
         )}
+        {marked.length > 0 && (
+          <div>
+            <p className={TITLE}>Marks this generation</p>
+            {marked.map((m) => <p key={m.who}><b>{m.who}</b> <span className="text-good">{m.rows.join(" · ")}</span></p>)}
+          </div>
+        )}
         {/* WHAT IT REMEMBERS: the latest; the rest on hover. */}
         {remembers.length > 0 && (
           <div title={remembers.map((r) => `“${r}”`).join("\n")}>
@@ -107,7 +117,7 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
   );
   if (bare) return body;
   return (
-    <Panel title="The dossier" tone="ai" help="The book so far: chapters answered, where it stands, and the ending it leans to. Hover for more." className="text-xs">
+    <Panel title="The dossier" wiki="books" tone="ai" help="The book so far: chapters answered, where it stands, and the ending it leans to. Hover for more." className="text-xs">
       {body}
     </Panel>
   );
@@ -131,6 +141,7 @@ export function Dossier({ bare }: { bare?: boolean } = {}) {
       at={q.disposition} path={q.path}
       remembers={q.flags.map((f) => echoes[f]).filter((r): r is string => !!r)}
       inForce={inForceRows(q)}
+      marked={Object.entries(q.marks).filter(([, m]) => anyMarks(m)).map(([id, m]) => ({ who: founderOf(id)?.name ?? id, rows: imprintRows(m) }))}
       bare={bare}
     />
   );

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
 import {
+  ACQUIHIRE_FREE_LEVELS,
   resolvePrestigeModifiers,
   SKILL_TREE,
   type BonusStat,
@@ -13,9 +14,13 @@ import { getGeneratorCost } from "../utils/generator-utils";
 import { resetRunStores } from "../simulation/reset-game-stores";
 import { useAgentsStore } from "./agents.store";
 import { useAiSingularityStore } from "./ai-singularity.store";
+import { useFounderStore } from "./founder.store";
 import { useGeneratorStore } from "./generators.store";
 import { useInnovationStore } from "./innovation.store";
 import { usePrestigeStore } from "./prestige.store";
+import { useSessionStore } from "./session.store";
+import { foundingRemoteBeds } from "../game/housing";
+import { announceOpened } from "../world/projects/economy";
 
 const keystoneWith = (special: KeystoneSpecial) =>
   SKILL_TREE.nodes.find((n) => n.special === special)!;
@@ -97,17 +102,37 @@ describe("prestige modifiers are wired to the economy", () => {
     expect(crippled).toBeLessThan(base);
   });
 
-  test("Permanent Acqui-hire grants free intern levels on a run reset", () => {
+  test("Permanent Acqui-hire's interns start when the garage opens, each with a bed, and once", () => {
+    const interns = () => useGeneratorStore.getState().generators.find((g) => g.id === "intern")!.amount;
     applyNodes([keystoneWith("freeStartingLevels").id]);
     resetRunStores(); // simulate starting a new company (prestige preserved)
-    const intern = useGeneratorStore.getState().generators.find((g) => g.id === "intern")!;
-    expect(intern.amount).toBeGreaterThan(0);
+    // None yet: a company with interns has its garage stood up for it, where nobody chose. @see foundEarnedProjects
+    expect(interns()).toBe(0);
+    expect(useSessionStore.getState().internsOwed).toBe(ACQUIHIRE_FREE_LEVELS);
+    const starters = foundingRemoteBeds({}).intern;
+    announceOpened(["studio"]);
+    expect(interns()).toBe(0);
+    announceOpened(["garage"]);
+    expect(interns()).toBe(ACQUIHIRE_FREE_LEVELS);
+    expect(useSessionStore.getState().remoteBeds!.intern).toBe(starters + ACQUIHIRE_FREE_LEVELS);
+    announceOpened(["garage"]);
+    expect(interns()).toBe(ACQUIHIRE_FREE_LEVELS);
     // cleanup: clear the keystone and the granted levels for later tests/files
     applyNodes([]);
     resetRunStores();
-    expect(
-      useGeneratorStore.getState().generators.find((g) => g.id === "intern")!.amount,
-    ).toBe(0);
+    expect(interns()).toBe(0);
+    expect(useSessionStore.getState().internsOwed).toBe(0);
+  });
+
+  test("and as vibe coders, for a founder who hires no one else", () => {
+    applyNodes([keystoneWith("freeStartingLevels").id]);
+    resetRunStores();
+    useFounderStore.getState().chooseFounder("agentic_delusionist");
+    announceOpened(["garage"]);
+    expect(useGeneratorStore.getState().generators.map((g) => [g.id as string, g.amount])).toEqual([["vibe_coder", ACQUIHIRE_FREE_LEVELS]]);
+    expect(useSessionStore.getState().remoteBeds!.vibe_coder).toBe(foundingRemoteBeds({}).vibe_coder + ACQUIHIRE_FREE_LEVELS);
+    applyNodes([]);
+    resetRunStores();
   });
 
   test("Enshittify halves positive satisfaction; Crunch zeroes it; penalties kept", () => {

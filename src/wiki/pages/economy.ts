@@ -133,7 +133,7 @@ const TERMS = (): string[] => [
   "**Leader ranks**: each rank's output. **Leaders lead everyone**: a leader's full bonus to the whole kind. See [[leaders]].",
   "**Agent boost**: each agent's boost to income. **AI meter**: how fast the [[ai-meter]] rises. **Agents a rack**: how many each rack runs. See [[agents]].",
   "**Die**: rolls evenly between its limits once a minute. **Vanish**: the chance each minute that the minute's money is lost.",
-  "**Dark after a shutdown**: how long racks stay dark after a [[shutdown]]. **Weights at Ascension**: the Weights an [[ascension]] banks, by the share of the generation's play the card (or its set) was in force: ×2 held for half of it is ×1.5. **Training**: how fast a [[training]] run goes.",
+  "**Dark after a shutdown**: how long racks stay dark after a [[shutdown]]. **Weights at Ascension**: the Weights an [[ascension]] banks, by the share of the generation's time, time away included, the card (or its set) was in force: ×2 held for half of it is ×1.5. **Training**: how fast a [[training]] run goes.",
 ];
 
 /** One stub a card, folded into the culture page so its id still opens there. */
@@ -197,6 +197,8 @@ export const ECONOMY_PAGES: Page[] = [
       const have = safe(() => useMoneyStore.getState().money.toNumber(), 0);
       const rate = safe(() => useGeneratorStore.getState().getMoneyPerSecond(), 0);
       const mb = safe(() => useGeneratorStore.getState().getMoneyBreakdown(), null);
+      // (Of a kind's own parts, a column for each that does something for one of them.)
+      const acting = (mb?.perGenerator[0]?.factors ?? []).map((_, k) => k).filter((k) => mb!.perGenerator.some((g) => g.factors[k].mult !== 1));
       return [
         { stats: [["Now", `**${money(have)}**`], ["Earning", `**${money(rate)}**/s`]] },
         { h: "Income" },
@@ -219,14 +221,16 @@ export const ECONOMY_PAGES: Page[] = [
           "**Innovation boost**. See [[innovation]].",
           "**Corpo [[managers]]** and **money [[mandates]]**.",
           "**[[upgrades|Upgrades]]** for that kind.",
-          "**Cards and the map**: [[culture]] cards, [[desks]] and [[building-sites]], leaders' teams, cafés, [[town-needs|needs met]], [[wonders]], [[agents|AI agents]], fused [[traits]] and the AI's story (see [[chapters]]).",
+          "**Culture and events**: [[culture]] cards and what an [[events|event]] does while it lasts. Your **sponsor**'s rule is its own part.",
+          "**The map**: [[desks]] and [[building-sites]], leaders' teams, cafés, [[town-needs|needs met]] and [[wonders]].",
+          "**[[agents|AI agents]]** at work, and fused [[traits]], quests and seals (see [[chapters]]).",
           `**Morale**: ${times(SATISFACTION_REVENUE_MULT_AT_MIN)} to ${times(SATISFACTION_REVENUE_MULT_AT_MAX)}. See [[morale]].`,
           "**Leader** of that kind and past leaders' legacy, and the **founder** bonus for it. See [[leaders]] and [[founders]].",
           "Then for everyone: [[vape-shop]] juice, headcount bonuses, the founder's money bonus and the [[skill-tree]].",
         ] },
         ...(mb ? [{ table: { head: ["Company-wide", "Now"], rows: mb.globals.map((g) => [g.label, times(g.mult)]) } } as Block,
-          ...(mb.perGenerator.length ? [{ table: { head: ["Kind", "Each", "All", ...mb.perGenerator[0].factors.map((f) => cap(f.label))], rows: mb.perGenerator.map((g) => [
-            kindLink(g.id as GeneratorId, true), `${money(g.perUnit)}/s`, `${money(g.total)}/s`, ...g.factors.map((f) => times(f.mult)),
+          ...(mb.perGenerator.length ? [{ table: { head: ["Kind", "Each", "All", ...acting.map((k) => cap(mb.perGenerator[0].factors[k].label))], rows: mb.perGenerator.map((g) => [
+            kindLink(g.id as GeneratorId, true), `${money(g.perUnit)}/s`, `${money(g.total)}/s`, ...acting.map((k) => times(g.factors[k].mult)),
           ]) } } as Block] : [])] : []),
         { p: "Innovation's multipliers are on [[innovation]], valuation's on [[valuation]], hire prices' on [[hiring]]." },
         { h: "Starting cash" },

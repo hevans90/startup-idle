@@ -13,7 +13,9 @@ import { placeCommand } from "../structures/place";
 import { waterDesk } from "./pilot/desks/water";
 import { livePurse } from "./pilot/live";
 import { createPilot } from "./pilot/pilot";
-import { intakesInto, neededPipe } from "./cooling-ai";
+import { intakesInto, neededPipe, waterLeft, waterOver } from "./cooling-ai";
+import { SAYS, sayOf } from "../water/main-says";
+import type { MainReport } from "../water/mains";
 
 
 /** Water down column 1, above the town; a Data Centre with a rack, on a road; no beds to hire into. */
@@ -42,6 +44,33 @@ afterEach(() => {
   resetCooling();
   useWorldStore.setState({ playing: false });
   resetAllGameStores();
+});
+
+describe("the water a Data Centre would drink", () => {
+  test("is told against its floor before it is sited, and how long a pond would last", () => {
+    const g = createGrid(24, 16);
+    fillTerrain(g, 1);
+    expect(waterOver(g, { x: 12, y: 8, w: 4, h: 3 })).toBeNull();
+    // A pond, six half steps up, off the edge of the map.
+    for (let y = 4; y < 8; y++) for (let x = 4; x < 8; x++) { setHeight(g, x, y, 2); g.pool[idx(g, x, y)] = 4; }
+    expect(waterOver(g, { x: 12, y: 8, w: 4, h: 3 })).toBe(6);
+    for (let y = 8; y < 11; y++) for (let x = 12; x < 16; x++) setHeight(g, x, y, 14);
+    expect(waterOver(g, { x: 12, y: 8, w: 4, h: 3 })).toBe(-8);
+    const wet = (x: number, y: number) => g.pool[idx(g, x, y)] >= 1, depth = (x: number, y: number) => g.pool[idx(g, x, y)];
+    expect(waterLeft(g, wet, depth, 0.5)(20, 2)).toBeNull();
+    // 16 tiles, 4 deep, half a unit a second.
+    expect(waterLeft(g, wet, depth, 0.5)(5, 5)).toBeCloseTo((16 * 4) / 0.5);
+    // One that reaches the map's edge is a river: for ever.
+    for (let x = 0; x < 4; x++) g.pool[idx(g, x, 5)] = 4;
+    expect(waterLeft(g, wet, depth, 0.5)(5, 5)).toBe(Infinity);
+  });
+
+  test("a main with a pump that is still too low is not told it needs a pump", () => {
+    const low = (pump: boolean) => sayOf({ state: "no-head", intakes: [{ pump }], sewer: null } as unknown as MainReport).text;
+    expect(low(false)).toBe(SAYS["no-head"].text);
+    expect(low(true)).not.toBe(low(false));
+    expect(low(true)).not.toMatch(/needs a pump/i);
+  });
 });
 
 describe("the AI keeps its Data Centre cool", () => {

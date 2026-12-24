@@ -31,7 +31,7 @@ import type { GeneratorId } from "../../state/generators.store";
 import type { Grid, Structure } from "../grid";
 import type { Network } from "../roads/network";
 import type { Place } from "./roads";
-import { MOVE_IN_AT } from "./mood-rules";
+import { MOVE_IN_AT, chiefTrouble, type Why } from "./mood-rules";
 import { ferrySpeed } from "../boats/trade";
 import { liveMoods, tooUnhappy } from "./mood";
 import { sendOnJob, walkInto, type Mover, type Town } from "./town";
@@ -66,6 +66,8 @@ export type ArrivalStatus = {
   waiting: number;
   /** Why they are waiting, if it is not just their turn. */
   blocked?: "no-lot" | "no-road" | "no-services" | "unhappy";
+  /** And, of unhappy homes, the trouble most of the free ones have. @see chiefTrouble */
+  trouble?: Why;
 };
 
 export type Arrivals = {
@@ -248,7 +250,13 @@ export function stepArrivals(
     };
     const lots = [...g.structures.values()].filter(free);
     if (!lots.some(served)) { status.blocked = "no-services"; continue; }
-    if (!lots.some(suits)) { status.blocked = "unhappy"; continue; }
+    if (!lots.some(suits)) {
+      status.blocked = "unhappy";
+      const n = new Map<Why, number>();
+      for (const s of lots) { const why = chiefTrouble(moods.get(s.id)); if (why) n.set(why, (n.get(why) ?? 0) + 1); }
+      status.trouble = [...n].sort((x, y) => y[1] - x[1])[0]?.[0];
+      continue;
+    }
     const gates = places.filter((p) => p.kind === "gateway");
     let plan: ReturnType<typeof planStops> = [], gate: Place | null = null;
     const vehicle = VEHICLE[who];

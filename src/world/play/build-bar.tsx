@@ -21,9 +21,9 @@
 import { BOILER, DEPOT, HEAT_REACH, PLOUGH_REACH } from "../winter";
 import { DOCK_TOOLS, PLANT_NAMES } from "./dock-tools";
 import { PROCESS_RATE, processorKind } from "../../game/processors";
-import { SLOP_FROM } from "../../game/slop";
-import { isPhone } from "../../hooks/use-phone";
-import { useRef, useEffect, useMemo, useState, type ReactNode } from "react";
+import { SEWER_FROM } from "../../game/slop";
+import { usePhone } from "../../hooks/use-phone";
+import { useRef, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { buildCost } from "../../game/build-cost";
@@ -31,6 +31,7 @@ import { featureGateOpen } from "../../game/projects";
 import { addBeds, housedBy, housingCapacity } from "../../game/housing";
 import { useGeneratorStore, type GeneratorId } from "../../state/generators.store";
 import { useMoneyStore } from "../../state/money.store";
+import { seasonsOn, useCalendarStore } from "../../state/calendar.store";
 import { useSessionStore } from "../../state/session.store";
 import { UNDO_WINDOW_MS, getArrivals, getNetwork, startFixture, useWorldStore } from "../../state/world.store";
 import { groundMode } from "../render/ground-mode";
@@ -61,13 +62,16 @@ import { MainCard } from "./main-card";
 import { SewerCard } from "./sewer-card";
 import { RoadCard } from "./road-card";
 import { SuggestCard } from "./suggest-card";
+import { winterForSale } from "./tutorial-snapshot";
 import { InfoPop } from "../../ui/InfoPop";
 import { INFINITY } from "../../utils/time-utils";
 import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconBackhoe, IconBuildingSkyscraper, IconBulldozer, IconCoin, IconDroplet, IconFlower,
   IconMoodSmile, IconPlant2, IconPlugConnected, IconPointer, IconRoad, IconRobot, IconSubtask, IconTag, IconTree, IconTrees,
 } from "@tabler/icons-react";
-import { DockBar, DockButton, DockCard, DockTip, DockTool, DockTray, Part, Rule, Slide, usePresence } from "./dock";
+import { DockBar, DockButton, DockCard, DockTip, DockTool, DockTray, Part, Rule, Slide, Tip, usePresence } from "./dock";
+import { Button } from "../../ui/console";
+import { TYPED } from "../../molecules/it-eye";
 import { BuildingThumb } from "./building-thumb";
 
 /** A small line icon, in the current colour. */
@@ -92,7 +96,7 @@ const BLOCKED: Record<string, { icon: ReactNode; title: string; why: string }> =
   "no-lot": { icon: ICONS.noLot, title: "No free lot", why: "Every lot is taken. Build more housing for them to move into." },
   "no-road": { icon: ICONS.noRoad, title: "No road in", why: "There's no road from the edge of the map to a free lot." },
   "no-services": { icon: ICONS.noServices, title: "Nowhere good enough", why: "They only move in somewhere desirable enough: needs met, water or a wonder nearby raise it." },
-  unhappy: { icon: ICONS.unhappy, title: "Unhappy homes", why: "The free lots are too miserable. Services nearby, and fewer derelicts, cheer them up." },
+  unhappy: { icon: ICONS.unhappy, title: "Unhappy homes", why: "Nobody moves into a home this miserable." },
 };
 
 /**
@@ -120,7 +124,7 @@ const ICON: Partial<Record<ToolId, IconOf>> = {
   inspect: IconPointer, paintRoad: IconRoad, pipe: IconPlugConnected, sewer: IconSubtask, placeStructure: IconBuildingSkyscraper,
   dredge: IconBackhoe, plant: IconTree, demolish: IconBulldozer,
 };
-const TOOLS = DOCK_TOOLS.map((t) => ({ ...t, Icon: ICON[t.id]! }));
+const TOOLS = DOCK_TOOLS.map((t, n) => ({ ...t, k: String(n + 1), Icon: ICON[t.id]! }));
 
 /** What the Plant tool plants, in its row. @see vegetation/tend */
 const PLANT: Record<Planting, [string, IconOf]> = { woods: [PLANT_NAMES.woods, IconTrees], row: [PLANT_NAMES.row, IconTree], hedge: [PLANT_NAMES.hedge, IconPlant2], bed: [PLANT_NAMES.bed, IconFlower] };
@@ -136,7 +140,7 @@ type Section = { title: string; colour?: number; items: ForSale[] };
  * employee the company can hire, its lot and its office; then services; then
  * ports. @see buildCost
  */
-function sections(hireable: ReadonlySet<string>, river: boolean): Section[] {
+function sections(hireable: ReadonlySet<string>, river: boolean, cold: boolean): Section[] {
   const all: ForSale[] = allStructureDefs()
     .map((def) => ({ def, price: buildCost(def.id)?.toNumber() ?? -1 }))
     .filter((d) => d.price >= 0);
@@ -163,9 +167,9 @@ function sections(hireable: ReadonlySet<string>, river: boolean): Section[] {
   // FARMS, once the Agritech Lab has opened them, where the ground is one surface and fields can be. @see vegetation/tend
   const farms = all.filter((d) => d.def.id === FARM);
   if (groundMode() === "smooth" && farms.length && featureGateOpen("farms")) out.push({ title: "Land", colour: 0x8a9a3a, items: farms });
-  // WINTER'S: a boiler house and a gritting depot, where the weather comes. @see world/winter
+  // WINTER'S: a boiler house and a gritting depot, where the weather comes, once it is coming. @see world/winter, winterForSale
   const winter = all.filter((d) => d.def.id === BOILER || d.def.id === DEPOT);
-  if (groundMode() === "smooth" && winter.length) out.push({ title: "Winter", colour: 0x8fb8d8, items: winter });
+  if (cold && groundMode() === "smooth" && winter.length) out.push({ title: "Winter", colour: 0x8fb8d8, items: winter });
   // FLOOD WALLS, once the Climate Lab has opened them, on a map with a river to flood. @see LEVEE
   const walls = all.filter((d) => d.def.id === "levee");
   if (river && walls.length && featureGateOpen("floodwalls")) out.push({ title: "Defences", colour: 0x8a8475, items: walls });
@@ -268,17 +272,33 @@ function PeopleStats() {
                 {st?.waiting ? (
                   <Stat icon={ICONS.waiting} value={st.waiting}
                     tone={blocked ? "text-warn" : "text-fg-muted"}
-                    title={blocked ? `${st.waiting} waiting: ${blocked.title.toLowerCase()}` : `${st.waiting} waiting`}>
+                    title={blocked ? `${st.waiting} waiting: ${blocked.title.toLowerCase()}${st.trouble ? `, ${st.trouble}` : ""}` : `${st.waiting} waiting`}>
                     {blocked ? blocked.why : "Hired, and waiting for their ride in."}
                   </Stat>
                 ) : null}
                 {blocked ? (
-                  <Stat icon={blocked.icon} tone="text-warn" title={blocked.title}>{blocked.why}</Stat>
+                  <Stat icon={blocked.icon} tone="text-warn" title={st?.trouble ? `${blocked.title}: ${st.trouble}` : blocked.title}>
+                    {blocked.why}
+                  </Stat>
                 ) : null}
               </span>
             );
           })}
         </div>
+  );
+}
+
+/** A PIPE LAID BY TAPS, where there is no Enter, Escape nor right button: laid as it stands, a corner back, or put down. @see Stroke.pins */
+function RunButtons() {
+  const pins = useWorldStore((s) => (s.playing ? s.stroke?.pins?.length ?? 0 : 0));
+  if (!pins) return null;
+  const st = useWorldStore.getState();
+  return (
+    <div className="hidden gap-1 pointer-coarse:flex">
+      <Button variant="primary" onClick={() => st.endStroke()}>Lay</Button>
+      {pins > 1 && <Button onClick={() => st.unpinStroke()}>Corner back</Button>}
+      <Button onClick={() => st.cancelStroke()}>Put down</Button>
+    </div>
   );
 }
 
@@ -314,9 +334,9 @@ export function BuildBar({ className }: { className?: string }) {
     useTeamLeadersEmployeesStore.getState().setPlacing(null);
     setPicking(false);
   }, [handsOff]);
-  // (Which kinds there are, and whether the coders make slop yet — not how many of each, which moves with every hire.)
+  // (Which kinds there are, and whether there are coders enough for sewers — not how many of each, which moves with every hire.)
   const kinds = useGeneratorStore((s) => s.generators.map((g) => g.id).join(","));
-  const sewersOpen = useGeneratorStore((s) => (s.generators.find((g) => g.id === "vibe_coder")?.amount ?? 0) >= SLOP_FROM);
+  const sewersOpen = useGeneratorStore((s) => (s.generators.find((g) => g.id === "vibe_coder")?.amount ?? 0) >= SEWER_FROM);
   const [picking, setPicking] = useState(false);
   const picker = usePresence(picking && !handsOff);
   // (The money only while the picker that shows it is open: read always, the whole bar was drawn again every time it moved.)
@@ -325,7 +345,7 @@ export function BuildBar({ className }: { className?: string }) {
   if (liveMoney) lastMoney.current = liveMoney;
   const money = liveMoney ?? lastMoney.current;
   const plants = usePresence(tool === "plant" && !handsOff);
-  const phone = isPhone();
+  const phone = usePhone();
   const [viewsOpen, setViewsOpen] = useState(false);
   // A refusal is comms' now, shown by the pointer. @see NoticeToast
   const [, setNow] = useState(0);
@@ -352,7 +372,12 @@ export function BuildBar({ className }: { className?: string }) {
   // Not memoised: prices follow the economy. @see buildCost
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const river = useMemo(() => hasRiver(grid), [grid, grid.rev]);
-  const sale = sections(hireable, river);
+  // (Winter's, whatever the time of year, to a company that has one already.)
+  const cold = usePolled(() => {
+    const c = useCalendarStore.getState();
+    return winterForSale(c.real(), seasonsOn(c)) || [...useWorldStore.getState().grid.structures.values()].some((s) => s.def === BOILER || s.def === DEPOT);
+  });
+  const sale = sections(hireable, river, cold);
   // THE AI AT WORK: from the Colleague on, while agents run; at the Overseer its district's streets are its own. @see stepAi, aiHoldsRoads
   // (Asked once a second, and the bar drawn again only when an answer changes: drawn again every second for the asking, it was the whole dock, tools and all.)
   const notModel = useFounderStore((s) => s.selectedFounderId) !== "model";
@@ -376,11 +401,12 @@ export function BuildBar({ className }: { className?: string }) {
     }
   };
   const chosen = sale.flatMap((s) => s.items).find((d) => d.def.id === structureDefId);
-  // PIPE once there is a Data Centre to cool; SEWER once the vibe coders
-  // make slop. @see game/cooling, game/slop
+  // PIPE once there is a Data Centre to cool; SEWER a little before the vibe
+  // coders make slop. @see game/cooling, SEWER_FROM
   // (In the `harbour` fixture, from the first: it is where the works are looked at, and it has no Data Centre to wait for.)
   const mainsOpen = dataCentreBuilt() || startFixture() === "harbour";
-  // THE TOOLS ON OFFER, and their keys: 1 to 5, as shown on each. Not while typing in a field, nor with a modifier.
+  // THE TOOLS ON OFFER, and their keys, 1 to 8: each its own from the first, so a tool that opens later moves no other's.
+  // Not while typing in a field, nor under a dialog. @see DOCK_TOOLS
   // DREDGING opens with the first port big enough for a coaster. @see SHIP_CLASSES
   const dredgeOpen = useWorldStore((s) => { void s.revision; for (const b of s.grid.structures.values()) if ((structureDef(b.def)?.port?.berths ?? 0) >= 2 && !b.build) return true; return false; });
   // PLANTING where trees are the fields': on the continuous surface. @see vegetation/fields
@@ -390,23 +416,36 @@ export function BuildBar({ className }: { className?: string }) {
   keyed.current = choose;
   const pickingNow = useRef(picking);
   pickingNow.current = picking;
+  // PUT DOWN BY THE MAP — a right-click — the picker goes with the tool. @see rightClick
+  useEffect(() => { if (tool !== "placeStructure") setPicking(false); }, [tool]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      // ESCAPE PUTS DOWN: the picker shut first, then the tool in hand for the pointer — not mid-stroke, nor under a dialog.
-      if (e.key === "Escape") {
-        const st = useWorldStore.getState();
-        if (handsOff || st.stroke || document.querySelector('[aria-modal="true"]')) return;
-        if (pickingNow.current) { setPicking(false); return; }
-        if (st.tool !== "inspect") keyed.current("inspect");
+      // Under a dialog no key of the dock's works, whatever is up behind it.
+      if (handsOff || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+      const st = useWorldStore.getState();
+      // UNDO'S KEY, everywhere else's: while there is something to take back. @see undoLastBuild
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key.toLowerCase() !== "z" || e.shiftKey || !st.playing || st.stroke || !st.lastBuild || Date.now() - st.lastBuild.at >= UNDO_WINDOW_MS) return;
+        e.preventDefault();
+        st.undoLastBuild();
         return;
       }
-      const n = Number(e.key);
-      if (handsOff || !Number.isInteger(n) || n < 1 || n > shown.length) return;
+      // ESCAPE PUTS DOWN one thing: the picker shut first, then the tool in hand for the pointer — not mid-stroke.
+      // Taken here, it is nobody else's. @see CompanyMap
+      if (e.key === "Escape") {
+        if (st.stroke) return;
+        if (pickingNow.current) setPicking(false);
+        else if (st.tool !== "inspect") keyed.current("inspect");
+        else return;
+        e.preventDefault();
+        return;
+      }
+      const t = shown.find((q) => q.k === e.key);
+      if (!t) return;
       e.preventDefault();
-      keyed.current(shown[n - 1].id);
+      keyed.current(t.id);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -446,6 +485,7 @@ export function BuildBar({ className }: { className?: string }) {
     <div className={twMerge("flex flex-col items-center gap-2 text-fg", className)}>
       <MainCard />
       <SewerCard />
+      <RunButtons />
       <RoadCard />
       <SuggestCard />
       <DockTip />
@@ -477,8 +517,8 @@ export function BuildBar({ className }: { className?: string }) {
                           <b className="truncate font-display text-[11px] font-normal tracking-[0.1em] uppercase">{tileName(def)}</b>
                           <span className={twMerge("font-mono text-[11px] tabular-nums", afford ? "text-money" : "text-bad")}>{formatCurrency(price)}</span>
                         </span>
-                        <span className="truncate text-[10px] text-fg-muted">{tileNote(def)}</span>
-                        {loads > 0 && <span className="truncate text-[10px] text-fg-muted tabular-nums">{loads === 1 ? "1 load" : `${loads} loads · ${formatCurrency(price / loads)} each`}</span>}
+                        <span className="text-[10px] leading-tight text-fg-muted">{tileNote(def)}</span>
+                        {loads > 0 && <span className="truncate text-[10px] text-fg-muted tabular-nums">{loads === 1 ? "1 load" : `${loads} loads, ${formatCurrency(price / loads)}`}</span>}
                         {/* HOW NEAR: what there is of its price, while it is out of reach. */}
                         {!afford && (
                           <span aria-hidden className="mt-0.5 h-0.5 overflow-hidden bg-line-quiet">
@@ -515,19 +555,19 @@ export function BuildBar({ className }: { className?: string }) {
         {/* THE PEOPLE: a chip a district, its figures as icons. @see Stat */}
         {KINDS.some((id) => hireable.has(id)) && <><PeopleStats /><Rule /></>}
 
-        {/* THE TOOLS: a rail that scrolls, on a phone. */}
-        <div className="dock-scroll flex min-w-0 items-center max-md:overflow-x-auto">
+        {/* THE TOOLS: a rail that scrolls, on a phone and on a map too narrow for all of it. */}
+        <div className="dock-scroll flex min-w-0 items-center max-md:overflow-x-auto @max-5xl:overflow-x-auto">
           {/* UNDER AI MODE, no tools: its mark and a pause. @see PilotBar */}
           {driving && <PilotBar />}
           {!handsOff && (<>
           <Slide>
-          {shown.map((t, k) => {
+          {shown.map((t) => {
             const on = tool === t.id;
             return (
-              <DockTool key={t.id} name={t.label} tone={t.tone} k={String(k + 1)} on={on} onClick={() => choose(t.id)}
+              <DockTool key={t.id} name={t.label} tone={t.tone} k={t.k} on={on} onClick={() => choose(t.id)}
                 hint={aiRoads && ROAD_TOOLS.has(t.id) ? `${t.hint} — outside the AI's district: its streets are its own now` : t.hint}
                 label={t.id === "placeStructure" && chosen && on ? saleName(chosen.def) : undefined}
-                aria-keyshortcuts={String(k + 1)} data-tool={t.id} data-hint={t.id === "placeStructure" ? "build" : undefined}>
+                aria-keyshortcuts={t.k} data-tool={t.id} data-hint={t.id === "placeStructure" ? "build" : undefined}>
                 <t.Icon size={18} stroke={1.7} />
               </DockTool>
             );
@@ -535,14 +575,15 @@ export function BuildBar({ className }: { className?: string }) {
           </Slide>
           {/* THE AI IS BUILDING: its latest memo on hover. @see stepAi */}
           {aiBuilding && (
-            <span title={aiMemo ?? "The AI is working on the town."} aria-label="The AI is building" className="grid size-9 shrink-0 place-items-center">
-              <span className="size-1.5 animate-pulse bg-ai" />
+            <span role="img" aria-label="The AI is building" style={{ "--tone": "var(--ui-ai)" } as CSSProperties} className="relative grid size-9 shrink-0 place-items-center text-ai">
+              <IconRobot size={18} stroke={1.7} className="animate-pulse" aria-hidden />
+              <Tip name="The AI is building" hint={aiMemo ? <span style={{ fontFamily: TYPED }} className="text-sm leading-tight">{aiMemo}</span> : undefined} />
             </span>
           )}
           {canUndo && (
-            // (Nothing to refund: a road or a pipe was deleted, and goes back. @see undoLastBuild)
-            <DockTool name="Undo" label={lastBuild!.refund > 0 ? `+${formatCurrency(lastBuild!.refund)}` : "Undo delete"} always
-              hint={lastBuild!.refund > 0 ? "Take back the last build and get its money back" : "Put back the road or pipe just deleted"}
+            // (Nothing paid at the click: a road or a pipe demolished, that goes back; or what is paid by the load. @see undoLastBuild)
+            <DockTool name="Undo" label={lastBuild!.refund > 0 ? `+${formatCurrency(lastBuild!.refund)}` : "Undo"} always k="Ctrl Z"
+              hint={lastBuild!.what === "delete" ? "Put back the road or pipe just demolished" : "Take back the last build and get its money back"}
               tone="var(--ui-warn)" on={false} onClick={undoLastBuild} className="text-warn"
               meter={<span key={lastBuild!.at} aria-hidden className="absolute inset-x-2 -bottom-px h-px origin-left bg-tone"
                 style={{ animation: `dock-drain ${Math.max(0, lastBuild!.at + UNDO_WINDOW_MS - Date.now())}ms linear forwards` }} />}>

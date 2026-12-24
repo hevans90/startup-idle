@@ -4,7 +4,7 @@ import { projectDef } from "../projects";
 import { UPGRADES } from "../../state/upgrades.store";
 import { EVENT_DEFS } from "../../world/events/defs";
 import { useTutorialStore } from "../../state/tutorial.store";
-import { TIPS, cardsFor, mapReading, nextTip, seenTip, skipKey, waitsForMap, type TipState } from "./tips";
+import { TIPS, cardsFor, isGone, mapReading, nextTip, seenTip, sideOf, skipKey, takenUp, urgentOver, waitsForMap, type TipState } from "./tips";
 
 const state = (over: Partial<TipState> = {}): TipState => ({
   on: new Set(), run: true, map: true, loaded: true, tool: "inspect",
@@ -13,7 +13,8 @@ const state = (over: Partial<TipState> = {}): TipState => ({
   lots: 0, residents: 0, awaiting: 0, services: 0, offices: 0, worstCommute: 1, worstMood: 0, moodShown: false,
   labs: 0, racks: 0, ports: 0, levees: 0, atRisk: 0, wallsOpen: true, deskless: 0, hot: 0, pipes: 0, frostNear: false, heated: 0, wintered: false,
   events: new Set(), stage: null, pending: 0, offer: null, objective: false,
-  season: "spring", weather: "dry", freezing: false, night: false, overflowed: false, nature: null, canSell: false, trunks: 0, sewered: 0,
+  season: "spring", weather: "dry", freezing: false, night: false, overflowed: false, nature: null, canSell: false, trunks: 0, sewered: 0, vibeBeds: 0, piped: false,
+  canManage: false, managed: 0, canPilot: false, piloted: false,
   ...over,
 });
 
@@ -25,7 +26,7 @@ describe("the tutorials", () => {
   test("a few, each a run of stages, every line short", () => {
     const ids = TIPS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(TIPS.length).toBeLessThanOrEqual(25);
+    expect(TIPS.length).toBeLessThanOrEqual(26);
     for (const id of ["map", "upgrades", "tool-sewer", "project-hq", "project-campus", "project-datacentre"]) expect(tut(id).cards.length).toBeGreaterThanOrEqual(3);
     for (const c of TIPS.flatMap((t) => t.cards)) {
       expect(c.title.length).toBeGreaterThan(0);
@@ -48,7 +49,7 @@ describe("the tutorials", () => {
 
   test("the studio's tutorial runs from the first upgrade to a vibe coder hired", () => {
     expect(tut("upgrades").when(state({ upgrades: 1 }))).toBe(true);
-    expect(titles("upgrades", state({ upgrades: 1 }))).toEqual(["Upgrades", "Micromanagement", "The Vibe Coder Studio", "Building it", "Vibe coders", "Innovation"]);
+    expect(titles("upgrades", state({ upgrades: 1 }))).toEqual(["Upgrades", "Micromanagement", "The Vibe Coder Studio", "Building it", "Beds for them", "Vibe coders"]);
     const name = UPGRADES.find((u) => u.id === projectDef("studio")!.gate.upgrade)!.name;
     expect(tut("upgrades").cards[1].title).toBe(name);
     expect(tut("upgrades").cards[2].lines[0]).toMatch(/new kind of employee: the vibe coder/);
@@ -115,7 +116,19 @@ describe("the tutorials", () => {
 
   test("the flood stage waits for walls, and is done once nothing is left at risk", () => {
     const t = tut("flood-walls");
-    expect(t.when(state({ events: new Set(["river-flood"]), wallsOpen: false }))).toBe(false);
+    const flood = state({ events: new Set(["river-flood"]), atRisk: 2 });
+    expect(t.when({ ...flood, wallsOpen: false })).toBe(false);
+    expect(t.when({ ...flood, atRisk: 0 })).toBe(false);
+    expect(t.when(flood)).toBe(true);
+    // It goes with the flood, unseen, and comes back with the next; not while homes are still in its way.
+    const card = t.cards[0], over = state({ atRisk: 2 });
+    expect(isGone(t, card, flood)).toBe(false);
+    expect(isGone(t, card, { ...flood, levees: 1 })).toBe(false);
+    expect(isGone(t, card, over)).toBe(true);
+    expect(isGone(t, card, { ...flood, atRisk: 0 })).toBe(true);
+    expect(isGone(t, card, { ...flood, atRisk: 0, levees: 3 })).toBe(false);
+    expect(nextTip(over, new Set(["map"])).settled).not.toContain("flood-walls");
+    expect(nextTip(flood, new Set(["map", "events"])).show?.id).toBe("flood-walls");
     expect(t.cards[0].until!(state({ levees: 3 }))).toBe(true);
     expect(t.cards[0].until!(state({ levees: 3, atRisk: 2 }))).toBe(false);
   });
@@ -128,6 +141,49 @@ describe("the tutorials", () => {
     expect(tut("cooling").cards[0].until!(hot)).toBe(false);
     expect(tut("cooling").cards[0].until!(state({ pipes: 4 }))).toBe(true);
     expect(nextTip(state({ pipes: 4 }), new Set()).settled).toContain("cooling");
+  });
+
+  test("a main that waters a drinker will do, though a winter keeps some agents hot", () => {
+    expect(tut("cooling").cards[0].until!(state({ hot: 3, pipes: 4, piped: true }))).toBe(true);
+    expect(tut("cooling").cards[0].until!(state({ hot: 3, pipes: 4 }))).toBe(false);
+  });
+
+  test("an urgent lesson does not wait behind a card to do, which is taken up again where it stood", () => {
+    const up = tut("upgrades"), seen = new Set(["map"]);
+    expect(urgentOver(up, state({ upgrades: 1 }), seen)).toBeNull();
+    expect(urgentOver(up, state({ upgrades: 1, deskless: 4 }), seen)?.id).toBe("desks");
+    // Of two, the one that loses more; one no more urgent than what is up waits its turn.
+    const cold = state({ deskless: 4, hot: 2, frostNear: true, lots: 3 });
+    expect(urgentOver(up, cold, seen)?.id).toBe("first-frost");
+    expect(urgentOver(tut("desks"), state({ deskless: 4, hot: 2 }), seen)).toBeNull();
+    expect(urgentOver(tut("first-frost"), cold, seen)).toBeNull();
+    expect(urgentOver(tut("first-frost"), state({ ...cold, events: new Set(["heatwave"]) }), seen)?.id).toBe("events");
+    // Seen, or not able to be shown now: not again.
+    expect(urgentOver(up, state({ deskless: 4 }), new Set(["map", "desks"]))).toBeNull();
+    expect(urgentOver(up, state({ deskless: 4 }), seen, (t) => t.id !== "desks")).toBeNull();
+    // Taken up again at the card it stepped back from, or at the next left if that was done meanwhile.
+    const card = up.cards.find((c) => c.title === "The Vibe Coder Studio")!;
+    expect(takenUp(up, card, state({ upgrades: 1 }))[0].title).toBe("The Vibe Coder Studio");
+    expect(takenUp(up, card, state({ upgrades: 1, built: new Set(["garage", "studio"]) }))[0].title).not.toBe("The Vibe Coder Studio");
+  });
+
+  test("a card is on the side of a phone's screen it is done on", () => {
+    const side = (id: string, title: string) => sideOf(tut(id).cards.find((c) => c.title === title)!);
+    expect(side("map", "Hiring")).toBe("company");
+    expect(side("map", "Your first project")).toBe("map");
+    expect(side("cooling", "Cooling")).toBe("map");
+  });
+
+  test("nothing asks for innovation before there is any to spend: managers and the pilot wait for their price, not the HQ", () => {
+    const seen = new Set(["map", "upgrades", "project-hq"]), open = state({ ready: new Set(), built: new Set(["garage", "hq"]) });
+    expect(titles("project-hq", state())).toEqual(["Company HQ", "Building it", "Valuation", "Board mandates"]);
+    expect(nextTip(open, seen).show).toBeNull();
+    expect(nextTip({ ...open, canManage: true }, seen).show?.id).toBe("managers");
+    expect(nextTip({ ...open, canManage: true, managed: 1 }, seen).settled).toContain("managers");
+    expect(nextTip({ ...open, canPilot: true }, seen).show?.id).toBe("pilot");
+    expect(nextTip({ ...open, built: new Set(["garage", "hq", "datacentre"]), canPilot: true }, seen).settled).toContain("pilot");
+    // Innovation is met with the kind that makes it.
+    expect(titles("project-campus", state())).toEqual(["The Campus", "Building it", "10x devs", "Innovation", "Labs"]);
   });
 
   test("a stage skipped is that stage only: the rest comes once it is done, and other tutorials meanwhile", () => {
@@ -147,7 +203,7 @@ describe("the tutorials", () => {
     const up = state({ ready: new Set(), sites: new Set(["hq"]) }), built = state({ ready: new Set(), built: new Set(["garage", "hq"]) });
     expect(nextTip(up, new Set(["map"]), () => true, broken).show).toBeNull();
     expect(nextTip(built, new Set(["map"]), () => true, broken).show?.id).toBe("project-hq");
-    expect(titles("project-hq", built)[0]).toBe("Managers");
+    expect(titles("project-hq", built)[0]).toBe("Valuation");
     // Never begun, it is put away as before; and in a new company it waits for its moment again.
     expect(nextTip(built, new Set(["map"])).settled).toContain("project-hq");
     expect(nextTip(state({ ready: new Set() }), new Set(["map"]), () => true, { skipped: new Set(), left: broken.left }).show).toBeNull();

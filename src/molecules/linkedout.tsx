@@ -8,7 +8,7 @@ import { useState } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { LEADER_PERKS, PERSONALITIES } from "../game/leaders";
-import { CHECK_COST, POST_OPEN, REHIRE_COST, RED_FLAGS, hireCost, postCost, reviewsOf, type Applicant } from "../game/linkedout";
+import { APPLICANTS_AT, ARRIVES_EVERY, CHECK_COST, POST_OPEN, REHIRE_COST, RED_FLAGS, WAITS, badChance, hireCost, postCost, reviewsOf, type Applicant } from "../game/linkedout";
 import { workMorale } from "../game/culture";
 import { moralePartsNow } from "../game/morale-parts";
 import { useTicking } from "../hooks/use-ticking";
@@ -16,7 +16,7 @@ import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useLinkedOutStore } from "../state/linkedout.store";
 import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
-import { Button, Dialog, Tabs } from "../ui/console";
+import { Button, Dialog, Empty, Stat, StatGrid, Tabs } from "../ui/console";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
 import { EmployeeAvatar } from "./innovation/employee-avatar";
@@ -116,7 +116,11 @@ function Jobs() {
   // A KIND A SECTION: its post, then the people who answered it.
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[10px] text-fg-faint">A post stays up {POST_OPEN / 60} minutes; applicants come every minute or three, and wait eight for an answer.</p>
+      <StatGrid>
+        <Stat label="Post open" value={`${POST_OPEN / 60} min`} />
+        <Stat label="Applicants" value={`${ARRIVES_EVERY[0] / 60}–${ARRIVES_EVERY[1] / 60} min`} sub="apart" />
+        <Stat label="Each waits" value={`${WAITS / 60} min`} />
+      </StatGrid>
       {kinds.map((k) => {
         const open = posts.find((p) => p.role === k);
         const theirs = applicants.filter((a) => a.role === k).sort((a, b) => b.arrivedAt - a.arrivedAt);
@@ -153,10 +157,13 @@ function Company() {
         <span className="font-display text-sm">Your company</span>
         <span className="text-base"><Stars n={stars} /></span>
       </div>
-      <p className="text-fg-muted">
-        From your people's morale over the last ten minutes ({remembered >= 0 ? "+" : ""}{Math.round(remembered)}), and {letGo} let go this run.
-        More stars bring more applicants, further along, hiding less.
-      </p>
+      {/* What the stars come from, then what they bring. @see reputation */}
+      <StatGrid>
+        <Stat label="Morale" value={`${remembered >= 0 ? "+" : ""}${Math.round(remembered)}`} sub="Last 10 min" title="Every 10 is a star" />
+        <Stat label="Let go" value={letGo} sub="This run" title="Each costs half a star" />
+        <Stat label="A post brings" value={APPLICANTS_AT[stars]} sub="Applicants" title="More with more stars" />
+        <Stat label="Bad history" value={`${Math.round(badChance(stars) * 100)}%`} sub="Of applicants" title="Less with more stars" />
+      </StatGrid>
       <div className="flex flex-col gap-1.5">
         {reviews.map((r) => (
           <blockquote key={r.kind} className="border-l-2 border-line px-2.5 py-1">
@@ -175,7 +182,7 @@ function Connections() {
   const innovation = useInnovationStore((s) => s.innovation);
   const leaders = useTeamLeadersEmployeesStore((s) => s.employees);
   const kinds = new Set(useGeneratorStore((s) => s.generators).filter((g) => g.amount > 0).map((g) => g.id));
-  if (!connections.length) return <p className="py-4 text-center text-xs text-fg-muted">Every leader you have had becomes a connection: here, to bring back in a company to come.</p>;
+  if (!connections.length) return <Empty className="py-4 text-center" opens="Leaders you have had appear here.">No connections yet.</Empty>;
   return (
     <div className="flex flex-col gap-1.5">
       {connections.map((c) => {

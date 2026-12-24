@@ -21,7 +21,9 @@ describe("a problem the whole town shares", () => {
   test("most houses of a kind unhappy for one reason: said once, their badges quiet", () => {
     const { g, moods } = town([...Array(10).fill(noServices()), happy, happy]);
     const { problems, quiet } = townProblems(g, moods, () => 0);
-    expect(problems).toEqual([{ kind: "intern", houses: 10, why: WHY.unmet }]);
+    expect(problems).toEqual([{ kind: "intern", houses: 10, why: WHY.unmet, worst: expect.any(Number) }]);
+    // The house shown is one of those that share it.
+    expect(quiet.has(problems[0].worst)).toBe(true);
     expect(quiet.size).toBe(10);
   });
 

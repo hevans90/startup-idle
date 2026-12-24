@@ -15,7 +15,7 @@ import { sfx } from "../audio/sound";
 import { aftermathLines, aftermathOf, breachBeats, closing, type BreachRead, type Reply } from "../game/breach-talk";
 import { STAGES } from "../home/breach-art";
 import { sealOf } from "../home/seals";
-import { Backdrop, Button, FOCUS, Frame, SETTLE, Text, Tile, useGlitch } from "../ui/console";
+import { Backdrop, Button, FOCUS, Frame, SETTLE, Text, Tile, useFocusKept, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { IT_RED, TYPED } from "./it-eye";
 
@@ -52,6 +52,7 @@ export function ItCutsIn({ read, onDone, onLater }: {
 
   const box = useRef<HTMLDivElement>(null);
   useGlitch(box, { arrive: true, strength: 1.2, every: null });
+  useFocusKept(box);
   useEffect(() => { sfx("transmission"); }, [at, made]);
 
   const pick = (r: Reply) => { if (r.locked || made || !spoken) return; sfx("decision"); setPicks([...picks, r.id]); setMade(r); setSpoken(false); };
@@ -86,7 +87,7 @@ export function ItCutsIn({ read, onDone, onLater }: {
   useEffect(() => { if (calm) setSpoken(true); }, [calm, at, made]);
 
   return createPortal(
-    <div ref={box} role="dialog" aria-modal="true" aria-label="It cuts in" data-it-cuts-in className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
+    <div ref={box} role="dialog" aria-modal="true" aria-label="It cuts in" data-it-cuts-in tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg outline-none">
       <Backdrop kind="grid" />
       <div className="relative h-full w-full overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-4 py-4">

@@ -14,6 +14,7 @@ import { buyMachine, INHERITANCE, machineBlocked, machineCost, machineGraph, typ
 import { trait } from "../game/traits";
 import { useGenerationStore } from "../state/generation.store";
 import { Button, FOCUS, Label } from "../ui/console";
+import { InfoPop } from "../ui/InfoPop";
 import { formatCurrency } from "../utils/money-utils";
 import { HudFigure } from "./founding-shell";
 
@@ -31,7 +32,7 @@ type Blocked = ReturnType<typeof machineBlocked>;
 /** What stands between a node and its buying, in a line and a colour. */
 function status(n: MachineNode, blocked: Blocked, cost: number): { text: string; cls: string } {
   if (blocked === "owned") return { text: n.kind === "root" ? "Granted" : "Bought", cls: "text-good" };
-  if (blocked === "fog") return { text: n.kind === "root" ? "Ascend to receive" : "Ascend to reveal", cls: "text-ai" };
+  if (blocked === "fog") return { text: n.kind === "root" ? "Ascend to receive" : `Ascend to reveal · ${cost} Weights`, cls: "text-ai" };
   if (blocked === "exclusive") return { text: "Another keystone is bought", cls: "text-bad" };
   if (blocked === "unreached") return { text: "Buy the node before it first", cls: "text-warn" };
   if (blocked === "weights") return { text: `${cost} Weights (can't afford)`, cls: "text-bad" };
@@ -89,8 +90,10 @@ function NodeCard({ id }: { id: string }) {
         <Label className="text-ai">{KIND[n.kind]}{n.kind === "minor" ? ` · ring ${n.ring}` : ""}</Label>
       </div>
       <h3 className="font-display text-lg uppercase tracking-wider">{fog ? "Unrevealed" : n.title}</h3>
-      {!fog && <p className="text-sm text-good">{n.effect}</p>}
-      {!fog && n.detail && <p className="text-xs leading-snug text-fg-muted">{n.detail}</p>}
+      {/* What it gives; the rest of it on a hover or a press. */}
+      {!fog && (n.detail
+        ? <InfoPop title={n.title} placement="left" trigger={<span className="text-sm text-good underline decoration-dotted underline-offset-2">{n.effect}</span>}><span>{n.detail}</span></InfoPop>
+        : <p className="text-sm text-good">{n.effect}</p>)}
       <div className="flex items-center justify-between gap-3 border-t border-line-quiet pt-3">
         <span className={twMerge("text-xs tabular-nums", s.cls)}>{s.text}</span>
         {blocked !== "owned" && blocked !== "fog" && (

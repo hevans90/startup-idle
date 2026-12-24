@@ -49,10 +49,16 @@ export function ReportCard({ e }: { e: CommsEntry }) {
 /** WHAT THE WHOLE TOWN SHARES, once, in place of a badge on every house. @see townProblems */
 function ProblemCard({ p }: { p: TownProblem }) {
   const name = KIND_PLURAL[p.kind];
+  // The Morale view, and the camera to the house worst off.
+  const show = () => {
+    const st = useWorldStore.getState(), s = st.grid.structures.get(p.worst);
+    st.setMoodOverlay(true);
+    if (s) showMe({ x: s.x + (s.w - 1) / 2, y: s.y + (s.h - 1) / 2 });
+  };
   return (
     <Card tone="warn" className="w-[min(24rem,calc(100vw-1rem))]"
       title={<span className="text-[10px] uppercase tracking-widest">{name[0].toUpperCase() + name.slice(1)} unhappy at home</span>}>
-      <p>{p.houses} houses, {p.why}</p>
+      <p className="flex items-center justify-between gap-2"><span>{p.houses} houses, {p.why}</span><Button size="sm" onClick={show}>Show</Button></p>
     </Card>
   );
 }
@@ -144,7 +150,10 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
     ...problems.map((p) => [`problem:${p.kind}`, <ProblemCard p={p} />] as const),
     ...faults.map((r) => [`problem:pipe:${r.key}`, <PipeFaultCard r={r} />] as const),
   ]);
-  const { shown: keys, hidden } = dockItems({ objective, offer, events: events.map((e) => ({ id: e.id, phase: e.phase, asks: !driving && eventAsks(e) })), reports: reports.map((r) => r.id), problems: [...faults.map((r) => `pipe:${r.key}`), ...problems.map((p) => p.kind)] }, most);
+  const has = { objective, offer, events: events.map((e) => ({ id: e.id, phase: e.phase, asks: !driving && eventAsks(e) })), reports: reports.map((r) => r.id), problems: [...faults.map((r) => `pipe:${r.key}`), ...problems.map((p) => p.kind)] };
+  const { shown: keys, hidden } = dockItems(has, most);
+  // FOLDED AWAY behind "+n": the cards themselves, at the head of what it opens.
+  const folded = open ? dockItems(has, Infinity).shown.filter((k) => !keys.includes(k)) : [];
   const shown = keys.map((key) => ({ key, node: nodes.get(key) ?? null }));
 
   return (
@@ -162,7 +171,8 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
         {/* Each card's kind its handle, for the tutorial to point at. @see TutorialTip */}
         {shown.filter((i) => i.node).map((i) => <div key={i.key} data-hint={cardHint(i.key)} data-wiki={wikiOf(i.key)}>{i.node}</div>)}
       </div>
-      {open && <CommsLog onClose={() => setOpen(false)} />}
+      {open && <CommsLog onClose={() => setOpen(false)}
+        folded={folded.length > 0 && <div className="flex max-h-[40vh] flex-wrap items-start gap-2 overflow-y-auto">{folded.map((k) => <div key={k} data-wiki={wikiOf(k)}>{nodes.get(k)}</div>)}</div>} />}
     </div>
   );
 }

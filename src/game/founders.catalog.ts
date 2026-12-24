@@ -55,7 +55,27 @@ export type UnlockCondition = {
   label: string;
   /** Returns true when the founder is available to play. */
   check: (totalExits: number, bestExitValuation: number) => boolean;
+  /** Opened by sales: how many exits, and the valuation the best one must reach. None for one opened another way. */
+  exits?: number;
+  valuation?: number;
 };
+
+const whole = (n: number) => Math.floor(n).toLocaleString("en-GB");
+/** OPENED BY SALES: so many exits, one of them at a valuation of so much or over. */
+const bySales = (exits: number, valuation = 0): UnlockCondition => ({
+  exits, valuation: valuation || undefined,
+  label: `${exits} exit${exits === 1 ? "" : "s"}${valuation ? ` · one at ${whole(valuation)} valuation` : ""}`,
+  check: (made, best) => made >= exits && best >= valuation,
+});
+
+/** HOW FAR a founder opened by sales is, a figure for each part of it: "Exits 2/3", "Best exit 1,840/5,000 valuation". None for one opened another way. */
+export function unlockProgress(c: UnlockCondition | undefined, exits: number, best: number): string[] {
+  if (!c?.exits) return [];
+  return [
+    `Exits ${Math.min(exits, c.exits)}/${c.exits}`,
+    ...(c.valuation ? [`Best exit ${whole(Math.min(best, c.valuation))}/${whole(c.valuation)} valuation`] : []),
+  ];
+}
 
 export type FounderDef = {
   id: string;
@@ -134,15 +154,12 @@ export const FOUNDERS: FounderDef[] = [
     rule: `${describe({ builds: BOOTSTRAP_BUILD })}, projects too`,
     name: "The Bootstrapper",
     tagline: "Ramen profitable",
-    unlockCondition: {
-      label: "1 exit",
-      check: (exits) => exits >= 1,
-    },
+    unlockCondition: bySales(1),
     icon: IconSeedling,
     startingCash: 30,
     scalingModifier: {
       label: "Scar Tissue",
-      perExitDescription: "Cost exponent cut, more with each exit, up to −0.06",
+      perExitDescription: "Price rise a hire, down more with each exit, up to −6 points",
       compute: (exits) => ({
         costExponentReduction: 0.02 + byExits(exits, 0.04),
         autoBuyMult: 1.4,
@@ -157,10 +174,7 @@ export const FOUNDERS: FounderDef[] = [
     rule: `R&D labs' innovation ×${HACKER_LABS}`,
     name: "The Hacker",
     tagline: "Ships before slides",
-    unlockCondition: {
-      label: "2 exits",
-      check: (exits) => exits >= 2,
-    },
+    unlockCondition: bySales(2),
     icon: IconCode,
     startingCash: 40,
     scalingModifier: {
@@ -180,10 +194,7 @@ export const FOUNDERS: FounderDef[] = [
     rule: `Data Centre needs ${Math.round(VISIONARY_DATACENTRE * 100)}% of the headcount`,
     name: "The Visionary",
     tagline: "Sells the dream",
-    unlockCondition: {
-      label: "3 exits · a 5,000 exit",
-      check: (exits, best) => exits >= 3 && best >= 5_000,
-    },
+    unlockCondition: bySales(3, 5_000),
     icon: IconTelescope,
     startingCash: 50,
     scalingModifier: {
@@ -194,7 +205,7 @@ export const FOUNDERS: FounderDef[] = [
         mandateCostGrowthReduction: 0.025,
       }),
     },
-    perks: (exits) => [describe({ valuation: round(1.35 + byExits(exits, 1.65)) }), slower("Mandate", 0.025)],
+    perks: (exits) => [describe({ valuation: round(1.35 + byExits(exits, 1.65)) }), slower("mandate", 0.025)],
   },
 
   // ── The Hustler (5 exits + $50k) ─────────────────────────────────────────────
@@ -203,10 +214,7 @@ export const FOUNDERS: FounderDef[] = [
     rule: `Lucky map events ×${HUSTLER_EVENTS}`,
     name: "The Hustler",
     tagline: "Always be closing",
-    unlockCondition: {
-      label: "5 exits · a 50,000 exit",
-      check: (exits, best) => exits >= 5 && best >= 50_000,
-    },
+    unlockCondition: bySales(5, 50_000),
     icon: IconBriefcase,
     startingCash: 100,
     scalingModifier: {
@@ -225,10 +233,7 @@ export const FOUNDERS: FounderDef[] = [
     id: "agentic_delusionist",
     name: "The Agentic Delusionist",
     tagline: "The agents will figure it out",
-    unlockCondition: {
-      label: "8 exits · a 500,000 exit",
-      check: (exits, best) => exits >= 8 && best >= 500_000,
-    },
+    unlockCondition: bySales(8, 500_000),
     icon: IconRobot,
     startingCash: 150,
     scalingModifier: {

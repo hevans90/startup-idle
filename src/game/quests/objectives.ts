@@ -26,6 +26,8 @@ export type QuestWorld = {
   site: boolean;
   /** Its racks still dark after a shutdown. @see shutDown */
   dark?: boolean;
+  /** No Data Centre standing: an objective's window stands still. @see aiAwake */
+  asleep?: boolean;
 };
 
 /** How far it is, and the seconds held so far. */

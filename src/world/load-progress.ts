@@ -61,12 +61,18 @@ export function sceneryLoad<T>(p: Promise<T>): Promise<T> {
   return p;
 }
 
-/** What the load is at, in a few words: the first of these not yet done. Null when nothing is left but the GPU. */
+/** The last of it: pipelines still being built, and the GPU finishing what it was handed. */
+export const LAST_STAGE = "Turning on the lights";
+/** And while the map itself is made. */
+export const MAP_STAGE = "Laying out the land";
+
+/** What the load is at, in a few words and the game's, not the engine's: the first of these not yet done. Null when nothing is left but the GPU. */
 export function loadStage(p: LoadProgress): string | null {
-  if (!p.device) return "Opening the GPU";
-  if (!p.frame) return "Building the map";
-  if (p.come < p.asked) return `Loading sprites · ${p.come} of ${p.asked}`;
-  if (!p.water) return "Starting the water";
-  if (p.pipes > 0) return "Compiling shaders";
+  // (The GPU's device opening.)
+  if (!p.device) return "Opening the site";
+  if (!p.frame) return MAP_STAGE;
+  if (p.come < p.asked) return `Raising the town · ${p.come} of ${p.asked}`;
+  if (!p.water) return "Letting the water in";
+  if (p.pipes > 0) return LAST_STAGE;
   return null;
 }

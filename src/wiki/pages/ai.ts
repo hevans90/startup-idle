@@ -53,7 +53,8 @@ import { REQUESTS } from "../../game/quests/requests";
 import { AXIS_MOST, type Chapter, type Disposition, type Option } from "../../game/quests/types";
 import { effectRows, within } from "../../game/quests/describe";
 import { AUTONOMY_TILES, autonomyShift, autonomyWallet } from "../../game/quests/effects";
-import { CHAPTER_WAIT, LONGEST_STEP, REQUESTS_FROM, REQUEST_EVERY, REQUEST_WAIT, useQuestStore } from "../../state/quest.store";
+import { IDLE_AFTER_MS } from "../../state/presence";
+import { CHAPTER_WAIT, LONGEST_STEP, QUIET, REQUESTS_FROM, REQUEST_EVERY, REQUEST_WAIT, useQuestStore } from "../../state/quest.store";
 import { COUNTER_SHARE, COUNTER_SHARE_MOST, COUNTER_WAIT } from "../../state/counter.store";
 import { emptyLog, useGenerationStore } from "../../state/generation.store";
 import { useSessionStore } from "../../state/session.store";
@@ -297,7 +298,7 @@ export const AI_PAGES: Page[] = [
   },
   {
     id: "pilot", title: "The pilot", section: "ai",
-    summary: "The first step to an AI: a couple of agents on the office's own machines, before any Data Centre.",
+    summary: "Optional: a couple of agents on the office's own machines, before any Data Centre.",
     aliases: ["pilot", "commission", "commissioning", "prototype"],
     see: ["agents", "project-datacentre", "training", "ai"],
     body: () => [
@@ -310,7 +311,7 @@ export const AI_PAGES: Page[] = [
       { p: "The pilot's agents work and can [[training|train]], but the AI is asleep until the [[project-datacentre|Data Centre]] stands: the [[ai-meter|meter]] doesn't move and nothing jumps. More agents than the pilot's need the Data Centre and its [[racks]]." },
       { p: "The pilot stays with you through a sale, so later companies of a generation have agents from the start. It goes at the [[ascension|Ascension]], unless the [[machine|Machine]]'s Inheritance is bought: then every company starts with it." },
       { h: "The Data Centre" },
-      { p: "The second step, also in the AI tab: its headcounts, its price and a site to choose. Only one landmark goes up at a time, so it waits for any other under way. Its training wing, the [[project-dataplant|Training Data Plant]], is commissioned there too once it stands." },
+      { p: "Also in the AI tab: its headcounts, its price and a site to choose. It does not wait for the pilot. Only one landmark goes up at a time, so it waits for any other under way. Its training wing, the [[project-dataplant|Training Data Plant]], is commissioned there too once it stands." },
       ...nowBlock([["Pilot", safe(() => (pilotOn() ? "**Running**" : "Not started"), "—")]]),
     ],
   },
@@ -486,7 +487,7 @@ export const AI_PAGES: Page[] = [
       { p: `Each takeover is **announced**: the building turns red, a memo names it, and it's taken **${secs(WARN_MS / 1000)}** later (twice as long under the Oversight Board, never under 15 s). A Temper AI warns **${TEMPER_SECONDS}** s less after a cold ending, more after a warm one.` },
       { p: "With Inheritance it takes nothing before the Overseer; with Alignment, or after a Steward, Ward or Custodian ending, never. After a Release, Departed or Beyond ending it takes as usual. [[nature-caretaker|The Caretaker]] never takes; [[nature-swarm|the Swarm]] takes at any stage." },
       { h: "Refusing" },
-      { p: `Click a marked building, or its drone, to keep it for the rest of the company. The AI **counters** with another building or a bigger allowance (**+${pct(COUNTER_SHARE)}** of income, up to **${pct(COUNTER_SHARE_MOST)}**). "Neither" adds **${VETO_RESENTS}** to Resentful's odds and **${VETO_PATIENCE}** to Patient's (see [[traits]]); silence for **${secs(COUNTER_WAIT)}** counts as "neither". [[nature-rogue|The Rogue]] can't be refused.` },
+      { p: `Click a marked building, or its drone, to keep it for the rest of the company. With a building tool in hand, only a click on the marked building itself refuses. The AI **counters** with another building or a bigger allowance (**+${pct(COUNTER_SHARE)}** of income, up to **${pct(COUNTER_SHARE_MOST)}**). "Neither" adds **${VETO_RESENTS}** to Resentful's odds and **${VETO_PATIENCE}** to Patient's (see [[traits]]); silence for **${secs(COUNTER_WAIT)}** counts as "neither". [[nature-rogue|The Rogue]] can't be refused.` },
       { h: "Its wallet" },
       { p: `Set its share of income in The Model view of the AI tab: **${pct(SHARE_DEFAULT)}** to start, up to **${pct(SHARE_MAX)}**, in steps of ${pct(SHARE_STEP)}. The wallet holds **${WALLET_MINUTES}** minutes of that share. Jobs are paid from it at your prices; what it can't afford, it waits for.` },
       { list: [
@@ -585,7 +586,7 @@ export const AI_PAGES: Page[] = [
     body: () => [
       { p: `At 100% the [[ascension|Ascension]] card offers **Shut it down**: a line defence. **${LANES}** lanes of **${COLS}** cells run from the line you hold, on the left, to where its packets come in, on the right. Hold for **${secs(SECONDS)}**. A fight for a [[it|seal]] is the same game, with the seal's rule on it.` },
       { h: "What you place" },
-      { p: `Pick with **1**, **2**, **3** or the panel, then click a cell. Right-click a cell for a firewall. **Charge** pays: you start with **${CHARGE.start}** and **${round(CHARGE.rate, 2)}** comes in a second.` },
+      { p: `Pick with **1**, **2**, **3** or the panel, then click a cell. Right-click a cell for a firewall. The arrow keys move the cell and **Enter** places. The clock starts with the first thing you place; **P** or **Escape** pauses. Close or reload the page in the middle and it starts again, once; a second time, it is lost. The board says how many restarts are left. **Charge** pays: you start with **${CHARGE.start}** and **${round(CHARGE.rate, 2)}** comes in a second.` },
       { table: { head: ["", "Costs", "Does"], rows: [
         ["Sentry", `${COST.sentry} charge`, `Fires down its lane once every ${round(SENTRY.every)} s for ${SENTRY.damage}. Has ${SENTRY.hp} health.`],
         ["Firewall", `Free; you have ${FIREWALLS}`, `Blocks its lane until chewed through. Has ${WALL_HP} health.`],
@@ -618,14 +619,14 @@ export const AI_PAGES: Page[] = [
     body: () => {
       const ex = (runs: number, equity: number, peak: number) => weightsFor({ ...emptyLog(), datasets: { town: runs } }, equity, peak);
       return [
-        { p: "At 100% the [[ai-meter|meter]] stops. The card offers **Not yet** (it waits, even through sales), **[[shutdown|Shut it down]]**, **Contain** (when open) or **Talk it through**: the [[negotiation]], which picks an ending before it ascends." },
+        { p: "At 100% the [[ai-meter|meter]] stops. The card offers **Not yet** (it waits, even through sales, and the map goes back to ordinary play; begin again from the AI tab or the AI in the bar, with a Data Centre standing), **[[shutdown|Shut it down]]**, **Contain** (when open) or **Talk it through**: the [[negotiation]], which picks an ending before it ascends." },
         { h: "What it banks" },
         { list: [
           "**Weights**, for the [[machine|Machine]].",
           "**Equity**: what selling now would pay, though it doesn't count as a sale.",
           `**A trait** from its upbringing (see [[traits]]), with a **${pct(MUTATION)}** chance of mutating to another in its family. It fuses into your founder for good; the Constitution card stops mutation.`,
         ] },
-        { p: "You keep Equity, the [[skill-tree|skill tree]], founders' exits and mandates; the rest is wiped. The next book's AI carries the talk's [[natures|nature]], and the old Lattice stands as a ruin." },
+        { p: "You keep Weights and the [[machine|Machine]], Equity and the [[skill-tree|skill tree]], founders' exits, mandates, the Vape shop, LinkedOut connections and broken [[it|seals]]. The rest is wiped: the company, its map and money, employees and upgrades, innovation and managers, the [[culture|culture deck]], agents, the model's skills and the [[pilot]]. The verdict lists both before you confirm. The next book's AI carries the talk's [[natures|nature]], and the old Lattice stands as a ruin." },
         { h: "Weights" },
         { p: `Weights = round(**${WEIGHTS_SHRINK}** × (**${WEIGHTS_A_RUN}** × training levels done this generation + 3 × √Equity sold this generation + most agents run ÷ 2)), at least 1. Then × **${RELEASE_WEIGHTS}** for a Release ending, × **${CONTAIN_WEIGHTS}** after a Contain, × what the [[culture|culture deck]] has earned by the time its cards were held, × the story, and × **${times(1 + MONOLITH_WEIGHTS)}** with the [[building-monolith|Monolith]]. The talk's answers add or take away.` },
         { table: { head: ["Training levels", "Equity sold", "Most agents", "Weights"], rows: [[0, 0, 0], [6, 100, 16], [12, 1000, 24], [12, 10000, 32], [20, 100000, 48]].map(([r, e, p]) => [String(r), round(e), String(p), String(safe(() => ex(r, e, p), 0))]) } },
@@ -695,8 +696,8 @@ export const AI_PAGES: Page[] = [
     aliases: ["chapter", "quest", "transmission", "choice"], hints: ["quest", "chapter"],
     see: ["books", "requests", "natures"],
     body: () => [
-      { p: `A chapter opens the first time the meter reaches its stage in a generation; the last at ${LATTICE_AT}%. Its two to four options, some for one trait family only, move the [[natures|dial]] (shown in brackets) and may bring effects. Ignored for **${secs(CHAPTER_WAIT)}**, the AI picks for itself without moving the dial.` },
-      { p: "Some options, here and in [[requests]], set an **objective** in the tracker, with a window of play time: meet it for the “met” effects, miss it for the “missed” ones. A throttle objective counts only while you own agents." },
+      { p: `A chapter opens the first time the meter reaches its stage in a generation; the last at ${LATTICE_AT}%. Its two to four options, some for one trait family only, move the [[natures|dial]] (shown in brackets) and may bring effects. Ignored for **${secs(CHAPTER_WAIT)}**, the AI picks for itself without moving the dial; with nobody at the game for **${secs(IDLE_AFTER_MS / 1000)}**, it waits and the game runs on. The game is paused while a chapter is up, but not under [[ai-mode|AI mode]]. The next comes **${secs(QUIET)}** at least after an answer or an objective's end.` },
+      { p: "Some options, here and in [[requests]], set an **objective** in the tracker, with a window of play time: meet it for the “met” effects, miss it for the “missed” ones. No chapter or request comes while one runs. **Give up** in the tracker counts it as missed at once. Its window stands still while there is no Data Centre, and starts again after a sale. A throttle objective counts only while you own agents." },
       ...BOOKS.filter((b) => b.chapters.length).flatMap((b): Block[] => [
         { h: bookTitle(b) },
         ...b.chapters.flatMap((c): Block[] => [

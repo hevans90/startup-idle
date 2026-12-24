@@ -78,7 +78,7 @@ export function BreachTalk({ read, stage, tick, plain = false, onSaid, onOver }:
   return (
     <div data-breach-talk role="group" aria-label="It speaks to you"
       style={{
-        ...(plain ? null : { position: "absolute", left: "50%", bottom: "3vh", translate: "-50% 0", zIndex: 6 }),
+        ...(plain ? null : { position: "absolute", left: "50%", bottom: "3vh", translate: "-50% 0", zIndex: 6, maxHeight: "94%", overflowY: "auto" }),
         width: "min(94vw, 46rem)", maxWidth: "100%", boxSizing: "border-box", background: "rgba(0,0,0,0.84)", borderLeft: `2px solid ${RED}`, padding: "0.6rem 0.9rem",
         fontFamily: READOUT, textTransform: "uppercase", color: "#fff", cursor: "default", userSelect: "none", display: "flex", flexDirection: "column", gap: "0.35rem",
       }}>

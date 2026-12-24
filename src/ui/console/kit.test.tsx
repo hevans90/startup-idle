@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, jest, test } from "bun:test";
-import { StrictMode, act, useState, type ReactNode } from "react";
+import { StrictMode, act, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installDom } from "../../test/dom";
 import { ConsoleMotionOverride } from "../motion";
-import { Button, CountUp, Dialog, ErrorScreen, Frame, Locked, Meter, Panel, Segmented, Slider, Tabs, Text } from "./index";
+import { Popover, PopoverContent, PopoverTrigger } from "../Popover";
+import { Button, CONFIRM_GAP_MS, CountUp, Dialog, ErrorScreen, Frame, Locked, Meter, Panel, Segmented, Slider, Tabs, Text, useFocusKept } from "./index";
 
 let dom: ReturnType<typeof installDom>;
 beforeAll(() => { jest.useRealTimers(); dom = installDom(); });
@@ -105,6 +106,58 @@ describe("the console's kit", () => {
     await unmount();
   });
 
+  test("the other half of a double click does not confirm: only a press after a moment does", async () => {
+    let fired = 0;
+    const { host, unmount } = await render(<Button confirm="Press again: everything goes" onClick={() => fired++}>Reset game</Button>);
+    const b = host.querySelector("button")!;
+    const click = (at: number) => act(async () => {
+      const e = new MouseEvent("click", { bubbles: true, detail: 1 });
+      Object.defineProperty(e, "timeStamp", { value: at });
+      b.dispatchEvent(e);
+    });
+    await click(1000);
+    await click(1000 + CONFIRM_GAP_MS - 1);
+    expect(fired).toBe(0);
+    expect(b.textContent).toBe("Press again: everything goes");
+    await click(1000 + CONFIRM_GAP_MS);
+    expect(fired).toBe(1);
+    await unmount();
+  });
+
+  test("a dialog opens on its answer, not on its book or its close; one taller than the window scrolls from its top", async () => {
+    const { host, unmount } = await render(<Dialog title="Sell the company" onClose={() => {}} actions={<><Button>Sell</Button><Button>Cancel</Button></>}><button type="button">In the body</button></Dialog>);
+    expect(document.activeElement?.textContent).toBe("Sell");
+    const box = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(box.className).toContain("m-auto");
+    expect(box.parentElement!.className).toContain("overflow-y-auto");
+    expect(box.parentElement!.className).not.toContain("items-center");
+    await unmount();
+    expect(host.isConnected).toBe(false);
+  });
+
+  test("a screen that keeps the focus: Tab goes round inside it, and it is given back after", async () => {
+    const before = document.createElement("button");
+    document.body.appendChild(before);
+    before.focus();
+    const Screen = () => {
+      const box = useRef<HTMLDivElement>(null);
+      useFocusKept(box);
+      return <div ref={box} role="dialog" aria-modal="true" tabIndex={-1}><button type="button">First</button><button type="button">Last</button></div>;
+    };
+    const { host, unmount } = await render(<Screen />);
+    const [first, last] = [...host.querySelectorAll("button")];
+    expect(document.activeElement).toBe(host.querySelector('[role="dialog"]'));
+    const tab = (shiftKey = false) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+    last.focus();
+    tab();
+    expect(document.activeElement).toBe(first);
+    tab(true);
+    expect(document.activeElement).toBe(last);
+    await unmount();
+    expect(document.activeElement).toBe(before);
+    before.remove();
+  });
+
   test("a panel is a labelled section with its title; a meter a progressbar with its value; locked shows what opens it", async () => {
     const { host, unmount } = await render(<>
       <Panel title="The Data Centre"><Meter label="Cooled" value={0.62} /></Panel>
@@ -192,6 +245,28 @@ describe("the console's kit", () => {
     await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true })));
     expect(document.activeElement).toBe(buttons[buttons.length - 1]);
     await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closed).toBe(1);
+    await unmount();
+  });
+
+  test("Esc shuts the popover up in a dialog first, and the dialog with the next", async () => {
+    let closed = 0;
+    const { unmount } = await render(
+      <Dialog title="House rules" onClose={() => { closed++; }}>
+        <Popover>
+          <PopoverTrigger><i>Odds</i></PopoverTrigger>
+          <PopoverContent><p data-odds>One in three.</p></PopoverContent>
+        </Popover>
+      </Dialog>,
+    );
+    await settle();
+    const esc = () => act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await act(async () => { [...document.querySelectorAll("button")].find((b) => b.textContent === "Odds")!.click(); });
+    expect(document.querySelector("[data-odds]")).not.toBeNull();
+    await esc();
+    expect(document.querySelector("[data-odds]")).toBeNull();
+    expect(closed).toBe(0);
+    await esc();
     expect(closed).toBe(1);
     await unmount();
   });

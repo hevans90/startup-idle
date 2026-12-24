@@ -78,6 +78,14 @@ function reachOf(g: Grid): Reach {
 export const boilersOn = (g: Grid) => reachOf(g).boilers.length;
 /** Whether a boiler house stands near enough to warm it. */
 export const inHeat = (g: Grid, s: Structure) => reachOf(g).boilers.some((b) => b !== s && gap(s, b) <= HEAT_REACH);
+/** THE TILES A LIT BOILER HOUSE WARMS, asked a tile at a time: null with none lit. The same function while the boilers are the same. @see water/mains freeze */
+export function heatedTiles(g: Grid): ((x: number, y: number) => boolean) | null {
+  const { boilers } = reachOf(g);
+  if (!now.lit || !boilers.length) return null;
+  if (heated?.boilers !== boilers) heated = { boilers, at: (x, y) => boilers.some((b) => gap({ x, y, w: 1, h: 1 }, b) <= HEAT_REACH) };
+  return heated.at;
+}
+let heated: { boilers: Structure[]; at: (x: number, y: number) => boolean } | null = null;
 /** Whether a building is cold now: freezing, and no lit boiler near it. A boiler house warms itself. */
 export const isCold = (g: Grid, s: Structure) => now.cold && s.def !== BOILER && !(now.lit && inHeat(g, s));
 /** Whether a depot's lorries clear the roads round a building. */

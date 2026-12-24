@@ -9,8 +9,8 @@
  *  - the title huge, torn; its words typed a line at a time, large (a click
  *    on them shows the rest at once);
  *  - then the options, large, side by side: one click arms one, a second
- *    chooses it — its own frame closes in, and the film ends. Nothing lights
- *    or darkens the whole screen at once.
+ *    chooses it — its own frame closes in, and the film ends. All of it fades
+ *    in and out, Calm too: nothing lights or darkens the whole screen at once.
  * Nothing else can be touched while it plays, and it cannot be put away.
  * Always dark, in its stance's colour. No CSS filter or blur over the map.
  * @see QuestLayer, DecisionCard, Cinematic
@@ -23,7 +23,7 @@ import { clock } from "../game/quests/describe";
 import type { Disposition, Option } from "../game/quests/types";
 import { CodeLine } from "../molecules/code-line";
 import { codeLine, hash } from "../molecules/code-hex";
-import { TALK_CPS, Text } from "../ui/console";
+import { TALK_CPS, Text, useFocusKept } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { DecisionCard } from "./decision-card";
 import { useKeysKept } from "../molecules/keys-kept";
@@ -38,6 +38,8 @@ const SEGMENTS = 40;
 const ARRIVE_S = 0.9;
 /** From the choice to the answer, ms: its card closing in. */
 const CLOSE_MS = 520;
+/** How long the whole of it takes to come up and to go, ms: not a decoration, so Calm has it too. */
+const FADE_MS = 600;
 
 export type ChapterFilmProps = {
   kicker: string;
@@ -50,9 +52,11 @@ export type ChapterFilmProps = {
   left: number;
   total: number;
   onChoose: (option: number) => void;
+  /** Answered: it fades, and takes nothing more. @see QuestArcChapter */
+  over?: boolean;
 };
 
-export function ChapterFilm({ kicker, title, lines, options, preferred, at, left, total, onChoose }: ChapterFilmProps) {
+export function ChapterFilm({ kicker, title, lines, options, preferred, at, left, total, onChoose, over = false }: ChapterFilmProps) {
   const [shown, setShown] = useState(1);
   const [armed, setArmed] = useState<number | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -63,6 +67,9 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   const [bars, setBars] = useState(false);
   // (A figure pressed at it is not a tool taken on the map underneath. @see useKeysKept)
   useKeysKept();
+  // (Nor a key pressed at it one for a button of the page behind it. @see useFocusKept)
+  const box = useRef<HTMLDivElement>(null);
+  useFocusKept(box);
 
   // THE BARS CLOSE IN, a frame after it mounts.
   useEffect(() => {
@@ -102,7 +109,7 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   }, [title]);
 
   const pick = (i: number) => {
-    if (chosen !== null) return;
+    if (chosen !== null || over) return;
     if (armed !== i) { setArmed(i); return; }
     setChosen(i);
     window.setTimeout(() => onChoose(i), CLOSE_MS);
@@ -114,8 +121,10 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   const bar = "absolute inset-x-0 overflow-hidden bg-black transition-[height] duration-700 ease-out";
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={title} data-film="chapter" data-hint="chapter"
-      className="dark fixed inset-0 z-[70] select-none overflow-hidden text-fg"
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-film="chapter" data-hint="chapter"
+      className={twMerge("dark fixed inset-0 z-[70] select-none overflow-hidden text-fg outline-none", over && "pointer-events-none")}
+      // (Chosen, it is already going while its card closes in.)
+      style={{ opacity: bars && chosen === null && !over ? 1 : 0, transition: `opacity ${FADE_MS}ms ease-in-out` }}
       onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>
       {/* THE PICTURE GONE DARK: the map a ghost behind, its colour at the edges. */}
       <div aria-hidden className="absolute inset-0" style={{ background: "color-mix(in oklab, #05010c 90%, transparent)" }} />
@@ -130,8 +139,9 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
       ))}
 
       {/* THE CHAPTER: its title, its words, then the choice. */}
-      <div className="absolute inset-x-0 flex flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6"
-        style={{ top: `${BAR * 100}vh`, bottom: `${BAR * 100}vh` }}>
+      {/* (Centred by its margins, which never go under nought: taller than the picture, it is scrolled from its title.) */}
+      <div className="absolute inset-x-0 flex flex-col overflow-y-auto overflow-x-hidden" style={{ top: `${BAR * 100}vh`, bottom: `${BAR * 100}vh` }}>
+      <div className="my-auto flex w-full flex-col items-center gap-6 px-6 py-6 max-md:px-4">
         <h1 key={title} data-text={title} className="asc-chroma asc-tear asc-rise text-center font-display text-4xl uppercase leading-none tracking-[0.12em] md:text-6xl"
           style={{ color: "color-mix(in oklab, var(--ui-ai-glow) 55%, #fff)" }}>
           <Text mode="decipher" text={title} />
@@ -155,6 +165,7 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
             ))}
           </div>
         )}
+      </div>
       </div>
 
       {/* THE TOP BAR: the chapter, its code, its patience draining. */}

@@ -7,7 +7,9 @@ import Decimal from "break_infinity.js";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { SALE_KEEPS, SALE_RESETS } from "../game/sale-keeps";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { useSessionStore } from "../state/session.store";
 import { useValuationStore } from "../state/valuation.store";
 import { installDom } from "../test/dom";
@@ -46,7 +48,7 @@ describe("the sale's confirmation", () => {
     const r = row("Glacier Holdings")!;
     expect(r.text).toMatch(/^Goal not met · \+\d+% Equity lost$/);
     expect(r.tone).toContain("text-warn");
-    expect(row("Play the company for 3 h 0 min before selling")!.text).toBe("1 h 0 min to play");
+    expect(row("Play the company for 3 h before selling")!.text).toBe("1 h to play");
   });
 
   test("a goal met says what it adds", async () => {
@@ -61,6 +63,17 @@ describe("the sale's confirmation", () => {
     useValuationStore.setState({ valuation: new Decimal(1234) });
     await show();
     expect(document.body.textContent).not.toContain("Goal");
-    expect(row("Unspent valuation")!.text).toContain("1");
+    // (No map here, so the board has somewhere to meet: it can still be spent, and the row offers it.)
+    expect(row("Unspent valuation")!.text).toMatch(/^1,234 · lost/);
+    const spend = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Spend it")!;
+    await act(async () => spend.click());
+    expect(useGlobalSettingsStore.getState().sidebarTab).toBe("valuation");
+  });
+
+  test("what is kept and what is reset, named; what the reset clears is not among the kept", async () => {
+    await show();
+    const text = document.body.textContent!;
+    for (const t of [...SALE_KEEPS, ...SALE_RESETS]) expect(text).toContain(t);
+    expect(SALE_KEEPS.filter((t) => SALE_RESETS.includes(t))).toEqual([]);
   });
 });

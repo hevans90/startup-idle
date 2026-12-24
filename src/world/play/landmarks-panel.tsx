@@ -13,9 +13,9 @@ import { memo, useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import {
-  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, gateParts, isAiProject, projectCost, projectDef, type Priority, type ProjectDef,
+  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, isAiProject, projectCost, projectDef, type Priority, type ProjectDef,
 } from "../../game/projects";
-import { SLOP_FROM } from "../../game/slop";
+import { SEWER_FROM } from "../../game/slop";
 import { useTicking } from "../../hooks/use-ticking";
 import { KIND_PLURAL } from "../../molecules/leaders-panel";
 import { useFounderStore } from "../../state/founder.store";
@@ -30,6 +30,7 @@ import { builtProjects, materialCap, ruledOut, siteOf, sitesNow, STALL_GRACE, up
 import { structureDef } from "../structures/def";
 import { opensText } from "./building-info";
 import { GateChips } from "./gate-chips";
+import { nextWaiting } from "./landmarks-order";
 import { useGateUnlocks } from "./gates";
 import { useLandmarkPicture } from "./landmark-picture";
 import { SlopCard } from "./slop-card";
@@ -40,13 +41,6 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
 
 /** "45 seconds", "2 minutes". */
 const formatDuration = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
-
-/** How near a tier's gate is to open, nought to one: each part met, or for a headcount, how much of it is hired. */
-function nearness(p: ProjectDef, owned: Record<string, number>, unlocked: ReadonlySet<string>): number {
-  const parts = gateParts(p.gate, owned, unlocked);
-  if (!parts.length) return 1;
-  return parts.reduce((n, g) => n + (g.met ? 1 : g.kind === "staff" ? Math.min(1, g.have / g.need) : 0), 0) / parts.length;
-}
 
 /** Each landmark's next tier, and each wing not built: what this company could build, now or later. */
 function nextUp(built: ReadonlySet<string>, offered: (p: ProjectDef) => boolean): ProjectDef[] {
@@ -88,20 +82,17 @@ export function LandmarksPanel({ className }: { className?: string }) {
   const going = PROJECTS.filter((p) => sites.has(p.structure));
   const busy = going.length > 0;
   const ready = busy ? [] : next.filter((p) => p.ready(owned, unlocked));
-  // WAITING, ONE: the tier nearest to opening (the game's order between equals); not what waits on a building not yet standing, two steps off.
-  const waiting = next
-    .filter((p) => !isAiProject(p.id) && !ready.includes(p) && !going.includes(p) && !(p.gate.after && !built.has(p.gate.after)))
-    .map((p) => ({ p, near: nearness(p, owned, unlocked) }))
-    .sort((a, b) => b.near - a.near || PROJECTS.indexOf(a.p) - PROJECTS.indexOf(b.p))
-    .slice(0, 1).map((w) => w.p);
+  // WAITING, ONE: not what waits on a building not yet standing, two steps off. @see nextWaiting
+  const waiting = nextWaiting(
+    next.filter((p) => !isAiProject(p.id) && !ready.includes(p) && !going.includes(p) && !(p.gate.after && !built.has(p.gate.after))), owned, unlocked);
   // (The Data Centre and its wing are the AI tab's: commissioned and watched there. @see AiDataCentre)
   const shown: { p: ProjectDef; state: "going" | "ready" | "waiting" }[] = [
     ...going.map((p) => ({ p, state: "going" as const })),
     ...ready.map((p) => ({ p, state: "ready" as const })),
-    ...waiting.map((p) => ({ p, state: "waiting" as const })),
+    ...(waiting ? [{ p: waiting, state: "waiting" as const }] : []),
   ].filter(({ p }) => !isAiProject(p.id));
   const fresh = ready.filter((p) => !seen.includes(p.id) && !isAiProject(p.id));
-  const slop = (owned.vibe_coder ?? 0) >= SLOP_FROM;
+  const slop = (owned.vibe_coder ?? 0) >= SEWER_FROM;
 
   const freshKey = fresh.map((p) => p.id).join(",");
   useEffect(() => {
@@ -177,7 +168,7 @@ const Landmark = memo(function Landmark({ p, state }: { p: ProjectDef; state: "g
             {state === "ready" && <Badge tone="good">Ready</Badge>}
           </div>
           <p className={twMerge("truncate", waiting ? "text-fg-muted" : "text-good")}>{opensText(p)}</p>
-          {or && <p className="truncate text-[11px] text-warn">Or the {or.name}, never both</p>}
+          {or && <p className="text-[11px] leading-tight text-warn">Or the {or.name}, never both</p>}
         </div>
       </div>
       {state === "ready" && <ReadyFoot p={p} />}
@@ -222,7 +213,8 @@ export function ReadyFoot({ p }: { p: ProjectDef }) {
   }
   return (
     <div className="flex items-center justify-between gap-2">
-      {p.founderBuilds ? <span /> : (
+      {/* (The garage: it costs nothing, and where it goes is where the company's tower will stand. @see game/projects "hq") */}
+      {p.founderBuilds ? <span className="min-w-0 text-fg-muted"><b className="text-money">Free</b> · HQ rises here</span> : (
         <span className="min-w-0 tabular-nums"
           title={`About ${formatDuration(p.incomeSeconds)} of income, fixed when you start. Your ${who} build it, away from their desks.`}>
           <b className="text-money">{formatCurrency(projectCost(p, income))}</b>
@@ -257,7 +249,7 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
   const caughtUp = b.done >= materialCap(b) - 1e-6;
   const problem = b.priority === 0 ? null
     : stalledFor > 0 ? `Stalled: next load ${formatCurrency((b.cost / b.deliveries) * siteTrucks().price * loadPriceMult())}${stalledFor > STALL_GRACE ? ", crew gone home" : ""}`
-      : caughtUp && truck ? "Waiting for a load"
+      : caughtUp && truck ? (p.founderBuilds ? "Load on the way" : "Waiting for a load")
         : crew.working === 0 && crew.walking > 0 ? (p.founderBuilds ? "Driving in" : "Crew on the way") : null;
   const who = p.builders.map((id) => KIND_PLURAL[id as GeneratorId] ?? id).join(" and ");
   const share = Math.min(1, b.done / b.need);
@@ -269,11 +261,13 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
         </span>
         <span className="w-9 text-right font-bold tabular-nums">{Math.floor(share * 100)}%</span>
       </div>
-      <div className="flex items-center justify-between gap-2 tabular-nums text-fg-muted">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 tabular-nums text-fg-muted">
         <span>{crew.working + crew.walking} building · {b.delivered}/{b.deliveries} loads</span>
-        {problem && <span className={twMerge("truncate", stalledFor > 0 ? "text-bad" : "text-warn")}>{problem}</span>}
+        {/* (The founder's own: nothing is wrong, and nothing to be done but wait.) */}
+        {problem && <span className={stalledFor > 0 ? "text-bad" : p.founderBuilds ? undefined : "text-warn"}>{problem}</span>}
       </div>
-      <Manual>
+      {/* (One builder, the founder, at any priority: no control for it — but one paused before there was none can go on.) */}
+      {(!p.founderBuilds || b.priority === 0) && <Manual>
       <div className="flex items-center justify-between gap-2"
         title={p.founderBuilds ? "You build it yourself."
           : `How much of the company builds: ${buildersFor(p, b.priority, owned, site.w * site.h)} of your ${who} now. Builders don't work at their desks.`}>
@@ -281,7 +275,7 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
         <Segmented label={`${p.name}: priority`} value={String(b.priority)} onChange={(v) => setPriority(site.id, Number(v) as Priority)}
           options={PRIORITY_NAMES.map((name, k) => ({ value: String(k), label: name }))} />
       </div>
-      </Manual>
+      </Manual>}
     </div>
   );
 }

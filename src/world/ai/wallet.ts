@@ -120,11 +120,21 @@ export const LEDGER_KEPT = 8;
 const ledger: LedgerLine[] = [];
 export const walletLedger = (): readonly LedgerLine[] => ledger;
 
-/** Take a job's price out of the wallet, and write it down. */
-export function spendWallet(price: number, what = "Half of a build of yours"): void {
-  if (price <= 0) return;
-  ledger.unshift({ what, price, at: Date.now() });
+/** Take a job's price out of the wallet, and write it down: its line, and what there was to take. */
+export function spendWallet(price: number, what = "Half of a build of yours"): { line: LedgerLine; taken: number } | null {
+  if (price <= 0) return null;
+  const line = { what, price, at: Date.now() };
+  ledger.unshift(line);
   if (ledger.length > LEDGER_KEPT) ledger.pop();
+  const s = useSessionStore.getState(), left = Math.max(0, s.aiWallet - price);
+  s.setAiWallet({ aiWallet: left });
+  return { line, taken: s.aiWallet - left };
+}
+
+/** PUT BACK what was taken for a build undone, and its line struck out. @see undoLastBuild */
+export function repayWallet(was: NonNullable<ReturnType<typeof spendWallet>>): void {
+  const k = ledger.indexOf(was.line);
+  if (k >= 0) ledger.splice(k, 1);
   const s = useSessionStore.getState();
-  s.setAiWallet({ aiWallet: Math.max(0, s.aiWallet - price) });
+  s.setAiWallet({ aiWallet: s.aiWallet + was.taken });
 }

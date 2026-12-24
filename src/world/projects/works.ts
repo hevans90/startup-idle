@@ -29,10 +29,11 @@ import {
   BUILDERS_PER_TILE, buildersFor, projectCost, projectDef, projectForStructure, tierBelow, tiersIn, type ProjectDef, type ProjectId,
 } from "../../game/projects";
 import type { GeneratorId } from "../../state/generators.store";
-import { idx, type Build, type Grid, type Structure } from "../grid";
+import { footprintCells, idx, inBounds, type Build, type Grid, type Structure } from "../grid";
+import { yardPlot } from "../landmarks/yard";
 import { placeCommand, upgradeCommand, validatePlacement, type PlaceRules } from "../structures/place";
 import { structureDef, type StructureDef } from "../structures/def";
-import type { Command } from "../edit/commands";
+import { PatchBuilder, type Command } from "../edit/commands";
 import type { Network } from "../roads/network";
 import { placesOf, type Place } from "../agents/roads";
 import { AI_TRUCK_COLOUR, sendOnJob, setOff, type Mover, type Town } from "../agents/town";
@@ -178,8 +179,34 @@ export function startUpgradeCommand(g: Grid, p: ProjectDef, rules: PlaceRules, n
   const from = upgradeFrom(g, p), def = structureDef(p.structure);
   const cmd = from && def ? upgradeCommand(g, from.id, rules, def) : null;
   if (!cmd?.structures?.added.length) return null;
-  cmd.structures.added[0].build = newBuild(p, now, income);
+  const { def: was, x, y, w, h, facing } = from!;
+  cmd.structures.added[0].build = { ...newBuild(p, now, income), from: { def: was, x, y, w, h, ...(facing ? { facing } : {}) } };
   return cmd;
+}
+
+/**
+ * A LANDMARK'S NEXT TIER CALLED OFF: the building it was rising from stands again, finished, where it stood, under the
+ * same id and with whoever is in it; the ground it had not stood on is open. Null for any other site: that one is
+ * simply gone. @see startUpgradeCommand, demolishCommand
+ */
+export function stepDownCommand(g: Grid, id: number): Command | null {
+  const s = g.structures.get(id), p = s?.build ? projectForStructure(s.def) : null, below = p && tierBelow(p.id);
+  if (!s?.build || !below) return null;
+  let was = s.build.from;
+  if (!was) {
+    // (A site from before what it rose from was kept: the tier under it, on whichever part of the plot has a road beside it.)
+    const plot = yardPlot(structureDef(below.structure)!.footprint, s.facing), w = Math.min(plot.w, s.w), h = Math.min(plot.h, s.h);
+    const at: { x: number; y: number }[] = [];
+    for (let y = s.y; y + h <= s.y + s.h; y++) for (let x = s.x; x + w <= s.x + s.w; x++) at.push({ x, y });
+    const spot = at.find((c) => footprintCells(c.x - 1, c.y - 1, w + 2, h + 2).some((r) => inBounds(g, r.x, r.y) && g.paved[idx(g, r.x, r.y)] !== 0)) ?? at[0];
+    was = { def: below.structure, ...spot, w, h, ...(s.facing ? { facing: s.facing } : {}) };
+  }
+  const { build: _site, facing: _faces, ...rest } = s, next: Structure = { ...rest, ...was }, b = new PatchBuilder(g);
+  for (const c of footprintCells(s.x, s.y, s.w, s.h)) b.set("structureAt", c.x, c.y, -1);
+  for (const c of footprintCells(next.x, next.y, next.w, next.h)) b.set("structureAt", c.x, c.y, id);
+  b.removeStructure(s);
+  b.addStructure(next);
+  return b.build(`call off ${s.def}`);
 }
 
 /** The site of a project, if it has been started and is not finished. */
@@ -423,6 +450,7 @@ export function stepWorks(
     const haul = siteTrucks(), perLoad = (b.cost / b.deliveries) * haul.price * loadPriceMult();
     if (onHand < STOCK && inFlight === 0 && b.delivered < b.deliveries && airlift) {
       if (spend(perLoad * AIRLIFT_PRICE)) {
+        b.paid = (b.paid ?? 0) + perLoad * AIRLIFT_PRICE;
         const from = { x: dc!.x + dc!.w / 2, y: dc!.y + dc!.h / 2 }, to = { x: s.x + s.w / 2, y: s.y + s.h / 2 };
         w.airlifts.push({ site: s.id, from, to, t: 0, fly: Math.hypot(to.x - from.x, to.y - from.y) / AIRLIFT_SPEED });
         w.trucks.set(s.id, 1);
@@ -454,6 +482,7 @@ export function stepWorks(
       for (let k = Math.min(haul.trucks + (freight ? CONVOY - 1 : 0), b.deliveries - b.delivered); k > 0; k--) {
         if (byFleet && lorries <= 0) { waits = true; break; }
         if (!spend(perLoad)) break;
+        b.paid = (b.paid ?? 0) + perLoad;
         paid++;
         // With no garage or road out of the map in its network, a load comes
         // by means unseen — it still has to be paid for.

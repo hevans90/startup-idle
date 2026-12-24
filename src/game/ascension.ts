@@ -11,7 +11,9 @@
 import { offerNow, runOver, sealsNow } from "../home/seals";
 import { resetForAscension } from "../simulation/reset-game-stores";
 import { useQuestStore } from "../state/quest.store";
-import { useAgentsStore } from "../state/agents.store";
+import { sealsBroken, useAgentsStore } from "../state/agents.store";
+import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { useTrainingStore } from "../state/training.store";
 import { inheritedStart, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { grantInheritance } from "./machine";
 import { useFounderStore } from "../state/founder.store";
@@ -185,6 +187,8 @@ export function shutDown(now = Date.now()): void {
   useAiSingularityStore.setState({ value: SHUTDOWN_AT });
   useSessionStore.getState().setAiWallet({ aiWallet: 0 });
   useGenerationStore.getState().recordShutdown();
+  // A TALK HALF HAD is off: the next one opens on the grievance.
+  useAscensionUiStore.getState().settled();
 }
 
 /**
@@ -214,6 +218,27 @@ export function contain(): void {
   useGenerationStore.setState({ contained: true });
   const q = useQuestStore.getState();
   useQuestStore.setState({ flags: [...new Set([...q.flags, "ending:contain"])] });
+  useAscensionUiStore.getState().settled();
+}
+
+/** The Ascension's two lists: what outlasts it, and what goes with it, said as they stand now. */
+export type AscensionTally = { kept: string[]; lost: string[] };
+
+/**
+ * WHAT AN ASCENSION KEEPS AND WHAT IT TAKES, as `ascend` and its wipe do it: shown where it is confirmed. What a sale
+ * takes, and the model's skills and the pilot besides. @see resetForAscension, SALE_RESETS, negotiation-screen Verdict
+ */
+export function ascensionTally(): AscensionTally {
+  const { agents, pilot } = useAgentsStore.getState();
+  const skills = Object.values(useTrainingStore.getState().skills).reduce((n, k) => n + (k ?? 0), 0);
+  const broken = sealsBroken();
+  return {
+    kept: ["Weights and the Machine", "Equity and its skill tree", "Mandates and exits", "The Vape shop", "LinkedOut connections", ...(broken > 0 ? [`Broken seals · ${broken}`] : [])],
+    lost: [
+      "The company, its map and money", "Employees and upgrades", "Innovation and managers", "The culture deck",
+      ...(agents > 0 ? [`AI agents · ${agents}`] : []), ...(skills > 0 ? [`The model's skills · ${skills}`] : []), ...(pilot ? ["The pilot"] : []),
+    ],
+  };
 }
 
 /** Whether Contain is open: shut down often enough this book, and not contained yet. */

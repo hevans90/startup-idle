@@ -10,6 +10,7 @@
  * autopilot this replaced, and a town that had stopped could not say why.
  * @see choose, Pilot, plans/ai-mode-rebuild.md
  */
+import { formatCurrency } from "../../../utils/money-utils";
 
 export type DeskId = "people" | "town" | "landmarks" | "water" | "harbour" | "culture" | "machine" | "events" | "own";
 
@@ -65,19 +66,12 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Money, as the pilot says it: "$361k". */
-export function dollars(n: number): string {
-  const a = Math.abs(n);
-  if (a >= 1e15) return `$${n.toExponential(1).replace("+", "")}`;
-  for (const [at, unit] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "k"]] as const) {
-    if (a >= at) return `$${(n / at).toFixed(a >= at * 100 ? 0 : 1).replace(/\.0$/, "")}${unit}`;
-  }
-  return `$${Math.round(n)}`;
-}
+/** Money, as the counter at the top says it, in whole dollars: "$361,000", "$1.50e+7". @see formatCurrency */
+export const dollars = (n: number): string => formatCurrency(Math.round(n));
 
-/** What a job is short of, in its own coin: "$361k", "71 innovation". */
+/** What a job is short of, in its own coin: "$361,000", "71 innovation". */
 export const shortOf = (n: number, coin: Job["costs"] = "money"): string =>
-  coin === "innovation" ? `${dollars(n).slice(1)} innovation` : dollars(n);
+  coin === "innovation" ? `${formatCurrency(n, { showDollarSign: false })} innovation` : dollars(n);
 
 /** A job's state, in words; `coin` is what it is paid in. */
 export function shownAs(s: Shown, coin: Job["costs"] = "money"): string {

@@ -11,16 +11,17 @@ import { createPortal } from "react-dom";
 
 import { onFixture } from "../../fixture-sandbox";
 import type { Step } from "../../game/tutorial/demo";
-import { cardsFor, nextTip, skipKey, targetsOf, waitsForMap, type Card, type Tip } from "../../game/tutorial/tips";
+import { cardsFor, isGone, nextTip, sideOf, skipKey, takenUp, targetsOf, urgentOver, waitsForMap, type Card, type Tip, type TipState } from "../../game/tutorial/tips";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
 import { PAD, placeCard } from "./place-card";
+import { tabKeeper } from "./tab-keeper";
 import { IconBook2 } from "@tabler/icons-react";
 import { openWiki } from "../../state/wiki.store";
 import { pageForHandle } from "../../wiki/registry";
 import { useAiDriving } from "../../hooks/use-ai-driving";
-import { usePauseStore } from "../../state/pause.store";
+import { nobodyReads, pauseToRead } from "../../state/presence";
 import { useSessionStore } from "../../state/session.store";
 import { useTutorialStore } from "../../state/tutorial.store";
 import { tutorialSnapshot, visible } from "../../world/play/tutorial-snapshot";
@@ -31,6 +32,8 @@ const SETTLE_MS = 2000;
 const HOLD_MS = 500;
 const BETWEEN_MS = 500;
 const LOOK_MS = 250;
+/** And how often something urgent is looked for over a card to do: twice in the time it must hold. */
+const OVER_MS = 500;
 
 /** On a fixture, tips only when asked for: `?tutorial`. */
 const ASKED = typeof location !== "undefined" && new URLSearchParams(location.search).has("tutorial");
@@ -76,16 +79,18 @@ export function TutorialTip() {
   const quietUntil = useRef(performance.now() + SETTLE_MS);
   const enabled = !off && (!onFixture() || ASKED);
 
-  // WHAT TO SAY: looked at a few times a second; a tip whose moment has held, whose target can be seen.
+  // THE CARD UP, and the tutorials that stepped back for one more urgent, each at its card: the last of them first. @see urgentOver
+  const cardUp = useRef<Card | null>(null);
+  const aside = useRef<{ tip: Tip; card: Card }[]>([]);
+
+  // WHAT TO SAY: looked at a few times a second; a tip whose moment has held, whose target can be seen. With a card to
+  // do up, only for what cannot wait for it.
   useEffect(() => {
-    if (!enabled || tip) return;
-    const look = () => {
-      // Never over a cinematic: it is being watched. @see AscensionCinematic
-      if (document.querySelector('[data-film="screen"]')) { since.current.clear(); return; }
-      const s = tutorialSnapshot();
+    if (!enabled) { aside.current = []; return; }
+    // A tip whose first card's target is seen — or is on a tab, which the card opens; never under a dialog of the page's, unless in it.
+    const shows = (s: TipState) => {
       const over = modalOver();
-      // Its first card's target seen — or on a tab, which the card opens; never under a dialog of the page's, unless in it.
-      const can = (t: Tip) => {
+      return (t: Tip) => {
         // Never before the map has really loaded: nothing pointed at, moved or stopped under its loading screen. @see waitsForMap
         if (waitsForMap(t, s) || (s.run && driving && !t.menu)) return false;
         const first = cardsFor(t, s)[0];
@@ -94,17 +99,58 @@ export function TutorialTip() {
         if (over) return !!el && over.contains(el);
         return !first.target || !!el || !!first.tab || !!first.opens;
       };
-      const { show, settled } = nextTip(s, new Set(seen), can, { skipped: new Set(skipped), left: new Set(left) });
-      if (settled.length) see(settled);
-      const now = performance.now();
-      // Its moment held a little, so a tip never comes for a passing frame.
-      for (const id of [...since.current.keys()]) if (id !== show?.id) since.current.delete(id);
-      if (!show) return;
-      if (!since.current.has(show.id)) since.current.set(show.id, now);
-      if (now < quietUntil.current || now - since.current.get(show.id)! < HOLD_MS) return;
-      setTip({ tip: show, cards: cardsFor(show, s), run: s.run });
     };
-    const id = setInterval(look, LOOK_MS);
+    // Its moment held a little, so a tip never comes for a passing frame.
+    const held = (show: Tip | null) => {
+      const now = performance.now();
+      for (const id of [...since.current.keys()]) if (id !== show?.id) since.current.delete(id);
+      if (!show) return false;
+      if (!since.current.has(show.id)) since.current.set(show.id, now);
+      return now >= quietUntil.current && now - since.current.get(show.id)! >= HOLD_MS;
+    };
+    const look = () => {
+      // Never over a cinematic: it is being watched. @see AscensionCinematic
+      if (document.querySelector('[data-film="screen"]')) { since.current.clear(); return; }
+      // Nor with nobody there to read it: it comes when they are back. @see nobodyReads
+      if (nobodyReads()) { since.current.clear(); return; }
+      if (tip && !cardUp.current?.until) return;
+      const s = tutorialSnapshot(), broken = { skipped: new Set(skipped), left: new Set(left) };
+      if (!s.run) aside.current = [];
+      if (tip) {
+        // ITS COMPANY SOLD under it: what it asks for is gone. It goes on in the next one. @see nextTip
+        if (tip.run && !s.run) { useTutorialStore.getState().leave(tip.tip.id); setTip(null); return; }
+        // ITS MOMENT GONE, a flood that has passed: put away unseen, for the next. @see Tip.gone
+        if (isGone(tip.tip, cardUp.current!, s)) { quietUntil.current = performance.now() + BETWEEN_MS; setTip(null); return; }
+        const first = urgentOver(tip.tip, s, new Set(seen), shows(s), broken);
+        if (!held(first)) return;
+        // STEPPED BACK, at the card it was on — and remembered as broken off, for a page closed meanwhile.
+        aside.current.push({ tip: tip.tip, card: cardUp.current! });
+        useTutorialStore.getState().leave(tip.tip.id);
+        setTip({ tip: first!, cards: cardsFor(first!, s), run: s.run });
+        return;
+      }
+      // TAKEN UP AGAIN, unless something else urgent has come: then that, over it as before.
+      aside.current = aside.current.filter((x) => !isGone(x.tip, x.card, s));
+      const back = aside.current[aside.current.length - 1];
+      if (back && !waitsForMap(back.tip, s) && !driving && !modalOver()) {
+        const first = urgentOver(back.tip, s, new Set(seen), shows(s), broken);
+        if (!held(first ?? back.tip)) return;
+        if (first) { setTip({ tip: first, cards: cardsFor(first, s), run: s.run }); return; }
+        aside.current.pop();
+        const cards = takenUp(back.tip, back.card, s);
+        if (cards.length) setTip({ tip: back.tip, cards, run: s.run }); else see([back.tip.id]);
+        return;
+      }
+      const { show, settled } = nextTip(s, new Set(seen), shows(s), broken);
+      if (settled.length) see(settled);
+      if (!held(show)) return;
+      aside.current = aside.current.filter((x) => x.tip !== show);
+      // (From the card it had got to, if the page was loaded again under it.)
+      const at = useTutorialStore.getState().at[show!.id];
+      setTip({ tip: show!, cards: at ? takenUp(show!, { title: at }, s) : cardsFor(show!, s), run: s.run });
+    };
+    // (Less often over a card to do, which looks for itself whether it is done.)
+    const id = setInterval(look, tip ? OVER_MS : LOOK_MS);
     return () => clearInterval(id);
   }, [enabled, tip, seen, skipped, left, see, driving]);
 
@@ -120,7 +166,8 @@ export function TutorialTip() {
   };
 
   if (!tip || !enabled) return null;
-  return <TipCard key={tip.tip.id} cards={tip.cards} run={tip.run} onClose={close} />;
+  return <TipCard key={tip.tip.id} cards={tip.cards} run={tip.run} up={cardUp} onClose={close}
+    onCard={(c) => useTutorialStore.getState().reached(tip.tip.id, c.title)} />;
 }
 
 
@@ -130,43 +177,47 @@ const NO_STEPS: readonly Step[] = [];
 type Ending = "finished" | "skipped" | "off";
 
 /** A TUTORIAL, RUNNING: its stages one after another — read, or done — and the tab each is on put back after. */
-function TipCard({ cards, run, onClose }: { cards: readonly Card[]; run: boolean; onClose: (how: Ending, card: Card) => void }) {
+export function TipCard({ cards, run, up, onClose, onCard }: { cards: readonly Card[]; run: boolean; up: { current: Card | null }; onClose: (how: Ending, card: Card) => void; onCard?: (card: Card) => void }) {
   const [k, setK] = useState(0);
   const tip = cards[k];
+  // (Said to whoever looks for something urgent over it: the card it would step back from.)
+  useLayoutEffect(() => { up.current = tip; return () => { up.current = null; }; }, [tip, up]);
+  const told = useRef(onCard);
+  told.current = onCard;
+  useEffect(() => told.current?.(tip), [tip]);
   const last = k === cards.length - 1;
   const doing = !!tip.until;
   const finish = useRef(onClose);
   finish.current = onClose;
   // THE GAME STANDS STILL while a stage is read, in a company; one to do, it runs.
-  useEffect(() => {
-    if (!run || doing) return;
-    usePauseStore.getState().hold("tutorial");
-    return () => usePauseStore.getState().release("tutorial");
-  }, [run, doing]);
+  // (And only with somebody there to read it. @see pauseToRead)
+  useEffect(() => (run && !doing ? pauseToRead("tutorial") : undefined), [run, doing]);
   // A STAGE TO DO: on, the moment it is done.
   useEffect(() => {
     if (!tip.until) return;
     const until = tip.until;
     const look = () => {
-      if (!until(tutorialSnapshot())) return;
+      // (Done with nobody there, the next is kept for when they are back.)
+      if (nobodyReads() || !until(tutorialSnapshot())) return;
       if (last) finish.current("finished", tip); else setK((x) => x + 1);
     };
     look();
     const id = setInterval(look, 300);
     return () => clearInterval(id);
   }, [tip, last]);
-  // THE TAB IT WAS ON, put back once the lesson is over.
+  // THE TAB IT WAS ON, put back once the lesson is over — unless the player has chosen one since. @see tabKeeper
+  const [tabs] = useState(() => tabKeeper(() => useGlobalSettingsStore.getState().sidebarTab, (t) => useGlobalSettingsStore.getState().setSidebarTab(t)));
   useLayoutEffect(() => {
-    const was = useGlobalSettingsStore.getState().sidebarTab;
-    return () => { if (useGlobalSettingsStore.getState().sidebarTab !== was) useGlobalSettingsStore.getState().setSidebarTab(was); };
-  }, []);
-  // EACH CARD'S TAB, opened for it: its target is never out of sight.
+    const pressed = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.('[data-hint^="tab-"]')) tabs.chose(); };
+    window.addEventListener("click", pressed, true);
+    return () => { window.removeEventListener("click", pressed, true); tabs.giveBack(); };
+  }, [tabs]);
+  // EACH CARD'S TAB, opened for it, and on a phone the side of the screen it is on: its target is never out of sight. @see sideOf
   useLayoutEffect(() => {
-    if (tip.tab) {
-      useGlobalSettingsStore.getState().setSidebarTab(tip.tab);
-      window.dispatchEvent(new CustomEvent("startup:show-company"));
-    }
-  }, [tip]);
+    if (tip.tab) tabs.open(tip.tab);
+    const side = run ? sideOf(tip) : null;
+    if (side) window.dispatchEvent(new CustomEvent(side === "map" ? "startup:show-map" : "startup:show-company"));
+  }, [tip, tabs, run]);
   const next = () => { if (!last) setK(k + 1); else onClose("finished", tip); };
   return <CardView key={k} tip={tip} doing={doing} step={cards.length > 1 ? `${k + 1}/${cards.length}` : null} last={last}
     onNext={next} onSkip={() => onClose("skipped", tip)} onOff={() => onClose("off", tip)} />;
@@ -247,6 +298,9 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
     const key = (e: KeyboardEvent) => {
       // Not while the wiki is open over it: its keys are its own.
       if (document.querySelector("[data-wiki-screen]")) return;
+      // Enter on another of the card's buttons — the wiki, tutorials off — is that button's: it goes no further than it.
+      const on = document.activeElement;
+      if (e.key === "Enter" && on !== ok.current && on?.tagName === "BUTTON" && card.current?.contains(on)) { e.stopPropagation(); return; }
       // Enter and Esc alike on to the next card: neither ends the lesson.
       if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done.current(); }
     };
@@ -283,6 +337,15 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
   return createPortal(
     <div data-tutorial role="dialog" aria-modal="true" aria-label={tip.title} className="dark fixed inset-0 z-[90] text-fg"
       onPointerDown={(e) => { if (!card.current?.contains(e.target as Node)) e.preventDefault(); }}
+      // A TAB, LIT, takes the press through the dim: it is the one thing to press, and it opens. (Anything else lit is only shown.)
+      onClick={(e) => {
+        const lit = targetOf(tip);
+        if (!lit?.getAttribute("data-hint")?.startsWith("tab-") || card.current?.contains(e.target as Node)) return;
+        const r = lit.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+        (lit as HTMLElement).click();
+        onNext();
+      }}
       onContextMenu={(e) => e.preventDefault()}>
       {/* THE DIM, everywhere but the hole: one shadow round the target, or the whole page without one. */}
       <div aria-hidden className="absolute inset-0" style={{ background: tip.target ? "transparent" : "rgb(5 1 12 / 0.7)" }} />

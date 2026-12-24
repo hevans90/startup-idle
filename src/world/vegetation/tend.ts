@@ -61,17 +61,32 @@ export function fellingOf(g: Grid, palette: Palette, cells: readonly Cell[]): { 
  * FELL the trees on these cells. Left `stumps` where the ground stays open, for a year or so; bare grass where it
  * is built on (`under`), so nothing grows back under a building or a road. The fields change, not the map.
  */
-export function fell(g: Grid, palette: Palette, cells: readonly Cell[], under = false) {
-  const V = g.veg;
+export function fell(g: Grid, palette: Palette, cells: readonly Cell[], under = false): Felled[] {
+  const V = g.veg, gone: Felled[] = [];
   for (const c of cells) {
     if (!inBounds(g, c.x, c.y)) continue;
     const { trees } = treesOn(g, palette, c.x, c.y), i = idx(g, c.x, c.y);
     if (!trees && !(under && V.cover[i] !== COVER.grass && V.cover[i] !== COVER.none)) continue;
     const was = V.cover[i];
+    gone.push({ i, cover: was, density: V.density[i], age: V.age[i] });
     V.cover[i] = under ? (growable(g, palette, i) ? COVER.grass : COVER.none) : COVER.stumps;
     V.density[i] = under ? 0 : Math.min(15, trees + (was === COVER.hedge ? 2 : 0));
     V.age[i] = MATURE;
     V.changed.add(i);
+  }
+  V.rev++;
+  return gone;
+}
+
+/** What stood on a cell before it was felled. */
+export type Felled = { i: number; cover: number; density: number; age: number };
+/** FELLED, AND PUT BACK, with the build that wanted the ground undone: but not where anything has been put since. @see undoLastBuild */
+export function unfell(g: Grid, gone: readonly Felled[]) {
+  const V = g.veg;
+  for (const f of gone) {
+    if ((V.cover[f.i] !== COVER.grass && V.cover[f.i] !== COVER.none) || covered(g, f.i % g.w, (f.i / g.w) | 0)) continue;
+    V.cover[f.i] = f.cover; V.density[f.i] = f.density; V.age[f.i] = f.age;
+    V.changed.add(f.i);
   }
   V.rev++;
 }

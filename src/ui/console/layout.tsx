@@ -14,6 +14,7 @@ import { useConsoleMotion, useSequence } from "../motion";
 import { Backdrop } from "./backdrop";
 import { WikiBook } from "./wiki-book";
 import { FOCUS } from "./controls";
+import { stopsIn, useFocusKept } from "./focus";
 import { Tooltip } from "./feedback";
 import { Frame, toneVar, type Tone } from "./frame";
 import { useGlitch, type GlitchOptions, type Kick } from "./glitch";
@@ -53,8 +54,10 @@ export function Fold({ label, value, alert, title, children }: {
  * "?" — and what is in it. Plain on purpose: frames are kept for what the game
  * asks of you, so a panel does not shout.
  */
-export function Panel({ title, controls, help, tone = "console", className, hint, children }: {
+export function Panel({ title, controls, help, tone = "console", className, hint, wiki, children }: {
   title: string;
+  /** Its page in the wiki, where it is no handle of the tutorial's. */
+  wiki?: string;
   /** Its `data-hint`: a handle for the tutorial to point at. @see TutorialTip */
   hint?: string;
   controls?: ReactNode;
@@ -64,17 +67,17 @@ export function Panel({ title, controls, help, tone = "console", className, hint
   children?: ReactNode;
 }) {
   return (
-    <section aria-label={title} data-hint={hint} style={toneVar(tone)} className={twMerge("border border-line-quiet bg-surface-1 text-fg", className)}>
+    <section aria-label={title} data-hint={hint} data-wiki={wiki} style={toneVar(tone)} className={twMerge("border border-line-quiet bg-surface-1 text-fg", className)}>
       <header className="flex min-h-8 items-center justify-between gap-2 border-b border-line-quiet bg-surface-2/40 px-3 py-1">
         <h3 className="flex items-center gap-2">
           <span aria-hidden className="h-3 w-0.5 bg-tone" />
           <Text text={title} className="font-display text-xs uppercase tracking-widest text-fg" />
         </h3>
-        {(controls || help || hint) && (
+        {(controls || help || hint || wiki) && (
           <div className="flex items-center gap-1.5">
             {controls}
             {/* ITS PAGE IN THE WIKI, if it has one. @see WikiBook */}
-            {hint && <WikiBook hint={hint} />}
+            {(hint || wiki) && <WikiBook hint={hint} page={wiki} />}
             {help && (
               <Tooltip content={<div className="max-w-64 text-xs">{help}</div>}>
                 <button type="button" aria-label={`About ${title}`} className={twMerge("flex h-5 w-5 cursor-help items-center justify-center rounded-full border border-line text-[10px] text-fg-muted hover:border-line-strong hover:text-fg", FOCUS)}>?</button>
@@ -120,11 +123,13 @@ export function Card({ title, tone = "console", onClose, className, wiki, childr
   );
 }
 
-/** One setting or field: what it is on the left, its control on the right; its hint on hover. */
+/** One setting or field: what it is on the left, its control on the right; what it does, if it needs saying, on its label — pointed at, tapped or reached by Tab. */
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={twMerge("flex min-h-8 items-center justify-between gap-4 text-sm", className)} title={hint}>
-      <span className="text-fg">{label}</span>
+    <div className={twMerge("flex min-h-8 items-center justify-between gap-4 text-sm", className)}>
+      {hint
+        ? <Tooltip content={hint}><span tabIndex={0} className={twMerge("cursor-help text-fg underline decoration-line-strong decoration-dotted decoration-1 underline-offset-[3px]", FOCUS)}>{label}</span></Tooltip>
+        : <span className="text-fg">{label}</span>}
       <span className="flex shrink-0 items-center">{children}</span>
     </div>
   );
@@ -140,7 +145,18 @@ export function Section({ label, children }: { label?: string; children?: ReactN
   );
 }
 
-const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+/**
+ * What takes a dialog's focus: what is marked for it (`data-autofocus`), or its first answer, or the first thing in
+ * its body — and only then its header, where the first press would open the wiki or shut it. @see useFocusKept
+ */
+function firstIn(box: HTMLElement): HTMLElement | undefined {
+  const marked = box.querySelector<HTMLElement>("[data-autofocus]");
+  if (marked) return marked;
+  for (const part of ["footer", "body", "head"]) {
+    const el = box.querySelector(`[data-dialog=${part}]`), at = el && stopsIn(el)[0];
+    if (at) return at;
+  }
+}
 
 /**
  * Something the game asks of you, over everything: the octagon, a faint
@@ -173,37 +189,20 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
   close.current = onClose;
   useEffect(() => {
     sfx("open");
-    const back = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? box.current)?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && close.current) { e.preventDefault(); close.current(); return; }
-      if (e.key !== "Tab" || !box.current) return;
-      const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      if (!all.length) return;
-      const [a, z] = [all[0], all[all.length - 1]];
-      // Focus on nothing (the dimmed backdrop was pressed): back inside, not on through the page behind. Only the
-      // topmost dialog does it; focus in something else — a popover of its own, over it — is left alone.
-      const at = document.activeElement;
-      if (!at || at === document.body) {
-        const open = document.querySelectorAll("[role=dialog][aria-modal=true]");
-        if (open[open.length - 1] === box.current) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
-        return;
-      }
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && close.current) { e.preventDefault(); close.current(); } };
     window.addEventListener("keydown", key);
-    return () => { window.removeEventListener("keydown", key); sfx("close"); back?.focus?.(); };
+    return () => { window.removeEventListener("keydown", key); sfx("close"); };
   }, []);
+  useFocusKept(box, firstIn);
   return createPortal(
     // On a phone, the whole screen. @see isPhone
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-0/60 p-4 backdrop-blur-[1px] max-md:p-0">
-      <div ref={box} role="dialog" aria-modal="true" aria-label={title} data-hint={hint} tabIndex={-1} className={twMerge("w-full outline-none max-md:h-full max-md:max-w-none", wide === "xl" ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md")}>
+    // (Taller than the window, it scrolls from its top: centred by its margins, which never go under nought.)
+    <div className="fixed inset-0 z-50 flex overflow-y-auto bg-surface-0/60 p-4 backdrop-blur-[1px] max-md:p-0">
+      <div ref={box} role="dialog" aria-modal="true" aria-label={title} data-hint={hint} tabIndex={-1} className={twMerge("m-auto w-full outline-none max-md:h-full max-md:max-w-none", wide === "xl" ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md")}>
         <Frame kind="octagon" tone={tone} assemble="auto" style={toneVar(tone)} className="text-fg max-md:h-full max-md:bg-surface-1" inner="max-md:h-full max-md:overflow-y-auto">
           <Backdrop kind="dots" />
           <div className="relative flex flex-col">
-            <header className="flex items-start justify-between gap-2 border-b border-line-quiet px-5 pb-3 pt-4">
+            <header data-dialog="head" className="flex items-start justify-between gap-2 border-b border-line-quiet px-5 pb-3 pt-4">
               <div className="flex flex-col gap-1">
                 {kicker && <Label className="text-tone">{kicker}</Label>}
                 {step >= 2 && <Text as="h2" text={title} className="block font-display text-xl tracking-wide" />}
@@ -215,9 +214,9 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
                 )}
               </div>
             </header>
-            <div className={twMerge("px-5 py-4 text-sm transition-opacity duration-200", step >= 3 ? "opacity-100" : "opacity-0")}>{children}</div>
+            <div data-dialog="body" className={twMerge("px-5 py-4 text-sm transition-opacity duration-200", step >= 3 ? "opacity-100" : "opacity-0")}>{children}</div>
             {actions && (
-              <footer className={twMerge("flex flex-wrap justify-end gap-2 border-t border-line-quiet bg-surface-2/40 px-5 py-3 transition-opacity duration-200", step >= 4 ? "opacity-100" : "opacity-0")}>{actions}</footer>
+              <footer data-dialog="footer" className={twMerge("flex flex-wrap justify-end gap-2 border-t border-line-quiet bg-surface-2/40 px-5 py-3 transition-opacity duration-200", step >= 4 ? "opacity-100" : "opacity-0")}>{actions}</footer>
             )}
           </div>
         </Frame>

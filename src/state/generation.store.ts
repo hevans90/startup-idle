@@ -67,7 +67,7 @@ type GenerationState = {
   /** Equity earned by the companies sold this generation, and the most agents run at once. */
   equity: number;
   peakAgents: number;
-  /** SECONDS PLAYED this generation — not paused, not away — and what of the deck that multiplies the Weights was held through them. @see weightsEarned */
+  /** SECONDS PAID this generation — played, or credited for time away; not paused — and what of the deck that multiplies the Weights was held through them. @see weightsEarned */
   played: number;
   weightsHeld: WeightsHeld;
   /** WEIGHTS: what Ascensions pay, spent on modules. */
@@ -108,7 +108,7 @@ type GenerationState = {
   recordSale: (founder?: string | null, equity?: number) => void;
   recordTraining: (dataset: DatasetId) => void;
   recordRunning: (seconds: number, throttled: boolean, agents?: number) => void;
-  /** So many seconds played, with these multiplying the Weights. @see weightSources */
+  /** So many seconds paid, with these multiplying the Weights. @see weightSources */
   recordPlayed: (seconds: number, sources: readonly { key: WeightKey; mult: number }[]) => void;
   recordShutdown: () => void;
   recordVeto: () => void;

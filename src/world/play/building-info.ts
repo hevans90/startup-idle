@@ -31,7 +31,8 @@ import { NEED_KIND, serviceDef } from "../agents/needs";
 import { NEED_WHY } from "../agents/mood-rules";
 import { LAB_SHARE } from "../projects/labs";
 import { KIND_COLOUR } from "../../game/kind-colours";
-import { describe } from "../../game/wording";
+import { change, describe } from "../../game/wording";
+import { MIN_DEMAND, type Asked } from "../agents/town-services";
 import { formatDuration } from "../../utils/time-utils";
 import { groundTruth } from "../../game/ground-truth";
 import { notable } from "../../game/machine";
@@ -82,6 +83,10 @@ export type InfoContext = {
   racksPowered?: ReadonlySet<number>;
   /** Seconds until a flood-damaged building is repaired; null when it is not damaged. @see damage */
   repairedIn?: (id: number) => number | null;
+  /** How many buildings the crew sees to before it. @see damage */
+  queueAhead?: (id: number) => number;
+  /** What a house's neighbourhood wants of the town, and what there was no room for. @see TownServices.asked */
+  asked?: (id: number) => Asked | undefined;
   /** What a damaged building is called, by what damaged it. @see damagedAs */
   damagedAs?: (id: number) => string | null;
   /** What regular routes add to every port call, as a share: 0.4 is +40%. @see ROUTE_BONUS */
@@ -164,7 +169,23 @@ export function saleName(def: StructureDef): string {
 /** A damaged building's line: idle until the repair crew has been. */
 function damageLine(s: Structure, ctx: InfoContext): InfoLine | null {
   const t = ctx.repairedIn?.(s.id);
-  return t == null ? null : { text: `${ctx.damagedAs?.(s.id) ?? "Damaged"} · repaired in ${Math.ceil(t)}s`, tone: "warn" };
+  if (t == null) return null;
+  // (ITS PLACE IN THE CREW'S QUEUE, when others are before it: why it is so long. @see queueAhead)
+  const ahead = ctx.queueAhead?.(s.id) ?? 0;
+  return { text: `${ctx.damagedAs?.(s.id) ?? "Damaged"}${ahead > 0 ? ` · ${ahead} before it` : ""} · repaired in ${formatDuration(Math.ceil(t) * 1000)}`, tone: "warn" };
+}
+
+/** Of what a house's desirability is made of, the most said on its label. */
+const PARTS_TOLD = 4;
+
+/** WHAT THE TOWN IS WAITING FOR to open what a house lacks: enough wanting it, or somewhere to put it. @see stepTown */
+function townLine(s: Structure, lacks: readonly NeedId[], ctx: InfoContext): InfoLine | null {
+  const asked = ctx.asked?.(s.id);
+  if (!asked) return null;
+  if (asked.full && lacks.includes(asked.full)) return { text: `No free lot near for ${NEED_WHY[asked.full]}`, tone: "warn" };
+  const most = Math.max(0, ...lacks.map((n) => asked.want.get(n) ?? 0));
+  if (!most) return null;
+  return { text: most < MIN_DEMAND ? `Town opens one at ${MIN_DEMAND} wanting · ${most} now` : "Town opens one soon", tone: "dim" };
 }
 
 /** What a building's label says, or null for one with nothing to say. */
@@ -227,20 +248,25 @@ export function infoFor(s: Structure, ctx: InfoContext): BuildingInfo | null {
     const short = growthShort(s, ctx.moods.get(s.id));
     const lacks = needsShort(s, ctx.coverage as Map<number, Set<NeedId>>, ctx.needOpen);
     if (short !== null && here > 0) {
-      if (lacks?.length) lines.push({ text: `Grows with ${lacks.map((n) => NEED_WHY[n]).join(" or ")} near`, tone: "dim" });
+      if (lacks?.length) {
+        lines.push({ text: `Grows with ${lacks.map((n) => NEED_WHY[n]).join(" or ")} near`, tone: "dim" });
+        const town = townLine(s, lacks, ctx);
+        if (town) lines.push(town);
+      }
       else if (lacks) lines.push({ text: "Grows once the town unlocks more", tone: "dim" });
       else if (short > 0) lines.push({ text: `Grows at +${short} more desirability`, tone: "dim" });
       else if (here >= h.slots) lines.push({ text: "Growing", tone: "good" });
+      else lines.push({ text: "Grows when full", tone: "dim" });
     }
-    // ITS MORALE, and what weighs on it most if it is down. @see world/agents/mood
+    // ITS DESIRABILITY, by the name the lot had when it was sited, and what it is made of: the most telling first.
+    // @see DesireReadout, world/agents/mood
     const mood = ctx.moods.get(s.id);
     if (mood && here > 0) {
-      const worst = [...mood.parts].sort((a, b) => a.points - b.points)[0];
-      const sign = mood.total > 0 ? "+" : "";
-      lines.push({
-        text: `Morale ${sign}${mood.total} · ${moodWord(mood.total).toLowerCase()}${mood.total < 0 && worst && worst.points < 0 ? `: ${worst.why}` : ""}`,
-        tone: mood.total >= 0 ? "good" : "warn",
-      });
+      const tone = mood.total >= 0 ? "good" as const : "warn" as const;
+      lines.push({ text: `Desirability ${change("desirability", mood.total)} · ${moodWord(mood.total).toLowerCase()}`, tone });
+      const parts = [...mood.parts].filter((p) => p.points).sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+      const told = parts.slice(0, PARTS_TOLD).map((p) => `${p.why} ${change("desirability", p.points)}`);
+      if (told.length) lines.push({ text: `${told.join(" · ")}${parts.length > PARTS_TOLD ? ` · ${parts.length - PARTS_TOLD} more` : ""}`, tone: "dim" });
     }
     if (commute && here > 0) {
       lines.push(commute.tiles === null

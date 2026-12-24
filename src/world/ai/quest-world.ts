@@ -7,7 +7,7 @@ import type { QuestWorld } from "../../game/quests/objectives";
 import { isDrinker } from "../../game/cooling";
 import { TRAITS, traitForecast, type Family } from "../../game/traits";
 import { runningAgents, useAgentsStore } from "../../state/agents.store";
-import { liveMeter, stagesNow, type Stage } from "../../state/ai-singularity.store";
+import { aiAwake, liveMeter, stagesNow, type Stage } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { setFamilyLean, setVoice, useQuestStore } from "../../state/quest.store";
 import { aiTraitNow } from "../../game/ai-trait";
@@ -51,6 +51,7 @@ export function questWorld(g: Grid): QuestWorld {
     lattice: latticeCharge(),
     site: !!q.site,
     dark: (useAgentsStore.getState().darkUntil ?? 0) > Date.now(),
+    asleep: !aiAwake(),
   };
 }
 

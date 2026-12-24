@@ -11,7 +11,7 @@ import { contractBuild } from "../world/projects/contracts";
 import { aiActing, aiDistrict, aiHoldsRoads, inDistrict } from "../world/ai/district";
 import { report } from "./comms.store";
 import { onAiSite, playerShare } from "../world/ai/arc-rules";
-import { spendWallet } from "../world/ai/wallet";
+import { repayWallet, spendWallet } from "../world/ai/wallet";
 import { stageNow } from "./ai-singularity.store";
 import { useSessionStore } from "./session.store";
 import { keystone } from "../game/machine";
@@ -35,10 +35,10 @@ import { keptAs, type GameEvent } from "../world/events/events";
 import { aiDriving } from "../hooks/use-ai-driving";
 import { housedBy } from "../game/housing";
 import { useGeneratorStore } from "./generators.store";
-import { SLOP_FROM } from "../game/slop";
+import { SEWER_FROM, SLOP_FROM } from "../game/slop";
 import { useMoneyStore } from "./money.store";
 import { incomeNow } from "../world/projects/economy";
-import { builtProjects, createWorks, nearestSpot, projectUnderWay, ruledOut, siteOf, startSiteCommand, startUpgradeCommand, upgradeFrom, type Works } from "../world/projects/works";
+import { builtProjects, createWorks, nearestSpot, projectUnderWay, ruledOut, siteOf, startSiteCommand, startUpgradeCommand, stepDownCommand, upgradeFrom, type Works } from "../world/projects/works";
 import { PROJECTS, alreadyEarned, featureGateOpen, projectDef, tierBelow, type FeatureId, type Priority, type ProjectId } from "../game/projects";
 import { Viewport } from "pixi-viewport";
 import { create } from "zustand";
@@ -46,7 +46,7 @@ import { create } from "zustand";
 import { waterMetaSaw } from "../world/debug/water-meta";
 import { pointerSaw, type PointerAt } from "../world/debug/pointer-at";
 import { terrainName } from "../world/terrain-names";
-import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, SEWER_GRATE, createGrid, edited, fillTerrain, idx, inBounds, type Grid, structureAt, structureOf } from "../world/grid";
+import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, SEWER_GRATE, createGrid, edited, fillTerrain, idx, inBounds, type Build, type Grid, structureAt, structureOf } from "../world/grid";
 import type { Cell } from "../world/iso";
 import { derivedRamp, type SurfaceReader } from "../world/roads/ramp-derive";
 import { gradeStroke } from "../world/roads/grade";
@@ -66,11 +66,12 @@ import { restorePollution } from "../world/water/pollution";
 import { restoreIce } from "../world/water/ice";
 import { derivedSlope } from "../world/edit/slope";
 import { RAMP } from "../world/iso";
-import { demolishCommand, placeCommand, upgradeCommand, validatePlacement, type PlaceRules } from "../world/structures/place";
+import { demolishCommand, placeCommand, planUpgrade, upgradeCommand, validatePlacement, type PlaceRules } from "../world/structures/place";
+import { refusalText } from "../world/play/refusals";
 
 import {
-  PatchBuilder, applyCommand, canRedo, canUndo, commit, createHistory, peekRedo, peekUndo,
-  redo as redoCmd, redoLabel, touchedCells, touchesNetwork, touchesSurface,
+  PatchBuilder, applyCommand, canRedo, canTakeBack, canUndo, commit, createHistory, peekRedo, peekUndo,
+  redo as redoCmd, redoLabel, takeBack, touchedCells, touchesNetwork, touchesSurface,
   undo as undoCmd, undoLabel, type Command, type History,
 } from "../world/edit/commands";
 import {
@@ -86,7 +87,7 @@ import {
 } from "../world/edit/tools";
 import { heightDirtyCells, heightWrites } from "../world/edit/height-tools";
 import { liveRoadJobs, cancelRoadJobs, loadPrice, orderRoad, stepRoadJobs, takeOn, type RoadWrites } from "../world/roads/jobs";
-import { stepRoadLoads } from "../world/roads/job-loads";
+import { lorriesOut, stepRoadLoads } from "../world/roads/job-loads";
 import { stepLineCrews, stepRoadCrews } from "../world/fleet/crews";
 import { placesOf, type Place } from "../world/agents/roads";
 import { stepPlant } from "../world/fleet/plant";
@@ -101,7 +102,7 @@ import { savesSettled } from "../world/io/save-store";
 import { boreCost, buildCost, canAfford, dredgeCost, pipeCost, roadCost, spendForBuild, upgradeCost } from "../game/build-cost";
 import { fellCost, plantCost, timberValue } from "../game/vegetation-cost";
 import { groundMode } from "../world/render/ground-mode";
-import { FARM, claimFields, fell, fellingOf, plant, plantable, type Planting } from "../world/vegetation/tend";
+import { FARM, claimFields, fell, fellingOf, plant, plantable, unfell, type Felled, type Planting } from "../world/vegetation/tend";
 import { dredgeCells } from "../world/boats/quay";
 import { fitsTier, fitting } from "../world/boats/fittings";
 import { dataCentreBuilt } from "../game/agents";
@@ -214,6 +215,8 @@ const historyMeta = () => ({
   redoDepth: history.future.length,
   undoName: undoLabel(history),
   redoName: redoLabel(history),
+  // (And the game's Undo put away the moment what was just done rules it out. @see undoLive)
+  ...undoMeta(),
 });
 /**
  * The road graph, also OUTSIDE the store and for the same reason as `history`:
@@ -279,7 +282,7 @@ export const getWorks = () => works;
  * @see PlaceRules
  */
 export function playRules(_g: Grid): PlaceRules {
-  return { needsRoad: true, needsSewer: sewersOpen() };
+  return { needsRoad: true, needsSewer: coders() >= SLOP_FROM };
 }
 
 /**
@@ -293,8 +296,9 @@ export function aiRules(g: Grid): PlaceRules {
   return { ...rules, owned: (x, y) => (rules.owned?.(x, y) ?? true) && !(g.pool[idx(g, x, y)] > 0) };
 }
 
-/** Whether slop is made yet: the Sewer tool is offered, and what makes slop needs a sewer. @see SLOP_FROM */
-export const sewersOpen = () => (useGeneratorStore.getState().generators.find((g) => g.id === "vibe_coder")?.amount ?? 0) >= SLOP_FROM;
+const coders = () => useGeneratorStore.getState().generators.find((g) => g.id === "vibe_coder")?.amount ?? 0;
+/** Whether the Sewer tool is offered: ahead of the slop, so a sewer can be done before it. @see SEWER_FROM */
+export const sewersOpen = () => coders() >= SEWER_FROM;
 
 export function lotLine(st: { tool: string; structureDefId: string; placingProject: unknown; grid: Grid }, s0: Stroke): Cell[] | null {
   if (st.tool !== "placeStructure" || st.placingProject) return null;
@@ -317,25 +321,105 @@ export function fourWay(line: readonly Cell[]): Cell[] {
 }
 
 /**
- * UNDO IN THE GAME: the last build — one placement, a road stroke, or a
- * dragged row of lots — taken back with its money, for a short while after,
- * and only while nothing else has been done to the map since.
+ * UNDO IN THE GAME: the last thing the player did — one placement, a site, a
+ * road or pipe ordered, a dragged row of lots, or a road or pipe deleted —
+ * taken back with its money, for a short while after, and only while nothing
+ * has been done since on the same tiles.
  */
 export const UNDO_WINDOW_MS = 15_000;
+/** What Undo would take back: when it was done, what was paid at the click, and whether it built or deleted. */
+export type LastBuild = { at: number; refund: number; what?: "build" | "delete" };
 let buildCmds: Command[] = [];
+/** The sites among them: paid for by the load, so what is given back is what has been paid. @see Build.paid */
+let buildSites: Build[] = [];
+/** What went with them, to go back with them: the trees felled for the ground, and the AI's half out of its wallet. */
+let buildFelled: Felled[] = [];
+let buildHalves: NonNullable<ReturnType<typeof spendWallet>>[] = [];
+/** Or a road or a line ORDERED: a job, which is on no history. */
+let buildOrder: { kind: "road" | "line"; id: number; /** The stretch it was moved from, deleted for it: it goes back too. */ moved?: Command } | null = null;
+/** A stretch of main taken up by "Move", while the run laid in its place is still in hand. @see moveStretchAt */
+let movedCmd: Command | null = null;
 let batching = false;
-function recordBuild(cmd: Command, refund: number) {
+function recordBuild(cmd: Command, refund: number, what: LastBuild["what"] = "build") {
   const st = useWorldStore.getState();
   // (Never the AI's: it would be undone in place of the player's own.)
   if (!st.playing || aiActing()) return;
   const now = Date.now();
   if (batching && st.lastBuild) {
     buildCmds.push(cmd);
-    useWorldStore.setState({ lastBuild: { at: now, refund: st.lastBuild.refund + refund } });
+    useWorldStore.setState({ lastBuild: { at: now, refund: st.lastBuild.refund + refund, what } });
   } else {
+    forgetBuild();
     buildCmds = [cmd];
-    useWorldStore.setState({ lastBuild: { at: now, refund } });
+    useWorldStore.setState({ lastBuild: { at: now, refund, what } });
   }
+  if (what === "build") for (const s of cmd.structures?.added ?? []) if (s.build) buildSites.push(s.build);
+}
+/** Nothing to take back. */
+function forgetBuild() { buildCmds = []; buildSites = []; buildOrder = null; buildFelled = []; buildHalves = []; }
+/** And with the build just recorded: the trees felled for it, at what that came to, and the AI's half of it. */
+function recordWith(felled: { gone: Felled[]; net: number } | null, half: ReturnType<typeof spendWallet>) {
+  const { lastBuild, playing } = useWorldStore.getState();
+  if (!playing || aiActing() || !lastBuild) return;
+  if (half) buildHalves.push(half);
+  if (!felled) return;
+  buildFelled.push(...felled.gone);
+  useWorldStore.setState({ lastBuild: { ...lastBuild, refund: lastBuild.refund + felled.net } });
+}
+function recordOrder(kind: "road" | "line", id: number) {
+  if (!useWorldStore.getState().playing || aiActing()) return;
+  forgetBuild();
+  buildOrder = { kind, id };
+  useWorldStore.setState({ lastBuild: { at: Date.now(), refund: 0, what: "build" } });
+}
+/** The road or line ordered last, while none of it is on the map yet. */
+const orderedRoad = (g: Grid) => (buildOrder?.kind === "road" ? g.roadJobs.find((j) => j.id === buildOrder!.id && !j.opened) : undefined);
+const orderedLine = (g: Grid) => (buildOrder?.kind === "line" ? g.lineJobs.find((j) => j.id === buildOrder!.id && !j.laid && !j.finished) : undefined);
+/** WHETHER UNDO CAN STILL ACT: its button is not shown once it cannot. @see undoLastBuild */
+const undoLive = (g: Grid) => (buildOrder ? !!(orderedRoad(g) ?? orderedLine(g)) : canTakeBack(history, buildCmds) && buildCmds.every((cmd) => roadFits(g, cmd)));
+function undoMeta(): { lastBuild?: null } {
+  if (!buildCmds.length && !buildOrder) return {};
+  const st = useWorldStore.getState();
+  return st.lastBuild && !undoLive(st.grid) ? { lastBuild: null } : {};
+}
+/** Commands taken back, and the money for them: the roads flooded again and the bed under the water put back, as an undo of any edit. @see doUndo */
+function takeBackNow(cmds: readonly Command[], refund: number) {
+  const g = useWorldStore.getState().grid, touched = takeBack(g, history, cmds);
+  if (network && cmds.some(touchesNetwork)) rebuildNet(network, g);
+  if (water && cmds.some(touchesSurface)) syncGround(water, g);
+  if (refund > 0) useMoneyStore.getState().increaseMoney(refund);
+  if (buildFelled.length) unfell(g, buildFelled);
+  for (const half of buildHalves) repayWallet(half);
+  forgetBuild();
+  useWorldStore.setState({ lastBuild: null, revision: useWorldStore.getState().revision + 1, lastTouched: markDirty(g, touched, true), ...historyMeta(), ...netMeta() });
+}
+/** THE RUN IN HAND PUT DOWN with nothing laid: a stretch taken up to be moved goes back where it was. */
+function dropStroke() {
+  const cmd = useWorldStore.getState().stroke?.moved ? movedCmd : null;
+  movedCmd = null;
+  if (cmd && canTakeBack(history, [cmd])) { forgetBuild(); takeBackNow([cmd], 0); }
+}
+/**
+ * WHILE THE MAP IS WRITTEN, a stretch taken up by "Move" lies where it lay: what is in hand is on no map, and a page
+ * gone before it is laid would have lost it. Returns what takes it up again. @see SaveInput.whole
+ */
+export function stretchDown(): () => void {
+  const st = useWorldStore.getState(), g = st.grid, cmd = st.stroke?.moved ? movedCmd : null;
+  if (!cmd || !canTakeBack(history, [cmd])) return () => {};
+  const put = (side: "before" | "after") => {
+    for (const p of cmd.patches) p.idx.forEach((i, k) => { g[p.layer][i] = p[side][k]; });
+    edited(g);
+  };
+  put("before");
+  return () => put("after");
+}
+/** WHAT ITS LOADS HAVE COST SO FAR, those on their way with them: given back with it. @see payForLoad */
+function loadsPaid(g: Grid): number {
+  const road = orderedRoad(g), line = orderedLine(g);
+  if (road) return loadPrice(road) * (road.delivered + road.overland.length + (lorriesOut(town).get(road.id) ?? 0));
+  if (line) return lineLoadPrice(line) * (line.delivered + line.coming.length + (lineLorriesOut(town, g).get(line.id) ?? 0));
+  // (Each at the price it was sent at: flown in, a load is dearer. @see AIRLIFT_PRICE)
+  return buildSites.reduce((sum, b) => sum + (b.paid ?? 0), 0);
 }
 
 /** WHETHER A ROAD LIFTED CAN GO BACK: not once something stands, or is being built, where it ran — the town's own, which are off the history. @see undoLastBuild */
@@ -372,16 +456,18 @@ export function fellingFor(g: Grid, palette: readonly (string | null)[], cells: 
 
 /**
  * FELL them: charged, the timber sold — rising off `at` (a structure), if anything is there to rise off — and the
- * fields changed: bare under what is built (`under`), stumps where the ground stays open. @see vegetation/tend fell
+ * fields changed: bare under what is built (`under`), stumps where the ground stays open. Returns what stood there and
+ * what it came to, for Undo. @see vegetation/tend fell, recordWith
  */
 function payFelling(g: Grid, palette: readonly (string | null)[], f: NonNullable<ReturnType<typeof fellingFor>>, at: number | undefined, under: boolean) {
-  useMoneyStore.getState().spendMoney(fellCost(f.trees).toNumber());
+  const price = fellCost(f.trees).toNumber();
+  useMoneyStore.getState().spendMoney(price);
   const timber = timberValue(f.timber);
   if (timber > 0) {
     useMoneyStore.getState().increaseMoney(timber);
     if (at !== undefined) exports_.fresh.push({ port: at, amount: timber, at: Date.now() });
   }
-  fell(g, palette, f.cells, under);
+  return { gone: fell(g, palette, f.cells, under), net: price - Math.max(0, timber) };
 }
 
 /** New hires on their way to the map, and moving in. @see world/agents/arrivals */
@@ -627,7 +713,7 @@ type WorldState = {
    * THE LAST BUILD, in the game, while it can still be taken back: what it
    * cost, and when. @see undoLastBuild
    */
-  lastBuild: { at: number; refund: number } | null;
+  lastBuild: LastBuild | null;
   /** Take back the last build, if it is recent and nothing has been done since, and refund it. A road or a pipe just lifted goes back. */
   undoLastBuild: () => void;
   /**
@@ -959,7 +1045,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     for (const j of g.roadJobs) {
       j.at = now;
       // A JOB THAT HAS STOPPED for want of a load it cannot pay for is said, once.
-      if (j.stalled > 0 && !j.told && get().playing) { j.told = true; report(`Road works have stopped: ${formatCurrency(loadPrice(j))} for the next load.`, { title: "Road works" }); }
+      // (Not in time away being caught up, which stops and goes on again as it earns: said by the first step after it. @see awayWorks)
+      if (j.stalled > 0 && !j.told && get().playing && haul) { j.told = true; report(`Road works have stopped: ${formatCurrency(loadPrice(j))} for the next load.`, { title: "Road works" }); }
       else if (!j.stalled && j.told) j.told = false;
     }
     applyRoadWrites(writes);
@@ -1019,7 +1106,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const over = () => { if (crewed) { j.finished = true; if (!g.lineJobs.includes(j)) g.lineJobs.push(j); } else g.lineJobs = g.lineJobs.filter((q) => q !== j); };
       if (stepLine(j, dt, get().playing ? payForLoad : () => true, haul && { out: out?.get(j.id) ?? 0, send: () => sendLineLoad(g, haul, j), free: () => lineLorryFree(g, haul, j) }, crewed ? (c) => crews!.on(j, c) : undefined)) changed = true;
       j.at = now;
-      if (j.stalled > 0 && !j.told && get().playing) { j.told = true; report(`${LINE_NAME[j.kind]} has stopped: ${formatCurrency(lineLoadPrice(j))} for the next load.`, { title: "Works" }); }
+      if (j.stalled > 0 && !j.told && get().playing && haul) { j.told = true; report(`${LINE_NAME[j.kind]} has stopped: ${formatCurrency(lineLoadPrice(j))} for the next load.`, { title: "Works" }); }
       else if (!j.stalled && j.told) j.told = false;
       const ordered = j.stroke as Stroke;
       /** Lay a stroke as the tool lays it, paid for already; whether anything was laid. */
@@ -1220,16 +1307,22 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   undoLastBuild: () => {
     const st = get();
     if (!st.lastBuild || Date.now() - st.lastBuild.at > UNDO_WINDOW_MS) return;
-    // Only if the top of the history is still that build, all of it.
-    if (!buildCmds.length || peekUndo(history) !== buildCmds[buildCmds.length - 1]) { set({ lastBuild: null, notice: { text: "The map has changed since", at: Date.now() } }); return; }
-    if (!buildCmds.every((cmd) => roadFits(st.grid, cmd))) { set({ lastBuild: null, notice: { text: "Something stands where the road was", at: Date.now() } }); return; }
-    for (let k = buildCmds.length - 1; k >= 0; k--) {
-      if (peekUndo(history) !== buildCmds[k]) break;
-      get().doUndo();
+    const g = st.grid, back = st.lastBuild.refund + loadsPaid(g);
+    if (buildOrder) {
+      // AN ORDER: its job called off, as Demolish calls it off — but for the money, which comes back.
+      const road = orderedRoad(g), line = orderedLine(g), moved = buildOrder.moved;
+      if (!road && !line) { set({ lastBuild: null, notice: { text: "Already under way", at: Date.now() } }); return; }
+      if (road) applyRoadWrites(cancelRoadJobs(g, new Set(road.cells.filter((c) => c.fresh).map((c) => idx(g, c.x, c.y)))).writes);
+      else g.lineJobs = g.lineJobs.filter((j) => j !== line);
+      edited(g);
+      set({ roadRev: get().roadRev + 1, lineRev: get().lineRev + 1 });
+      takeBackNow(moved && canTakeBack(history, [moved]) ? [moved] : [], back);
+      return;
     }
-    useMoneyStore.getState().increaseMoney(st.lastBuild.refund);
-    buildCmds = [];
-    set({ lastBuild: null });
+    // Only while each is still on the history, and nothing has been done since on its tiles.
+    if (!canTakeBack(history, buildCmds)) { set({ lastBuild: null, notice: { text: "The map has changed since", at: Date.now() } }); return; }
+    if (!buildCmds.every((cmd) => roadFits(g, cmd))) { set({ lastBuild: null, notice: { text: "Something stands where the road was", at: Date.now() } }); return; }
+    takeBackNow(buildCmds, back);
   },
   callOffRaze: (c) => {
     const st = get(), g = st.grid;
@@ -1429,7 +1522,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
 
   // Any other tool, or any other building, puts down a site being chosen.
-  setTool: (tool) => set({ tool, stroke: null, placingProject: null }),
+  setTool: (tool) => { dropStroke(); set({ tool, stroke: null, placingProject: null }); },
   setStructureDef: (structureDefId) => set({ structureDefId, placingProject: null }),
   // (A wood or a bed is laid out as an area; a row of trees or a hedge along a line.)
   setPlanting: (planting) => set({ planting, brush: planting === "row" || planting === "hedge" ? "line" : "rect", stroke: null }),
@@ -1477,6 +1570,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const cmd = b.build("delete main");
     if (!cmd) return;
     commit(st.grid, history, cmd);
+    // (As a pipe lifted with Demolish: Undo puts it back. @see undoLastBuild)
+    recordBuild(cmd, 0, "delete");
     set({ revision: st.revision + 1, lookedAt: null, ...historyMeta() });
   },
   moveStretchAt: (c) => {
@@ -1488,10 +1583,13 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
     const sewer = (g.main[at] & MAIN_SEWER) !== 0;
     get().deleteMainAt(c, true);
+    movedCmd = peekUndo(history);
     const from = { x: far % g.w, y: (far / g.w) | 0 };
     set({ tool: sewer ? "sewer" : "pipe" });
     get().beginStroke(from);
     get().startPins();
+    // (Put down before it is laid, or refused, the stretch goes back. @see dropStroke)
+    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true } } : {}));
   },
   widenMainAt: (c, stretch = false) => {
     const st = get();
@@ -1551,7 +1649,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       return { stroke: { ...rest, head: c, ...(laysConnection(st.grid, s0.pins?.[0] ?? s0.anchor, c) ? { lateral: true } : {}) } };
     }),
 
-  cancelStroke: () => set({ stroke: null }),
+  cancelStroke: () => { dropStroke(); set({ stroke: null }); },
 
   startPins: () => set((st) => (st.stroke && !st.stroke.pins ? { stroke: { ...st.stroke, pins: [st.stroke.anchor] } } : {})),
   pinStroke: () => set((st) => {
@@ -1560,11 +1658,12 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const last = s0.pins[s0.pins.length - 1];
     return last.x === s0.head.x && last.y === s0.head.y ? {} : { stroke: { ...s0, pins: [...s0.pins, s0.head] } };
   }),
-  unpinStroke: () => set((st) => {
-    const s0 = st.stroke;
-    if (!s0?.pins) return {};
-    return s0.pins.length > 1 ? { stroke: { ...s0, pins: s0.pins.slice(0, -1) } } : { stroke: null };
-  }),
+  unpinStroke: () => {
+    const s0 = get().stroke;
+    if (!s0?.pins) return;
+    if (s0.pins.length > 1) set({ stroke: { ...s0, pins: s0.pins.slice(0, -1) } });
+    else get().cancelStroke();
+  },
   toggleStrokePump: () => set((st) => (st.stroke ? { stroke: { ...st.stroke, noPump: !st.stroke.noPump } } : {})),
   addManholeAt: (c) => {
     set({ stroke: { tool: "sewer", brush: "point", anchor: c, head: c } });
@@ -1584,8 +1683,18 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const st = get();
     const s0 = st.stroke;
     if (!s0) return;
+    // A STRETCH BEING MOVED: laid as any run — and, refused, put back where it was; laid, its Undo puts both back.
+    if (s0.moved) {
+      const cmd = movedCmd, was = peekUndo(history), lines = st.grid.lineJobs.length;
+      movedCmd = null;
+      set({ stroke: { ...s0, moved: undefined } });
+      get().endStroke();
+      if (cmd && buildOrder && st.grid.lineJobs.length > lines) buildOrder.moved = cmd;
+      else if (cmd && peekUndo(history) === was && canTakeBack(history, [cmd])) takeBackNow([cmd], 0);
+      return;
+    }
     // What a road stroke cost, for taking it back. @see undoLastBuild
-    let roadPaid = 0;
+    let roadPaid = 0, roadHalf: ReturnType<typeof spendWallet> = null, roadFelled: ReturnType<typeof payFelling> | null = null;
     /** Cells whose ground a road stroke moved. @see gradeRoad */
     const graded: { x: number; y: number }[] = [];
     let dredged: { x: number; y: number }[] = [];
@@ -1601,6 +1710,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const orderLine = (kind: LineKind, along: readonly { x: number; y: number }[], price: number, as: Stroke = s0): boolean => {
       if (!st.playing || !st.roadWorks || aiActing() || relaying || !along.length || !(price > 0)) return false;
       st.grid.lineJobs.push(newLine(st.grid.nextLineJob++, kind, along, { ...as }, price, Date.now()));
+      recordOrder("line", st.grid.lineJobs[st.grid.lineJobs.length - 1].id);
       set({ stroke: null, lineRev: get().lineRev + 1 });
       return true;
     };
@@ -1608,14 +1718,14 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if ((s0.tool === "demolish" || s0.tool === "eraseRoad") && st.grid.lineJobs.length) {
       const hit = new Set(strokeCells(st.grid, { ...s0, brush: "line" }).map((c) => c.y * st.grid.w + c.x));
       const left = st.grid.lineJobs.filter((j) => !j.cells.some((c) => hit.has(c.y * st.grid.w + c.x)));
-      if (left.length !== st.grid.lineJobs.length) { st.grid.lineJobs = left; set({ stroke: null, lineRev: get().lineRev + 1 }); return; }
+      if (left.length !== st.grid.lineJobs.length) { st.grid.lineJobs = left; set({ stroke: null, lineRev: get().lineRev + 1, ...undoMeta() }); return; }
     }
     if ((s0.tool === "demolish" || s0.tool === "eraseRoad") && st.grid.roadJobs.length) {
       const hit = new Set(strokeCells(st.grid, { ...s0, brush: "line" }).map((c) => c.y * st.grid.w + c.x));
       const { writes, cancelled } = cancelRoadJobs(st.grid, hit);
       if (cancelled.length) {
         applyRoadWrites(writes);
-        set({ stroke: null, roadRev: get().roadRev + 1 });
+        set({ stroke: null, roadRev: get().roadRev + 1, ...undoMeta() });
         return;
       }
     }
@@ -1662,7 +1772,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       if (!line) { get().commitStructure(s0.head); return; }
       let placed = 0;
       // A fresh build to take back: the row, not the row and what came before.
-      buildCmds = [];
+      forgetBuild();
       set({ lastBuild: null });
       batching = true;
       for (const c of line) {
@@ -1892,10 +2002,11 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         // tiles has always cost, in all. The partnership's share of a road in its district comes from its wallet now.
         const share = playerShare(st.grid, fresh.map((c) => ({ x: c.x, y: c.y, w: 1, h: 1 })));
         got.job.cost = roadCost(fresh.length).times(share).toNumber();
-        if (fresh.length > 0 && share < 1) spendWallet(roadCost(fresh.length).toNumber() * (1 - share));
+        const half = fresh.length > 0 && share < 1 ? spendWallet(roadCost(fresh.length).toNumber() * (1 - share)) : null;
         got.job.at = Date.now();
         takeOn(st.grid, got);
-        if (roadFell) payFelling(st.grid, st.palette, roadFell, undefined, true);
+        recordOrder("road", got.job.id);
+        recordWith(roadFell && payFelling(st.grid, st.palette, roadFell, undefined, true), half);
         // The map has changed for whoever asks whether it did: an order is something done. @see build-actions withTool
         edited(st.grid);
         set({ stroke: null, roadRev: get().roadRev + 1, revision: get().revision + 1 });
@@ -1912,14 +2023,15 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         // THE PARTNERSHIP pays half of a road in its district, from its wallet. @see playerShare
         const share = playerShare(st.grid, cells.map((c) => ({ x: c.x, y: c.y, w: 1, h: 1 })));
         const price = roadCost(fresh).times(share);
-        if (fresh > 0 && share < 1) spendWallet(roadCost(fresh).toNumber() * (1 - share));
         if (fresh > 0 && !spendForBuild(price)) {
           set({ stroke: null, notice: { text: `Not enough money for ${fresh} tiles of road: ${formatCurrency(price.toNumber())}`, at: Date.now() } });
           return;
         }
+        // (Only once the player's half is paid: a road refused takes nothing from either.)
+        if (fresh > 0 && share < 1) roadHalf = spendWallet(roadCost(fresh).toNumber() * (1 - share));
         if (fresh > 0) roadPaid = price.toNumber();
       }
-      if (roadFell) payFelling(st.grid, st.palette, roadFell, undefined, true);
+      if (roadFell) roadFelled = payFelling(st.grid, st.palette, roadFell, undefined, true);
       for (const m of grade?.moved ?? []) { b.set("height", m.x, m.y, m.to); graded.push({ x: m.x, y: m.y }); }
       // OVER WATER, A BRIDGE: the deck laid with the road on it; and a bridge's road lifted, its deck with it.
       for (const d of grade?.decks ?? []) { b.set("deck", d.x, d.y, 1); b.set("deckZ", d.x, d.y, d.z); }
@@ -1972,9 +2084,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // DREDGED: the standing water is that much deeper over the bed. @see steadyRivers
     for (const c of dredged) st.grid.pool[idx(st.grid, c.x, c.y)]++;
     if (dredged.length) edited(st.grid);
-    if (roadPaid > 0) recordBuild(cmd, roadPaid);
+    if (roadPaid > 0) { recordBuild(cmd, roadPaid); recordWith(roadFelled, roadHalf); }
     // ROAD OR PIPE LIFTED BY THE PLAYER can be put back, as a build can be taken back: nothing to refund. @see undoLastBuild
-    else if (s0.tool === "eraseRoad" && !relaying) recordBuild(cmd, 0);
+    else if (s0.tool === "eraseRoad" && !relaying) recordBuild(cmd, 0, "delete");
     // The columns stand on the terrain, so the terrain moving moves them. Done
     // after the commit, on the grid the command actually produced.
     if (water && touchesSurface(cmd)) syncGround(water, st.grid);
@@ -2028,8 +2140,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const cmd = startSiteCommand(st.grid, project, c.x, c.y, siteRules, Date.now(), st.playing ? incomeNow() : 0);
       if (!cmd) {
         const def = structureDef(project.structure);
-        const why = def ? validatePlacement(st.grid, def, c.x, c.y, siteRules).reason : undefined;
-        set({ stroke: null, ...(st.playing ? { notice: { text: why ? `Can't build here: ${why}` : "Can't build here", at: Date.now() } } : {}) });
+        const why = refusalText(def ? validatePlacement(st.grid, def, c.x, c.y, siteRules) : {}, project.structure);
+        set({ stroke: null, ...(st.playing ? { notice: { text: why, at: Date.now() } } : {}) });
         return;
       }
       const touched = commit(st.grid, history, cmd);
@@ -2062,8 +2174,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       ...(water && (target?.placement?.riverside || target?.placement?.nearRiver)
         ? { rivers: mapRiver(st.grid, tileDepthOf(water.columns)) } : {}),
     };
+    // (A landmark's next tier called off, in the game: only that tier's site goes. @see stepDownCommand)
     const cmd = demolishing
-      ? demolishCommand(st.grid, under)
+      ? (st.playing ? stepDownCommand(st.grid, under) : null) ?? demolishCommand(st.grid, under)
       : upgrade
         ? upgradeCommand(st.grid, under, rules)
         : def && placeCommand(st.grid, def, c.x, c.y, rules);
@@ -2071,10 +2184,11 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // nothing reads as broken. @see WorldState.notice
     const refuse = (text: string) => { set({ stroke: null, ...(st.playing ? { notice: { text, at: Date.now() } } : {}) }); };
     // What this build cost, for taking it back. @see undoLastBuild
-    let paid = 0;
+    let paid = 0, half: ReturnType<typeof spendWallet> = null;
     if (!cmd) {
-      const why = !demolishing && !upgrade && def ? validatePlacement(st.grid, def, c.x, c.y, rules).reason : undefined;
-      refuse(why ? `Can't build here: ${why}` : "Can't build here");
+      // (In the words of the line by the pointer, every reason of it. @see PlaceReadout)
+      refuse(demolishing ? "Nothing to demolish here"
+        : refusalText((upgrade ? planUpgrade(st.grid, under, rules) : def ? validatePlacement(st.grid, def, c.x, c.y, rules) : null) ?? {}, target?.id));
       return;
     }
     // WHAT THE AI TOOK is its own: not the player's to pull down, unless it is aligned. @see takenAt
@@ -2141,7 +2255,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         if (!spendForBuild(price)) { refuse(price ? `Not enough money: ${formatCurrency(price.toNumber())}` : "Not for sale"); return; }
         paid = price!.toNumber();
       }
-      if (full && share < 1) spendWallet(full.toNumber() * (1 - share));
+      if (full && share < 1) half = spendWallet(full.toNumber() * (1 - share));
     }
     // HOUSING IN THE GAME IS A LOT: zoned, and empty until somebody arrives
     // to live there. @see world/agents/arrivals
@@ -2149,8 +2263,11 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       for (const s of cmd.structures?.added ?? []) s.residents = 0;
     }
     const touched = commit(st.grid, history, cmd);
-    if (paid > 0 && !demolishing) recordBuild(cmd, paid);
-    if (felling) payFelling(st.grid, st.palette, felling, cmd.structures?.added[0]?.id, true);
+    // (A site paid by the load as well: what its loads have cost comes back with it. @see loadsPaid)
+    const kept = !demolishing && (paid > 0 || cmd.structures?.added.some((s) => s.build));
+    if (kept) recordBuild(cmd, paid);
+    const felled = felling && payFelling(st.grid, st.palette, felling, cmd.structures?.added[0]?.id, true);
+    if (kept) recordWith(felled, half);
     // A FARM takes the open ground round it for its fields. @see claimFields
     if (!demolishing && groundMode() === "smooth") for (const s of cmd.structures?.added ?? []) if (s.def === FARM && !s.build) claimFields(st.grid, st.palette, s);
     // The bed stands on what is built as well as on the terrain — a placed
@@ -2315,6 +2432,7 @@ export function startAutosave(): () => void {
     palette: { terrain: useWorldStore.getState().palette, paved: [null] },
     water: water ?? undefined,
     fleet,
+    whole: stretchDown,
   });
   // THE GRID'S IDENTITY AS WELL AS ITS REVISION, and the second one alone was
   // a bug. `loadGrid` resets `revision` to zero, so generating a fresh map on

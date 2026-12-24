@@ -10,8 +10,7 @@ import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
-import { usePauseStore } from "../state/pause.store";
-import { useSessionStore } from "../state/session.store";
+import { playedMs, useSessionStore } from "../state/session.store";
 import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
 import { useUpgradeStore } from "../state/upgrades.store";
 import { useValuationStore } from "../state/valuation.store";
@@ -43,9 +42,17 @@ export const QUICK_SALE = 2.5 * 3600;
 
 const clock = (s: number) => {
   const m = Math.max(0, Math.round(s / 60));
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
 };
 const amount = (n: number, money?: boolean) => (money ? formatCurrency(n) : n.toLocaleString("en-GB"));
+
+/** How far a figure is towards what is asked, as finely as that is said: two figures under one, a tenth under a
+ * hundred, whole from there. Rounded down, so it never reads as met before it is. */
+const asFar = (have: number, need: number) => {
+  if (have >= need) return need;
+  const fine = need < 1 ? 10 ** (1 - Math.floor(Math.log10(need))) : need < 100 ? 10 : 1;
+  return Math.floor(have * fine + 1e-9) / fine;
+};
 
 /** A count asked for at a scale: harder asks more (never under one, a meter never over 99, leaders never over the three there can be). */
 const more = (base: number, k: number, metric: Metric) => {
@@ -64,7 +71,7 @@ function goalOf(g: GoalSpec): { goalAt: (k: number) => string; progress: (n: Ter
       goalAt: (k) => `${amount(more(g.base, k, g.metric), g.money)} ${g.unit} when you sell`,
       progress: (n, k = 1) => {
         const need = more(g.base, k, g.metric), have = n[g.metric];
-        return { have, need, met: have >= need, text: `${amount(Math.min(have, need), g.money)}/${amount(need, g.money)} ${g.unit}` };
+        return { have, need, met: have >= need, text: `${amount(asFar(have, need), g.money)}/${amount(need, g.money)} ${g.unit}` };
       },
     };
     case "fewer": return {
@@ -185,7 +192,7 @@ export function termNow(): TermNow {
   return {
     houses: map.houses, wonders: map.wonders, projects: map.projects ?? 0,
     // (By the time played: what it has stood paused, the pause it stands in now, and time away are not counted. @see shiftClocks, noteAway)
-    secondsIn: Math.max(0, (usePauseStore.getState().since ?? Date.now()) - s.incorporatedAt - (s.pausedMs ?? 0)) / 1000,
+    secondsIn: playedMs() / 1000,
     agents: runningAgents(),
     interns: count("intern"), vibe: count("vibe_coder"), tenx: count("10x_dev"),
     employees: gen.generators.reduce((n, g) => n + g.amount, 0),

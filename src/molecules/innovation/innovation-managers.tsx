@@ -3,9 +3,8 @@ import {
   useInnovationStore,
 } from "../../state/innovation.store";
 import { usePrestigeStore } from "../../state/prestige.store";
-import { Locked, Panel } from "../../ui/console";
+import { Locked, Panel, Segmented } from "../../ui/console";
 import { showProject } from "../../world/play/map-focus";
-import { CycleButton } from "../../ui/CyclingButton";
 import ManagerRow from "./manager-row";
 import { CultureDeckPanel } from "./culture-deck-panel";
 import { Manual } from "../../ui/manual";
@@ -46,11 +45,9 @@ export const InnovationManagers = () => {
           help="Assign innovation to tier up managers"
           controls={
             <Manual>
-              <CycleButton
-                currentValue={assignment}
-                values={[1, 10, 100, "max"]}
-                onChanged={setAssignment}
-              />
+              {/* (One or all, as hires are bought: each costs half as much again as the last, so ten at once are two hours' innovation.) */}
+              <Segmented label="How many a press assigns" value={assignment === "max" ? "max" : "one"} onChange={(v) => setAssignment(v === "max" ? "max" : 1)}
+                options={[{ value: "one", label: "×1" }, { value: "max", label: "Max", title: "As many as your innovation covers" }]} />
             </Manual>
           }
         >

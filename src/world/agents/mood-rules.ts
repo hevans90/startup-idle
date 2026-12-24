@@ -97,6 +97,14 @@ export const NEED_WHY: Record<NeedId, Why> = {
 /** What a house's mood is made of, each part signed. */
 export type MoodParts = { total: number; parts: { why: Why; points: number }[] };
 
+/** A house's chief trouble: its worst part, if it is unhappy. */
+export function chiefTrouble(m: MoodParts | undefined): Why | null {
+  if (!m || m.total >= 0) return null;
+  let worst: MoodParts["parts"][number] | null = null;
+  for (const p of m.parts) if (p.points < 0 && (!worst || p.points < worst.points)) worst = p;
+  return worst?.why ?? null;
+}
+
 const NEED_WORDS = new Set<string>(Object.values(NEED_WHY));
 /** How many of a house's needs its mood says are met: near it, or a workplace's lunch. */
 export const needsCounted = (m: MoodParts) => m.parts.filter((p) => NEED_WORDS.has(p.why)).length;

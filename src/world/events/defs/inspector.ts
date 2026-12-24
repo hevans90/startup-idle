@@ -47,7 +47,7 @@ export const INSPECTOR: EventDef = {
       const kinds = (Object.keys(v.owned) as GeneratorId[]).filter((k) => (v.owned[k] ?? 0) > 0);
       return {
         text: `Found clean: a clean record, +${CLEAN_MOOD} morale until the next spill.`,
-        then: () => { for (const k of kinds) addCondition({ source: CLEAN_RECORD, only: k, lean: CLEAN_MOOD, until: null }); },
+        then: () => { for (const k of kinds) addCondition({ source: CLEAN_RECORD, only: k, lean: CLEAN_MOOD, until: null, why: "Clean record, till a spill" }); },
       };
     }
     if (e.chosen === "fine") return { text: "Fined, and gone." };

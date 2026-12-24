@@ -977,6 +977,32 @@ export function pathEquityCost(allocatedCount: number, pathLen: number): number 
   return sum;
 }
 
+/** How many more nodes `equity` buys, one after another, up to `most` — and what they cost together. */
+export function nodesFor(allocatedCount: number, equity: number, most = Infinity): { count: number; cost: number } {
+  let count = 0, cost = 0;
+  while (count < most) {
+    const next = nodeCost(allocatedCount + count);
+    if (cost + next > equity) break;
+    cost += next;
+    count += 1;
+  }
+  return { count, cost };
+}
+
+/**
+ * THE NODE UNDER A PRESS at a point on the tree: the nearest whose disc, or
+ * `reach` round its middle if that is more, the point is in; none, null. A
+ * finger's reach is wider than a small disc drawn far out. @see SkillTreeCanvas
+ */
+export function nodeAt(tree: SkillTree, x: number, y: number, radius: (n: SkillNode) => number, reach = 0): SkillNode | null {
+  let best: SkillNode | null = null, near = Infinity;
+  for (const n of tree.nodes) {
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d <= Math.max(radius(n), reach) && d < near) { best = n; near = d; }
+  }
+  return best;
+}
+
 /**
  * Every allocated node that must be refunded to remove `id` without orphaning
  * anything: `id` plus all allocated nodes that can only reach a root THROUGH

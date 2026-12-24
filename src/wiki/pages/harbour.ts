@@ -32,7 +32,7 @@ import { featureGateOpen, landFarmsBuilt, projectReading } from "../../game/proj
 import { NOTABLES } from "../../game/machine";
 import { useWorldStore } from "../../state/world.store";
 import { merged, type Page, type SectionId } from "../model";
-import { and, money, pct, round, safe, secs, times } from "../fmt";
+import { and, money, pct, round, safe, secs, slabs, times } from "../fmt";
 
 const notableName = (id: string) => NOTABLES.find((n) => n.id === id)?.title ?? id;
 const shipLink = (c: ShipClass) => `[[ship-${c.id}|${c.name}]]`;
@@ -44,7 +44,7 @@ const portOfTier = (tier: number) => SEAPORTS.find((p) => (p.port?.berths ?? 0) 
 const feeSeconds = (id: string) => safe(() => (portCallFee(id, 1e12) ?? 0) / 1e12, 0);
 const feeFloor = (id: string) => safe(() => portCallFee(id, 0) ?? 0, 0);
 const live = (f: () => { toNumber(): number } | null) => money(safe(() => f()?.toNumber() ?? 0, 0));
-const halfSteps = (n: number) => `${round(n)} half step${n === 1 ? "" : "s"}`;
+const deep = (halfSteps: number) => `${slabs(halfSteps)} slab${halfSteps === 2 ? "" : "s"}`;
 
 /** A page folded into another: only its id, title and search words live on. */
 const folded = (id: string, title: string, section: SectionId, aliases: string[] = []): Page =>
@@ -87,7 +87,7 @@ export const HARBOUR_PAGES: Page[] = [
     body: () => {
       const ports = portsNow();
       return [
-        { p: `The [[project-harbour|Harbour Office]] unlocks seaports in [[tool-placeStructure|Build]]. Each needs a bank no more than **${QUAY_MAX_DROP}** half steps above the water and **${PORT_DEPTH}** tiles of yard behind. Contractors build it (${CONTRACTS.seaport.gang} in the gang, ${CONTRACTS.seaport.loads} loads).` },
+        { p: `The [[project-harbour|Harbour Office]] unlocks seaports in [[tool-placeStructure|Build]]. Each needs a bank no more than **${slabs(QUAY_MAX_DROP)}** slabs above the water and **${PORT_DEPTH}** tiles of yard behind. Contractors build it (${CONTRACTS.seaport.gang} in the gang, ${CONTRACTS.seaport.loads} loads).` },
         { table: { head: ["Port", "Berths", "Call length", "Calls/min", "Price", "Fee", "Biggest ship"], rows: SEAPORTS.map((p) => [
           `**${portName(p)}**`, String(p.port!.berths), secs(p.port!.dockSeconds), round(callsAMinute(p.port!), 1),
           live(() => buildCost(p.id)), `${round(feeSeconds(p.id))} s of income, ≥ ${money(feeFloor(p.id))}`,
@@ -116,7 +116,7 @@ export const HARBOUR_PAGES: Page[] = [
         "Bigger ports bring more boats, not longer queues. Ice closes the river until the thaw: see [[ice]].",
       ] },
       { table: { head: ["Class", "Channel over", "Draught", "Smallest port", "Berths used", "Call length", "Pays", "Calls at"], rows: SHIP_CLASSES.map((c, k) => [
-        `**${c.name}**`, halfSteps(c.depth), halfSteps(c.draft), portName(portOfTier(c.tier)), String(c.span), times(c.dock), times(c.pay),
+        `**${c.name}**`, deep(c.depth), deep(c.draft), portName(portOfTier(c.tier)), String(c.span), times(c.dock), times(c.pay),
         and(FITTINGS.filter((f) => f.classes.includes(k)).map((f) => `[[fitting-${f.id}|${f.name}]]`)),
       ]) } },
       { list: [
@@ -125,7 +125,7 @@ export const HARBOUR_PAGES: Page[] = [
         `Ships come in this order, round and round: ${MIX.map((k) => SHIP_CLASSES[k].name.toLowerCase()).join(", ")}.`,
       ] },
       { h: "Dredging" },
-      { p: `Bigger ships need deep water all the way in and out. The [[tool-dredge|Dredge]] tool deepens open water with nothing over it by a **half step** a tile, down to **${DREDGE_DEEPEST}** half steps, for **${live(() => dredgeCost(1))}** a tile. A port's card says if the river is too shallow.` },
+      { p: `Bigger ships need deep water all the way in and out. The [[tool-dredge|Dredge]] tool deepens open water with nothing over it by **half a slab** a tile, down to **${slabs(DREDGE_DEEPEST)}** slabs, for **${live(() => dredgeCost(1))}** a tile. A port's card says if the river is too shallow.` },
       { note: "Coasters and ships earn more a minute than boats: dredge to bring them.", tone: "tip" },
     ],
   }, [...SHIPS, DREDGING]),

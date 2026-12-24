@@ -32,3 +32,13 @@ export const takesClick = (def: string, build: unknown): boolean => (pickable ? 
  * tool not one that drinks: a press on it starts a main, snapped to an inlet.
  */
 export const clickTakesOver = (tool: ToolId, def?: string) => tool !== "demolish" && !(tool === "pipe" && def !== undefined && isDrinker(def));
+
+type Plot = { def: string; build?: unknown; x: number; y: number; w: number; h: number };
+/**
+ * WHETHER A BUILDING DRAWN UNDER THE POINTER TAKES THE CLICK from the tool in hand, `cell` being the ground there.
+ * Looking, or picking one for a leader, all of it does, roof and wall. With anything else in hand only its own plot:
+ * its walls stand over the ground behind it, which is there to be built on — a tower hides six rows of it. @see cutaway
+ */
+export const takesOver = (tool: ToolId, s: Plot, cell: { x: number; y: number } | null): boolean =>
+  takesClick(s.def, s.build) && clickTakesOver(tool, s.def)
+  && (tool === "inspect" || !!pickable || (!!cell && cell.x >= s.x && cell.y >= s.y && cell.x < s.x + s.w && cell.y < s.y + s.h));

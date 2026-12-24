@@ -1,11 +1,12 @@
 import { Application, extend, useApplication, useTick } from "@pixi/react";
 import { Viewport } from "pixi-viewport";
-import { Circle, Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Circle, Container, type FederatedPointerEvent, Graphics, Sprite, Texture } from "pixi.js";
 import { memo, useCallback, useEffect, useRef } from "react";
 import {
   buildAdjacency,
   frontierPath,
   isReachable,
+  nodeAt,
   nodeById,
   nodeCost,
   nodesToRemove,
@@ -17,6 +18,7 @@ import { usePrestigeStore } from "../../state/prestige.store";
 import { useSkillTreeUiStore } from "../../state/skill-tree-ui.store";
 import { useThemeStore } from "../../state/theme.store";
 import { tokenNumber, type Theme } from "../../ui/theme/tokens";
+import { isPhone } from "../../hooks/use-phone";
 import { useResizeToWrapper } from "../../hooks/use-resize-to-wrapper";
 import { useDisableDOMZoom } from "../../utils/use-disable-dom-zoom";
 import { applyViewportControls } from "../../utils/viewport-controls";
@@ -35,9 +37,9 @@ const NODES = nodeById(SKILL_TREE);
 const palette = (t: Theme) => {
   const c = (name: string) => tokenNumber(t, name);
   return {
-    alloc: c("fg"), available: c("good"), hover: c("accent"), reachable: c("warn"), locked: c("line"),
+    alloc: c("fg"), available: c("good"), hover: c("accent"), reachable: c("warn"), locked: c("line-strong"),
     respec: c("bad"), respecHot: c("bad-line"), inner: c("surface-1"), onPath: c("info"),
-    edgeDim: c("line-quiet"), spotlight: c("innovation"), bg: c("surface-0"),
+    edgeDim: c("line"), spotlight: c("innovation"), bg: c("surface-0"),
   };
 };
 const PALETTE = { dark: palette("dark"), light: palette("light") };
@@ -77,6 +79,9 @@ const discTint = (cluster: string, theme: "light" | "dark") =>
     ? (CLUSTER_FILL_DARK[cluster] ?? PALETTE.dark.inner)
     : (CLUSTER_FILL_LIGHT[cluster] ?? PALETTE.light.inner);
 
+/** How wide the bonuses' panel is beside the tree, px: its `w-72`. @see SkillTreeBonuses */
+const BONUSES_WIDTH = 288;
+
 /**
  * Initial camera, applied once when the viewport mounts (see TreeViewport). Tune
  * these to change where/how zoomed-in the tree opens — no flicker, since it's set
@@ -86,6 +91,7 @@ const TREE_CAMERA = {
   fitPaddingPx: 360, // extra world padding around the tree when fitting to width
   initialScale: null as number | null, // null = fit whole tree; e.g. 0.6 opens closer
   center: null as { x: number; y: number } | null, // null = tree centre (≈ the core)
+  phoneScale: 0.4, // a phone opens at least this close
   minScale: 0.12,
   maxScale: 2.5,
 };
@@ -126,6 +132,7 @@ const TreeScene = memo(function TreeScene() {
   const hoveredId = useSkillTreeUiStore((s) => s.hovered?.id ?? null);
   const search = useSkillTreeUiStore((s) => s.search);
   const highlightIds = useSkillTreeUiStore((s) => s.highlightIds);
+  const selected = useSkillTreeUiStore((s) => s.selected);
   const theme = useThemeStore((s) => s.theme);
 
   // Repaint the backdrop when the theme toggles while the tree is open.
@@ -215,12 +222,9 @@ const TreeScene = memo(function TreeScene() {
       cont.eventMode = "static";
       cont.cursor = "pointer";
       cont.hitArea = new Circle(0, 0, r);
-      cont.on("pointertap", () => {
-        const store = usePrestigeStore.getState();
-        if (useSkillTreeUiStore.getState().respecMode) store.respecPath(node.id);
-        else store.allocatePath(node.id);
-      });
-      cont.on("pointerover", () => onHover(node.id));
+      // (A press is the viewport's to read: it tells one from a drag, and a finger reaches past a small disc. A
+      // finger does not hover: its press opens the card. @see TreeViewport)
+      cont.on("pointerover", (e) => { if (e.pointerType !== "touch") onHover(node.id); });
       cont.on("pointerout", () => onUnhover(node.id));
 
       root.addChild(cont);
@@ -322,6 +326,12 @@ const TreeScene = memo(function TreeScene() {
         view.glow.tint = P.available;
         view.glow.alpha = 0.3;
         view.glow.visible = hot;
+        // THE ONE CHOSEN, marked while its card is open.
+        if (node.id === selected) {
+          view.glow.tint = respecMode ? P.respec : isAlloc ? cAlloc : P.onPath;
+          view.glow.alpha = 0.5;
+          view.glow.visible = true;
+        }
       }
       view.cont.scale.set(spotlit ? POP_SCALE : 1);
       view.cont.zIndex = spotlit ? 6 : 1;
@@ -347,12 +357,13 @@ const TreeScene = memo(function TreeScene() {
         g.alpha = theme === "dark" ? 0.55 : 0.55;
       }
     });
-  }, [allocated, equity, respecMode, hoveredId, theme, search, highlightIds]);
+  }, [allocated, equity, respecMode, hoveredId, selected, theme, search, highlightIds]);
 
   // Project the hovered node to screen space each frame for the DOM tooltip.
   useTick(() => {
     const store = useSkillTreeUiStore.getState();
-    const id = hoverIdRef.current;
+    // The one chosen, before the one under the pointer: on the way to its button the pointer crosses others.
+    const id = store.selected ?? hoverIdRef.current;
     const vp = store.viewport;
     if (!id || !vp) {
       if (wroteRef.current) {
@@ -367,7 +378,8 @@ const TreeScene = memo(function TreeScene() {
     const screen = vp.toScreen(node.x, node.y);
     // On-screen radius scales with zoom, so the tooltip clears the disc.
     const r = radiusFor(node) * vp.scale.x;
-    store.setHovered({ id, x: screen.x, y: screen.y, r });
+    const was = store.hovered;
+    if (!was || was.id !== id || was.x !== screen.x || was.y !== screen.y || was.r !== r) store.setHovered({ id, x: screen.x, y: screen.y, r });
     wroteRef.current = true;
   });
 
@@ -409,14 +421,29 @@ const TreeViewport = memo(function TreeViewport({
       maxScale: TREE_CAMERA.maxScale,
     });
 
-    const { width } = sizeRef.current;
+    const phone = isPhone();
+    // CLEAR OF THE BONUSES, open beside it: fitted to the width left of them. On a phone they are shut, and the
+    // whole tree would be specks: closer in, on its root.
+    const width = sizeRef.current.width - (phone ? 0 : BONUSES_WIDTH);
     const b = treeBounds(SKILL_TREE);
-    const cx = TREE_CAMERA.center?.x ?? (b.minX + b.maxX) / 2;
-    const cy = TREE_CAMERA.center?.y ?? (b.minY + b.maxY) / 2;
+    const cx = TREE_CAMERA.center?.x ?? (phone ? 0 : (b.minX + b.maxX) / 2);
+    const cy = TREE_CAMERA.center?.y ?? (phone ? 0 : (b.minY + b.maxY) / 2);
     const treeW = b.maxX - b.minX + TREE_CAMERA.fitPaddingPx;
     const fitScale = width / Math.max(treeW, width); // ≤ 1 — fit the whole tree
-    vp.setZoom(TREE_CAMERA.initialScale ?? fitScale, true);
-    vp.moveCenter(cx, cy);
+    const scale = TREE_CAMERA.initialScale ?? (phone ? Math.max(fitScale, TREE_CAMERA.phoneScale) : fitScale);
+    vp.setZoom(scale, true);
+    vp.moveCenter(cx + (phone ? 0 : BONUSES_WIDTH / 2 / scale), cy);
+    // A PRESS CHOOSES, and spends nothing: the node's card is opened, with its price and the button that buys it;
+    // off every node, it is shut. A drag is no press. @see SkillTreeTooltip
+    vp.on("clicked", ({ world, event: e }) => {
+      const event = e as FederatedPointerEvent;
+      if (event.button > 0) return;
+      const n = nodeAt(SKILL_TREE, world.x, world.y, radiusFor, (event.pointerType === "touch" ? 22 : 4) / vp.scale.x);
+      useSkillTreeUiStore.getState().setSelected(n?.id ?? null);
+      // On a phone its card takes the foot of the screen: a node under it is brought up.
+      const h = sizeRef.current.height;
+      if (n && phone && vp.toScreen(n.x, n.y).y > h * 0.45) vp.moveCenter(n.x, n.y + (h * 0.2) / vp.scale.x);
+    });
     useSkillTreeUiStore.getState().setViewport(vp);
   }, []);
 

@@ -10,8 +10,9 @@ import { useSessionStore } from "../state/session.store";
 import { seasonsOn, useCalendarStore } from "../state/calendar.store";
 import { useThemeStore } from "../state/theme.store";
 import { useTutorialStore } from "../state/tutorial.store";
-import { setHorrorOff, useHorrorOff } from "../home/breaches";
+import { HorrorField } from "./horror-field";
 import { Button, FOCUS, Field, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Toggle } from "../ui/console";
+import { MotionField } from "./motion-field";
 import { SoundControls } from "./sound-controls";
 import { WaterDiagnostic } from "./water-diagnostic";
 
@@ -27,7 +28,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /**
  * SETTINGS: how it looks (theme, motion, day and night, map events), how it
- * sounds, and the reset — a second press to be sure. @see SoundControls
+ * sounds, and the reset — a second press to be sure. Opened by a press, never by
+ * the pointer passing: it is a panel of switches, not a figure's breakdown. @see SoundControls
  */
 export const SettingsPopover = ({
   className,
@@ -36,8 +38,6 @@ export const SettingsPopover = ({
 }) => {
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const motion = useGlobalSettingsStore((s) => s.motion);
-  const setMotion = useGlobalSettingsStore((s) => s.setMotion);
   const dayNight = useGlobalSettingsStore((s) => s.dayNight);
   const setDayNight = useGlobalSettingsStore((s) => s.setDayNight);
   const seasons = useCalendarStore(seasonsOn);
@@ -46,7 +46,6 @@ export const SettingsPopover = ({
   const setEventsOff = useSessionStore((s) => s.setMapEventsOff);
   const showFps = useGlobalSettingsStore((s) => s.showFps);
   const tutorialOff = useTutorialStore((s) => s.off);
-  const horrorIsOff = useHorrorOff();
   const setTutorialOff = useTutorialStore((s) => s.setOff);
   const setShowFps = useGlobalSettingsStore((s) => s.setShowFps);
   // Open or shut, kept here: "Main menu" shuts it, as the game stays loaded behind home and it would be open on the way back.
@@ -55,8 +54,6 @@ export const SettingsPopover = ({
     <Popover
       open={open}
       onOpenChange={setOpen}
-      openOnHover={true}
-      persistOnHoverContent={true}
       placement="bottom-start"
     >
       <PopoverTrigger asChild>
@@ -81,19 +78,16 @@ export const SettingsPopover = ({
             <Segmented label="Theme" value={theme} onChange={setTheme}
               options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
           </Field>
-          <Field label="Motion" hint="Calm: nothing moves that need not">
-            <Segmented label="Motion" value={motion} onChange={setMotion}
-              options={[{ value: "full", label: "Full" }, { value: "calm", label: "Calm" }]} />
-          </Field>
+          <MotionField />
           <Field label="Day and night">
             <Toggle label="Day and night on the map" on={dayNight} onChange={setDayNight} />
           </Field>
           {/* The year on the map: off holds it where it is. @see useCalendarStore */}
-          <Field label="Seasons">
+          <Field label="Seasons" hint="Weather, frost, ice and heating too">
             <Toggle label="Seasons on the map" on={seasons} onChange={(on) => setSeasons(on)} />
           </Field>
           {/* Floods, overflows and the like on the company map. @see stepEvents */}
-          <Field label="Map events" hint="Floods, overflows and the like">
+          <Field label="Map events" hint="Disasters, visitors, rivals and offers">
             <Toggle label="Map events" on={!eventsOff} onChange={(on) => setEventsOff(!on)} />
           </Field>
           {/* The frame rate in the bottom right; ?fps shows it too. @see FpsCounter */}
@@ -111,13 +105,10 @@ export const SettingsPopover = ({
           <Field label="Tutorial" hint="A short tutorial as you unlock each system">
             <Toggle label="Tutorials" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
           </Field>
-          {/* The menu's own horror: said what it is, and off here. What has been counted is kept. @see horrorOff */}
-          <Field label="Menu horror" hint="18+. The home menu can be broken into something disturbing: threats of death, a thing that hates you, flicker. Off: none of it.">
-            <Toggle label="Disturbing events at the home menu" on={!horrorIsOff} onChange={(on) => setHorrorOff(!on)} />
-          </Field>
+          <HorrorField />
           {/* Back to home: continue, a new game, the creative map. In place: the game is kept behind it, paused. @see goHome */}
           <Button className="w-full" onClick={() => { setOpen(false); goHome(); }}>Main menu</Button>
-          <Button variant="danger" confirm="Press again: wipe everything" className="w-full"
+          <Button variant="danger" confirm="Press again: company, Equity, Weights and seals all go" className="w-full"
             onClick={() => {
               // Every game store (the founder too), so a reset returns to founding.
               resetAllGameStores();

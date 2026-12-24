@@ -60,7 +60,7 @@ describe("a building's badge, by view", () => {
   test("the Mood view gives every lived-in house its morale; the Build tool its free beds", () => {
     const house = at("kit:intern.t1", { residents: 3 });
     expect(badgeFor(house, ctx({ moods: mood(6) }), "mood")).toEqual({ icon: "mood", text: "+6", tone: "ok" });
-    expect(badgeFor(house, ctx(), "build")).toEqual({ icon: "bed", text: "2 free", tone: "info" });
+    expect(badgeFor(house, ctx(), "build")).toEqual({ icon: "bed", text: "2 beds free", tone: "info" });
     // A house at rest, fine, wears nothing in the Water view either.
     expect(badgeFor(house, ctx({ moods: mood(6) }), "water")).toBeNull();
   });

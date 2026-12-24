@@ -46,7 +46,7 @@ export const DRY_WITHIN = 60;
 export const NEARLY_FULL = 0.9;
 
 /** The states that are the player's to be told of. A pipe not finished — no source, nothing fed, no exit — is not news. */
-const FAULTS = new Set(["dry", "burst", "backed-up", "unpaid", "surcharged", "no-head", "frozen"]);
+const FAULTS = new Set(["dry", "burst", "backed-up", "unpaid", "surcharged", "no-head", "frozen", "iced"]);
 export const TRUNK: Record<string, { title: string; text: string; tone: PipeTone }> = {
   flowing: { title: "Carrying", text: "Carrying slop to its exit", tone: "good" },
   idle: { title: "Empty", text: "Nothing in it", tone: "idle" },

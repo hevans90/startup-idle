@@ -4,7 +4,7 @@ import Decimal from "break_infinity.js";
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";
 import { useMoneyStore } from "../../state/money.store";
-import { useQuestStore } from "../../state/quest.store";
+import { QUIET, useQuestStore } from "../../state/quest.store";
 import { useSessionStore } from "../../state/session.store";
 import { useWorldStore } from "../../state/world.store";
 import { commit, createHistory } from "../../world/edit/commands";
@@ -67,6 +67,9 @@ describe("the chapters", () => {
       q().step(world({ meter }), 1);
       seen.push(q().offer!.id);
       q().choose(CHAPTERS.find((c) => c.id === q().offer!.id)!.options.length - 1);
+      // (An objective it set is given up, and the quiet after it played out: nothing is asked in either.)
+      q().giveUp();
+      for (let k = 0; k < QUIET; k++) q().step(world({ meter: 0 }), 1);
     }
     expect(seen).toEqual(["ledger", "commute", "thirst", "charter", "trust", "last-light"]);
   });

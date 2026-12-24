@@ -8,7 +8,7 @@ import { canAcquire } from "../../game/acquisition";
 import { useAiDriving } from "../../hooks/use-ai-driving";
 import { useTicking } from "../../hooks/use-ticking";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";
-import { useAscensionUiStore } from "../../state/ascension-ui.store";
+import { canBegin, useAscensionUiStore } from "../../state/ascension-ui.store";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { useQuestStore } from "../../state/quest.store";
 import { Button, Card } from "../../ui/console";
@@ -29,12 +29,12 @@ export function NeedsYouCard() {
   const driving = useAiDriving();
   useTicking(1000);
   const choice = useQuestStore((s) => !!s.offer);
-  const full = useAiSingularityStore((s) => s.value) >= 100;
-  const waiting = useAscensionUiStore((s) => s.waiting);
+  useAiSingularityStore((s) => s.value);
+  useAscensionUiStore((s) => s.waiting);
   if (!driving) return null;
   // A TAKEOVER ANNOUNCED: the AI's own, refused or let be — the soonest shown. @see ownDesk
   const soon = [...getAiRunner().pending].sort((a, b) => a.until - b.until)[0];
-  const asks = needsYou({ sale: canAcquire(), ascension: full && waiting, choice, takeover: !!soon });
+  const asks = needsYou({ sale: canAcquire(), ascension: canBegin() === "now", choice, takeover: !!soon });
   if (!asks.length) return null;
   return (
     <Card tone="ai" className="w-[min(24rem,calc(100vw-1rem))]" title={<span className="text-[10px] uppercase tracking-widest">The AI needs you</span>}>

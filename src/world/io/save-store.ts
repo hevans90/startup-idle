@@ -47,6 +47,10 @@ const GONE = Symbol("gone");
 const want = new Map<string, unknown>();
 let pumping: Promise<void> | null = null;
 
+/** Whether this tab may write: the game's maps are the owner's to save. @see tab-lock */
+let gate: () => boolean = () => true;
+export const setSaveGate = (g: () => boolean): void => { gate = g; };
+
 function dropOld(key: string): void {
   try { localStorage.removeItem(key); } catch { /* nothing to do and nothing to say */ }
 }
@@ -57,6 +61,8 @@ function pump(): Promise<void> {
   if (!backend || want.size === 0) return Promise.resolve();
   const run = async () => {
     while (backend && want.size > 0) {
+      // (Another tab's save now: what waits here is not to be written over it.)
+      if (!gate()) { want.clear(); break; }
       const [key, value] = want.entries().next().value as [string, unknown];
       want.delete(key);
       try {
@@ -96,6 +102,14 @@ export function forget(key: string): void {
   want.set(key, GONE);
   void pump();
 }
+
+/** Keep a copy of every saved map beside it, for a wipe the player did not ask for: over the last copy, if there is one to make. @see clearAllStorageExceptVersion */
+export function backUpSaves(): void {
+  for (const key of Object.values(SAVE_KEYS)) if (mem.has(key)) want.set(`${BACKUP}${key}`, mem.get(key));
+  void pump();
+}
+/** Put before a slot's name for its copy. */
+const BACKUP = "backup:";
 
 /** Forget every saved map: a wipe of the game. @see clearAllStorageExceptVersion */
 export function forgetAllSaves(): void {

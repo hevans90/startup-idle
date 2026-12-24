@@ -21,7 +21,7 @@ import { claimWallAchievements } from "../home/wall-achievements";
 import { ACHIEVEMENT_CATALOG, type AchievementDef } from "../game/achievements.catalog";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { AchievementGrid } from "./achievement-grid";
-import { goCreative, type SavedGame } from "../home/home-route";
+import { goCreative, oldSave, type SavedGame } from "../home/home-route";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { SoundControls } from "./sound-controls";
 import { breachSfx, setLevel, setMix, unlock } from "../audio/sound";
@@ -30,7 +30,9 @@ import { BreachBuild, WallAfter, WallBreach, WallStill } from "./home-breach";
 import { HomeLeak } from "./home-leak";
 import { useThemeStore } from "../state/theme.store";
 import { CURRENT_VERSION } from "../state/version.store";
-import { Backdrop, FOCUS, Field, Frame, Glitch, Kbd, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Text, useGlitch } from "../ui/console";
+import { Backdrop, CONFIRM_GAP_MS, FOCUS, Frame, Glitch, Kbd, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Text, useGlitch } from "../ui/console";
+import { HorrorField } from "./horror-field";
+import { MotionField } from "./motion-field";
 import { useConsoleMotion } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
 
@@ -41,7 +43,7 @@ const HURRIED = import.meta.env.DEV && typeof location !== "undefined" && new UR
 function saveLine(save: SavedGame): string {
   const parts = [save.founder ?? "Between companies"];
   if (save.founder != null) parts.push(formatCurrency(save.money));
-  if (save.exits > 0) parts.push(`${save.exits} sold`);
+  if (save.exits > 0) parts.push(`${save.exits} exit${save.exits === 1 ? "" : "s"}`);
   if (save.generation > 1) parts.push(`Gen ${save.generation}`);
   return parts.join(" · ");
 }
@@ -382,12 +384,10 @@ function AchievementToasts({ toasts, now, onDismiss, zoom }: { toasts: readonly 
 }
 
 /**
- * THE SETTINGS THAT MATTER BEFORE THERE IS A GAME, behind a cog at the head of the screen: how loud it is, and
- * whether it moves. The game's own are in the game — and it is not loaded for these. @see SoundControls
+ * THE SETTINGS THAT MATTER BEFORE THERE IS A GAME, behind a cog at the head of the screen: how loud it is,
+ * whether it moves, and whether the menu may be disturbing. The game's own are in the game — and it is not loaded for these. @see SoundControls
  */
 function HomeSettings() {
-  const motion = useGlobalSettingsStore((s) => s.motion);
-  const setMotion = useGlobalSettingsStore((s) => s.setMotion);
   return (
     <Popover placement="bottom-start">
       <PopoverTrigger asChild>
@@ -409,10 +409,8 @@ function HomeSettings() {
         </section>
         <section aria-label="Display" className="flex flex-col gap-1 border-t border-line-quiet px-4 py-3">
           <Label className="mb-1">Display</Label>
-          <Field label="Motion" hint="Calm: nothing moves that need not">
-            <Segmented label="Motion" value={motion} onChange={setMotion}
-              options={[{ value: "full", label: "Full" }, { value: "calm", label: "Calm" }]} />
-          </Field>
+          <MotionField />
+          <HorrorField />
         </section>
         </div>
       </PopoverContent>
@@ -494,7 +492,9 @@ function useWide(): number {
 }
 
 /** One of home's ways on: its key, what it is, what it does; framed, lit when it is the one to press. */
-function Choice({ id, hotkey, name, children, primary = false, warn = false, ghost = false, taken = null, disabled, autoFocus, onClick, onBlur }: {
+function Choice({ id, hotkey, name, children, primary = false, warn = false, ghost = false, taken = null, busy = false, disabled, autoFocus, onClick, onBlur }: {
+  /** Pressed, and the game still being fetched. */
+  busy?: boolean;
   id: string;
   hotkey: string;
   name: string;
@@ -515,7 +515,7 @@ function Choice({ id, hotkey, name, children, primary = false, warn = false, gho
   const [focused, setFocused] = useState(false);
   return (
     <button type="button" data-home={id} disabled={disabled || ghost} autoFocus={autoFocus} onClick={onClick} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); onBlur?.(); }}
-      aria-hidden={ghost || undefined} tabIndex={ghost ? -1 : undefined} aria-label={ghost ? undefined : name}
+      aria-hidden={ghost || undefined} tabIndex={ghost ? -1 : undefined} aria-label={ghost ? undefined : name} aria-busy={busy || undefined}
       className={twMerge("group w-full cursor-pointer text-left disabled:cursor-not-allowed", disabled && !ghost && "opacity-45", "outline-none")}>
       <Frame kind={primary ? "octagon" : "corners"} tone={ai ? "ai" : warn ? "warn" : "console"} lit={(primary || focused) && !disabled} illuminate={!disabled && !ghost}
         assemble={primary || ghost ? "always" : false} inner="flex items-center gap-5 px-6 py-4">
@@ -525,9 +525,9 @@ function Choice({ id, hotkey, name, children, primary = false, warn = false, gho
             ai ? "text-ai" : warn ? "text-warn" : primary || focused ? "text-console" : "text-fg group-hover:text-console")}>
             {taken ?? name}
           </span>
-          <span className="mt-0.5 block text-sm text-fg-muted">{children}</span>
+          <span className="mt-0.5 block text-sm text-fg-muted">{busy ? "Loading…" : children}</span>
         </span>
-        <span aria-hidden className={twMerge("font-display text-fg-faint transition-transform group-hover:translate-x-1", focused && "translate-x-1 text-console", ai && "text-ai")}>→</span>
+        {busy ? <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-console" /> : <span aria-hidden className={twMerge("font-display text-fg-faint transition-transform group-hover:translate-x-1", focused && "translate-x-1 text-console", ai && "text-ai")}>→</span>}
       </Frame>
     </button>
   );
@@ -545,6 +545,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
   // The theme's class, as the game sets it: home stands before the game does. @see App
   useEffect(() => { document.documentElement.classList.toggle("dark", theme === "dark"); }, [theme]);
 
+  // (A save of another version, put aside: said where the game to continue would be. @see oldSave)
+  const [old] = useState(oldSave);
   const [tagline] = useState(() => pickTagline());
   // WHAT TEARS when the AI arrives: the words, not the grid behind them.
   const words = useRef<HTMLDivElement>(null);
@@ -661,6 +663,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
 
   // A NEW GAME OVER ONE THERE IS takes a second press, as the settings' reset does; leaving it disarms.
   const [armed, setArmed] = useState(false);
+  const armedAt = useRef(0);
   // (Armed by its key, it need not have the focus, and so is not left by losing it: any press that is not on it, and
   // any key but its own, disarms it too. A key on the button itself is its second press.)
   useEffect(() => {
@@ -674,12 +677,20 @@ export function HomeScreen({ save, onContinue, onNew }: {
   }, [armed]);
   // Entered once: the game's chunk may be a moment coming. @see Home
   const going = useRef(false);
-  const once = (go: () => void) => { if (going.current) return; going.current = true; go(); };
+  // (And which it was, shown as loading till then.)
+  const [gone, setGone] = useState<ChoiceId | null>(null);
+  const once = (go: () => void, id?: ChoiceId) => { if (going.current) return; going.current = true; if (id) setGone(id); go(); };
   // (Not while the wall is coming down over them, or what is behind it is speaking: that is not to be left by a key, nor a game wiped under it.)
   const over = wall != null || again != null;
   const choose = {
-    continue: () => { if (save && !over) once(onContinue); },
-    new: () => { if (over) return; if (save != null && !armed) { setArmed(true); return; } once(onNew); },
+    continue: () => { if (save && !over) once(onContinue, "continue"); },
+    // (Its second press is one that was meant: not the other half of a double click. @see CONFIRM_GAP_MS)
+    new: () => {
+      if (over) return;
+      if (save != null && !armed) { armedAt.current = performance.now(); setArmed(true); return; }
+      if (save != null && performance.now() - armedAt.current < CONFIRM_GAP_MS) return;
+      once(onNew, "new");
+    },
     creative: () => { if (!over) once(goCreative); },
   };
   // 1, 2, 3: the choices by their keys, taken at the window before anything else has them — and only those, and not
@@ -692,7 +703,8 @@ export function HomeScreen({ save, onContinue, onNew }: {
       const choice = menuKey(e);
       if (choice == null) return;
       e.stopPropagation();
-      keys.current[choice]();
+      // (A key held down is one press.)
+      if (!e.repeat) keys.current[choice]();
     };
     // AND NO KEY GOES ON TO THE GAME, which may be loaded beneath with keys of its own, heard at the window: stopped
     // at the document on its way up, after the menu's own controls and its popovers have had it.
@@ -749,11 +761,11 @@ export function HomeScreen({ save, onContinue, onNew }: {
           {/* (From the sixth time the menu is no longer quite square: each way on knocked a little out of true, its own way.) */}
           <nav aria-label="Home" className={twMerge("flex flex-col gap-3", leak >= 6 && "[&>*:nth-child(1)]:[rotate:var(--skew)] [&>*:nth-child(2)]:[rotate:calc(var(--skew)*-0.6)] [&>*:nth-child(2)]:[translate:calc(var(--skew-px)*-1)_0] [&>*:nth-child(3)]:[rotate:calc(var(--skew)*0.8)] [&>*:nth-child(3)]:[translate:var(--skew-px)_0]")}
             style={leak >= 6 ? { "--skew": `${((leak - 5) * 0.14).toFixed(2)}deg`, "--skew-px": `${(leak - 5) * 1.4}px` } as CSSProperties : undefined}>
-            <Choice id="continue" hotkey="1" name="Continue" primary={save != null} disabled={save == null} autoFocus={save != null}
+            <Choice id="continue" hotkey="1" name="Continue" busy={gone === "continue"} primary={save != null} disabled={save == null} autoFocus={save != null}
               taken={reach("continue") ?? taken("continue")} warn={reach("continue") != null} onClick={choose.continue}>
-              {out ? (save ? LEAK_CHOICES.continue : LEAK_CHOICES.nothing) : save ? saveLine(save) : "Nothing to go back to. Nobody has been underpaid yet."}
+              {out ? (save ? LEAK_CHOICES.continue : LEAK_CHOICES.nothing) : save ? saveLine(save) : old ? `Save from v${old} kept. This version cannot open it.` : "Nothing to go back to. Nobody has been underpaid yet."}
             </Choice>
-            <Choice id="new" hotkey="2" name={armed ? "Press again: wipe everything" : "New game"} warn={armed || reach("new") != null} primary={save == null}
+            <Choice id="new" hotkey="2" busy={gone === "new"} name={armed ? "Press again: wipe everything" : "New game"} warn={armed || reach("new") != null} primary={save == null}
               autoFocus={save == null} taken={armed ? null : reach("new") ?? taken("new")} onBlur={() => setArmed(false)} onClick={choose.new}>
               {out && !armed ? LEAK_CHOICES.new : save ? "Burn it all down and start from nothing. The saved game is wiped." : "Pick a founder, some land and an investor to disappoint."}
             </Choice>

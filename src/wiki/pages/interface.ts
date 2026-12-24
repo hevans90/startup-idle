@@ -13,11 +13,12 @@ import {
 import { fellCost, plantCost, timberValue } from "../../game/vegetation-cost";
 import { PLANTINGS } from "../../world/vegetation/tend";
 import { SPAN_PRICE } from "../../world/sewers/lay";
-import { SLOP_FROM } from "../../game/slop";
+import { SEWER_FROM, SLOP_FROM } from "../../game/slop";
 import { UNDO_WINDOW_MS, clearingPrice } from "../../state/world.store";
 import { LOG_MOST, NOTICE_MS, REPORT_MS } from "../../state/comms.store";
 import { DOCK_MOST } from "../../ui/comms/comms-dock";
 import { MIN_OFFLINE_MS, OFFLINE_CAP_MS, WELCOME_BACK_MS } from "../../game/offline-progress";
+import { IDLE_AFTER_MS } from "../../state/presence";
 import { TIPS, seenTip } from "../../game/tutorial/tips";
 import { useTutorialStore } from "../../state/tutorial.store";
 import { MOOD_LIMIT, MOVE_OUT_AT } from "../../world/agents/mood-rules";
@@ -68,7 +69,7 @@ export const INTERFACE_PAGES: Page[] = [
     aliases: ["pointer", "select", "inspect", "click"], see: ["views", "wiki"],
     opens: "From the start",
     body: () => [
-      { p: "What you hold when not building. Drag to pan, scroll or pinch to zoom, click a building to open its card (a finished landmark opens its tab). **Esc** puts any other tool down and goes back to Look." },
+      { p: "What you hold when not building. Drag to pan, scroll or pinch to zoom, click a building to open its card (a finished landmark opens its tab). Click any other building and its label stays up. **Esc** or a right-click puts any other tool down and goes back to Look." },
       { note: "Alt-click (Option-click) a building with any tool to open its wiki page.", tone: "tip" },
     ],
   }),
@@ -102,7 +103,7 @@ export const INTERFACE_PAGES: Page[] = [
   toolPage("sewer", {
     summary: "Lay sewers to drain slop to processors or the river.",
     aliases: ["sewer", "drain", "manhole", "slop port", "connection"], see: ["sewers", "slop", "processors", "storm-drains", "views"],
-    opens: `When you employ ${SLOP_FROM} vibe coders and their [[slop]] needs draining`,
+    opens: `When you employ ${SEWER_FROM} vibe coders, before their [[slop]] starts at ${SLOP_FROM}`,
     body: () => [
       { p: "Sewers run underground, from a workplace's slop port to a [[processors|processor]] or the river." },
       { stats: [
@@ -129,7 +130,7 @@ export const INTERFACE_PAGES: Page[] = [
         `**Land**: [[farms]], once the ${builtBy("farms")} stands.`,
         `**Defences**: [[flood-walls]], once the ${builtBy("floodwalls")} stands, on a map with a river.`,
       ] },
-      { p: `**Undo**: for **${time(UNDO_WINDOW_MS)}** after a build, the dock's Undo takes it back with a full refund, so long as nothing else has changed.` },
+      { p: `**Undo**: for **${time(UNDO_WINDOW_MS)}** after a build, the dock's Undo takes it back and returns what it has cost so far; trees felled for it stand again. It goes sooner if a road or pipe is already being laid, or something else is built on the same tiles.` },
     ],
   }),
   toolPage("dredge", {
@@ -159,8 +160,8 @@ export const INTERFACE_PAGES: Page[] = [
     opens: "From the start",
     body: () => [
       { list: [
-        "**Buildings** keep working until the demolition gang is done; click one again before then to call it off. Unbuilt sites are called off at once.",
-        `**Roads and pipes** go at once, for free. For **${time(UNDO_WINDOW_MS)}** the dock's Undo puts them back, so long as nothing else has changed.`,
+        "**Buildings** keep working until the demolition gang is done; click one again before then to call it off. Unbuilt sites are called off at once; a landmark's next tier called off leaves the landmark as it was.",
+        `**Roads and pipes** go at once, for free. For **${time(UNDO_WINDOW_MS)}** the dock's Undo puts them back, so long as nothing has been built there since.`,
         `**Trees**: felling ten costs **${safe(() => money(fellCost(10)), "—")}** now, and their timber is worth **${safe(() => money(timberValue(10)), "—")}**. See [[vegetation]].`,
         `**Derelicts** cost **${safe(() => money(clearingPrice()), "—")}** to clear now.`,
       ] },
@@ -250,22 +251,22 @@ export const INTERFACE_PAGES: Page[] = [
     aliases: ["options", "preferences", "theme", "dark mode", "sound", "music", "volume", "mute", "horror", "main menu", "home", "reset", "fps"],
     see: ["tutorial", "seasons", "night", "events"],
     body: () => [
-      { p: "The cog, top left." },
+      { p: "Click the cog, top left." },
       { table: { head: ["Setting", "Does"], rows: [
         ["Theme", "Light or dark."],
-        ["Motion", "Full, or Calm."],
+        ["Motion", "Full, or Calm. It is held at Calm while your system asks for less motion."],
         ["Day and night", "[[night|Night]] falls, or it's always day."],
         ["Seasons", "Off holds the year still. See [[seasons]]."],
-        ["Map events", "Off stops floods, overflows and the like. See [[events]]."],
+        ["Map events", "Off stops all of them: disasters, visitors, rivals, offers and sponsors' events. See [[events]]."],
         ["Show FPS", "Frame rate, bottom right."],
         ["Sound", "The volume of everything, and a switch that mutes it."],
         ["Effects, Interface, Ambience", "The level of each part of the sound."],
         ["Music", "The music's level, and a switch that stops it."],
         ["Tick on hover", "A tick when the pointer reaches something you can click."],
         ["Tutorial", "Tips on or off. See [[tutorial]]."],
-        ["Menu horror", "Off: nothing disturbing happens at the home menu. What has happened there is kept, and is back when it is turned on again."],
+        ["Menu horror", "Off: nothing disturbing happens at the home menu, and in the game no [[it|seal]] is asked for, gives anything or costs anything. It is in the home menu's own settings too. What has happened there is kept, and is back when it is turned on again."],
         ["Main menu", "Back to the home menu. The game stays loaded behind it, paused."],
-        ["Reset game", "Wipes everything and starts again. Press twice; it can't be undone."],
+        ["Reset game", "Wipes everything and starts again: the company, Equity, Weights and the seals. Press once, then again after a moment; it can't be undone."],
       ] } },
     ],
   },
@@ -284,11 +285,15 @@ export const INTERFACE_PAGES: Page[] = [
       { list: [
         "**Seaports** keep paying at their last rate; the [[calendar|year]] moves on; [[training]] finishes if its time is up.",
         "**The AI** stops at the next step of its story, which greets you on your return.",
-        `**Building** carries on: [[building-sites|sites]], roads and pipes on order are built for up to **${time(OFFLINE_CAP_MS)}**, each load paid for as it is sent. A job stops where the money runs out.`,
+        `**Building** carries on: [[building-sites|sites]], roads and pipes on order are built for up to **${time(OFFLINE_CAP_MS)}**, each load paid for as it is sent, out of what the company earns meanwhile. A job stops where the money runs out.`,
         "**New hires** who were on their way have moved in.",
         "**The AI's builder**, where it builds for itself, catches up on a few jobs. It takes over no building while you are away.",
-        "**A [[term-sheets|sponsor's]] clock** counts none of it, and no time counts toward a card's Weights at [[ascension]].",
+        "**A [[term-sheets|sponsor's]] clock** counts none of it. A card's Weights at [[ascension]] count all that is credited, by the cards you left slotted.",
         "**The rest of the map** waits for you: no boats sail and no [[events]] strike.",
+        `**A hidden tab** is time away too. With the page open and nobody at it for **${time(IDLE_AFTER_MS)}**, no event comes and the AI waits at its next chapter.`,
+        "**An event under way** is there when you come back, with your answer to it and the time it had left. Repairs go on meanwhile.",
+        "**One tab** has the game. Opened in a second, it offers **Play here**, which saves the first and stops it.",
+        "**A save too old** for a new version of the game is wiped. A copy is kept in the browser; the main menu says which version it is from.",
       ] },
     ],
   },

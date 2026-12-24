@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { FOUNDERS, IT_FOUNDER, founderOf } from "../game/founders.catalog";
+import { FOUNDERS, IT_FOUNDER, founderOf, unlockProgress } from "../game/founders.catalog";
 import { founderNote, itOnRoster } from "../game/founding-hold";
 import { noteLand, sealsBy, sealUnder } from "../home/seals";
 import { useSeals } from "./founding-its";
+import { useCalendarStore } from "../state/calendar.store";
 import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { usePrestigeStore } from "../state/prestige.store";
@@ -22,6 +23,7 @@ import { ModelShop } from "./model-shop";
 import { AscensionRecap } from "./ascension-recap";
 import { Credits } from "./credits";
 import { Lineage } from "./lineage";
+import { SaleRecap } from "./sale-recap";
 import { SkillTreeOverlay } from "./skill-tree/skill-tree-overlay";
 import { useSessionStore } from "../state/session.store";
 import { gpuForPixi } from "../world/render/use-gpu";
@@ -79,6 +81,7 @@ export const FounderSelect = () => {
   // Founders open by companies sold, not by the Exits still held: spending one locks nobody out again.
   const sold = exitsMade(exits, founderExits);
   const bestExitValuation = useExitsStore((s) => s.bestExitValuation);
+  const sale = useExitsStore((s) => s.sale);
 
   const [treeOpen, setTreeOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -92,23 +95,29 @@ export const FounderSelect = () => {
   // IT, after them: on the roster from four seals, unreadable; chosen only with every seal open — run locally too. @see itOnRoster
   const broken = useSeals(), its = itOnRoster(broken), marks = sealsBy();
   const seven = FOUNDERS.filter((f) => !asModel || f.id === "model").map((f) => ({
-    f, exits: founderExits[f.id]?.count ?? 0,
+    f, exits: founderExits[f.id]?.count ?? 0, progress: unlockProgress(f.unlockCondition, sold, bestExitValuation),
     unlocked: import.meta.env.DEV || !f.unlockCondition || f.unlockCondition.check(sold, bestExitValuation) || fusedInto(f.id).length > 0 || (f.id === "model" && generation > 1),
   }));
-  const roster = (asModel || its === "hidden" ? seven : [...seven, { f: IT_FOUNDER, exits: founderExits.it?.count ?? 0, unlocked: its === "open" }])
+  const roster = (asModel || its === "hidden" ? seven : [...seven, { f: IT_FOUNDER, exits: founderExits.it?.count ?? 0, progress: [], unlocked: its === "open" }])
     .map((r) => {
       const seal = sealUnder(r.f.id, marks, broken);
       return { ...r, seal, note: founderNote({ id: r.f.id, seal }, broken) };
     });
-  // (Someone is always chosen: the first who can be.)
-  const chosen = roster.find((r) => r.f.id === selected && r.unlocked) ?? roster.find((r) => r.unlocked) ?? null;
-  const pick = chosen?.f.id ?? null;
+  // (Someone is always shown: the first who can be chosen. One locked can be looked at, not founded with — but for It, which is not to be read.)
+  const chosen = roster.find((r) => r.f.id === selected && (r.unlocked || r.f.id !== "it")) ?? roster.find((r) => r.unlocked) ?? null;
+  const shown = chosen?.f.id ?? null, pick = chosen?.unlocked ? chosen.f.id : null;
+  // WHAT IS HELD BETWEEN COMPANIES, in the HUD of all three steps.
+  const held = <>
+    {showPrestige && <EquityFigure />}
+    {(generation > 1 || weights > 0) && <HudFigure label="Weights" value={formatCurrency(weights, { showDollarSign: false })} className="text-weights" />}
+    {generation > 1 && <HudFigure label="Gen" value={generation} />}
+  </>;
 
   if (step === "land" && pick) {
     return (
       <Suspense fallback={<div className="h-full w-full bg-surface-1" />}>
         <MapSetup
-          founder={founderOf(pick)?.name ?? "you"}
+          founder={founderOf(pick)?.name ?? "you"} meta={held}
           onBack={() => setStep("founder")}
           onFound={(choice) => { setLand({ seed: choice.seed, params: { ...choice.params } }); setStep("terms"); }}
         />
@@ -117,7 +126,7 @@ export const FounderSelect = () => {
   }
   if (step === "terms" && pick && land) {
     return (
-      <TermSheetSelect seed={land.seed} founder={founderOf(pick)?.name ?? "The founder"} onBack={() => setStep("land")}
+      <TermSheetSelect seed={land.seed} founder={founderOf(pick)?.name ?? "The founder"} meta={held} onBack={() => setStep("land")}
         onSign={(id) => {
           const sponsor = sponsorOf(id)!;
           // The land first, so the company's map is made from it when it mounts.
@@ -129,9 +138,13 @@ export const FounderSelect = () => {
           setTermStake(stakeOffered(sponsor));
           // A SWEETENER is spent on the deal it sweetened. @see SWEETENER
           useExitsStore.getState().setSweetener(false);
+          // (And the last sale's recap, if it was never put away, is not for the next founding.)
+          useExitsStore.getState().setSale(null);
           // Announced; a new company is under way.
           useGenerationStore.setState({ announce: null });
           chooseFounder(pick);
+          // THE YEAR from its first day, however long the founding took. @see useCalendarStore.begin
+          useCalendarStore.getState().newCompany();
           // THEIR CHEQUE, wired in at signing, on top of the founder's own cash. @see game/sponsors
           if (sponsor.cash > 0) useMoneyStore.getState().increaseMoney(sponsor.cash);
         }} />
@@ -142,12 +155,8 @@ export const FounderSelect = () => {
     <FoundingShell
       step="founder"
       title="Choose a founder"
-      next={{ label: "Continue →", disabled: pick == null, onClick: () => pick && setStep("land") }}
-      meta={<>
-        {showPrestige && <EquityFigure />}
-        {(generation > 1 || weights > 0) && <HudFigure label="Weights" value={formatCurrency(weights, { showDollarSign: false })} className="text-weights" />}
-        {generation > 1 && <HudFigure label="Gen" value={generation} />}
-      </>}
+      next={{ label: pick || !chosen ? "Continue →" : `Locked: ${chosen.f.unlockCondition?.label}`, disabled: pick == null, onClick: () => pick && setStep("land") }}
+      meta={held}
       foot={<>
         {showPrestige && (
           <HudButton onClick={() => setTreeOpen(true)}>
@@ -171,13 +180,15 @@ export const FounderSelect = () => {
       {/* THE ASCENSION JUST MADE, recapped once; the lineage, any time. @see ascend */}
       {announce && announce.book === 5 && !credited && <Credits gone={announce} onDone={() => setCredited(true)} />}
       {announce && (announce.book !== 5 || credited) && <AscensionRecap gone={announce} onLineage={() => setLineageOpen(true)} onMachine={() => { useGenerationStore.setState({ announce: null }); setShopOpen(true); }} onDone={() => useGenerationStore.setState({ announce: null })} />}
+      {/* THE SALE JUST MADE, once: what was banked, and where it is spent. @see SaleRecap */}
+      {sale && !announce && !treeOpen && <SaleRecap sale={sale} exits={sold} onSpend={() => { useExitsStore.getState().setSale(null); setTreeOpen(true); }} onDone={() => useExitsStore.getState().setSale(null)} />}
       {lineageOpen && <Lineage onClose={() => setLineageOpen(false)} />}
 
       {/* THE ROSTER; the one chosen at the centre; their profile beside. */}
       <div className="my-auto grid w-full min-w-0 items-center gap-8 pb-[6vh] lg:grid-cols-[17rem_1fr_22rem] xl:grid-cols-[19rem_1fr_26rem]">
         <ul role="listbox" aria-label="Founders" className="flex flex-col gap-2 max-lg:-mx-4 max-lg:snap-x max-lg:flex-row max-lg:overflow-x-auto max-lg:px-4 max-lg:pb-2 max-lg:[&>li]:w-56 max-lg:[&>li]:shrink-0 max-lg:[&>li]:snap-start">
           {roster.map((r, i) => (
-            <FounderTile key={r.f.id} founder={r.f} index={i} exits={r.exits} unlocked={r.unlocked} selected={r.f.id === pick} onSelect={() => setSelected(r.f.id)} broken={broken} note={r.note} seal={r.seal} />
+            <FounderTile key={r.f.id} founder={r.f} index={i} exits={r.exits} progress={r.progress} unlocked={r.unlocked} selected={r.f.id === shown} onSelect={() => setSelected(r.f.id)} broken={broken} note={r.note} seal={r.seal} />
           ))}
         </ul>
         {chosen && <FounderHero key={`h-${chosen.f.id}`} founder={chosen.f} exits={chosen.exits} broken={broken} />}

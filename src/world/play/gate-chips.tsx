@@ -88,8 +88,9 @@ function StaffCount({ part }: { part: Extract<GatePart, { kind: "staff" }> }) {
       className="flex min-w-0 flex-1 flex-col items-stretch gap-0.5"
       trigger={
         <>
-          <span className="flex justify-between gap-1 text-[10px] tabular-nums">
-            <span className="truncate">{KIND[part.who][1]}</span>
+          {/* (Too narrow for both, the count goes under the name: neither is cut short.) */}
+          <span className="flex flex-wrap justify-between gap-x-1 text-[10px] leading-tight tabular-nums">
+            <span className="whitespace-nowrap">{KIND[part.who][1]}</span>
             <span className={part.met ? "text-good" : undefined}>{Math.min(part.have, part.need)}/{part.need}</span>
           </span>
           <span className="block h-1.5 w-full bg-surface-2">

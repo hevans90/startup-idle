@@ -30,7 +30,15 @@ export const GAP: readonly [number, number] = [15 * 60, 25 * 60];
 /** What being the last one does to a kind's chance of coming next. */
 export const AGAIN = 0.25;
 
-export function createDirector(saved?: Partial<Director> | null): Director {
+/** A follow-up that fell due with the page shut comes this long after the load, ms: not into the face of whoever has just come back. */
+export const LATE_FOLLOW_UP = 90_000;
+
+/** @param now the wall clock at a load: what is overdue by it is put off a little. @see LATE_FOLLOW_UP */
+export function createDirector(saved?: Partial<Director> | null, now?: number): Director {
+  if (saved && now !== undefined) {
+    const late = <Q extends { at: number }>(q: Q): Q => (q.at <= now ? { ...q, at: now + LATE_FOLLOW_UP } : q);
+    return createDirector({ ...saved, next: saved.next ? late(saved.next) : null, ...(Array.isArray(saved.more) ? { more: saved.more.map(late) } : {}) });
+  }
   return { gap: typeof saved?.gap === "number" ? saved.gap : null, last: saved?.last ?? null, next: saved?.next ?? null, ...(Array.isArray(saved?.more) && saved.more.length ? { more: [...saved.more] } : {}) };
 }
 

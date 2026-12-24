@@ -122,6 +122,12 @@ export const latticeHolds = (): boolean =>
 export const awayHoldFrom = (value: number): number =>
   latticeHolds() && value >= LATTICE_AT ? Math.max(value, LATTICE_AT) : nextQuestStep(value);
 
+/** Whether a chapter the meter has reached at this value is unanswered. None without a reader. @see chapterWaiting */
+let chapterReader: ((value: number) => boolean) | null = null;
+export const setChapterReader = (read: (value: number) => boolean): void => { chapterReader = read; };
+/** Where the meter stops for time away begun at `value`: where it is, with a chapter waiting there already — a sleep or a reload takes it no further — or the next step. */
+export const awayStopFrom = (value: number): number => (chapterReader?.(value) ? value : awayHoldFrom(value));
+
 /** Where each stage begins. */
 export const STAGES: readonly { stage: Stage; from: number; name: string }[] = [
   { stage: "tool", from: 0, name: "Tool" },

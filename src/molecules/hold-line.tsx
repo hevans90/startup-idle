@@ -6,6 +6,8 @@
  *    Right-click a cell for a firewall, whatever is picked.
  *  - WHAT IS PICKED: a SENTRY, a FIREWALL or a PURGE — the panel's buttons, or
  *    the keys 1, 2 and 3. The arrows move a cell's mark; Enter places.
+ *  - THE CLOCK starts with the first thing placed. P or Escape puts the fight
+ *    aside, the game with it, the board covered.
  *  - A lane MARKED, at its far end, is about to have something come down it.
  *  - THE PANEL: the seal's rule; the hits the line can still take; the charge
  *    you have; what can be placed, and for how much.
@@ -29,7 +31,8 @@ import {
 import { NATURES } from "../game/natures";
 import { STAGES } from "../home/breach-art";
 import { sealOf } from "../home/seals";
-import { isPaused } from "../state/pause.store";
+import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { isPaused, usePauseStore } from "../state/pause.store";
 import { Button } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
@@ -50,11 +53,19 @@ type Phase = "play" | "won" | "lost" | "sold";
 type Geo = { c: number; w: number; h: number };
 type Cell = { lane: number; col: number };
 
-const TOOLS: { kind: UnitKind; name: string; key: string; help: string }[] = [
-  { kind: "sentry", name: "Sentry", key: "1", help: "Fires down its lane at whatever is in front of it." },
-  { kind: "wall", name: "Firewall", key: "2", help: "Blocks its lane until it is chewed through. Free, and few." },
-  { kind: "purge", name: "Purge", key: "3", help: "Clears its whole lane, once." },
+const TOOLS: { kind: UnitKind; name: string; key: string; does: string; help: string }[] = [
+  { kind: "sentry", name: "Sentry", key: "1", does: "Fires down its lane", help: "Fires down its lane at whatever is in front of it." },
+  { kind: "wall", name: "Firewall", key: "2", does: "Blocks its lane", help: "Blocks its lane until it is chewed through. Free, and few." },
+  { kind: "purge", name: "Purge", key: "3", does: "Clears its lane, once", help: "Clears its whole lane, once." },
 ];
+/** WHAT COMES, as the board draws each, and what sets it apart. @see drawBoard */
+const COMES: { name: string; is: string; glyph: ReactNode }[] = [
+  { name: "Packet", is: "", glyph: <rect x="5" y="3" width="8" height="8" /> },
+  { name: "Runner", is: "fast", glyph: <polygon points="3,7 14,2 14,12" /> },
+  { name: "Worm", is: "heavy · marked in white", glyph: <rect x="1" y="3" width="16" height="8" rx="3" stroke="#fff" /> },
+];
+/** Who holds the pause while the fight is put aside. @see usePauseStore */
+const HOLDS = "fight";
 
 /** A colour as CSS has it, as the number Pixi wants. */
 function colourOf(css: string, from: Element): number {
@@ -150,8 +161,10 @@ function drawBoard(g: Graphics, s: Line, f: Fight, geo: Geo, its: number, pick: 
   }
 }
 
-export function HoldLine({ onDone, fight = null, reseal = false }: {
+export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false }: {
   onDone: (ok: boolean) => void;
+  /** A shutdown left in the middle once too often: lost, and what it sold shown at once. @see fightLeft */
+  forfeit?: boolean;
   /** A SEAL FOUGHT FOR, not a shutdown: its rule on the lanes, and lost, the seal is broken — the company is not sold. @see fightOf */
   fight?: Fight | null;
   /** THE LAST, FOUGHT FOR THE OTHER WAY: all ten are open, and held, it is shut again. @see resealOpen */
@@ -162,10 +175,12 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
   const seal = fight?.seal ? sealOf(fight.seal) : null;
   // (A seal is fought with what is behind it; a shutdown with the company's own AI.)
   const ITS = seal ? IT_RED : AI;
+  // LEFT ONCE ALREADY, the page loaded again in the middle of it: the next time it is lost. @see fightLeft
+  const again = useAscensionUiStore((s) => s.again);
   const [first] = useState<Line>(() => startLine(F));
   const game = useRef<Line>(first);
   const [, redraw] = useState(0);
-  const [phase, setPhase] = useState<Phase>("play");
+  const [phase, setPhase] = useState<Phase>(forfeit ? "sold" : "play");
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [pick, setPick] = useState<UnitKind>("sentry");
@@ -174,16 +189,27 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
   // THE CELL POINTED AT, by the pointer or the arrows.
   const at = useRef<Cell | null>(null);
   // WHAT IT SOLD, read the moment it was lost, before anything is reset. @see fireSaleNow
-  const [sale, setSale] = useState<FireSale | null>(null);
+  const [sale, setSale] = useState<FireSale | null>(() => (forfeit ? fireSaleNow() : null));
   const done = useRef(onDone);
   done.current = onDone;
   const host = useRef<HTMLDivElement>(null);
   const geo = useRef<Geo>({ c: CELL.most, w: 0, h: 0 });
 
+  // THE CLOCK WAITS for the first thing placed: the board can be read for as long as it takes, and the grace is after it.
+  const begun = useRef(false);
+  // PUT ASIDE: the whole game paused, and the board covered, so a pause is no time to plan in. @see usePauseStore
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!paused) return;
+    usePauseStore.getState().hold(HOLDS);
+    return () => usePauseStore.getState().release(HOLDS);
+  }, [paused]);
+
   const put = useCallback((kind: UnitKind, lane: number, col: number): boolean => {
     // (Paused for a tip, nothing is placed: its clock stands still, and so does yours.)
     if (phaseRef.current !== "play" || isPaused()) return false;
     const ok = place(game.current, F, kind, lane, col);
+    if (ok) begun.current = true;
     sfx(ok ? (kind === "purge" ? "surge" : "confirm") : "deny");
     redraw((n) => n + 1);
     return ok;
@@ -221,7 +247,7 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
       const now = performance.now(), s = game.current;
       // (Paused for a tip: its clock stands still too.) @see usePauseStore
       // (Its end is told once: the phase is a render behind the game.)
-      if (phaseRef.current === "play" && !isPaused() && !s.over) {
+      if (phaseRef.current === "play" && begun.current && !isPaused() && !s.over) {
         const hits = s.hits;
         stepLine(s, F, Math.min(0.1, (now - last) / 1000));
         if (s.hits > hits) sfx("crumble");
@@ -261,9 +287,17 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
     return col >= 0 && col < COLS && lane >= 0 && lane < F.lanes ? { lane, col } : null;
   };
 
-  // THE KEYS: 1, 2, 3 pick; the arrows move the cell pointed at; Enter or Space places.
+  // THE KEYS: 1, 2, 3 pick; the arrows move the cell pointed at; Enter or Space places; P or Escape puts it aside, and takes it up.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      const aside = (e.key === "Escape" || e.key.toLowerCase() === "p") && !e.ctrlKey && !e.metaKey && !e.altKey;
+      // (Not while something else holds the pause — a tip over it, whose Escape is its own.)
+      if (aside && phaseRef.current === "play" && !usePauseStore.getState().holds.some((h) => h !== HOLDS)) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (!e.repeat) setPaused((on) => !on);
+        return;
+      }
       // THE KEYS ARE THE FIGHT'S, while it is up: none reaches the map or the build bar under it. (Tab, the function
       // keys and the browser's own chords go on; Escape is the dialog's.)
       if (e.key === "Tab" || e.key === "Escape" || /^F\d+$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -316,17 +350,29 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
       <div aria-hidden className="absolute inset-0 opacity-50"
         style={{ background: "repeating-linear-gradient(0deg, rgba(0,0,0,0.4) 0px, rgba(0,0,0,0.4) 1px, transparent 1px, transparent 3px)" }} />
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 overflow-y-auto px-4 py-4">
+      {/* (Centred by its margins, which never go under nought: taller than the screen, it is scrolled from its top.) */}
+      <div className="absolute inset-0 flex flex-col overflow-y-auto">
+      <div className="my-auto flex w-full flex-col items-center gap-4 px-4 py-4 max-md:gap-2 max-md:py-2">
         {/* THE CLOCK: what is left to hold for. */}
         <div className="flex w-full max-w-5xl items-end justify-between gap-4">
           <div className="flex flex-col">
             <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>{seal ? `Seal ${String(seal.n).padStart(2, "0")} · ${seal.name}` : "Shutdown"}</span>
             <h1 data-text={heading} className="asc-chroma font-display text-2xl uppercase tracking-[0.1em] md:text-4xl" style={{ color: `color-mix(in oklab, ${ITS} 55%, #fff)` }}>{heading}</h1>
+            {/* WHAT LEAVING COSTS, before it is left. @see fightLeft */}
+            <span data-fight-left className={twMerge("text-[11px]", again ? "text-bad" : "text-fg-muted")}>{again ? "Restarts left 0 · leave the page: lost" : "Restarts left 1 · leave the page: starts over"}</span>
           </div>
           <div className="flex flex-col items-end">
-            <span className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">{s.t < GRACE_S ? "Set your lanes" : "Hold for"}</span>
-            <span className="font-display text-4xl tabular-nums md:text-5xl" style={{ color: urgent ? "#7ee2a8" : "#fff" }}>
-              {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}
+            <span className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">{!begun.current ? "Place one to begin" : s.t < GRACE_S ? "Set your lanes" : "Hold for"}</span>
+            <span className="flex items-center gap-3">
+              <button type="button" data-fight-pause aria-pressed={paused} disabled={phase !== "play"} title={paused ? "Take it up again" : "Pause the fight, and the game"}
+                onClick={(e) => { setPaused((on) => !on); if (e.detail > 0) box.current?.focus({ preventScroll: true }); }}
+                className="flex cursor-pointer items-center gap-2 border border-white/20 px-2 py-1.5 text-xs text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">
+                <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted max-md:hidden">P</kbd>
+                {paused ? "Resume" : "Pause"}
+              </button>
+              <span className="font-display text-4xl tabular-nums md:text-5xl" style={{ color: urgent ? "#7ee2a8" : "#fff" }}>
+                {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}
+              </span>
             </span>
           </div>
         </div>
@@ -334,22 +380,45 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
           <div className="h-full" style={{ width: `${(left / F.seconds) * 100}%`, background: urgent ? "#7ee2a8" : "#fff" }} />
         </div>
 
-        <div className="flex w-full max-w-5xl flex-col items-stretch gap-5 md:flex-row md:items-start">
+        <div className="flex w-full max-w-5xl flex-col items-stretch gap-2 md:flex-row md:items-start md:gap-5">
           {/* THE BOARD: the line on the left, it on the right. */}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="flex justify-between text-[10px] uppercase tracking-[0.3em]">
               <span className="text-white">The line</span>
               <span style={{ color: ITS }}>{seal ? "It" : "The AI"} »</span>
             </div>
-            <div ref={host} data-board data-lanes={F.lanes} role="application" aria-label="The lanes. Click a cell to place what is picked."
-              className={twMerge("flex w-full justify-start", phase === "play" ? "cursor-crosshair" : "cursor-default")}
-              onPointerMove={(e) => { at.current = cellOf(e); }} onPointerLeave={() => { at.current = null; }}
-              onClick={(e) => { const c = cellOf(e); if (c) put(pick, c.lane, c.col); }}
-              onContextMenu={(e) => { e.preventDefault(); const c = cellOf(e); if (c) put("wall", c.lane, c.col); }} />
+            <div className="relative">
+              <div ref={host} data-board data-lanes={F.lanes} role="application" aria-label="The lanes. Click a cell to place what is picked."
+                className={twMerge("flex w-full justify-start", phase === "play" ? "cursor-crosshair" : "cursor-default")}
+                onPointerMove={(e) => { at.current = cellOf(e); }} onPointerLeave={() => { at.current = null; }}
+                onClick={(e) => { const c = cellOf(e); if (c) put(pick, c.lane, c.col); }}
+                onContextMenu={(e) => { e.preventDefault(); const c = cellOf(e); if (c) put("wall", c.lane, c.col); }} />
+              {/* PUT ASIDE: nothing of the board is seen till it is taken up. */}
+              {paused && phase === "play" && (
+                <button type="button" onClick={() => { setPaused(false); box.current?.focus({ preventScroll: true }); }}
+                  className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 border border-white/15 bg-[#05010c] text-white">
+                  <span className="font-display text-3xl uppercase tracking-[0.12em]">Paused</span>
+                  <span className="text-xs uppercase tracking-[0.2em] text-fg-muted">Click to go on</span>
+                </button>
+              )}
+            </div>
+            {/* WHAT COMES, by its shape; and the keys that place. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted">
+              {COMES.map((x) => (
+                <span key={x.name} className="flex items-center gap-1.5">
+                  <svg aria-hidden width="18" height="14" viewBox="0 0 18 14" fill={ITS}>{x.glyph}</svg>
+                  <span><b className="font-normal text-white">{x.name}</b>{x.is && ` · ${x.is}`}</span>
+                </span>
+              ))}
+              <span className="ml-auto flex items-center gap-1.5 max-md:hidden">
+                <kbd className="border border-white/30 px-1">← ↑ ↓ →</kbd> cell <kbd className="ml-2 border border-white/30 px-1">Enter</kbd> place
+              </span>
+            </div>
           </div>
 
           {/* WHAT YOU HAVE. */}
-          <div className="flex w-full flex-col gap-4 border border-white/15 bg-black/50 p-4 md:max-w-xs">
+          {/* (On a phone, the tools in a row right under the board, their charge over them; the rest under those.) */}
+          <div className="flex w-full flex-col gap-2 border border-white/15 bg-black/50 p-2 md:max-w-xs md:gap-4 md:p-4">
             {seal && (
               <section data-fight-rule className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: ITS }}>
                 <h2 className="text-[10px] uppercase tracking-[0.3em]" style={{ color: ITS }}>This seal</h2>
@@ -358,21 +427,24 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
               </section>
             )}
             <Pips label="The line" of={F.integrity} left={s.integrity} colour="#fff" title="Hits the line can still take. A packet that reaches the line is a hit." />
-            <section className="flex items-baseline justify-between" title={billed ? "Charge pays for sentries and purges. It is all here; no more comes." : "Charge pays for sentries and purges. It comes in steadily."}>
+            <section className="flex items-baseline justify-between max-md:-order-2" title={billed ? "Charge pays for sentries and purges. It is all here; no more comes." : "Charge pays for sentries and purges. It comes in steadily."}>
               <h2 className="text-[10px] uppercase tracking-[0.3em] text-fg-muted">Charge{billed && " · billed"}</h2>
               <b data-charge className="font-display text-2xl tabular-nums text-white">{Math.floor(s.charge)}</b>
             </section>
-            <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="What a click places">
+            <div className="grid grid-cols-3 gap-1.5 max-md:-order-1 md:grid-cols-1" role="radiogroup" aria-label="What a click places">
               {TOOLS.map((t) => {
                 const picked = pick === t.kind, none = t.kind === "wall" ? s.firewalls <= 0 : s.charge < COST[t.kind];
                 return (
                   <button key={t.kind} type="button" role="radio" aria-checked={picked} data-tool={t.kind} title={t.help}
                     // (Picked with the pointer, the keys go back to the board: Enter and Space place, and do not press this again.)
                     onClick={(e) => { setPick(t.kind); if (e.detail > 0) box.current?.focus({ preventScroll: true }); }}
-                    className={twMerge("flex cursor-pointer items-center gap-2 border px-2 py-1.5 text-left hover:bg-white/10", picked ? "border-white bg-white/10" : "border-white/20", none && "opacity-45")}>
-                    <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted">{t.key}</kbd>
+                    className={twMerge("flex cursor-pointer items-center gap-x-2 border px-2 py-1.5 text-left hover:bg-white/10 max-md:flex-wrap max-md:justify-center", picked ? "border-white bg-white/10" : "border-white/20", none && "opacity-45")}>
+                    <kbd className="w-5 border border-white/30 text-center text-[11px] text-fg-muted max-md:hidden">{t.key}</kbd>
                     {icons[t.kind]}
-                    <span className="flex-1 text-sm text-white">{t.name}</span>
+                    <span className="flex min-w-0 flex-col text-sm text-white max-md:order-1 max-md:w-full max-md:text-center md:flex-1">
+                      <span className="flex items-center gap-2 max-md:justify-center">{t.name}{t.kind === "wall" && <kbd title="A right-click places one, whatever is picked" className="border border-white/30 px-1 text-[10px] text-fg-muted max-md:hidden">RMB</kbd>}</span>
+                      <span className="text-[10px] leading-tight text-fg-muted">{t.does}</span>
+                    </span>
                     <b className="font-display text-sm tabular-nums" style={{ color: t.kind === "wall" ? WALL : "#fff" }}>{t.kind === "wall" ? `×${s.firewalls}` : COST[t.kind]}</b>
                   </button>
                 );
@@ -384,6 +456,7 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
             </section>
           </div>
         </div>
+      </div>
       </div>
 
       {/* THE END: held, or not. */}
@@ -397,7 +470,7 @@ export function HoldLine({ onDone, fight = null, reseal = false }: {
           </h2>
         </div>
       )}
-      {phase === "sold" && sale && <FireSaleScreen sale={sale} onContinue={() => done.current(false)} />}
+      {phase === "sold" && sale && <FireSaleScreen sale={sale} left={forfeit} onContinue={() => done.current(false)} />}
     </div>,
     document.body,
   );
@@ -416,7 +489,7 @@ function Pips({ label, of, left, colour, title }: { label: string; of: number; l
 }
 
 /** IT HAS SOLD THE COMPANY: what went, what it fetched, and what comes next — till you go on. */
-function FireSaleScreen({ sale, onContinue }: { sale: FireSale; onContinue: () => void }) {
+function FireSaleScreen({ sale, left, onContinue }: { sale: FireSale; /** Lost by leaving it twice, not on the lanes. */ left: boolean; onContinue: () => void }) {
   const rows: { label: string; value: string; bad?: boolean }[] = [
     { label: "Valuation built", value: formatCurrency(sale.valuation) },
     { label: "Cash lost", value: formatCurrency(sale.money.floor()), bad: true },
@@ -429,10 +502,10 @@ function FireSaleScreen({ sale, onContinue }: { sale: FireSale; onContinue: () =
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { go.current?.focus({ preventScroll: true }); }, []);
   return (
-    <div role="alertdialog" aria-label="It has sold the company" data-hint="fire-sale" className="asc-rise absolute inset-0 flex items-center justify-center bg-black/95 px-4">
-      <div className="flex w-full max-w-xl flex-col gap-5 border border-white/15 p-6" style={{ background: "color-mix(in oklab, var(--ui-ai-glow) 8%, #05010c)" }}>
+    <div role="alertdialog" aria-label="It has sold the company" data-hint="fire-sale" className="asc-rise absolute inset-0 flex overflow-y-auto bg-black/95 p-4">
+      <div className="m-auto flex w-full max-w-xl flex-col gap-5 border border-white/15 p-6" style={{ background: "color-mix(in oklab, var(--ui-ai-glow) 8%, #05010c)" }}>
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown failed{sale.founder && ` · ${sale.founder}`}</span>
+          <span className="text-[10px] uppercase tracking-[0.3em]" style={{ color: AI }}>Shutdown failed{left && " · left twice"}{sale.founder && ` · ${sale.founder}`}</span>
           <h2 data-text="It has sold the company" className="asc-chroma font-display text-3xl uppercase tracking-[0.08em] text-white md:text-4xl">It has sold the company</h2>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3">

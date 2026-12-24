@@ -344,7 +344,7 @@ export function setTownCaps(c: Partial<typeof townCaps>) { Object.assign(townCap
 const CAR_CRUISE = 1.6;
 const TRUCK_CRUISE = 1.15;
 const TRUCK_COLOUR = 0xd98c2b;
-const BUS_CRUISE = 1.2;
+export const BUS_CRUISE = 1.2;
 const LIMO_CRUISE = 1.45;
 const LIMO_COLOUR = 0x17181c;
 export { AI_TRUCK_COLOUR, VAN_COLOUR };

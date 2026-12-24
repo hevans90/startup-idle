@@ -16,10 +16,12 @@
  * from six seals, the seed the last company was founded on, offered back.
  * @see spreadOf, lastLand
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { IconBus, IconDice5 } from "@tabler/icons-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { DIRT, GRASS, SAND, WOODS } from "../../state/world.store";
 import { WATER_VIEW } from "../agents/mood-rules";
+import { BUS_CRUISE } from "../agents/town";
 import { HILLY, ruggedness } from "../gen/rugged";
 import { Button, Slider, Tile } from "../../ui/console";
 import { FoundingShell } from "../../molecules/founding-shell";
@@ -35,6 +37,9 @@ import { InfoPop } from "../../ui/InfoPop";
 /** The sizes on offer, in tiles across. @see FOUNDING_SIZES */
 const SIZE_NAMES = ["Small", "Medium", "Large", "Huge"];
 const SIZES: [number, string][] = FOUNDING_SIZES.map((n, k) => [n, SIZE_NAMES[k]]);
+
+/** How long a bus takes from the edge of a map so many tiles across to its middle, on a straight road, seconds. */
+const busSeconds = (size: number) => Math.round(size / 2 / BUS_CRUISE);
 
 /** The few settings worth a plain control, and how to say their values. */
 /**
@@ -172,12 +177,14 @@ function drawPreview(cv: HTMLCanvasElement, g: Grid, px: number, read: Read | nu
 export type MapSetupProps = {
   /** Who is founding, for the heading. */
   founder: string;
+  /** What is held between companies, in the HUD as on the step before. */
+  meta?: ReactNode;
   onBack: () => void;
   /** Found the company on this land. */
   onFound: (choice: { seed: number; params: GenParams }) => void;
 };
 
-export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
+export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupProps) {
   const [seed, setSeed] = useState(randomSeed);
   const [params, setParams] = useState<GenParams>({ ...FOUNDING_GEN });
   // (With what it was made from: a land is only founded on while it is the one asked for. @see shown)
@@ -229,7 +236,7 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
 
   return (
     <FoundingShell step="land" title="Choose your land" subtitle={<>Where will {founder} found the company?</>}
-      back={onBack}
+      back={onBack} meta={meta}
       // The REPORTED seed: the generator rerolls a map with too little
       // to build on, and the one shown is the one to make again.
       next={{ label: "Next: sign a term sheet →", disabled: !shown, onClick: () => map && shown && onFound({ seed: map.report.seed, params }) }}>
@@ -266,15 +273,17 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
         <div className="flex w-full flex-col gap-4 lg:w-80">
           <div className="flex items-center gap-2">
             <Button className="flex-1 py-2 font-bold" onClick={() => setSeed(randomSeed())}>
-              🎲 New land
+              <IconDice5 size={16} aria-hidden /> New land
             </Button>
+            <label className="flex items-center gap-2" title="The same seed and settings always give the same land">
+            <span className="text-[10px] uppercase tracking-widest text-fg-muted">Seed</span>
             <input
               aria-label="Seed"
-              title="The seed: the same seed and settings always give the same land"
               className="w-28 border border-line bg-surface-1 px-2 py-2 text-xs tabular-nums"
               value={seed}
               onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setSeed(Math.floor(Math.abs(n))); }}
             />
+            </label>
           </div>
           {itsSeed != null && (
             <InfoPop className="w-full" title="It has played this one."
@@ -293,9 +302,12 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
             <p className="mb-1 text-[10px] uppercase tracking-widest text-fg-muted">Size</p>
             <div className="grid grid-cols-4 gap-1">
               {SIZES.map(([n, name]) => (
-                <Tile key={n} selected={params.size === n} onClick={() => set("size", n)} className="flex flex-col items-center px-2 py-1.5 text-sm">
+                <Tile key={n} selected={params.size === n} onClick={() => set("size", n)} className="flex flex-col items-center px-2 py-1.5 text-sm"
+                  title={`${n}×${n} tiles. The bus from the edge to the middle: about ${busSeconds(n)} s.`}>
                   {name}
                   <span className="text-[10px] text-fg-muted">{n}×{n}</span>
+                  {/* WHAT A BIGGER ONE COSTS: every load and every hire comes in from its edge. */}
+                  <span className="flex items-center gap-0.5 text-[10px] tabular-nums text-fg-muted"><IconBus size={11} aria-label="Bus to the middle" />{busSeconds(n)} s</span>
                 </Tile>
               ))}
             </div>
@@ -330,10 +342,9 @@ export default function MapSetup({ founder, onBack, onFound }: MapSetupProps) {
                 ))}
               </fieldset>
             ))}
-            <button type="button" className="mt-3 cursor-pointer underline opacity-70"
-              onClick={() => setParams({ ...FOUNDING_GEN, size: params.size })}>
-              Back to the usual settings
-            </button>
+            <Button size="sm" className="mt-3 w-full" onClick={() => setParams({ ...FOUNDING_GEN, size: params.size })}>
+              Usual settings
+            </Button>
           </details>
 
         </div>

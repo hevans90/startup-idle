@@ -31,7 +31,8 @@ export const POACHING: EventDef = {
     { id: "counter", label: "Counter-poach", note: (v) => `${people(v.poach?.n ?? 0, "10x_dev")} of theirs in their place · valuation ×${COUNTER_VALUE} until the next diligence` },
   ],
   default: "match",
-  orElse: ["counter"],
+  // (Never the counter-poach unasked: a few hires can be hired again, and the valuation is the whole company's.)
+  orElse: ["let-go"],
   ai: () => "match",
   outcome: (e, v) => {
     const p = v.poach;

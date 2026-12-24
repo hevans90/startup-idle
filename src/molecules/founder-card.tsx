@@ -48,13 +48,18 @@ const Kicker = ({ children, className }: { children: ReactNode; className?: stri
   <div className={twMerge("font-display text-[10px] uppercase tracking-[0.25em] text-fg-faint", className)}>{children}</div>
 );
 
-/** A FOUNDER IN THE ROSTER: lit when chosen, its corners under the pointer; locked, dimmed, with what opens them. */
-export function FounderTile({ founder: f, index, exits, unlocked, selected, onSelect, broken = 0, note = "", seal }: {
+/**
+ * A FOUNDER IN THE ROSTER: lit when chosen, its corners under the pointer; locked, dimmed, with what opens them and
+ * how far that is — and still to be looked at, all but It: what they bring is the reason to open them.
+ */
+export function FounderTile({ founder: f, index, exits, progress = [], unlocked, selected, onSelect, broken = 0, note = "", seal }: {
   founder: FounderDef;
   /** Its place in the roster. */
   index: number;
   /** This founder's own exits. */
   exits: number;
+  /** How far a locked one is, a line for each part. @see unlockProgress */
+  progress?: readonly string[];
   unlocked: boolean;
   selected: boolean;
   onSelect: () => void;
@@ -70,9 +75,9 @@ export function FounderTile({ founder: f, index, exits, unlocked, selected, onSe
   useGlitch(tile, { active: ai && !unlocked, strength: 0.6, every: 3 });
   return (
     <li className="ui-fade-in" style={{ animationDelay: `${index * 40}ms`, animationFillMode: "backwards" }}>
-      <button ref={tile} type="button" role="option" aria-selected={selected} disabled={!unlocked} onClick={onSelect}
-        className={twMerge("group block w-full text-left disabled:cursor-not-allowed", unlocked && "cursor-pointer", FOCUS)}>
-        <Frame kind="corners" tone={toneOf(f)} lit={selected} illuminate={unlocked && !selected} assemble={selected ? "always" : false}
+      <button ref={tile} type="button" role="option" aria-selected={selected} disabled={!unlocked && it} onClick={onSelect}
+        className={twMerge("group block w-full cursor-pointer text-left disabled:cursor-not-allowed", FOCUS)}>
+        <Frame kind="corners" tone={toneOf(f)} lit={selected} illuminate={(unlocked || !it) && !selected} assemble={selected ? "always" : false}
           inner="flex items-center gap-3 px-3 py-2.5">
           <span className={twMerge("flex size-9 shrink-0 items-center justify-center border",
             selected ? (ai ? "border-ai bg-ai-soft text-ai" : it ? "border-bad text-bad" : "border-console bg-console-soft text-console") : "border-line-quiet text-fg-muted",
@@ -84,11 +89,9 @@ export function FounderTile({ founder: f, index, exits, unlocked, selected, onSe
               !unlocked ? "text-fg-faint" : selected ? (ai ? "text-ai" : it ? "text-bad" : "text-console") : "text-fg")}>
               {it && !unlocked ? <EntityGlitch as="span" {...entityGlitch(broken, STAGES)} style={{ color: IT_RED }}><span role="img" aria-label="Sealed">██</span></EntityGlitch> : f.name}
             </span>
-            {!it && (!unlocked || exits > 0) && (
-              <span className="truncate text-[11px] tabular-nums text-fg-faint">
-                {unlocked ? `${exits} exit${exits === 1 ? "" : "s"}` : f.unlockCondition?.label}
-              </span>
-            )}
+            {!it && (!unlocked || exits > 0) && (unlocked ? [`${exits} exit${exits === 1 ? "" : "s"}`] : progress.length ? progress : [f.unlockCondition?.label]).map((line) => (
+              <span key={line} className="truncate text-[11px] tabular-nums text-fg-faint">{line}</span>
+            ))}
             <ItLine text={note} size={14} className="truncate" />
           </span>
           {seal != null && (
@@ -130,7 +133,7 @@ function Emblem({ founder: f, broken }: { founder: FounderDef; broken: number })
   );
 }
 
-/** THE FOUNDER CHOSEN, at the centre: the emblem, the name deciphering in, who they are, and their seed. */
+/** THE FOUNDER CHOSEN, at the centre: the emblem, the name deciphering in, who they are, and the exits they have made. */
 export function FounderHero({ founder: f, exits, broken = 0 }: { founder: FounderDef; exits: number; broken?: number }) {
   const aside = f.id === "model" ? modelAside(broken) : null;
   return (
@@ -142,10 +145,6 @@ export function FounderHero({ founder: f, exits, broken = 0 }: { founder: Founde
         {aside && <ItLine text={aside.tagline} size={17} typed delay={1.2} />}
       </div>
       <div className="flex items-stretch gap-3">
-        <Frame kind="octagon" tone="money" assemble="always" inner="flex flex-col items-center px-6 py-2">
-          <Kicker>Seed</Kicker>
-          <span className="font-display text-xl tabular-nums text-money">${f.startingCash}</span>
-        </Frame>
         {exits > 0 && (
           <Frame kind="octagon" tone="warn" assemble="always" inner="flex flex-col items-center px-6 py-2">
             <Kicker>Exits</Kicker>
@@ -185,6 +184,11 @@ export function FounderProfile({ founder: f, exits, broken = 0, seal }: { founde
       <section>
         <Kicker className="text-ai">Per exit · {f.scalingModifier.label}</Kicker>
         <p className="mt-1 text-sm text-ai">{f.scalingModifier.perExitDescription}</p>
+      </section>
+      {/* (Their own money, small beside any sponsor's cheque, and so not the headline. @see game/sponsors) */}
+      <section className="flex items-baseline justify-between gap-4">
+        <Kicker>Cash</Kicker>
+        <span className="font-display text-sm tabular-nums text-money">${f.startingCash}</span>
       </section>
       {seal != null && (
         <section>

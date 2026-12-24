@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COUNTERSIGNS_FROM, handOff } from "../game/founding-hold";
 import { IT_SPONSOR, itOffers, sponsorOf, stakeOffered, type Sponsor } from "../game/sponsors";
 import { forgetRerolls, noteReroll, rerollsPaid, termSheet, termSheetsFor } from "../game/term-sheets";
+import { exitsMade, useExitsStore } from "../state/exits.store";
 import { usePrestigeStore } from "../state/prestige.store";
 import { Button, Label, Text, Tile } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
@@ -21,6 +22,7 @@ import { EVENT_DEFS } from "../world/events/defs";
 import { FoundingShell } from "./founding-shell";
 import { HandOff, ItLine, useSeals } from "./founding-its";
 import { IT_RED, TYPED } from "./it-eye";
+import { RuleWords } from "./rule-words";
 import { formatCurrency } from "../utils/money-utils";
 
 type Props = {
@@ -28,6 +30,8 @@ type Props = {
   seed: number;
   /** Who is founding, for the document. */
   founder: string;
+  /** What is held between companies, in the HUD as on the step before. */
+  meta?: ReactNode;
   onBack: () => void;
   onSign: (sponsor: string) => void;
 };
@@ -38,10 +42,32 @@ const SIGN_MS = 2200;
 const pct = (k: number) => `${Math.round(k * 100)}%`;
 const goalOf = (id: string) => termSheet(id)?.goal ?? "";
 
-export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
+/** WHAT TELLS ONE DEAL FROM ANOTHER, at a tile's foot: the goal, then the cheque in, the stake out, and what the goal pays. */
+function Figures({ sponsor: s, stake, stakeLabel = "Stake" }: { sponsor: Sponsor; stake: ReactNode; stakeLabel?: string }) {
+  const figures: [string, ReactNode][] = [
+    ["Cheque", <span className="text-money">{formatCurrency(s.cash)}</span>],
+    [stakeLabel, stake],
+    ["If met", <span className="text-good">+{pct(s.kicker)} Equity</span>],
+  ];
+  return (
+    <span className="mt-auto flex flex-col gap-1.5 pt-1.5">
+      <span className="text-xs text-fg"><span className="text-fg-muted">Goal:</span> {goalOf(s.id)}</span>
+      <span className="flex items-end justify-between gap-2 border-t border-line-quiet pt-1.5">
+        {figures.map(([label, value]) => (
+          <span key={label} className="flex flex-col whitespace-nowrap">
+            <span className="text-[10px] uppercase tracking-widest text-fg-muted">{label}</span>
+            <span className="font-display text-xs tabular-nums">{value}</span>
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+export function TermSheetSelect({ seed, founder, meta, onBack, onSign }: Props) {
   // FOUR SPONSORS, five with Founder Worship; a different draw for each reroll, paid for with an Exit. @see PrestigeModifiers.termSheets
   const offered = usePrestigeStore((p) => p.modifiers.termSheets);
-  const exits = usePrestigeStore((p) => p.exits);
+  const exits = usePrestigeStore((p) => p.exits), sold = useExitsStore((s) => s.exits);
   const [rerolls, setRerolls] = useState(() => rerollsPaid(seed));
   const sheets = useMemo(() => termSheetsFor(seed, offered, rerolls), [seed, offered, rerolls]);
   const [picked, setPicked] = useState(sheets[0].id);
@@ -72,6 +98,7 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
   return (
     <FoundingShell step="terms" title="Choose a sponsor"
       subtitle="Each one changes how the run plays."
+      meta={meta}
       back={signing ? undefined : onBack}
       next={{ label: signing ? "Signing…" : `Sign with ${sponsor.name}`, disabled: signing, onClick: sign }}>
       {leaving && <HandOff broken={broken} onDone={gone} />}
@@ -79,10 +106,12 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
         {/* THE SPONSORS, a tile each: who, their way to play, and what meeting their goal pays. */}
         <div className="flex items-center justify-between gap-3">
           <Label>{sheets.length} sponsors on this land{its ? " · and It" : ""}</Label>
-          <Button size="sm" disabled={signing || exits < 1} onClick={reroll}
-            title={exits < 1 ? "No Exits to spend: sell a company to earn one" : "Spend an Exit for other sponsors"}>
-            Reroll sponsors · 1 Exit <span className="text-fg-muted">({exits})</span>
-          </Button>
+          {/* (Nothing to spend and never was: no button for a thing not met yet.) */}
+          {exitsMade(exits, sold) > 0 && (
+            <Button size="sm" disabled={signing || exits < 1} onClick={reroll} title="Other sponsors, for one of your Exits">
+              Other sponsors <span className="text-fg-muted">{exits < 1 ? "needs 1 Exit" : `1 of ${exits} Exit${exits === 1 ? "" : "s"}`}</span>
+            </Button>
+          )}
         </div>
         <div role="radiogroup" aria-label="Sponsors" className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
           {sheets.map((t) => {
@@ -93,10 +122,7 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
                 <span className="font-display text-sm uppercase tracking-widest">{s.name}</span>
                 <span className="text-xs text-good">▲ {s.rule.up}</span>
                 <span className="text-xs text-bad">▼ {s.rule.down}</span>
-                <span className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs text-fg-muted">
-                  <span>{s.event ? EVENT_DEFS[s.event].warning.title : "No event"}</span>
-                  <span className="font-display tabular-nums text-good">+{pct(s.kicker)}</span>
-                </span>
+                <Figures sponsor={s} stake={<span className="text-warn">{pct(stakeOffered(s))}</span>} />
               </Tile>
             );
           })}
@@ -106,10 +132,7 @@ export function TermSheetSelect({ seed, founder, onBack, onSign }: Props) {
               <span style={{ fontFamily: TYPED, fontSize: 20, lineHeight: 1, color: IT_RED, letterSpacing: "0.12em" }}>IT</span>
               <span className="text-xs text-good">▲ {its.rule.up}</span>
               <span className="text-xs text-bad">▼ {its.rule.down}</span>
-              <span className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs text-fg-muted">
-                <span>Paid in agents</span>
-                <span className="font-display tabular-nums text-good">+{pct(its.kicker)}</span>
-              </span>
+              <Figures sponsor={its} stakeLabel="Agents" stake={<span className="text-bad">{pct(its.agents ?? 0)}</span>} />
             </Tile>
           )}
         </div>
@@ -139,8 +162,9 @@ function TermDocument({ sponsor: s, founder, seed, signing, broken }: { sponsor:
     {
       title: "House rule",
       body: <>
-        <Text key={`${s.id}:up`} mode="sequence" as="p" text={`▲ ${s.rule.up}`} className="text-good" />
-        <Text key={`${s.id}:down`} mode="sequence" as="p" text={`▼ ${s.rule.down}`} className="text-bad" />
+        {/* (Its words explained where they are not yet met. @see RuleWords) */}
+        <p className="text-good">▲ <RuleWords text={s.rule.up} /></p>
+        <p className="text-bad">▼ <RuleWords text={s.rule.down} /></p>
       </>,
     },
     {

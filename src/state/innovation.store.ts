@@ -65,7 +65,7 @@ export const managerCostGrowth = new Decimal(1.5);
  * WHAT INNOVATION HELD MULTIPLIES everything by: 1 + log₁₀(held + 1), the log
  * term steepened by the founder "Hacker". @see getMultiplier
  */
-const boostOf = (held: Decimal): number =>
+export const boostOf = (held: Decimal): number =>
   1 + useFounderStore.getState().innovationLogMult * Decimal.log10(Decimal.max(held, 0).add(1));
 
 /**
@@ -523,6 +523,8 @@ export const useInnovationStore = create<InnovationState>()(
         return {
           ...current,
           ...p,
+          // (An old save's ×10 or ×100, no longer offered, is ×1.)
+          assignment: p.assignment === "max" ? "max" : 1,
           innovation,
           unlocks,
           managers,

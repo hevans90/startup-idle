@@ -107,19 +107,21 @@ export const START_PAGES: Page[] = [
     hints: ["map"],
     see: ["tool-inspect", "views", "comms", "landmarks", "wiki"],
     body: (): Block[] => [
-      { p: "A building needs flat ground and a road beside it; a [[flood-walls|flood wall]] needs no road." },
+      { p: "A building needs a road beside it, and levels its own ground; a [[flood-walls|flood wall]] needs no road." },
       { h: "Getting about" },
       { table: { head: ["Do", "How"], rows: [
-        ["Pan", "Drag with the mouse (the middle button while building), or hold the **arrow keys**."],
-        ["Zoom", "Mouse wheel, or pinch."],
+        ["Pan", "Drag with the mouse (the **right** or middle button with a tool in hand, two fingers on a touch screen), or hold the **arrow keys**."],
+        ["Zoom", "Mouse wheel, pinch, or **+** and **−**. **Home** shows the whole town."],
+        ["Put a tool down", "**Right-click** the map, or press **Esc**. Halfway through a drag, either calls it off."],
         ["Open a building", "Click it with [[tool-inspect|Look]]."],
         ["Look it up", "**F1** over it, or **Alt-click** (Option-click)."],
       ] } },
       { h: "The dock" },
       { p: "The bar along the bottom: a figure for each kind of employee (staff against beds, the deskless, arrivals; hover for details), then the tools and the views." },
       { table: { head: ["Key", "Does"], rows: [
-        ["**1**…**8**", "Picks a tool, as numbered in the dock."],
-        ["**Esc**", "Shuts the build picker; press again to go back to Look."],
+        ["**1** to **8**", "Picks a tool, by the number in the dock: always the same one, though some open later."],
+        ["**Esc**", "Puts one thing away at a time: the drag, the build picker, the tool, the open card, then the landmarks."],
+        ["**Ctrl+Z**", "Undoes what you last built or demolished, while the dock shows Undo."],
         ["**F1**", "Opens the wiki on whatever is under the pointer."],
       ] } },
       { list: [
@@ -143,7 +145,7 @@ export const START_PAGES: Page[] = [
     hints: ["wiki"],
     see: ["start", "map", "tutorial"],
     body: (): Block[] => [
-      { p: "Every figure here is the one the game is using now. The game pauses while the wiki is open." },
+      { p: "Every figure here is the one the game is using now. The game pauses while you read; left for ten minutes, or its tab hidden, it goes on earning." },
       { h: "Opening it" },
       { table: { head: ["Do", "Opens"], rows: [
         ["**F1**", "The page for whatever is under the pointer, or the contents."],

@@ -6,6 +6,7 @@ import { AGENTS_A_RACK, agentsARack } from "../../game/agents";
 import { ENGINE_RACK } from "../../game/natures";
 import { useGenerationStore } from "../../state/generation.store";
 import { LAB_SHARE } from "../projects/labs";
+import { NEEDS } from "../agents/needs";
 
 const ctx = (over: Partial<InfoContext> = {}): InfoContext => ({
   perHead: { intern: 2 }, arriving: new Map(), alongside: new Map(), queued: new Map(), stalled: new Set(), earning: new Map(), residents: new Map(), commutes: new Map(), coverage: new Map(), moods: new Map(),
@@ -19,7 +20,20 @@ describe("a building's label", () => {
     const info = infoFor(at("kit:intern.t1", { residents: 3 }), ctx({ arriving: new Map([[7, 2]]), moods }))!;
     expect(info.title).toBe("Intern house II");
     // III at 10, and with no park its crowding counts against it: 4 − 6.
-    expect(info.lines.map((l) => l.text)).toEqual(["3/5 interns living here", "Earns $6/s", "Grows with food or nightlife near", "Morale +4 · content", "2 on the way"]);
+    expect(info.lines.map((l) => l.text)).toEqual(["3/5 interns living here", "Earns $6/s", "Grows with food or nightlife near", "Desirability +4 · content", "café +4", "2 on the way"]);
+  });
+
+  test("a house that lacks something says what the town is waiting for", () => {
+    const said = (asked: InfoContext["asked"]) => infoFor(at("kit:intern.t1", { residents: 3 }), ctx({ asked, moods: new Map([[7, { total: 4, parts: [] }]]) }))!.lines.map((l) => l.text);
+    expect(said(() => ({ want: new Map([["food", 4]]) }))).toContain("Town opens one at 6 wanting · 4 now");
+    expect(said(() => ({ want: new Map([["food", 9]]) }))).toContain("Town opens one soon");
+    expect(said(() => ({ want: new Map([["food", 9]]), full: "food" }))).toContain("No free lot near for food");
+  });
+
+  test("a damaged building says how long in hours and minutes, and how many the crew sees to first", () => {
+    const said = infoFor(at("kit:intern.t1", { residents: 3 }), ctx({ repairedIn: () => 3600, queueAhead: () => 19, damagedAs: () => "Flood damaged" }))!.lines.map((l) => l.text);
+    expect(said.find((l) => l.startsWith("Flood damaged · 19 before it · repaired in "))).toBeDefined();
+    expect(said.some((l) => l.includes("3600"))).toBe(false);
   });
 
   test("an empty lot is a lot, and says how many beds are free", () => {
@@ -77,7 +91,18 @@ describe("mood on the labels", () => {
   test("a house says how happy it is, and what weighs on it most", () => {
     const moods = new Map([[7, { total: -12, parts: [{ why: "café", points: 4 }, { why: "long commute", points: -12 }, { why: "unmet needs", points: -4 }] }]]);
     const info = infoFor(at("kit:intern.t1", { residents: 3 }), ctx({ moods }))!;
-    expect(info.lines.map((l) => l.text)).toContain("Morale -12 · unhappy: long commute");
+    const said = info.lines.map((l) => l.text);
+    expect(said).toContain("Desirability −12 · unhappy");
+    expect(said).toContain("long commute −12 · café +4 · unmet needs −4");
+  });
+
+  test("a happy house still says what weighs on it, and one with a bed free that it grows when full", () => {
+    const parts = [{ why: "café", points: 14 }, { why: "floods here", points: -8 }, { why: "park near", points: 20 }];
+    const said = infoFor(at("kit:intern.t1", { residents: 3 }), ctx({
+      moods: new Map([[7, { total: 26, parts }]]), coverage: new Map([[7, new Set(NEEDS.intern)]]),
+    }))!.lines.map((l) => l.text);
+    expect(said).toContain("park near +20 · café +14 · floods here −8");
+    expect(said).toContain("Grows when full");
   });
 
 });

@@ -33,7 +33,8 @@ import { StillTaker } from "./play/map-still";
 import { bedsReading, foundPlayedProjects, held, projectReader, termReading, townMoodReading } from "./play-wiring";
 import { WorldViewport } from "./world-viewport";
 import { usePrestigeStore } from "../state/prestige.store";
-import { markWorldGone, markWorldReady } from "../game/world-ready";
+import { markWorldGone, markWorldReady, setAwayBuilder } from "../game/world-ready";
+import { awayWorks } from "./projects/away";
 
 export { rendererAsked } from "./render/use-gpu";
 
@@ -193,8 +194,10 @@ export function useFoundWorld(slot: SaveSlot, play: boolean): void {
   // credited under the town's rules. Last, so it runs after them. @see whenWorldReady
   useEffect(() => {
     if (!play) return;
+    // (And the works on it, which that time builds with what it earns. @see awayWorks)
+    const unbuild = setAwayBuilder(awayWorks);
     markWorldReady();
-    return markWorldGone;
+    return () => { unbuild(); markWorldGone(); };
   }, [play]);
 }
 

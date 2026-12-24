@@ -29,6 +29,8 @@ export const OFFER: EventDef = {
     { id: "hold", label: "Hold out", note: () => "the premium goes with them" },
   ],
   default: "hold",
+  // (On the table till it lapses: nothing is declined for the player while it can still be taken.)
+  open: true,
   // An offer made has heard it. @see offerPremium
   // A sale ends the company, and this with it; still here, it lapsed.
   outcome: (e) => ({

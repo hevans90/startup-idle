@@ -6,7 +6,7 @@
  */
 import { getExports, getNetwork, useWorldStore } from "../../state/world.store";
 import { placesOf } from "../agents/roads";
-import { perMinute } from "../boats/exports";
+import { harbourNow, perMinute } from "../boats/exports";
 import { idx, type Grid } from "../grid";
 import { streetEarnings, streetsOf, type StreetEarning, type Streets } from "../roads/streets";
 import { structureDef } from "../structures/def";
@@ -34,7 +34,7 @@ export function liveStreetEarnings(): StreetEarning[] {
   if (!live) return [];
   const earning = new Map<number, number>();
   for (const p of payday(1000)) earning.set(p.structure, p.amount);
-  const ex = getExports(), now = performance.now();
+  const ex = getExports(), now = harbourNow();
   for (const id of ex.recent.keys()) earning.set(id, (earning.get(id) ?? 0) + perMinute(ex, id, now) / 60);
   return streetEarnings(live.g, live.streets, live.doors, earning);
 }

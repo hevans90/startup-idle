@@ -7,7 +7,7 @@
  * - A café holds three units and uses one a season (15 minutes of play). While it has any it serves oat flat
  *   whites: the desks it reaches work harder, and it reaches further. @see deskPerks
  *
- * Live state of the session, not saved: a reload starts every silo and café empty.
+ * Saved with the map: the silos and the cafés' stock, a van's unit as in its silo. @see dairySaved
  */
 import { OAT_VAN_COLOUR } from "../agents/cars/fleet";
 import type { Network } from "../roads/network";
@@ -51,6 +51,35 @@ export function dairyOn(g: Grid): void {
   if (dairyGrid === g) return;
   dairyGrid = g;
   dairy.silo.clear(); dairy.stock.clear(); dairy.from.clear(); dairy.vans.clear(); dairy.wait = 0;
+  // (What its file had, if it came from one. @see stashDairy)
+  const was = stashed.get(g);
+  if (!was) return;
+  stashed.delete(g);
+  const there = (id: unknown): id is number => Number.isInteger(id) && g.structures.has(id as number);
+  const n = (v: unknown, most: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(most, v)) : 0);
+  for (const [id, v] of was.silo ?? []) if (there(id) && n(v, SILO_CAP) > 0) dairy.silo.set(id, n(v, SILO_CAP));
+  for (const [id, v, from] of was.stock ?? []) {
+    if (!there(id) || !(n(v, CAFE_HOLDS) > 0)) continue;
+    dairy.stock.set(id, n(v, CAFE_HOLDS));
+    const farms = (Array.isArray(from) ? from : []).filter(there);
+    if (farms.length) dairy.from.set(id, new Set(farms));
+  }
+}
+/** The dairy as a map's file keeps it: each silo, and each café's stock with the farms it is from. @see WorldFile.dairy */
+export type SavedDairy = { silo: [number, number][]; stock: [number, number, number[]][] };
+const stashed = new WeakMap<Grid, SavedDairy>();
+/** What a file had, kept for when its map is played on. @see dairyOn */
+export const stashDairy = (g: Grid, d: SavedDairy) => { if (Array.isArray(d.silo) && Array.isArray(d.stock)) stashed.set(g, d); };
+/** The dairy of a map to save, each van's unit back in its farm's silo: the vans are not saved. Null with nothing in it. */
+export function dairySaved(g: Grid): SavedDairy | null {
+  if (dairyGrid !== g) return stashed.get(g) ?? null;
+  const r = (v: number) => Math.round(v * 1000) / 1000, silo = new Map(dairy.silo);
+  for (const v of dairy.vans.values()) silo.set(v.farm, Math.min(SILO_CAP, (silo.get(v.farm) ?? 0) + 1));
+  const out: SavedDairy = {
+    silo: [...silo].filter(([, v]) => v > 0).map(([id, v]) => [id, r(v)]),
+    stock: [...dairy.stock].map(([id, v]) => [id, r(v), [...(dairy.from.get(id) ?? [])]]),
+  };
+  return out.silo.length || out.stock.length ? out : null;
 }
 
 /** A harvest's units into a farm's silo, up to its cap. Returns what went in. */

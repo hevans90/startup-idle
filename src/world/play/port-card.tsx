@@ -2,8 +2,7 @@
  * World v2 — A SEAPORT, LOOKED AT: its berths, and what each is fitted for.
  * One row a berth; the fitting is chosen there. @see FITTINGS, Anchored
  */
-import { useEffect, useState } from "react";
-
+import { closeLooked } from "./hand";
 import { dataCentreBuilt } from "../../game/agents";
 import { useTicking } from "../../hooks/use-ticking";
 import { getTraffic, sewersOpen, useWorldStore } from "../../state/world.store";
@@ -25,9 +24,7 @@ export function PortCard() {
   useWorldStore((s) => s.revision);
   const setFit = useWorldStore((s) => s.setBerthFit);
   const driving = useAiDriving();
-  const [shut, setShut] = useState<number | null>(null);
-  useEffect(() => { setShut(null); }, [looked?.n]);
-  if (!playing || !looked || shut === looked.n || tool !== "inspect") return null;
+  if (!playing || !looked || tool !== "inspect") return null;
   const s = structureOf(useWorldStore.getState().grid, looked.x, looked.y);
   const def = s && !s.build ? structureDef(s.def) : null;
   if (!s || !def?.port) return null;
@@ -37,7 +34,7 @@ export function PortCard() {
   const fill = yardFill(getTraffic().yards, s.id, berths);
   const offered = FITTINGS.filter((f) => fitsTier(f, def.port!.berths) && (f.needs !== "datacentre" || dataCentreBuilt()) && (f.needs !== "sewers" || sewersOpen()));
   return (
-    <Card onClose={() => setShut(looked.n)} className="w-72" wiki="seaports" title={<span className="capitalize">{def.name}</span>}>
+    <Card onClose={closeLooked} className="w-72" wiki="seaports" title={<span className="capitalize">{def.name}</span>}>
       {Array.from({ length: def.port.berths }, (_, k) => {
         const fit = fitOf(s, k);
         // A trade's meter; or, for a slop loader, how full its tank stands.

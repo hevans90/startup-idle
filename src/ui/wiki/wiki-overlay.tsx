@@ -14,9 +14,9 @@ import { MARKUP, SECTIONS, linkWords, type Block, type Line, type Page } from ".
 import { childrenOf, pageById, pagesIn, parentOf, search } from "../../wiki/registry";
 import { picturesOf, type Pic } from "../../wiki/images";
 import { FOUNDERS } from "../../game/founders.catalog";
-import { usePauseStore } from "../../state/pause.store";
+import { pauseToRead } from "../../state/presence";
 import { useWikiStore } from "../../state/wiki.store";
-import { FOCUS, Kbd } from "../console";
+import { FOCUS, Kbd, useFocusKept } from "../console";
 import { KindWords } from "../tutorial/kind-words";
 
 /** A line's words: its links, its bold and italic, and the kinds in their colours. */
@@ -231,12 +231,14 @@ function WikiScreen({ at }: { at: string }) {
   const found = useMemo(() => search(q, 12), [q]);
   const box = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
   const page = pageById(at);
+  // The keyboard is its own while it is read: no Tab or Enter goes to the game behind. @see useFocusKept
+  useFocusKept(screen);
 
   // THE GAME STANDS STILL while it is read.
   useEffect(() => {
-    usePauseStore.getState().hold("wiki");
-    return () => usePauseStore.getState().release("wiki");
+    return pauseToRead("wiki");
   }, []);
   // A new page from the top.
   useEffect(() => { body.current?.scrollTo(0, 0); }, [at]);
@@ -259,10 +261,14 @@ function WikiScreen({ at }: { at: string }) {
   const choose = (p: Page) => { go(p.id); setQ(""); box.current?.blur(); };
 
   return createPortal(
-    <div data-wiki-screen role="dialog" aria-modal="true" aria-label="Wiki" className="dark fixed inset-0 z-[100] flex flex-col bg-surface-0 text-fg">
+    <div ref={screen} tabIndex={-1} data-wiki-screen role="dialog" aria-modal="true" aria-label="Wiki" className="dark fixed inset-0 z-[100] flex flex-col bg-surface-0 text-fg outline-none">
       <header className="flex items-center gap-2 border-b border-line-quiet bg-surface-1 px-3 py-2">
-        <IconBook2 size={18} className="shrink-0 text-console" aria-hidden />
-        <span className="font-display text-sm uppercase tracking-widest max-sm:hidden">Wiki</span>
+        {/* TO THE CONTENTS, from any page: on a phone there is no list of them at the side. */}
+        <button type="button" onClick={() => { go(""); setQ(""); }} aria-label="The contents" title="Contents" data-wiki-contents
+          className={twMerge("flex h-8 shrink-0 cursor-pointer items-center gap-2 px-1 hover:text-console", FOCUS)}>
+          <IconBook2 size={18} className="shrink-0 text-console" aria-hidden />
+          <span className="font-display text-sm uppercase tracking-widest max-sm:hidden">Wiki</span>
+        </button>
         <button type="button" onClick={goBack} disabled={!back} aria-label="Back"
           className={twMerge("flex h-8 w-8 cursor-pointer items-center justify-center text-fg-muted hover:text-fg disabled:cursor-default disabled:opacity-30", FOCUS)}><IconArrowLeft size={16} /></button>
         <div className="relative mx-auto w-full max-w-xl">

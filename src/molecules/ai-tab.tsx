@@ -16,6 +16,7 @@ import { assignment, sealsBroken, testingNow } from "../state/agents.store";
 import { useAiTabStore, type AiView } from "../state/ai-tab.store";
 import { useGenerationStore } from "../state/generation.store";
 import { Badge, EntityGlitch, Stat, StatGrid, Tabs, entityGlitch, type TabItem } from "../ui/console";
+import { formatCurrency } from "../utils/money-utils";
 import { AiDataCentre } from "./ai-datacentre";
 import { AiIt } from "./ai-it";
 import { AiModel } from "./ai-model";
@@ -57,8 +58,8 @@ export function AiTab() {
     <div data-hint="ai-tab" className="flex flex-col gap-3 p-2 text-xs text-fg">
       <StatGrid>
         <Stat label="Generation" value={g.generation} title={slotted.length ? `Slotted: ${slotted.map((m) => `${m.name} ${g.modules[m.id] ?? 0}`).join(" · ")}` : "Which generation of the model this is: one more at each Ascension"} />
-        <Stat label="Weights" value={g.weights} role="weights" title="Spent in the Machine between companies, on the founder screen" />
-        <Stat label="At Ascension" value={`+${ascensionWeights()}`} role="weights" title="Weights an Ascension now would bank: training done, Equity sold for, most agents run" />
+        <Stat label="Weights" value={formatCurrency(g.weights, { showDollarSign: false })} role="weights" title="Spent in the Machine between companies, on the founder screen" />
+        <Stat label="At Ascension" value={`+${formatCurrency(ascensionWeights(), { showDollarSign: false })}`} role="weights" title="Weights an Ascension now would bank: training done, Equity sold for, most agents run" />
       </StatGrid>
       <Tabs label="The AI tab's views" tabs={tabs} value={view} onChange={setView} fill />
       {view === "datacentre" && <AiDataCentre />}

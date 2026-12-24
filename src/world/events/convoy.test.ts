@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { useSessionStore } from "../../state/session.store";
 import type { Place } from "../agents/roads";
+import { resetTrade } from "../boats/trade";
 import { createGrid, type Structure } from "../grid";
 import { portDepot } from "../projects/works";
 import {
@@ -29,6 +30,7 @@ describe("a convoy's calls", () => {
 describe("a convoy's materials", () => {
   test("halve a load while it is in, and every route won takes a tenth off for good", () => {
     useSessionStore.setState({ routes: 0 });
+    resetTrade();
     setConvoyIn(false);
     expect(loadPriceMult()).toBe(1);
     setConvoyIn(true);

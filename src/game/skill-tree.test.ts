@@ -6,6 +6,8 @@ import {
   frontierPath,
   isReachable,
   NEUTRAL_PRESTIGE_MODIFIERS,
+  nodeAt,
+  nodesFor,
   nodeById,
   nodeCost,
   nodeEffectRows,
@@ -154,6 +156,22 @@ describe("frontierPath + pathEquityCost", () => {
     expect(pathEquityCost(0, 0)).toBe(0);
     expect(pathEquityCost(0, 3)).toBe(nodeCost(0) + nodeCost(1) + nodeCost(2));
     expect(pathEquityCost(5, 2)).toBe(nodeCost(5) + nodeCost(6));
+  });
+
+  test("nodesFor buys as many as the Equity covers, and no more than asked", () => {
+    const three = nodeCost(4) + nodeCost(5) + nodeCost(6);
+    expect(nodesFor(4, three)).toEqual({ count: 3, cost: three });
+    expect(nodesFor(4, three - 1).count).toBe(2);
+    expect(nodesFor(4, three, 1)).toEqual({ count: 1, cost: nodeCost(4) });
+    expect(nodesFor(4, 0)).toEqual({ count: 0, cost: 0 });
+  });
+
+  test("nodeAt: the node pressed, the nearest within a finger's reach, or none", () => {
+    const n = SKILL_TREE.nodes.find((x) => x.id === "lean_h0")!;
+    expect(nodeAt(SKILL_TREE, n.x + 5, n.y, () => 15)?.id).toBe("lean_h0");
+    expect(nodeAt(SKILL_TREE, n.x + 18, n.y, () => 15)).toBeNull();
+    expect(nodeAt(SKILL_TREE, n.x + 18, n.y, () => 15, 40)?.id).toBe("lean_h0");
+    expect(nodeAt(SKILL_TREE, 1e5, 1e5, () => 15, 40)).toBeNull();
   });
 
   test("nodesToRemove returns the node plus its orphaned dependents", () => {

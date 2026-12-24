@@ -3,7 +3,7 @@
  * transmissions, reports — newest first, filtered by kind, so nothing is lost
  * because its card timed out. @see comms.store
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useCommsStore, type CommsEntry } from "../../state/comms.store";
 import { Dialog, Segmented } from "../console";
@@ -20,13 +20,15 @@ const KIND: Record<string, string> = { alert: "Alert", transmission: "Transmissi
 /** A time of day, hh:mm. */
 const when = (at: number) => new Date(at).toTimeString().slice(0, 5);
 
-export function CommsLog({ onClose }: { onClose: () => void }) {
+/** `folded`: the cards still live behind the dock's "+n", at its head, so what "+n" opens has them. @see CommsDock */
+export function CommsLog({ onClose, folded }: { onClose: () => void; folded?: ReactNode }) {
   const log = useCommsStore((s) => s.log);
   const [filter, setFilter] = useState<Filter>("all");
   const rows = log.filter(SHOWS[filter]).slice().reverse();
   return (
     <Dialog title="Comms log" kicker="This session" onClose={onClose} wide>
       <div className="flex flex-col gap-2">
+        {folded}
         <Segmented label="Show" value={filter} onChange={setFilter}
           options={[{ value: "all", label: "All" }, { value: "alert", label: "Alerts" }, { value: "ai", label: "The AI" }, { value: "report", label: "Reports" }]} />
         <ol className="flex max-h-[55vh] flex-col gap-1 overflow-y-auto text-xs">

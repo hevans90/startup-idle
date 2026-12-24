@@ -13,6 +13,7 @@ import { resetPlanner } from "../world/ai/planner";
 import { resetAiRunner } from "../world/ai/ai-runner";
 import { useAgentsStore } from "../state/agents.store";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useCalendarStore } from "../state/calendar.store";
 import { useCounterStore } from "../state/counter.store";
 import { useExitsStore } from "../state/exits.store";
@@ -26,6 +27,7 @@ import { useUpgradeStore } from "../state/upgrades.store";
 import { useValuationStore } from "../state/valuation.store";
 import { useTutorialStore } from "../state/tutorial.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
+import { yearOf } from "../world/calendar";
 import { retireRunSave } from "../world/io/world-save";
 import { forgetSeals } from "../home/seals";
 import { forgetRerolls } from "../game/term-sheets";
@@ -67,6 +69,10 @@ export function resetRunStores(): void {
   useQuestStore.getState().newCompany();
   // And the company's map: a new company founds on new ground. @see retireRunSave
   retireRunSave();
+  // And the first of spring again, held until its map is seen: how a company opens is not a matter of when the last one
+  // was sold. The frost is told of again to whoever has not been through one. @see useCalendarStore.newCompany
+  useTutorialStore.getState().newCompany(yearOf(useCalendarStore.getState().real()) > 1);
+  useCalendarStore.getState().newCompany();
 
   const now = Date.now();
   useInnovationStore.setState({ globalLastTick: now });
@@ -76,12 +82,9 @@ export function resetRunStores(): void {
   const seed = SEED_ROUND[moduleLevel("seed-round")];
   if (seed > 0) useMoneyStore.getState().increaseMoney(seed);
 
-  // Skill-tree "Permanent Acqui-hire": start the new company with free intern
-  // levels (reads prestige, which is preserved across a run reset).
-  const freeLevels = usePrestigeStore.getState().modifiers.freeStartingLevels;
-  if (freeLevels > 0) {
-    useGeneratorStore.getState().increaseGenerator("intern", freeLevels);
-  }
+  // Skill-tree "Permanent Acqui-hire": the new company is owed free interns, who start when its
+  // garage opens (reads prestige, which is preserved across a run reset). @see startOwedInterns
+  useSessionStore.setState({ internsOwed: usePrestigeStore.getState().modifiers.freeStartingLevels });
 }
 
 /**
@@ -93,8 +96,6 @@ export function resetAllGameStores(): void {
   // Prestige FIRST, so the run reset below sees neutral modifiers (no free
   // Acqui-hire levels granted on a total wipe).
   usePrestigeStore.getState().reset();
-  // The tutorial from the start: a true new game explains itself again. @see useTutorialStore
-  useTutorialStore.getState().reset();
   // The generations FIRST too: a true new game begins at the first, and the run reset below
   // must not read the old one's sales, Machine or legacy. @see useGenerationStore, afterSale
   useGenerationStore.setState({
@@ -103,6 +104,9 @@ export function resetAllGameStores(): void {
     discovered: [],
   });
   resetRunStores();
+  // The tutorial from the start, after the run (which notes the winters it lived through): a true new game explains
+  // itself again. @see useTutorialStore
+  useTutorialStore.getState().reset();
   // And what the last game's AI was given and told, and the events switched off in it: a sale keeps these, a new game
   // begins with its own. @see useSessionStore.reset
   useSessionStore.setState({ aiShare: 0.2, aiFocus: "grow", mapEventsOff: false });
@@ -117,6 +121,8 @@ export function resetAllGameStores(): void {
   useVapeAchievementsStore.getState().clearAll();
   // And the arc, its record with it. @see useQuestStore
   useQuestStore.getState().reset();
+  // And an AI told to wait, and a talk half had. @see useAscensionUiStore
+  useAscensionUiStore.getState().settled();
   // And LinkedOut, connections and all.
   useLinkedOutStore.getState().reset();
   // And the calendar: a new game begins in the first year, its seasons running. @see useCalendarStore
@@ -139,4 +145,6 @@ export function resetForAscension(): void {
   // IT WENT, and what it had learned with it: the next model starts from nothing, its pilot unbought. @see useAgentsStore.newGeneration
   useAgentsStore.getState().newGeneration();
   useTrainingStore.getState().reset();
+  // And nothing waits, nor a talk half had. @see useAscensionUiStore
+  useAscensionUiStore.getState().settled();
 }

@@ -9,10 +9,8 @@ import { InnovationSummary } from "./innovation/innovation-summary";
 
 export const ToolbarInnovationCounter = ({
   className,
-  rateClassName,
 }: {
   className?: ClassNameValue;
-  rateClassName?: ClassNameValue;
 }) => {
   const innovation = useInnovationStore((s) => s.innovation);
 
@@ -31,7 +29,6 @@ export const ToolbarInnovationCounter = ({
       onClick={managersOpen ? () => setSidebarTab("innovation") : undefined}
       popover={<InnovationSummary />}
       className={className}
-      rateClassName={rateClassName}
     />
   );
 };

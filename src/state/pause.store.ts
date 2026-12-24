@@ -16,7 +16,8 @@ type PauseState = {
   /** When it stopped, wall clock; null while it runs. */
   since: number | null;
   hold: (who: string) => void;
-  release: (who: string) => void;
+  /** `at`: when it was over, if that was before now — the machine asleep since. @see sleptReading */
+  release: (who: string, at?: number) => void;
 };
 
 /** Called once the last hold lets go, with how long it stood still, ms. @see onResume */
@@ -34,12 +35,12 @@ export const usePauseStore = create<PauseState>()((set, get) => ({
     set({ holds: [...holds, who], since: since ?? now });
     if (since === null) for (const f of pausers) f(now);
   },
-  release: (who) => {
+  release: (who, at) => {
     const { holds, since } = get();
     if (!holds.includes(who)) return;
     const left = holds.filter((h) => h !== who);
     if (left.length) { set({ holds: left }); return; }
-    const now = Date.now();
+    const now = Math.max(since ?? 0, at ?? Date.now());
     set({ holds: [], since: null });
     if (since !== null) stood += Math.max(0, now - since);
     if (since !== null) for (const f of resumers) f(Math.max(0, now - since), now);

@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 
 import { aftermathLines } from "../game/breach-talk";
 import { CONTAIN_SECONDS, FIGHT_PUSH, FIREWALL_AT, GUARD_SHARE, IT_PUSH, IT_SHARE, METER_GUARD, TEST, WATCH_SECONDS, containTarget, itShare } from "../game/compute";
-import { fightOf } from "../game/seal-fight";
+import { HELD_FASTER, fightFigures, fightOf } from "../game/seal-fight";
 import { STAGES } from "../home/breach-art";
 import { breachCount, useHorrorOff } from "../home/breaches";
 import { isCalm } from "../ui/motion";
@@ -90,7 +90,7 @@ export function AiIt() {
         </EntityGlitch>
       )}
 
-      <Panel title="Containment" tone="info"
+      <Panel title="Containment" wiki="oversight" tone="info"
         help={<Typed>It is built by the agents on oversight: {pct(GUARD_SHARE)} of the agents powered up hold it at 100%. It takes {CONTAIN_SECONDS} seconds to build from nothing, and a sale starts it again. Its average is what a fight for a seal goes by.</Typed>}
         controls={<Button size="sm" variant="quiet" onClick={() => setView("model")} title="Oversight is set in The Model">Set oversight</Button>}>
         <Meter tone="info" value={containment} label={`${a.guard} of ${need} agents on oversight`} detail={pct(containment)} />
@@ -109,7 +109,7 @@ export function AiIt() {
             </div>
           )}
           <Row label="AI meter" value={`${signed(-METER_GUARD * containment)} speed`}
-            help={<Typed><p>Containment slows the AI meter. At 100%: {pct(METER_GUARD)} slower.</p><p>A slower meter is more time to train and sell before the Ascension, and those are what its Weights are counted from.</p></Typed>} />
+            help={<Typed><p>Containment slows the AI meter. At 100%: {pct(METER_GUARD)} slower.</p><p>A slower meter holds its takeover back: its district and its jobs grow by stage.</p></Typed>} />
           {!off && <Row label="Agents It holds" value={signed(-containment)} help={<Typed><p>What is contained, It cannot hold.</p></Typed>} />}
           {!off && (
             <Row label="Seal fight" value={`${signed(time)} sentry damage${watch >= FIREWALL_AT ? " · +1 firewall" : ""}`}
@@ -120,7 +120,7 @@ export function AiIt() {
 
       {!off && !known && <Veiled title="What it holds" rows={[["Agents held", "0 of 16"], ["Seals broken", "0 of 10"], ["Its share", "None"]]} />}
       {!off && known && (
-        <Panel title="What it holds" tone="bad"
+        <Panel title="What it holds" wiki="it" tone="bad"
           help={<Typed>Each seal broken after the first gives it {pct(IT_SHARE)} of the agents powered up, less what is contained. Its agents earn you nothing, and each pushes the AI meter {IT_PUSH} times as hard.</Typed>}>
           <Rows>
             <Row label="Agents held" value={`${a.it} of ${a.running}`} valueClass={a.it > 0 ? "text-bad" : undefined} />
@@ -128,7 +128,7 @@ export function AiIt() {
             <Row label="Its share" value={share > 0 ? pct(share) : "None"} />
             {(faster > 1 || a.it > 0) && (
               <Row label="AI meter" valueClass="text-bad" value={`${signed(faster - 1)} speed${a.it > 0 ? ` · ${a.it} pushing ×${IT_PUSH}` : ""}`}
-                help={<Typed><p>The broken seals make the AI meter fill faster, and each agent It holds pushes it {IT_PUSH} times as hard.</p><p>A faster meter brings the Ascension sooner: less time to train and sell, and fewer Weights banked.</p></Typed>} />
+                help={<Typed><p>The broken seals make the AI meter fill faster, and each agent It holds pushes it {IT_PUSH} times as hard.</p><p>A faster meter brings its takeover sooner. The Ascension waits at 100% until you begin it.</p></Typed>} />
             )}
             {/* WHAT THE LAST SEAL BROKEN LEFT BEHIND, by what was said to it as it went. @see game/breach-talk */}
             {left.length > 0 && (
@@ -143,7 +143,7 @@ export function AiIt() {
 
       {!off && !known && <Veiled title="The next ask" rows={[["Asks for", "01 Always allow"], ["If approved", "+50% Weights"], ["If fought now", "120 s · 3 firewalls"]]} />}
       {!off && known && n != null && fight && (
-        <Panel title="The next ask" tone="ai"
+        <Panel title="The next ask" wiki="it" tone="ai"
           help={<Typed>At 100% the AI asks for the next seal. Approve, and it is broken for good: more Weights at this Ascension, and what it gives and costs in every run after. Refuse, and you fight for it: a line defence, held until the clock runs out.</Typed>}>
           <Rows>
             {askedThisRun() ? (
@@ -153,13 +153,17 @@ export function AiIt() {
             ) : (
               <>
                 <Row label="Asks for" valueClass="uppercase text-ai" value={`${String(n).padStart(2, "0")}${known ? ` ${SEALS[n - 1].name}` : ""}`} />
-                {held > 0 && <Row label="Held by you" value={held === 1 ? "Once" : `${held} times`} />}
+                {held > 0 && <Row label="Held by you" value={`${held === 1 ? "Once" : `${held} times`} · +${pct(HELD_FASTER * held)} speed`}
+                  help={<Typed><p>Each time a seal is held, its signal comes {pct(HELD_FASTER)} faster in the next fight for it.</p></Typed>} />}
                 <Row label="If approved" value={`+${pct(offerOf(n, held))} Weights`} valueClass="text-good" />
                 <Row label="If held" value={`+${pct(holdPays(n))} Weights`}
                   help={<Typed><p>Winning the fight pays a quarter of what It first offered. Refusing raises what It offers, and not what holding pays.</p></Typed>} />
               </>
             )}
             <Row label="If fought now" value={`${fight.seconds} s · ${fight.firewalls} firewall${fight.firewalls === 1 ? "" : "s"}`} />
+            {fightFigures(fight).filter((f) => f.label === "Its signal" || f.label === "Sentries").map((f) => (
+              <Row key={f.label} label={f.label} value={f.value} valueClass={f.value === "Usual" ? undefined : (f.label === "Sentries") === f.value.startsWith("+") ? "text-good" : "text-bad"} />
+            ))}
           </Rows>
         </Panel>
       )}
@@ -167,7 +171,7 @@ export function AiIt() {
       {/* ALL TEN OPEN: nothing is asked for. The last can be shut again, by a run that kept its watch. @see resealOpen */}
       {!off && known && n == null && (
         <div data-it-reseal>
-          <Panel title="Re-sealing" tone="ai"
+          <Panel title="Re-sealing" wiki="it" tone="ai"
             help={<Typed>With all ten open, a run that kept its watch can fight to shut the last seal again. Won, It is back behind one seal, and comes for it at the end of the next run. It cannot be done with It as founder.</Typed>}>
             <Rows>
               {founder === "it"
@@ -183,7 +187,7 @@ export function AiIt() {
       )}
 
       {!off && (
-        <Panel title="The seals" tone="bad" help={<Typed>Ten seals. A broken one is in force in every run; one you have held is half in force. Hover a seal for what it gives and costs.</Typed>}>
+        <Panel title="The seals" wiki="it" tone="bad" help={<Typed>Ten seals. A broken one is in force in every run; one you have held is half in force. Hover a seal for what it gives and costs.</Typed>}>
           <ol className="flex flex-col divide-y divide-line-quiet" style={FACE}>
             {SEALS.map((seal) => {
               const state = sealState(seal.n), named = known && sealReadable(seal.n);

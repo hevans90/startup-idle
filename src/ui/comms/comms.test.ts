@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { LOG_MOST, NOTICE_MS, REPORT_MS, notice, report, useCommsStore } from "../../state/comms.store";
 import { useWorldStore } from "../../state/world.store";
@@ -6,6 +6,8 @@ import { answerLine, type GameEvent } from "../../world/events/events";
 import { startCommsBridge } from "./bridge";
 import { DOCK_MOST, dockItems, eventAsks } from "./comms-dock";
 
+// (Before each too: another file may have left its own reports up.)
+beforeEach(() => useCommsStore.getState().reset());
 afterEach(() => useCommsStore.getState().reset());
 const c = () => useCommsStore.getState();
 

@@ -35,8 +35,8 @@ export type Hand = {
 export const restingHand = (): Hand => ({ x: innerWidth / 2, y: innerHeight / 2, shown: false, press: null, presses: 0, wheel: null, keys: new Set(), trail: null, over: null });
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-/** As the real controls: the arrows' speed on screen; a notch of the wheel. @see world-viewport */
-const KEY_PAN = 900;
+/** The arrows' speed on screen, slower than the real one, so that the map stays in sight; a notch of the wheel, as the real one. @see world-viewport */
+const KEY_PAN = 380;
 const WHEEL_ZOOM = 1.8;
 const BETWEEN_LOOPS_MS = 1400;
 

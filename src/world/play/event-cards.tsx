@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { useTicking } from "../../hooks/use-ticking";
-import { useSessionStore } from "../../state/session.store";
 import { clock, showMe } from "./map-focus";
 import { useWorldStore } from "../../state/world.store";
 import { cellToWorld } from "../iso";
@@ -43,20 +42,22 @@ function answerOffer(e: GameEvent, choice: string) {
 export function EventCard({ e }: { e: GameEvent }) {
   useTicking(500);
   const respond = useWorldStore((s) => s.respondToEvent);
-  const setOff = useSessionStore((s) => s.setMapEventsOff);
   const chosen = e.choices.find((c) => c.id === e.chosen);
   // Under AI mode the answer is the pilot's. @see eventsDesk
   const driving = useAiDriving();
   // PAID FOR, OR DONE: no other can be had, and the tiles say so. @see respondToEvent
   const kept = keptAs(e);
   // WHAT NO ANSWER COMES TO, before it is too late to give one: it may have a price. @see defaultOf
-  const unanswered = e.phase === "warning" && !chosen && !driving
+  // (AN OFFER ON THE TABLE is still asked when it is made, till it lapses. @see EventDef.open)
+  const openStill = e.phase === "active" && !chosen && !!EVENT_DEFS[e.kind]?.open && e.endsAt !== undefined;
+  const unanswered = (e.phase === "warning" || openStill) && !chosen && !driving
     ? e.choices.find((c) => c.id === defaultOf(EVENT_DEFS[e.kind], e, useMoneyStore.getState().money.toNumber())) : undefined;
   return (
     <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("w-[min(24rem,calc(100vw-1rem))]", e.phase === "over" && "opacity-70")}
       title={<span className="flex items-baseline justify-between gap-2"><span>{e.title}</span>
         <span className="flex items-baseline gap-1.5">
           {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - Date.now())}</span>}
+          {openStill && <span className="tabular-nums">open for {clock(Math.max(0, e.endsAt! - Date.now()))}</span>}
           {/* THIS KIND OF EVENT, in the wiki. @see WikiBook */}
           <WikiBook page={`event-${e.kind}`} className="self-center" />
         </span></span>}>
@@ -79,7 +80,6 @@ export function EventCard({ e }: { e: GameEvent }) {
         <div className="flex items-center justify-between text-[10px] text-fg-muted">
           <span title={driving && chosen ? chosen.cost : undefined}>{answerLine(e) ?? (unanswered ? `If unanswered: ${unanswered.label.toLowerCase()}` : "")}</span>
           <span className="flex gap-1">
-            <Button size="sm" variant="quiet" onClick={() => setOff(true)} title="No more floods or overflows. Back on in Settings.">No events</Button>
             <Button size="sm" variant="secondary" onClick={() => showMe(e.where)}>Show me</Button>
           </span>
         </div>
@@ -98,7 +98,12 @@ export const liveEvents = (events: readonly GameEvent[]) => [...events].reverse(
 export function EventMarkers() {
   const events = useWorldStore((s) => s.events);
   const live = events.filter((e) => e.phase !== "over");
-  const els = useRef(new Map<number, HTMLDivElement>());
+  // WHAT IT IS ABOUT TO HIT, a smaller ring each, while it can still be spared. @see GameEvent.marks
+  const rings = live.flatMap((e) => [
+    { key: `${e.id}`, at: e.where, phase: e.phase, small: false },
+    ...(e.phase === "warning" ? e.marks ?? [] : []).map((at, i) => ({ key: `${e.id}:${i}`, at, phase: e.phase, small: true })),
+  ]);
+  const els = useRef(new Map<string, { el: HTMLDivElement; at: { x: number; y: number } }>());
   const [, force] = useState(0);
   useEffect(() => {
     let raf = 0;
@@ -106,13 +111,11 @@ export function EventMarkers() {
       raf = requestAnimationFrame(frame);
       const vp = useWorldStore.getState().viewport;
       if (!vp) return;
-      for (const e of useWorldStore.getState().events) {
-        const el = els.current.get(e.id);
-        if (!el) continue;
+      for (const { el, at } of els.current.values()) {
         // ON THE GROUND THERE, not at sea level: a tile's height lifts it.
         const g = useWorldStore.getState().grid;
-        const h = inBounds(g, e.where.x, e.where.y) ? g.height[idx(g, e.where.x, e.where.y)] : 0;
-        const w = cellToWorld(e.where.x, e.where.y, h);
+        const h = inBounds(g, at.x, at.y) ? g.height[idx(g, at.x, at.y)] : 0;
+        const w = cellToWorld(at.x, at.y, h);
         const p = vp.toScreen(w.wx, w.wy);
         el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -50%)`;
       }
@@ -126,12 +129,12 @@ export function EventMarkers() {
       {/* THE PING ON A RING INSIDE the one that is placed: the animation
           is a transform, and on the placed one it overrode the placing and
           sent the ring pulsing from the corner of the screen. */}
-      {live.map((e) => (
-        <div key={e.id} ref={(el) => { if (el) els.current.set(e.id, el); else els.current.delete(e.id); }}
-          className="absolute left-0 top-0 h-16 w-16">
+      {rings.map((r) => (
+        <div key={r.key} ref={(el) => { if (el) els.current.set(r.key, { el, at: r.at }); else els.current.delete(r.key); }}
+          className={twMerge("absolute left-0 top-0", r.small ? "h-9 w-9" : "h-16 w-16")}>
           <div className={twMerge(
-            "h-full w-full animate-ping rounded-full border-4",
-            e.phase === "active" ? "border-bad/80" : "border-warn/80",
+            "h-full w-full animate-ping rounded-full", r.small ? "border-2" : "border-4",
+            r.phase === "active" ? "border-bad/80" : "border-warn/80",
           )} />
         </div>
       ))}

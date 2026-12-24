@@ -4,8 +4,8 @@ import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { usePrestigeStore } from "../state/prestige.store";
-import { CURRENT_VERSION, useVersionStore } from "../state/version.store";
-import { opensOnHome, savedGame } from "./home-route";
+import { clearAllStorageExceptVersion, CURRENT_VERSION, useVersionStore } from "../state/version.store";
+import { oldSave, opensOnHome, savedGame } from "./home-route";
 
 describe("home: when it is shown", () => {
   test("a fresh open lands on home", () => {
@@ -53,6 +53,14 @@ describe("home: the game there is to continue", () => {
     useFounderStore.getState().chooseFounder("neet");
     useVersionStore.setState({ version: "0.0.1" });
     expect(savedGame()).toBeNull();
+    // And home says which it is of, before the wipe and after it, through a new game too; and again nothing, with none.
+    expect(oldSave()).toBe("0.0.1");
+    clearAllStorageExceptVersion();
+    resetAllGameStores();
+    useVersionStore.setState({ version: CURRENT_VERSION });
+    expect(oldSave()).toBe("0.0.1");
+    localStorage.clear();
+    expect(oldSave()).toBeNull();
   });
 
   test("a new game leaves nothing to continue", () => {

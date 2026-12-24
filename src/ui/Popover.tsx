@@ -22,6 +22,7 @@ import {
 } from "@floating-ui/react";
 import * as React from "react";
 import { useAnyPopoverStore } from "../state/modifier-popover.store";
+import { escapeShuts } from "./popover-escape";
 
 /** Clear of the window's edge by this much, px; and never held shorter than the least, however little room there is. */
 const EDGE = 5;
@@ -60,6 +61,8 @@ function usePopover({
 
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = setControlledOpen ?? setUncontrolledOpen;
+  // Brought up by the pointer resting on it, and nothing more.
+  const byPointer = React.useRef(false);
 
   const floatingParentIdFromTree = useFloatingParentNodeId();
 
@@ -72,7 +75,10 @@ function usePopover({
     nodeId,
     placement,
     open,
-    onOpenChange: setOpen,
+    onOpenChange: (now, _event, reason) => {
+      byPointer.current = now && reason === "hover";
+      setOpen(now);
+    },
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(floatOffset),
@@ -107,6 +113,19 @@ function usePopover({
   const dismiss = useDismiss(context, { bubbles: true });
   const role = useRole(context);
 
+  // ESC IS ITS OWN while it is up, and shuts nothing behind it. @see escapeShuts
+  const shut = React.useRef(context.onOpenChange);
+  shut.current = context.onOpenChange;
+  const { floating } = data.refs;
+  React.useEffect(() => {
+    if (!open) return;
+    return escapeShuts({
+      box: () => floating.current,
+      asked: () => !byPointer.current,
+      shut: (e) => shut.current(false, e, "escape-key"),
+    });
+  }, [open, floating]);
+
   const interactions = useInteractions([click, hover, focus, dismiss, role]);
 
   return React.useMemo(
@@ -115,6 +134,7 @@ function usePopover({
       parentId,
       open,
       setOpen,
+      openOnHover,
       ...interactions,
       ...data,
       labelId,
@@ -131,6 +151,7 @@ function usePopover({
       descriptionId,
       nodeId,
       parentId,
+      openOnHover,
     ]
   );
 }
@@ -231,7 +252,9 @@ export const PopoverContent = React.forwardRef<
 
   return (
     <FloatingPortal>
-      <FloatingFocusManager context={floatingContext} modal={false}>
+      {/* A CARD THAT COMES UP ON ITS OWN, under the pointer or the focus, takes no focus: Enter is still the button's
+          it is about. Tab goes on into it. One that was asked for by a press takes it. */}
+      <FloatingFocusManager context={floatingContext} modal={false} initialFocus={context.openOnHover ? -1 : 0}>
         <div
           ref={ref}
           style={{

@@ -165,7 +165,7 @@ export const META_PAGES: Page[] = [
       const mine = allocated();
       const totals = aggregateGrants(mine.flatMap((id) => NODES.get(id)?.grants ?? []));
       return [
-        { p: `Spend [[equity|Equity]] here from the Acquisition tab or founder screen: **${SKILL_TREE.nodes.length}** nodes in **${CLUSTER_IDS.length}** clusters round a shared root, **${NODES.get("core")?.title ?? "Incorporation"}** (${effectOf(NODES.get("core") ?? ({} as SkillNode))}). Buy any node next to one you own, or click a far one to buy the cheapest route. It's never reset.` },
+        { p: `Spend [[equity|Equity]] here from the Acquisition tab or founder screen: **${SKILL_TREE.nodes.length}** nodes in **${CLUSTER_IDS.length}** clusters round a shared root, **${NODES.get("core")?.title ?? "Incorporation"}** (${effectOf(NODES.get("core") ?? ({} as SkillNode))}). Buy any node next to one you own, or a far one with the cheapest route to it: click a node for its price, then Buy. It's never reset.` },
         { table: { head: ["Kind", "Count", "What"], rows: kinds.map((k) => [`**${cap(k)}**`, String(ofKind(k).length), KIND_WORDS[k]]) } },
         { h: "Costs and respecs" },
         { list: [
@@ -183,7 +183,7 @@ export const META_PAGES: Page[] = [
         { h: "Keystones" },
         { p: "Each hangs alone at the end of a long link." },
         { table: { head: ["Keystone", "Cluster", "Does"], rows: ofKind("keystone").map((n) => [`**${n.title}**${owned(n.id) ? " ✓" : ""}`, clusterName(n.cluster), effectOf(n)]) } },
-        { p: "Below the tree sits [[machine|the Machine]], bought with Weights." },
+        { p: "[[machine|The Machine]], bought with Weights, is a tree of its own, opened from the founder screen." },
         ...(mine.length ? [{ h: "Yours now" } as Block, { stats: [
           ["Nodes", `**${mine.length}**`],
           ["Next node", `**${nodeCost(mine.length)}** Equity`],
@@ -283,7 +283,7 @@ export const META_PAGES: Page[] = [
       const ring = safe(() => revealedRing(), 0);
       const notablesOwned = NOTABLES.filter((n) => have.includes(`machine_n_${n.id}`)).length;
       return [
-        { p: `Below the [[skill-tree]], out of Equity's reach: **${graph.nodes.length}** nodes bought with **Weights** from [[generations|Ascensions]], kept until a new game.` },
+        { p: `Apart from the [[skill-tree]], out of Equity's reach, and opened from the founder screen: **${graph.nodes.length}** nodes bought with **Weights** from [[generations|Ascensions]], kept until a new game.` },
         { p: `Your first [[ascension|Ascension]] grants its root, **Inheritance**. ${graph.nodes[0].detail ?? graph.nodes[0].effect} Each Ascension reveals a ring: **${MACHINE_RINGS}** of modules, then keystones (ring ${KEYSTONE_RING}), then head starts (ring ${HEAD_RING}). The story can reveal a node early.` },
         { h: "Modules" },
         { p: `**${MODULES.length}** spokes run from the root, one a module, a node a level, bought in order: ${and(RING_COST.slice(1).map((c, k) => `level ${k + 1} **${c}** Weights`))}.` },

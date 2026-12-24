@@ -252,6 +252,32 @@ export function undo(grid: Grid, hist: History): number[] | null {
   return touched;
 }
 
+/**
+ * WHETHER THESE CAN BE TAKEN BACK FROM UNDER WHAT CAME AFTER: each still on the history, and nothing done since on a
+ * cell of theirs. In the game a gang's work, the AI's or the next building is always landing on top. @see takeBack
+ */
+export function canTakeBack(hist: History, cmds: readonly Command[]): boolean {
+  if (!cmds.length) return false;
+  const mine = new Set(cmds);
+  let first = -1, n = 0;
+  hist.past.forEach((c, k) => { if (mine.has(c)) { n++; if (first < 0) first = k; } });
+  if (n !== mine.size) return false;
+  const since = hist.past.slice(first).filter((c) => !mine.has(c));
+  if (!since.length) return true;
+  const cells = new Set<number>();
+  for (const c of cmds) for (const p of c.patches) for (const i of p.idx) cells.add(i);
+  return since.every((c) => c.patches.every((p) => p.idx.every((i) => !cells.has(i))));
+}
+
+/** Take them back, the last first, leaving what came after as it is: the cells touched. No redo of it. @see canTakeBack */
+export function takeBack(grid: Grid, hist: History, cmds: readonly Command[]): number[] {
+  const touched: number[] = [];
+  for (const cmd of [...cmds].reverse()) touched.push(...applyPatches(grid, cmd, "undo"));
+  hist.past = hist.past.filter((c) => !cmds.includes(c));
+  hist.future.length = 0;
+  return touched;
+}
+
 export function redo(grid: Grid, hist: History): number[] | null {
   const cmd = hist.future.pop();
   if (!cmd) return null;

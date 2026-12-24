@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { primeSaves, resetSaveStore, savesSettled } from "../world/io/save-store";
 import {
   clearAllStorageExceptVersion,
   hasMajorOrMinorChanged,
+  type SaveBackup,
 } from "./version.store";
 
 describe("clearAllStorageExceptVersion", () => {
@@ -47,6 +49,39 @@ describe("clearAllStorageExceptVersion", () => {
     expect(localStorage.getItem("home-seal-asked")).toBeNull();
     expect(localStorage.getItem("home-seal-offer")).toBeNull();
     expect(localStorage.getItem("money")).toBeNull();
+  });
+
+  test("a game played is kept whole beside, its map too; the second wipe of the same load does not lose it", async () => {
+    const written = new Map<string, unknown>([["world-run", { map: "old" }]]);
+    resetSaveStore({
+      get: async (k) => written.get(k),
+      put: async (k, v) => { written.set(k, v); },
+      delete: async (k) => { written.delete(k); },
+    });
+    try {
+      await primeSaves();
+      localStorage.setItem("game_version", '{"state":{"version":"0.1.0"}}');
+      localStorage.setItem("founder", '{"state":{"selectedFounderId":"neet"}}');
+      localStorage.setItem("money", '{"state":{"money":"123"}}');
+      clearAllStorageExceptVersion();
+      // (The stores set back write a game of nothing; and React, in development, runs it all twice.)
+      localStorage.setItem("founder", '{"state":{"selectedFounderId":null}}');
+      clearAllStorageExceptVersion();
+      await savesSettled();
+      const kept = JSON.parse(localStorage.getItem("save-backup")!) as SaveBackup;
+      expect(kept.version).toBe("0.1.0");
+      expect(kept.items.money).toBe('{"state":{"money":"123"}}');
+      expect(kept.items.founder).toContain("neet");
+      expect(localStorage.getItem("money")).toBeNull();
+      expect(written.get("backup:world-run")).toEqual({ map: "old" });
+      expect(written.has("world-run")).toBe(false);
+    } finally { resetSaveStore(); }
+  });
+
+  test("nothing played, nothing kept", () => {
+    localStorage.setItem("money", "1");
+    clearAllStorageExceptVersion();
+    expect(localStorage.length).toBe(0);
   });
 
   test("missing preference keys don't get recreated as null", () => {

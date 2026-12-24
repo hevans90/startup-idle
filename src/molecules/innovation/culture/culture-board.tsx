@@ -16,7 +16,7 @@ import { useTicking } from "../../../hooks/use-ticking";
 import { useGenerationStore } from "../../../state/generation.store";
 import { useGeneratorStore } from "../../../state/generators.store";
 import { useInnovationStore } from "../../../state/innovation.store";
-import { Backdrop, Button, Label, PopRow, Tooltip } from "../../../ui/console";
+import { Backdrop, Button, Empty, Label, PopRow, Tooltip, useFocusKept } from "../../../ui/console";
 import { times } from "../../../game/wording";
 import { FOCUS } from "../../../ui/console/controls";
 import { useConsoleMotion } from "../../../ui/motion";
@@ -252,17 +252,18 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
   const [over, setOver] = useState<number | "hand" | null>(null);
   const [shone, setShone] = useState<CardId | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const slots = useRef<HTMLElement>(null);
+  const { calm } = useConsoleMotion();
   const close = useRef(onClose);
   close.current = onClose;
 
   useEffect(() => {
     sfx("open");
-    const back = document.activeElement as HTMLElement | null;
-    box.current?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
     window.addEventListener("keydown", key);
-    return () => { window.removeEventListener("keydown", key); sfx("close"); back?.focus?.(); };
+    return () => { window.removeEventListener("keydown", key); sfx("close"); };
   }, []);
+  useFocusKept(box);
 
   // Pivot Weekly's guest, in force in a slot of its own. @see pivot
   const guest = inForce(d).find((id) => !d.slotted.includes(id));
@@ -276,6 +277,8 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
     if (held === id) return setHeld(null);
     if (free) return placeAt(id, d.slotted.length);
     setHeld(id);
+    // (The slots brought up for it: on a phone the hand is a screen or more below them.)
+    slots.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
   };
   const tapSlot = (at: number, id?: CardId) => {
     if (held && held !== id) return placeAt(held, at);
@@ -308,7 +311,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
 
         {offering ? <OfferStage onDone={() => setOffering(false)} onLater={() => setOffering(false)} /> : (<>
           {/* THE SLOTS: in force. */}
-          <section aria-label="Slots" className="flex flex-col gap-3">
+          <section ref={slots} aria-label="Slots" className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between">
               <Label>In force · {d.slotted.length}/{d.slots}</Label>
               {held && <span className="text-xs text-console">Pick a slot for it</span>}
@@ -375,7 +378,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
             className={twMerge("flex flex-col gap-3 border-t border-line-quiet pt-5 transition-colors", over === "hand" && "bg-console-soft")}>
             <Label>Your cards · {hand.length}</Label>
             {hand.length === 0
-              ? <p className="py-6 text-center text-xs text-fg-muted">{d.offers.length ? "Take a card from an offer and it waits here." : "Cards come from offers, as the managers' tiers climb."}</p>
+              ? <Empty className="py-6 text-center" opens={d.offers.length ? "Pick one from an offer" : "Next offer: a manager's next tier"}>None in hand.</Empty>
               : (
                 <div className="flex flex-wrap justify-center gap-3 sm:justify-start sm:gap-4">
                   {hand.map((id) => (

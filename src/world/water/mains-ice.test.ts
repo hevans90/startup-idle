@@ -11,6 +11,7 @@ import { placeCommand } from "../structures/place";
 import { createWaterField } from "./field";
 import { layMain, mainReportAt, planMain, runMains } from "./mains";
 import { SAYS } from "./main-says";
+import { BOILER, setLit } from "../winter";
 
 afterEach(() => resetCooling());
 
@@ -123,6 +124,25 @@ describe("ice in a main", () => {
     runMains(next, loaded, 0.1);
     for (const x of [8, 10]) expect(mainLiveAt(loaded, idx(loaded, x, 7))!.ice).toBeGreaterThanOrEqual(0.98);
     expect(mainLiveAt(loaded, idx(loaded, 9, 5))!.ice).toBeLessThan(0.05);
+  });
+
+  test("a run wholly in a lit boiler house's heat stands still through the cold and does not freeze; out of it, or with the boiler out, it does", () => {
+    // Boilers along the run, so that all of it is within reach of one.
+    const through = (xs: number[], lit: boolean) => {
+      const { g, dc } = lakeside(5);
+      lay(g);
+      for (const x of xs) commit(g, createHistory(), placeCommand(g, { ...structureDef(BOILER)!, placement: undefined }, x, 8)!);
+      setLit(lit);
+      const field = createWaterField(g);
+      stepCooling(g, 10, false, 0.01);
+      run(g, field, dc.id, 20, 10, false);
+      return run(g, field, dc.id, 300, -4, false).ice ?? 0;
+    };
+    try {
+      expect(through([5, 11, 17], true)).toBeLessThan(0.05);
+      expect(through([5], true)).toBeGreaterThanOrEqual(0.98);
+      expect(through([5, 11, 17], false)).toBeGreaterThanOrEqual(0.98);
+    } finally { setLit(true); }
   });
 
   test("a file from before ice was kept by joint has it by tile, and is read so", async () => {

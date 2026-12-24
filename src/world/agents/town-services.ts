@@ -10,6 +10,7 @@
 import { MAYOR_TOWN, natureLevel } from "../../game/natures";
 import { housedBy, isLot, residentsIn } from "../../game/housing";
 import { NEIGHBOUR } from "../../iso/dir";
+import type { GeneratorId } from "../../state/generators.store";
 import type { Grid, Structure } from "../grid";
 import { connects } from "../roads/mask";
 import type { Network } from "../roads/network";
@@ -40,8 +41,10 @@ const DIRS = ["N", "E", "S", "W"] as const;
 /** Where in the town each home is: streets with homes, grouped. */
 export type Neighbourhood = { id: number; streets: number[]; homes: number[] };
 
+/** WHAT A NEIGHBOURHOOD WANTS, for its homes' labels: how many want each need, and the one there was no room to open. */
+export type Asked = { want: ReadonlyMap<NeedId, number>; full?: NeedId };
 /** Live state; not saved. A reload starts every neighbourhood ready, and every idle service's clock afresh. */
-export type TownServices = { since: number; wait: Map<number, number>; idle: Map<number, number>; /** Seconds until the town opens anything again. @see OPEN_EVERY */ pace: number };
+export type TownServices = { /** By home. @see Asked */ asked?: Map<number, Asked>; /** By neighbourhood: the need it had no room for. */ full?: Map<number, NeedId>; since: number; wait: Map<number, number>; idle: Map<number, number>; /** Seconds until the town opens anything again. @see OPEN_EVERY */ pace: number };
 export const createTownServices = (): TownServices => ({ since: 0, wait: new Map(), idle: new Map(), pace: 0 });
 
 /** What changed, for whatever shows it. */
@@ -136,6 +139,25 @@ export function neighbourhoodsOf(g: Grid, streets: Streets, doors: ReadonlyMap<n
   return out;
 }
 
+/**
+ * HOW NEAR A NEED IS TO BEING MET: the most people of any one neighbourhood who want it and have none near — at
+ * `MIN_DEMAND` the town opens something for it, once nothing is wanted more. @see stepTown, the objectives' tracker
+ */
+export function wantedMost(g: Grid, net: Network, cover: Coverage, need: NeedId): number {
+  const doors = new Map<number, number>();
+  for (const p of placesOf(g, net)) if (p.kind === "door" && p.structure !== undefined) doors.set(p.structure, p.y * g.w + p.x);
+  let most = 0;
+  for (const n of neighbourhoodsOf(g, streetsOf(g), doors)) {
+    let want = 0;
+    for (const id of n.homes) {
+      const s = g.structures.get(id);
+      if (s && NEEDS[housedBy(s.def)!.id].includes(need) && !cover.get(id)?.has(need)) want += residentsIn(s);
+    }
+    most = Math.max(most, want);
+  }
+  return most;
+}
+
 const manhattan = (a: number, b: number, w: number) => Math.abs((a % w) - (b % w)) + Math.abs(Math.floor(a / w) - Math.floor(b / w));
 
 /** The services a need has unlocked. @see stepLadder */
@@ -223,14 +245,18 @@ export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage
   }
   const lacks = (s: Structure, need: NeedId) => !cover.get(s.id)?.has(need) && !coming.get(s.id)?.has(need);
   const asks: { n: Neighbourhood; need: NeedId; demand: number; people: Structure[] }[] = [];
+  const asked = (t.asked = new Map<number, Asked>()), full = (t.full ??= new Map<number, NeedId>());
   for (const n of neighbourhoodsOf(g, streetsOf(g), doors)) {
-    if (t.wait.has(n.id)) continue;
     const people = n.homes.map((id) => g.structures.get(id)!).filter((s) => s && residentsIn(s) > 0);
     const want = new Map<NeedId, number>();
     for (const s of people) {
       // Only what the town knows how to open yet.
       for (const need of NEEDS[housedBy(s.def)!.id]) if (lacks(s, need) && openFor(g, need).length) want.set(need, (want.get(need) ?? 0) + residentsIn(s));
     }
+    const says: Asked = { want, full: full.get(n.id) };
+    for (const id of n.homes) asked.set(id, says);
+    // (One just seen to, or just failed, waits its turn: what it wants is told all the same.)
+    if (t.wait.has(n.id)) continue;
     const [need, demand] = [...want].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
     if (need && demand >= MIN_DEMAND) asks.push({ n, need, demand, people });
   }
@@ -244,7 +270,8 @@ export function stepTown(t: TownServices, g: Grid, net: Network, cover: Coverage
     const at = serviceDef(sv)!.shop ? openShop(g, n, lacking, doors, sv) : openBuilding(g, lacking, doors, sv, hands);
     // Tried and failed: not again straight away.
     t.wait.set(n.id, (at === null ? OPEN_GAP / 2 : OPEN_GAP) / MAYOR_TOWN[natureLevel("mayor")]);
-    if (at === null) continue;
+    if (at === null) { full.set(n.id, need); continue; }
+    full.delete(n.id);
     events.push({ kind: "open", service: sv, structure: at });
     // The faster under the Mayor. @see game/natures
     t.pace = OPEN_EVERY / MAYOR_TOWN[natureLevel("mayor")];
@@ -270,6 +297,17 @@ function openShop(g: Grid, n: Neighbourhood, lacking: readonly Structure[], door
   best.shop = sv;
   townChanged();
   return best.id;
+}
+
+/**
+ * THE SHOP A STREET GOES WITHOUT: of its kind's needs that a shop downstairs can meet, the first the most of them lack,
+ * and the first shop unlocked for it; with nothing lacking, their first need's. @see TENANTS
+ */
+export function shopWanted(g: Grid, who: GeneratorId, homes: readonly number[], cover: Coverage): ServiceId {
+  const shopFor = (n: NeedId) => { const of = SERVICES_FOR[n].filter((sv) => serviceDef(sv)!.shop); return of.find((sv) => serviceOpen(g, sv)) ?? of[0]; };
+  const lack = (n: NeedId) => homes.filter((id) => { const s = g.structures.get(id); return s && residentsIn(s) > 0 && !cover.get(id)?.has(n); }).length;
+  const needs = NEEDS[who].filter(shopFor);
+  return shopFor([...needs].sort((a, b) => lack(b) - lack(a))[0]);
 }
 
 /**

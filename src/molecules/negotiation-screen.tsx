@@ -16,7 +16,7 @@ import { twMerge } from "tailwind-merge";
 
 import { sfx } from "../audio/sound";
 import { formatCurrency } from "../utils/money-utils";
-import { ascend, ascensionEquity, ascensionWeights, type AscendingEnding } from "../game/ascension";
+import { ascend, ascensionEquity, ascensionTally, ascensionWeights, type AscendingEnding } from "../game/ascension";
 import { answersNow, askNow, asksOf, effectOf, landing, openingOf, play, talkDone, weightsOf, type Argument, type Talk, type TalkState } from "../game/negotiation";
 import { endingOf } from "../game/quests/endings";
 import { natureOf, type Nature } from "../game/natures";
@@ -25,7 +25,7 @@ import { trait as traitOf, traitForecast } from "../game/traits";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useTalkStore } from "../state/talk.store";
-import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, useGlitch } from "../ui/console";
+import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, useFocusKept, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { aftermathOf, breachBeats } from "../game/breach-talk";
 import { talkOwed, talkSettled } from "../game/breach-talk-now";
@@ -110,6 +110,16 @@ function TalkLine({ line, typing, onDone, voice = "It", delay = 0 }: { line: Lin
   );
 }
 
+/** One of the Ascension's two lists. @see ascensionTally */
+function TallyList({ title, items, className }: { title: string; items: string[]; className: string }) {
+  return (
+    <div>
+      <h4 className={twMerge("text-[10px] uppercase tracking-widest", className)}>{title}</h4>
+      <ul className="flex flex-col">{items.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+}
+
 /** THE VERDICT: the ending it landed on, what it does, what the Ascension banks and who it will most likely be. */
 function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onAscend: () => void; leaving: boolean }) {
   const lands = landing(talk, s);
@@ -118,6 +128,8 @@ function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onA
   const log = useGenerationStore((g) => g.log);
   const likely = traitForecast(log, 1)[0];
   const next = bookOf(nextBook(bookNow().id));
+  // (As it stood when it landed: burning out, the company is wiped under it.)
+  const [tally] = useState(ascensionTally);
   return (
     <section aria-label="The verdict" className="card-slot-in">
       <Frame kind="octagon" tone="ai" assemble="always" className="text-fg" style={{ ["--frame-tone" as string]: endingColour(lands.id) }}>
@@ -137,6 +149,11 @@ function Verdict({ talk, s, onAscend, leaving }: { talk: Talk; s: TalkState; onA
               <div><dt className="text-[10px] uppercase tracking-widest text-fg-muted">Next</dt>
                 <dd className="font-display text-xl">{next.id === "endless" ? "Endless" : `Book ${next.id}`}{next.id !== "endless" && next.title && <span className="block text-xs text-fg-muted">{next.title}</span>}</dd></div>
             </dl>
+            {/* WHAT OUTLASTS IT AND WHAT GOES, said beside what does it. @see ascensionTally */}
+            <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 border-t border-line-quiet pt-2 text-xs sm:grid-cols-2" data-ascension-tally>
+              <TallyList title="Kept" items={tally.kept} className="text-good" />
+              <TallyList title="Lost" items={tally.lost} className="text-bad" />
+            </div>
           </div>
           <Button variant="primary" tone="ai" confirm="Press again to ascend" disabled={leaving} onClick={onAscend} className="shrink-0 px-6 py-3 text-base">
             Ascend · {lands.name}
@@ -256,6 +273,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   const [burning, setBurning] = useState(false);
   // (A figure pressed at it is not a tool taken on the map underneath. @see useKeysKept)
   useKeysKept();
+  useFocusKept(box);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !burning) later(); };
     window.addEventListener("keydown", key);
@@ -280,7 +298,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   const generation = useGenerationStore.getState().generation;
 
   return createPortal(
-    <div ref={box} role="dialog" aria-modal="true" aria-label="The negotiation" data-hint="negotiation" className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg">
+    <div ref={box} role="dialog" aria-modal="true" aria-label="The negotiation" data-hint="negotiation" tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-surface-0 text-fg outline-none">
       <Backdrop kind="grid" />
       <div ref={content} className="relative h-full w-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4">

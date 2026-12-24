@@ -12,6 +12,11 @@ import { vibeSlopMultiplier } from "./satisfaction";
 
 /** Vibe coders there have to be before any of them makes slop. */
 export const SLOP_FROM = 50;
+/**
+ * Vibe coders the Sewer tool, its lesson and the slop card come at: ahead of any slop. A first trunk and its connection
+ * take five minutes to lay, and a tank is full in two.
+ */
+export const SEWER_FROM = 40;
 /** Slop a vibe coder makes a second, before morale and cards: a hundred of them, a sewer's worth. */
 export const SLOP_PER_CODER = 0.01;
 /** A workplace's tank holds this many seconds of what it makes, and never less than this much. */

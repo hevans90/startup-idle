@@ -31,7 +31,8 @@ import { eyesOf, filmLines, holdShare, owns } from "../game/ascension-hold";
 import { holdNow } from "../game/ascension-hold-now";
 import { STAGES } from "../home/breach-art";
 import { useHorrorOff } from "../home/breaches";
-import { beatsAt, sequenceProgress } from "../world/ai/ascension-sequence";
+import { usePhone } from "../hooks/use-phone";
+import { beatsAt, beatsNow, sequenceProgress } from "../world/ai/ascension-sequence";
 import { EntityGlitch, TALK_CPS, Text, entityGlitch } from "../ui/console";
 import { ItSays, typedIn } from "./ascension-seals";
 import { SealGlyph, SealPop, stateWith, useSealTick } from "./seal-glyph";
@@ -80,6 +81,7 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
   onSkip?: () => void;
   children?: ReactNode;
 }) {
+  const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -118,9 +120,10 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
       const calm = isCalm();
       const now = Date.now();
       const p = done ? 1 : sequenceProgress(now);
-      const b = beatsAt(p);
+      // (Done, as the map comes to its end: skipped, the edges and the bars go on from where they stood. @see skipSequence)
+      const b = done ? beatsNow(now) : beatsAt(p);
       const t = now / 1000, tick = Math.floor(t * 20);
-      const bars = done ? 1 : ease(p / 0.08);
+      const bars = done ? b.dim : ease(p / 0.08);
       const h = `${(BAR * 100 * bars).toFixed(2)}vh`;
       if (top.current) top.current.style.height = h;
       if (bottom.current) bottom.current.style.height = h;
@@ -227,23 +230,24 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-px" style={edge1(own.top)} />
         <div aria-hidden className="absolute inset-x-0 bottom-1 h-px opacity-40" style={edge1(own.top)} />
         {/* The AI's code running past, two lines, opposite ways; the seals beside them. */}
-        <div aria-hidden className="absolute inset-y-0 left-6 right-[55%] flex flex-col justify-center gap-1 overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
+        <div aria-hidden className="absolute inset-y-0 left-6 right-[55%] hidden flex-col justify-center gap-1 sm:flex overflow-hidden font-mono text-[10px] leading-none tracking-[0.2em]" style={{ color: "var(--asc-hot)" }}>
           {/* (Fainter as it becomes Its: the seals say whose it is, and nothing else here does. @see owns) */}
           <CodeLine groups={code[0]} className={own.code ? "asc-code opacity-30" : "asc-code opacity-70"} />
           <CodeLine groups={code[1]} className={own.code2 ? "asc-code-back opacity-15" : "asc-code-back opacity-40"} />
         </div>
         {/* ITS EYE, between the code and the meter: shut until a seal is broken. */}
         {!off && (
-          <div aria-hidden className="absolute inset-y-0 left-[45%] flex w-[8%] items-center justify-center">
+          <div aria-hidden className="absolute inset-y-0 left-4 flex items-center justify-center sm:left-[45%] sm:w-[8%]">
             <ItEye look={eyes.look} size={22} colour={IT_RED} dim={eyes.look === "shut"} />
           </div>
         )}
         {/* THE TEN SEALS, at the head of the screen: each typed as it is everywhere, over its part of the film's meter. @see SealGlyph */}
-        <div data-film-seals={broken} role={off ? undefined : "group"} aria-label={off ? undefined : "The ten seals"} aria-hidden={off || undefined} className="pointer-events-auto absolute inset-y-0 right-6 flex w-[44%] items-center justify-end gap-1 overflow-hidden">
+        <div data-film-seals={broken} role={off ? undefined : "group"} aria-label={off ? undefined : "The ten seals"} aria-hidden={off || undefined} className="pointer-events-auto absolute inset-y-0 right-4 flex w-[72%] items-center justify-end gap-1 overflow-hidden sm:right-6 sm:w-[44%]">
           {Array.from({ length: SEGMENTS }, (_, k) => (
             <div key={k} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-              {!off && <SealPop n={k + 1} broken={broken} placement="bottom"><SealGlyph n={k + 1} state={stateWith(k + 1, broken)} known={broken >= 1} named={broken >= 1 && sealReadable(k + 1, broken)} tick={sealTick} size={13} /></SealPop>}
-              <div ref={(el) => { segs.current[k] = el; }} aria-hidden className={off ? "h-2.5 w-full" : "h-0.5 w-full"} style={{ background: "var(--asc-hot)", opacity: 0.15, transform: off ? "skewX(-20deg)" : undefined }} />
+              {/* (A phone has no room for ten boxes: the meter alone, and the seals on the card. @see AscensionSeals) */}
+              {!off && !phone && <SealPop n={k + 1} broken={broken} placement="bottom"><SealGlyph n={k + 1} state={stateWith(k + 1, broken)} known={broken >= 1} named={broken >= 1 && sealReadable(k + 1, broken)} tick={sealTick} size={13} /></SealPop>}
+              <div ref={(el) => { segs.current[k] = el; }} aria-hidden className={off || phone ? "h-2.5 w-full" : "h-0.5 w-full"} style={{ background: "var(--asc-hot)", opacity: 0.15, transform: off ? "skewX(-20deg)" : undefined }} />
             </div>
           ))}
         </div>
@@ -266,7 +270,9 @@ export function Cinematic({ done, founderSpeaks, onSkip, children }: {
       </div>
       {/* A CLICK ANYWHERE skips it. @see skipSequence */}
       {!done && onSkip && (
-        <button type="button" aria-label="Skip the sequence" className="pointer-events-auto absolute inset-0 cursor-pointer bg-transparent" onClick={onSkip} />
+        <button type="button" aria-label="Skip the sequence" className="pointer-events-auto absolute inset-0 cursor-pointer bg-transparent" onClick={onSkip}>
+          <span aria-hidden className="absolute bottom-3 right-6 text-xs uppercase tracking-[0.25em] text-white/60">Skip ›</span>
+        </button>
       )}
       {children}
     </div>

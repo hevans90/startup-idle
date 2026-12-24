@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
+import { seasonsOn, useCalendarStore } from "../state/calendar.store";
+import { useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { useMoneyStore } from "../state/money.store";
 import { usePrestigeStore } from "../state/prestige.store";
+import { useTutorialStore } from "../state/tutorial.store";
 import { useValuationStore } from "../state/valuation.store";
 import {
   ACQUISITION_THRESHOLD,
@@ -107,6 +110,47 @@ describe("performAcquisition", () => {
     expect(banked.toNumber()).toBe(0);
     expect(usePrestigeStore.getState().exits).toBe(0);
     expect(useFounderStore.getState().selectedFounderId).not.toBeNull();
+  });
+
+  test("is told of at the next founding: what was banked, and the founders it opened", () => {
+    useValuationStore.getState().increaseValuation(ACQUISITION_THRESHOLD * 4);
+    const banked = performAcquisition().toNumber();
+    expect(useExitsStore.getState().sale).toEqual({ founder: "bootstrapper", valuation: ACQUISITION_THRESHOLD * 4, equity: banked, opened: ["bootstrapper"] });
+    // The second exit opens the next of them, and only that.
+    useFounderStore.getState().chooseFounder("bootstrapper");
+    useValuationStore.getState().increaseValuation(ACQUISITION_THRESHOLD);
+    performAcquisition();
+    expect(useExitsStore.getState().sale?.opened).toEqual(["hacker"]);
+    // A new game has none to tell of.
+    resetAllGameStores();
+    expect(useExitsStore.getState().sale).toBeNull();
+  });
+
+  test("the next company begins on the first of spring, held until its map is up; the frost is told of again if no winter was lived through", () => {
+    const cal = () => useCalendarStore.getState();
+    useTutorialStore.getState().see(["map", "first-frost"]);
+    cal().setYear(0.7);
+    useValuationStore.getState().increaseValuation(ACQUISITION_THRESHOLD);
+    performAcquisition();
+    expect(cal().real(Date.now() + 3600_000)).toBe(0);
+    expect(seasonsOn(cal())).toBe(true);
+    const up = Date.now() + 60_000;
+    cal().begin(up);
+    expect(cal().real(up)).toBe(0);
+    expect(cal().real(up + 1000)).toBeGreaterThan(0);
+    expect(useTutorialStore.getState().seen).toEqual(["map"]);
+    // Through a winter: not told again. And Seasons switched off stay off.
+    useTutorialStore.getState().see(["first-frost"]);
+    cal().setYear(1.2);
+    cal().setRunning(false);
+    useFounderStore.getState().chooseFounder("bootstrapper");
+    useValuationStore.getState().increaseValuation(ACQUISITION_THRESHOLD);
+    performAcquisition();
+    expect(useTutorialStore.getState().seen).toContain("first-frost");
+    cal().begin();
+    expect(seasonsOn(cal())).toBe(false);
+    expect(cal().real()).toBe(0);
+    cal().setRunning(true);
   });
 
   test("banks Equity, increments exits, and soft-resets the run", () => {

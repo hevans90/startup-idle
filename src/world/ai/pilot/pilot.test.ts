@@ -93,11 +93,12 @@ describe("the pilot's choice", () => {
 
   test("every state has words", () => {
     expect(shownAs({ state: "ready" })).toBe("Next");
-    expect(shownAs({ state: "saving", short: 361_000, seconds: 130 })).toBe("Saving · $361k short · 2:10");
+    expect(shownAs({ state: "saving", short: 361_000, seconds: 130 })).toBe("Saving · $361,000 short · 2:10");
     expect(shownAs({ state: "waiting", on: { id: "x", says: "a sewer into the block" } })).toBe("After: a sewer into the block");
     expect(shownAs({ state: "blocked", because: "no ground beside a road" })).toBe("Can't: no ground beside a road");
     expect(clock(3900)).toBe("1h 05m");
-    expect(dollars(1_500_000)).toBe("$1.5M");
+    // (As the counter at the top has it. @see formatCurrency)
+    expect(dollars(1_500_000)).toBe("$1,500,000");
   });
 });
 

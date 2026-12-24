@@ -5,7 +5,8 @@
  * its exit, or why it can't go. A line each; the detail on hover.
  * @see planSewer
  */
-import { idx } from "../grid";
+import { SEWER_FIT, idx } from "../grid";
+import { portsAt } from "../water/ports";
 import { sewerProfile, topOf } from "../pipes/profile";
 import { PipeProfileStrip } from "./pipe-profile";
 import { twMerge } from "tailwind-merge";
@@ -51,6 +52,11 @@ export function SewerCard() {
     plan.spans ? `${plan.spans} span${plan.spans === 1 ? "" : "s"}` : "",
     plan.lifts.length ? `${plan.lifts.length} lift${plan.lifts.length === 1 ? "" : "s"} · ${formatCurrency(upkeep)}/s` : "",
   ].filter(Boolean).join(" · ");
+  // WHAT PROCESSES IT at its exits, by name: none, and it goes into the water.
+  const first = plan.cells[0];
+  const exits = first ? plan.solve.nets[plan.solve.of[idx(g, first.x, first.y)]]?.exits ?? [] : [];
+  const into = [...new Set(exits.filter((e) => plan.staged.sewerFit[e] === SEWER_FIT.inlet)
+    .map((e) => structureDef(g.structures.get(portsAt(plan.staged, e, "slop", "in")[0]?.building ?? -1)?.def ?? "")?.name).filter((n): n is string => !!n))];
   return (
     <div className={CARD}>
       <p className="flex justify-between gap-4 tabular-nums"
@@ -63,7 +69,12 @@ export function SewerCard() {
         </p>
       )}
       {plan.problem ? <p className="text-bad">{plan.problem.reason}</p>
-        : plan.exit ? <p className="text-good" title={`Carries up to ${plan.capacity.toFixed(2)} slop a second: the least anywhere on the way to its exit`}>Reaches its exit</p>
+        : plan.exit ? (
+          // WHICH EXIT: the water, that it fouls, or what processes it.
+          <p className={into.length ? "text-good" : "text-warn"} title={`Carries up to ${plan.capacity.toFixed(2)} slop a second: the least anywhere on the way to its exit`}>
+            {into.length ? `Into the ${into.join(", the ")}` : "Into the water: fouls it"}
+          </p>
+        )
         : <p className="text-warn" title="Its manholes serve nothing till it pours into water or feeds a processor">No exit yet</p>}
       <PipeProfileStrip profile={sewerProfile(plan.staged, plan.solve, plan.staged.sewerFit, topOf(plan.solve, plan.cells.map((c) => idx(g, c.x, c.y))))} />
     </div>

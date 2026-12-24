@@ -7,7 +7,7 @@ import {
   type Fight,
 } from "./hold-line";
 import { playLine } from "./hold-line-bot";
-import { BUDGET, MANY_LANES, RULES, damageSays, fightOf } from "./seal-fight";
+import { BUDGET, MANY_LANES, RULES, againstUsual, fightFigures, fightOf } from "./seal-fight";
 
 const real = globalThis.window;
 const store = new Map<string, string>();
@@ -119,10 +119,18 @@ describe("hold the line", () => {
     // (Seal 6 broken, and containment full: 1.2 of containment, less what the seal costs — not the +20% of containment alone.)
     const e = sealEffects(6, false), f = fightOf(7, 0, e, 1);
     expect(e.fightPush).toBeLessThan(1);
-    expect(damageSays(f.push)).toBe(`+${Math.round((f.push - 1) * 100)}% damage`);
-    expect(damageSays(f.push)).not.toBe(damageSays(fightOf(7, 0, undefined, 1).push));
-    expect(damageSays(0.85)).toBe("−15% damage"); expect(damageSays(1.2)).toBe("+20% damage");
-    expect(damageSays(1)).toBe("their usual damage"); expect(damageSays(1.004)).toBe("their usual damage");
+    const says = (push: number) => againstUsual(push, "damage");
+    expect(says(f.push)).toBe(`+${Math.round((f.push - 1) * 100)}% damage`);
+    expect(says(f.push)).not.toBe(says(fightOf(7, 0, undefined, 1).push));
+    expect(says(0.85)).toBe("−15% damage"); expect(says(1.2)).toBe("+20% damage");
+    expect(says(1)).toBe("Usual"); expect(says(1.004)).toBe("Usual");
+  });
+
+  test("a fight offered shows its speed: more each time the seal was held, and more for the seals broken", () => {
+    const signal = (f: ReturnType<typeof fightOf>) => fightFigures(f).find((x) => x.label === "Its signal")!.value;
+    expect(signal(fightOf(3))).toBe("Usual");
+    expect(signal(fightOf(3, 2))).toBe("+12% speed");
+    expect(signal(fightOf(5, 1, sealEffects(4, false)))).toBe(`+${Math.round((1.15 * 1.06 - 1) * 100)}% speed`);
   });
 
   test("a sentry hits what is in its own cell, chewing it", () => {

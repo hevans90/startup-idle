@@ -3,13 +3,13 @@ import { type ClassNameValue, twMerge } from "tailwind-merge";
 
 import { TRACKS, clock, seek, skip, toggleMusic, useMusicStore } from "../audio/music";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
-import { FOCUS, IconButton, PopCard, POPOVER_BARE, Slider } from "../ui/console";
+import { Button, FOCUS, IconButton, PopCard, POPOVER_BARE, Slider } from "../ui/console";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 
 /**
  * THE MUSIC PLAYER, behind a note in the HUD: the track and where it is in
  * the list, how far in — drag to move — back, play or pause, on, and how loud.
- * The note is lit while music is on. @see audio/music
+ * The note is lit while music is on, and the game's sound with it. @see audio/music
  */
 export function MusicPlayer({ className }: { className?: ClassNameValue }) {
   const { index, playing, time, duration } = useMusicStore();
@@ -20,8 +20,8 @@ export function MusicPlayer({ className }: { className?: ClassNameValue }) {
   return (
     <Popover openOnHover openOnClick persistOnHoverContent placement="bottom-start">
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Music" data-music={on ? (playing ? "playing" : "on") : "off"}
-          className={twMerge("flex cursor-pointer items-center justify-center hover:bg-surface-2 hover:text-fg", on ? "text-console" : "text-fg-muted", FOCUS, className)}>
+        <button type="button" aria-label="Music" data-music={on && !muted ? (playing ? "playing" : "on") : "off"}
+          className={twMerge("flex cursor-pointer items-center justify-center hover:bg-surface-2 hover:text-fg", on && !muted ? "text-console" : "text-fg-muted", FOCUS, className)}>
           <IconMusic className="h-5 w-5" stroke={1.6} />
         </button>
       </PopoverTrigger>
@@ -39,7 +39,10 @@ export function MusicPlayer({ className }: { className?: ClassNameValue }) {
                 {on ? <IconPlayerPauseFilled className="h-3.5 w-3.5" /> : <IconPlayerPlayFilled className="h-3.5 w-3.5" />}
               </IconButton>
               <IconButton label="Next track" onClick={() => skip(1)}><IconPlayerSkipForwardFilled className="h-3.5 w-3.5" /></IconButton>
-              <Slider label="Music volume" className="ml-auto" value={music} disabled={muted} onChange={(v) => set({ music: v })} />
+              {/* THE GAME'S SOUND OFF: none of it is heard, whatever is pressed here. A press turns it on. */}
+              {muted
+                ? <Button size="sm" className="ml-auto" title="Turn the game's sound on" onClick={() => set({ muted: false })}>Sound off</Button>
+                : <Slider label="Music volume" className="ml-auto" value={music} onChange={(v) => set({ music: v })} />}
             </div>
           </div>
         </PopCard>

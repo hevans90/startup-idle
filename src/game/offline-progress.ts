@@ -1,7 +1,9 @@
 import Decimal from "break_infinity.js";
-import { awayHoldFrom, holdWhileAway, liveMeter, stageFrom, useAiSingularityStore } from "../state/ai-singularity.store";
+import { awayStopFrom, holdWhileAway, liveMeter, setChapterReader, stageFrom, useAiSingularityStore } from "../state/ai-singularity.store";
+import { hiddenWorked } from "../state/presence";
 import { useQuestStore } from "../state/quest.store";
 import { bookNow, chapterOf } from "./quests/books";
+import { awayBuilder, type BuiltAway } from "./world-ready";
 import { useFounderStore } from "../state/founder.store";
 import { type GeneratorId, setOutputClock, useGeneratorStore } from "../state/generators.store";
 import { MANGER_TICK_INTERVAL, useInnovationStore } from "../state/innovation.store";
@@ -25,8 +27,12 @@ export type OfflineSummary = {
   elapsedMs: number;
   /** Whether time away exceeded the cap (so only part was credited). */
   wasCapped: boolean;
-  /** Net money gained (after offline auto-buy spend). */
+  /** Money earned, less what auto-hiring spent. */
   money: Decimal;
+  /** What the sites, roads and lines being built took of it, or gave back. @see awayWorks */
+  building: Decimal;
+  /** What was built meanwhile, and what is still going up. */
+  built: BuiltAway;
   innovation: Decimal;
   valuation: Decimal;
   /** Percentage points the AI singularity advanced (ominous, not a "gain"). */
@@ -49,6 +55,7 @@ export function chapterWaiting(meter: number): OfflineSummary["chapter"] {
     : chapters.find((x) => !(x.id in q.chapters) && meter >= (x.at ?? stageFrom(x.stage)));
   return c ? { number: c.number, title: c.title } : null;
 }
+setChapterReader((value) => chapterWaiting(value) !== null);
 
 const countsByGenerator = (): Record<GeneratorId, number> => {
   const out: Record<GeneratorId, number> = {
@@ -75,6 +82,8 @@ const countsByGenerator = (): Record<GeneratorId, number> => {
  */
 export function computeOfflineProgress(
   nowMs: number = Date.now(),
+  /** Asleep with the page open since then, and not shut. @see creditOpenGap */
+  openSince?: number,
 ): OfflineSummary | null {
   // The game hasn't started until a founder is chosen — no offline before then.
   if (useFounderStore.getState().selectedFounderId == null) {
@@ -82,9 +91,11 @@ export function computeOfflineProgress(
     return null;
   }
 
-  const { lastSeenAt: lastSeen, pausedSince } = useSessionStore.getState();
+  const { lastSeenAt, pausedSince } = useSessionStore.getState();
+  // (With the page open, by its last tick: the presence may have been stamped again as it woke.)
+  const lastSeen = openSince ?? lastSeenAt;
   // SHUT IN A PAUSE: the pause ended with the page, so nothing took it off the founding's clocks. Taken off now, once. @see shiftClocks
-  if (pausedSince != null && usePauseStore.getState().since !== pausedSince) {
+  if (openSince === undefined && pausedSince != null && usePauseStore.getState().since !== pausedSince) {
     useSessionStore.getState().noteAway(lastSeen - pausedSince);
     useSessionStore.setState({ pausedSince: null });
   }
@@ -116,12 +127,30 @@ export function computeOfflineProgress(
   // THE AI, AWAY, gets as far as the next quest step and waits there for you:
   // the agents' push and a training run finished meanwhile alike. @see holdWhileAway
   // And never past the Lattice's hold unless it is charged: the map that says so is not up yet. @see awayHoldFrom
-  holdWhileAway(awayHoldFrom(aiSingularity0));
+  // (Nor from a chapter it waits at already. @see awayStopFrom)
+  holdWhileAway(awayStopFrom(aiSingularity0));
   // (What a chunk leaves over of a manager's tick goes into the next chunk: the managers count whole ticks.)
   let managersOwed = 0;
+  // AND THE SEAPORTS, at the rate they were earning when the map last ran:
+  // boats only move while it does, but the trade goes on. @see portIncomePerSecond
+  const portRate = useSessionStore.getState().portIncomePerSecond;
+  // AND WHAT IS BEING BUILT, a stretch at a time beside the income: its loads are bought with the night's money as it
+  // comes, and each is paid for once. @see awayWorks
+  const works = awayBuilder(lastSeen);
+  let building = new Decimal(0);
+  const build = (until: number, seconds?: number) => {
+    if (!works) return;
+    const had = useMoneyStore.getState().money;
+    works.step(until, seconds);
+    building = building.add(had.sub(useMoneyStore.getState().money));
+  };
+  // (What stood still in a tab hidden before it was shut, first: that time is paid already.)
+  build(lastSeen);
   try {
     for (let i = 0; i < numChunks; i++) {
       const t = Date.now();
+      build(nowMs - creditedMs + (i + 1) * chunkMs, chunkMs / 1000);
+      if (Number.isFinite(portRate) && portRate > 0) useMoneyStore.getState().increaseMoney(portRate * (chunkMs / 1000));
       // (Each chunk at its own hour of the absence, taken at its middle: that minute's dice, its day or its night.)
       setOutputClock(nowMs - creditedMs + (i + 0.5) * chunkMs);
       useGeneratorStore.setState({ globalLastTick: t - chunkMs });
@@ -135,12 +164,9 @@ export function computeOfflineProgress(
     holdWhileAway(null);
   }
 
-  // AND THE SEAPORTS, at the rate they were earning when the map last ran:
-  // boats only move while it does, but the trade goes on. @see portIncomePerSecond
-  const portRate = useSessionStore.getState().portIncomePerSecond;
+  const built = works?.done() ?? { opened: [], under: [], others: 0 };
   // AND THE YEAR, by the time credited and no more: a long absence is not a jump of years. @see useCalendarStore
   useCalendarStore.getState().catchUp(lastSeen, creditedMs, nowMs);
-  if (Number.isFinite(portRate) && portRate > 0) useMoneyStore.getState().increaseMoney(portRate * totalSec);
 
   // Start the live loop fresh from now (also folds the previously-uncapped
   // manager catch-up into this capped sim).
@@ -150,7 +176,8 @@ export function computeOfflineProgress(
   useSessionStore.getState().touch();
 
   const counts1 = countsByGenerator();
-  const money = useMoneyStore.getState().money.sub(money0);
+  // (What the works took is its own figure: this is what came in.)
+  const money = useMoneyStore.getState().money.sub(money0).add(building);
   const innovation = useInnovationStore.getState().innovation.sub(innovation0);
   const valuation = useValuationStore.getState().valuation.sub(valuation0);
   const aiSingularity = useAiSingularityStore.getState().value - aiSingularity0;
@@ -162,6 +189,8 @@ export function computeOfflineProgress(
 
   const gainedNothing =
     money.lte(0) &&
+    building.eq(0) &&
+    built.opened.length + built.under.length + built.others === 0 &&
     innovation.lte(0) &&
     valuation.lte(0) &&
     aiSingularity <= 0 &&
@@ -178,6 +207,39 @@ export function computeOfflineProgress(
     valuation,
     aiSingularity,
     hires,
+    building,
+    built,
     chapter: chapterWaiting(liveMeter()),
+  };
+}
+
+/** A gap this long with the page open is a sleep, told as time away is. Well over the minute a browser leaves between a hidden tab's ticks. */
+export const OPEN_GAP_MS = 5 * 60 * 1000;
+
+/** THE MACHINE ASLEEP with the page open: the gap since the last tick played, and told, as time away with it shut. Null for any less. */
+export function creditOpenGap(nowMs: number = Date.now()): OfflineSummary | null {
+  const last = useGeneratorStore.getState().globalLastTick;
+  if (nowMs - last < OPEN_GAP_MS) return null;
+  const told = computeOfflineProgress(nowMs, last);
+  // (Asleep in a hidden tab: this much of its time is built in, and not again when it is seen. @see seenAgain)
+  hiddenWorked(nowMs);
+  return told;
+}
+
+/** TWO ABSENCES TOLD AS ONE: a second come before the first was read, added to it. What is waiting now is the second's. */
+export function togetherAway(first: OfflineSummary | null, then: OfflineSummary): OfflineSummary {
+  if (!first) return then;
+  const ids = Object.keys(then.hires) as GeneratorId[];
+  return {
+    elapsedMs: first.elapsedMs + then.elapsedMs,
+    wasCapped: first.wasCapped || then.wasCapped,
+    money: first.money.add(then.money),
+    building: first.building.add(then.building),
+    built: { opened: [...first.built.opened, ...then.built.opened], under: then.built.under, others: first.built.others + then.built.others },
+    innovation: first.innovation.add(then.innovation),
+    valuation: first.valuation.add(then.valuation),
+    aiSingularity: first.aiSingularity + then.aiSingularity,
+    hires: Object.fromEntries(ids.map((id) => [id, first.hires[id] + then.hires[id]])) as Record<GeneratorId, number>,
+    chapter: then.chapter,
   };
 }

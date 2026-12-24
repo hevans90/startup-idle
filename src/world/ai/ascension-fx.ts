@@ -18,7 +18,7 @@
  *  - THE WALL: a black band of noise across the sky, the thing it must get through;
  *  - THE AI FORMS above the roof, a sun with its orbits, and RISES up the
  *    column and breaks through the wall, out of sight;
- *  - THE FLASH as it goes: one swell of light over the town, and rays — nothing struck across the whole screen;
+ *  - THE FLASH as it goes: one swell of light at the column, risen over half a second, and short rays — nothing over the whole map;
  *  - AFTER: the wall in pieces, embers falling, the column thinning, the sigil cooling.
  *  - AND WHAT IS ITS, by the seals broken (`it`): its red running out down the
  *    streets from the Data Centre, as far as the seals let it; a bar over each
@@ -40,7 +40,7 @@ import type { Graphics } from "pixi.js";
 
 import { HH, HW } from "../iso";
 import type { Lights } from "./ascension-lights";
-import type { Beats } from "./ascension-sequence";
+import { FLASH_AT, FLASH_LASTS, type Beats } from "./ascension-sequence";
 import { NEUTRAL, rgbOf, splitOf, stanceHue, type Hue } from "../../game/ai-colour";
 
 const LIGHT = 0xd8b4ff;
@@ -103,6 +103,8 @@ export type AscensionScene = {
   owned: readonly Spot[];
   town: readonly Spot[];
   beats: Beats;
+  /** CALM: no broken picture, no slip, no beat; what is re-rolled a few times a second is held still. (Its beats come without flash, bolts and cuts. @see beatsNow) */
+  calm?: boolean;
   /** The screen's height and width, in the same pixels: what the sky is measured in. */
   sky: number;
   wide: number;
@@ -237,11 +239,12 @@ export function drawAscension(s: AscensionScene): void {
   /** The pools of glow that stand in for the map's own light, where it is not laid. */
   const pool = s.lit ? undefined : soft;
   /** The picture, broken: a new pattern every few frames. */
-  const tick = Math.floor(t * 14);
+  const calm = !!s.calm;
+  const tick = calm ? 0 : Math.floor(t * 14);
 
   // THE HEARTBEAT: a pulse round its foot, quickening.
   if (b.dim > 0 && b.after < 1) {
-    const beat = (t * (1 + 1.5 * b.p)) % 1;
+    const beat = calm ? 0.5 : (t * (1 + 1.5 * b.p)) % 1;
     ring(s, add, dc.u, dc.v, dc.base, R * (0.6 + beat * 0.8), px(3 * (1 - beat)), light, 0.5 * (1 - beat) * b.dim * (1 - b.after));
     pool?.ring(foot[0], foot[1], R * (0.6 + beat * 0.8) * Math.SQRT2 * HW * sc, body, 0.55 * (1 - beat) * b.dim * (1 - b.after), FLAT);
     // (And its light pooled on the ground round it, breathing with the beat.)
@@ -332,7 +335,7 @@ export function drawAscension(s: AscensionScene): void {
       const a = (k / 14) * TAU + hash(k) * 0.3;
       const len = (big + 1 + hash(k + 3) * 9) * clamp(on * 1.3 - 0.2);
       if (len <= big) continue;
-      const flick = 0.6 + 0.4 * Math.sin(t * (9 + k) + k);
+      const flick = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * (9 + k) + k);
       let pen = false, any = false;
       for (let q = 0; q <= 6; q++) {
         const r = big + ((len - big) * q) / 6, at = q === 0 ? a : a + (hash(k * 10 + q) - 0.5) * 0.12;
@@ -349,7 +352,7 @@ export function drawAscension(s: AscensionScene): void {
   if (s.it) {
     const it = s.it;
     /** Its own stutter: held a sixth of a second. */
-    const held = Math.floor(t * 6);
+    const held = calm ? 0 : Math.floor(t * 6);
     const fade = b.dim * (1 - 0.4 * b.after);
     // ITS RED, RUNNING OUT down the streets from the Data Centre: a bright front, dark behind it, and it stays.
     const front = it.reach * clamp(0.12 + b.links * 1.1);
@@ -460,7 +463,7 @@ export function drawAscension(s: AscensionScene): void {
 
   // CORRUPTION: blocks of broken picture round it — black holes in the image and bars of hard colour — thicker as it breaches, a storm at a cut.
   {
-    const level = 0.15 * b.links + 0.6 * b.breach * (1 - b.after) + 1.5 * b.cut + 0.8 * b.flash;
+    const level = calm ? 0 : 0.15 * b.links + 0.6 * b.breach * (1 - b.after) + 1.5 * b.cut;
     const count = Math.floor(level * 16);
     for (let k = 0; k < count; k++) {
       const sd = tick * 97 + k * 13;
@@ -487,7 +490,7 @@ export function drawAscension(s: AscensionScene): void {
   if (b.beam > 0) {
     const H = b.beam * s.sky * 1.6;
     const thin = 1 - 0.75 * b.after;
-    const pulse = (1 + 0.08 * Math.sin(t * 7) + 0.8 * b.flash) * thin;
+    const pulse = (1 + 0.08 * Math.sin(t * 7) + 0.4 * b.flash) * thin;
     // At a cut, the column jumps sideways for a frame or two.
     const jx = b.cut > 0 ? (hash(tick) - 0.5) * 30 * k1 * b.cut : 0;
     const girth = (w0: number) => Math.max(w0 * 0.25, w0 * sc * 2.2) * (0.4 + 0.6 * b.beam) * pulse;
@@ -551,7 +554,7 @@ export function drawAscension(s: AscensionScene): void {
         const ry = gy - band / 2 + ((r + 0.5) / rows) * band;
         const drift = ((t * (40 + hash(r) * 120) * (r % 2 ? 1 : -1)) % 200) * k1;
         for (let q = 0; q < 26; q++) {
-          const sd = r * 101 + q * 7 + Math.floor(t * 6);
+          const sd = r * 101 + q * 7 + (calm ? 0 : Math.floor(t * 6));
           if (hash(sd) < 0.45) continue;
           const bx = left + ((q / 26) * (right - left) + drift + hash(sd + 1) * 40 * k1);
           add.rect(bx, ry - 1 * k1, (8 + hash(sd + 2) * 50) * k1, (1 + hash(sd + 3) * 2.5) * k1)
@@ -594,9 +597,9 @@ export function drawAscension(s: AscensionScene): void {
     const lift = (70 + 20 * Math.sin(t * 1.3) * (1 - b.rise)) * k1;
     const oy = y - lift - b.rise * (OUT - lift);
     const r = (10 + 22 * b.form) * (1 - 0.3 * b.rise) * k1;
-    const flick = 1 + 0.12 * Math.sin(t * 23) * Math.sin(t * 7);
+    const flick = calm ? 1 : 1 + 0.12 * Math.sin(t * 23) * Math.sin(t * 7);
     // Now and then it slips: drawn a little aside, a frame at a time.
-    const slip = hash(tick * 3) < 0.12 + b.cut ? (hash(tick * 3 + 1) - 0.5) * 24 * k1 : 0;
+    const slip = !calm && hash(tick * 3) < 0.12 + b.cut ? (hash(tick * 3 + 1) - 0.5) * 24 * k1 : 0;
     const ox = x + slip;
     if (b.rise > 0) {
       add.poly([ox - r * 0.6, oy, ox + r * 0.6, oy, x + 2, y - lift, x - 2, y - lift]).fill({ color: WHITE, alpha: 0.5 * clamp(b.rise * 4) });
@@ -640,42 +643,42 @@ export function drawAscension(s: AscensionScene): void {
     }
   }
 
-  // THE FLASH: light thrown over the town in soft layers, rays out from where it broke through, tears across the screen.
+  // THE FLASH: a swell of light at the column's foot and where it broke through, short rays from there, and a thin
+  // front running out over the ground. It rises over half a second and keeps near the column: nothing lights the whole map.
   if (b.flash > 0) {
-    const out = 1 - b.flash;
+    const out = clamp((b.p - FLASH_AT) / FLASH_LASTS);
     if (soft) {
       // One swell of light over the ground, out from its foot, and a soft front running ahead of it.
-      const r = (10 + out * 60) * HW * sc;
-      pool?.glow(foot[0], foot[1], r * 1.6, light, 0.55 * b.flash, FLAT);
-      pool?.glow(foot[0], foot[1], r * 0.7, WHITE, 0.5 * b.flash, FLAT);
-      pool?.ring(foot[0], foot[1], (6 + out * 50) * Math.SQRT2 * HW * sc, light, 0.9 * b.flash, FLAT);
+      const r = (4 + out * 8) * HW * sc;
+      pool?.glow(foot[0], foot[1], r * 1.6, light, 0.45 * b.flash, FLAT);
+      pool?.glow(foot[0], foot[1], r * 0.7, WHITE, 0.4 * b.flash, FLAT);
+      pool?.ring(foot[0], foot[1], (4 + out * 14) * Math.SQRT2 * HW * sc, light, 0.6 * b.flash, FLAT);
     } else for (let k = 0; k < 6; k++) {
       const f = (k + 1) / 6;
-      const r = (4 + out * 46) * f * HW * sc, rv = (4 + out * 46) * f * HH * sc;
-      add.ellipse(foot[0], foot[1], r, rv).fill({ color: k < 2 ? WHITE : light, alpha: 0.12 * b.flash });
+      const r = (4 + out * 10) * f * HW * sc, rv = (4 + out * 10) * f * HH * sc;
+      add.ellipse(foot[0], foot[1], r, rv).fill({ color: k < 2 ? WHITE : light, alpha: 0.1 * b.flash });
     }
-    ring(s, add, dc.u, dc.v, dc.base, 6 + out * 50, px(14), RED, 0.5 * b.flash, 0, TAU, 128);
-    ring(s, add, dc.u, dc.v, dc.base, 6 + out * 50, px(4), WHITE, b.flash, 0, TAU, 128);
-    for (let k = 0; k < 64; k++) {
-      const a = (k / 64) * TAU + hash(k) * 0.1;
-      const L = s.sky * (0.4 + hash(k + 5) * 0.9) * (0.5 + out);
+    ring(s, add, dc.u, dc.v, dc.base, 6 + out * 50, px(4), RED, 0.4 * b.flash, 0, TAU, 128);
+    ring(s, add, dc.u, dc.v, dc.base, 6 + out * 50, px(2), WHITE, 0.8 * b.flash, 0, TAU, 128);
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * TAU + hash(k) * 0.2;
+      const L = s.sky * (0.1 + hash(k + 5) * 0.2) * (0.5 + 0.5 * out);
       const w = 0.004 + hash(k + 9) * 0.012;
       add.poly([x, gy, x + Math.cos(a - w) * L, gy + Math.sin(a - w) * L, x + Math.cos(a + w) * L, gy + Math.sin(a + w) * L])
         .fill({ color: k % 3 === 0 ? WHITE : k % 3 === 1 ? light : RED, alpha: (0.12 + 0.2 * hash(k + 11)) * b.flash });
     }
-    // (No bands struck across the whole screen: nothing flickers over all of it.)
-    bloom(add, x, gy, s.sky * 0.6 * (0.5 + out), light, 1.2 * b.flash);
-    bloom(add, x, gy, s.sky * 0.16, WHITE, 1.6 * b.flash);
+    bloom(add, x, gy, s.sky * 0.2 * (0.7 + 0.3 * out), light, b.flash);
+    bloom(add, x, gy, s.sky * 0.08, WHITE, 1.4 * b.flash);
   }
 
-  // AFTER: embers falling out of the sky over the town — square, as if the picture's own pixels.
-  if (b.after > 0) {
+  // AFTER: embers falling out of the sky over the town — square, as if the picture's own pixels. (Fading with the dark, told to wait.)
+  if (b.after > 0 && b.dim > 0) {
     for (let m = 0; m < 90; m++) {
       const f = (t * (0.05 + hash(m) * 0.06) + hash(m + 1)) % 1;
       const ex = x + (hash(m + 2) - 0.5) * 1300 * k1 + Math.sin(t + m) * 12;
       const ey = y - s.sky * 0.7 + f * s.sky;
       const w = (2 + 3 * hash(m + 3)) * k1;
-      const glint = b.after * Math.sin(f * Math.PI) * (0.5 + 0.5 * Math.sin(t * 5 + m));
+      const glint = b.after * b.dim * Math.sin(f * Math.PI) * (0.5 + 0.5 * Math.sin(t * 5 + m));
       add.rect(ex - w / 2, ey - w / 2, w, w).fill({ color: hash(m + 4) > 0.6 ? WHITE : hash(m + 4) > 0.25 ? light : RED, alpha: glint });
       soft?.glow(ex, ey, w * 3.5, hash(m + 4) > 0.25 ? light : RED, 0.5 * glint);
     }

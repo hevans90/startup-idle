@@ -4,10 +4,10 @@
  * what it is becoming — each a section or a line that opens, lit only when it
  * needs you. The tab's three views put them together. @see AiTab
  */
-import { LATTICE_AT } from "../../state/ai-singularity.store";
+import { LATTICE_AT, latticeHolds } from "../../state/ai-singularity.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useSessionStore } from "../../state/session.store";
-import { Empty, Fold, Label, Meter, Slider, Tile, Tooltip } from "../../ui/console";
+import { Empty, Fold, Label, Meter, PopGroup, PopRow, Slider, Tile, Tooltip } from "../../ui/console";
 import { nextStage, stageChanges } from "../../game/ai-stages";
 import { formatCurrency } from "../../utils/money-utils";
 import { STALL_SAYS, aiPace, getAiRunner, latticeStall } from "../ai/ai-runner";
@@ -29,7 +29,7 @@ import { useWorldStore } from "../../state/world.store";
 import { walletLedger } from "../ai/wallet";
 import { isAiBuilding, structureDef } from "../structures/def";
 import { MAIN_END } from "../grid";
-import { allTanks, hotAgents } from "../projects/cooling";
+import { allTanks, hotAgents, thirstNow } from "../projects/cooling";
 import { powered as rackPowered } from "../projects/racks";
 import { showMe } from "./map-focus";
 
@@ -40,8 +40,31 @@ export function NextStage() {
   const { brings, takes } = stageChanges(next.stage);
   const when = next.minutes === null ? "" : next.minutes < 1 ? " · <1 min" : next.minutes < 600 ? ` · ~${Math.round(next.minutes)} min` : "";
   return (
-    <Tooltip content={<ul className="max-w-72 text-xs">{brings.map((b) => <li key={b}>+ {b}</li>)}{takes.map((t) => <li key={t} className="text-warn">− {t}</li>)}</ul>}>
-      <p className="mt-1 w-fit tabular-nums text-fg-muted">Next: <b className="text-ai">{next.name}</b> · {next.from}%{when}</p>
+    <>
+      <Tooltip content={<ul className="max-w-72 text-xs">{brings.map((b) => <li key={b}>+ {b}</li>)}{takes.map((t) => <li key={t} className="text-warn">− {t}</li>)}</ul>}>
+        <p className="mt-1 w-fit tabular-nums text-fg-muted">Next: <b className="text-ai">{next.name}</b> · {next.from}%{when}</p>
+      </Tooltip>
+      {next.stage === "ascension" && <LatticeAhead />}
+    </>
+  );
+}
+
+/** THE LATTICE, AHEAD: from the last stage before the hold, what it will wait on — so its agents can be had by then. @see Lattice */
+function LatticeAhead() {
+  const value = useAiSingularityStore((s) => s.value);
+  useAgentsStore((s) => s.agents);
+  if (!latticeHolds() || value >= LATTICE_AT) return null;
+  const running = runningAgents();
+  return (
+    <Tooltip content={
+      <PopGroup label="It charges with">
+        <PopRow label="Agents running" value={`${running}/${LATTICE_AGENTS}`} valueClass={running >= LATTICE_AGENTS ? "text-good" : "text-warn"} />
+        <PopRow label="The Lattice" value="Built by the AI" />
+        <PopRow label="The Lattice" value="Water piped" />
+        <PopRow label="The Data Centre" value="Cooled" />
+      </PopGroup>
+    }>
+      <p className="mt-1 w-fit tabular-nums text-fg-muted">Then: <b className="text-ai">the Lattice</b> · {LATTICE_AT}% · <span className={running >= LATTICE_AGENTS ? "text-good" : undefined}>{running}/{LATTICE_AGENTS} agents</span></p>
     </Tooltip>
   );
 }
@@ -263,6 +286,12 @@ export function Cooling() {
           </button>
         ))}
       </div>
+      {/* THE WEATHER'S, or a heatwave's, on every figure above. @see coolingThirst */}
+      {Math.abs(thirstNow() - 1) >= 0.01 && (
+        <p className={`mt-1 tabular-nums ${thirstNow() > 1 ? "text-warn" : "text-good"}`} title="How much the weather has everything drink, against a mild day">
+          Thirst ×{thirstNow().toFixed(2)}
+        </p>
+      )}
       {pumps > 0 && (
         <p className="mt-1 tabular-nums text-fg-muted">
           {pumps} pump{pumps === 1 ? "" : "s"} · {formatCurrency(Math.round(upkeep))}/s each

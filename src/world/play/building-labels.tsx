@@ -27,7 +27,7 @@ import { isCold, winterNow } from "../winter";
 import { farmInfo } from "../farms/ledger";
 import { wallRunInfo } from "../events/flood-reach";
 import { berthsAlong, steadyRivers } from "../boats/quay";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import {
   IconAlertTriangle, IconBarrierBlock, IconBed, IconSnowflake, IconFlameOff, IconBoltOff, IconBuildingFactory2, IconDesk, IconDroplet,
@@ -36,15 +36,15 @@ import {
 
 import { attendance } from "../../game/projects";
 import { useGeneratorStore, type GeneratorId } from "../../state/generators.store";
-import { getArrivals, getExports, getFleet, getNetwork, getTraffic, getWorks, useWorldStore } from "../../state/world.store";
+import { getArrivals, getExports, getFleet, getNetwork, getTownServices, getTraffic, getWorks, useWorldStore } from "../../state/world.store";
 import { formatCurrency } from "../../utils/money-utils";
-import { perMinute } from "../boats/exports";
+import { harbourNow, perMinute } from "../boats/exports";
 import { liveSeating } from "../agents/commute";
 import { liveCoverage } from "../agents/services";
 import { needOpen } from "../agents/unlocks";
 import { useSessionStore } from "../../state/session.store";
 import { ROUTE_BONUS } from "../events/defs/convoy";
-import { damagedAs, repairedIn } from "../events/damage";
+import { damagedAs, queueAhead, repairedIn } from "../events/damage";
 import { liveLeadership } from "../agents/leaders";
 import { coffeeOf, deskPerks } from "../agents/desk-perks";
 import { conferenceNear } from "../events/convoy";
@@ -56,15 +56,16 @@ import { hubNear } from "../projects/labs";
 import { powered as rackPowered } from "../projects/racks";
 import { housedBy, residentsIn } from "../../game/housing";
 import { drawnTop, shownStructures, type StructureLayer } from "../structures/layer";
-import type { Structure } from "../grid";
+import { structureOf, type Structure } from "../grid";
 import type { Viewport } from "pixi-viewport";
 import { infoFor, type BuildingInfo } from "./building-info";
 import { Glitch, Text } from "../../ui/console";
+import { labelAt, offMap } from "./label-at";
+import { DOTS_FROM } from "./map-focus";
+import { opensSomething } from "./opens";
 import { liveTownProblems } from "./town-problems";
 import { badgeFor, placeBadges, type Badge, type BadgeContext, type BadgeIcon, type BadgeView } from "./badges";
 
-/** Below this zoom, no dots: a town seen whole is its buildings. */
-export const DOTS_FROM = 0.45;
 /** With the Build tool, badges on buildings this many tiles from the pointer. */
 const BUILD_REACH = 12;
 /**
@@ -115,7 +116,7 @@ function gather(): BadgeContext {
   }
   const stalled = new Set<number>();
   for (const [id, t] of getWorks().stalled) if (t > 0) stalled.add(id);
-  const now = performance.now(), ex = getExports();
+  const now = harbourNow(), ex = getExports();
   const earning = new Map<number, number>();
   for (const id of ex.recent.keys()) earning.set(id, perMinute(ex, id, now));
   const st = useWorldStore.getState(), net = getNetwork();
@@ -158,7 +159,7 @@ function gather(): BadgeContext {
     const wet = berthsAlong(steadyRivers(st.grid), s, s.facing, berths).length;
     if (wet < berths) shortBerths.set(s.id, wet);
   }
-  return { quiet: liveTownProblems().quiet, deskless, perks, nearConference, perHead, arriving, alongside, queued, shortBerths, stalled, earning, residents, commutes, coverage, needOpen: (n) => needOpen(st.grid, n), moods, labsNear, racksPowered, desks, repairedIn, damagedAs, routeBonus: ROUTE_BONUS * (useSessionStore.getState().routes ?? 0), money: (n) => formatCurrency(n), wall: (s) => wallRunInfo(st.grid, s), farm: (s) => farmInfo(st.grid, s), cold: (s) => isCold(st.grid, s), winter: winterNow() };
+  return { quiet: liveTownProblems().quiet, deskless, perks, nearConference, perHead, arriving, alongside, queued, shortBerths, stalled, earning, residents, commutes, coverage, needOpen: (n) => needOpen(st.grid, n), moods, labsNear, racksPowered, desks, repairedIn, queueAhead, asked: (id) => getTownServices().asked?.get(id), damagedAs, routeBonus: ROUTE_BONUS * (useSessionStore.getState().routes ?? 0), money: (n) => formatCurrency(n), wall: (s) => wallRunInfo(st.grid, s), farm: (s) => farmInfo(st.grid, s), cold: (s) => isCold(st.grid, s), winter: winterNow() };
 }
 
 /**
@@ -172,7 +173,8 @@ const tops = new WeakMap<object, { key: string; x: number; y: number }>();
 function topOf(sl: StructureLayer, s: Structure, vp: Viewport): { x: number; y: number } | null {
   const handle = sl.mounted.get(s.id)?.handle;
   if (!handle) return null;
-  const key = `${s.def}:${s.residents ?? "-"}:${s.build ? Math.floor((s.build.done / s.build.need) * 20) : "done"}`;
+  // (And by whether its picture has come yet: a baked building is drawn once its sheet is in. @see drawnParts)
+  const key = `${(handle as { baked?: unknown[] }).baked?.length ? "baked" : ""}:${s.def}:${s.residents ?? "-"}:${s.build ? Math.floor((s.build.done / s.build.need) * 20) : "done"}`;
   let at = tops.get(handle);
   if (!at || at.key !== key) {
     const screen = drawnTop(sl, s.id);
@@ -223,13 +225,30 @@ const placed = (vp: Viewport, w: { x: number; y: number }, dot: boolean) => {
   return `translate(${Math.round(p.x)}px, ${Math.round(p.y - (dot ? 0 : 4))}px) translate(-50%, ${dot ? "-50%" : "-100%"})`;
 };
 
+/** The pointer's label put over its building, whole on the map. Written only when it moves. @see labelAt */
+const labelWas = new WeakMap<HTMLElement, string>();
+function putLabel(el: HTMLElement, l: Label, vp: Viewport) {
+  const p = vp.toScreen(l.x, l.y), map = { w: vp.screenWidth, h: vp.screenHeight };
+  const at = labelAt(p, { w: el.offsetWidth, h: el.offsetHeight }, map);
+  const to = offMap(p, map) ? "scale(0)" : `translate(${at.x}px, ${at.y}px)`;
+  if (labelWas.get(el) !== to) { labelWas.set(el, to); el.style.transform = to; }
+}
+
 export function BuildingLabels({ className }: { className?: string }) {
   const on = useWorldStore((s) => s.labels);
   const grid = useWorldStore((s) => s.grid);
   // WHAT THE PLAYER IS LOOKING AT, and so what the badges are about. @see badgeFor
   const view = useWorldStore((s): BadgeView =>
     !s.playing ? "rest" : s.waterOverlay || s.tool === "pipe" ? "water" : s.moodOverlay ? "mood" : s.tool === "placeStructure" ? "build" : "rest");
-  const hovered = useWorldStore((s) => s.hoverBuilding);
+  const pointed = useWorldStore((s) => (s.labels ? s.hoverBuilding : null));
+  // LOOKED AT, a building with no card nor tab of its own keeps its label up — with the labels off, and where there is
+  // no pointer to hover with — till something else is clicked, or Escape. @see WorldState.lookedAt
+  const pinned = useWorldStore((s) => {
+    const of = s.playing && s.tool === "inspect" && s.lookedAt ? structureOf(s.grid, s.lookedAt.x, s.lookedAt.y) : null;
+    return of && (!!of.build || (!opensSomething(of.def, of.build) && !structureDef(of.def)?.port && of.def !== "levee")) ? of.id : null;
+  });
+  const hovered = pointed ?? pinned;
+  const saying = on || pinned !== null;
   const [marks, setMarks] = useState<Mark[]>([]);
   const els = useRef(new Map<string, HTMLDivElement>());
   /** Each mark's point in the world, and the zoom they were placed at. */
@@ -240,13 +259,15 @@ export function BuildingLabels({ className }: { className?: string }) {
   const [label, setLabel] = useState<Label | null>(null);
   const labelRef = useRef<Label | null>(null);
   labelRef.current = label;
+  const wanted = useRef<number | null>(null);
+  wanted.current = hovered;
   const labelEl = useRef<HTMLDivElement | null>(null);
   const placedCentre = useRef<{ x: number; y: number } | null>(null);
   /** What the marks last said. */
   const saidRef = useRef("");
 
   useEffect(() => {
-    if (!on) return;
+    if (!saying) return;
     /** WHAT THEY SAY, AND WHERE THEY GO, from where each building stands now. */
     const read = () => {
       const st = useWorldStore.getState();
@@ -262,7 +283,7 @@ export function BuildingLabels({ className }: { className?: string }) {
       const list: Mark[] = [];
       // Kept in the world, so a pan needs only to project it.
       const keep = (key: string, at: { x: number; y: number }) => { const w = vp.toWorld(at.x, at.y); next.set(key, { x: w.x, y: w.y }); };
-      for (const s of st.grid.structures.values()) {
+      for (const s of on ? st.grid.structures.values() : []) {
         const top = topOf(sl, s, vp);
         if (!top) continue;
         // ON THE SCREEN, or near it: a mark nobody can see is not worth a node
@@ -281,7 +302,7 @@ export function BuildingLabels({ className }: { className?: string }) {
       }
       anchors.current = next;
       // And the pointer's label, said again from what was just gathered.
-      setLabel(labelFor(useWorldStore.getState().hoverBuilding));
+      setLabel(labelFor(wanted.current));
       placedAt.current = scale;
       placedCentre.current = { x: vp.center.x, y: vp.center.y };
       // (The same marks saying the same: nothing for the page to make again — a town's badges were a hundred
@@ -305,7 +326,7 @@ export function BuildingLabels({ className }: { className?: string }) {
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const vp = useWorldStore.getState().viewport;
-      if (!vp) return;
+      if (!vp || vp.destroyed) return;
       // A ZOOM, or a pan far enough to bring others on: placed again once the
       // camera SETTLES — not mid-move, where a read a frame was a third of a
       // frame's budget on a big town. Kept in the world, they follow the
@@ -318,10 +339,7 @@ export function BuildingLabels({ className }: { className?: string }) {
       const where = `${vp.x},${vp.y},${vp.scale.x},${els.current.size}`;
       // The pointer's label follows the camera too.
       const l = labelRef.current, le = labelEl.current;
-      if (l && le) {
-        const t = placed(vp, l, false);
-        if (wrote.get(le) !== t) { wrote.set(le, t); le.style.transform = t; }
-      }
+      if (l && le) putLabel(le, l, vp);
       if (where === seen && anchors.current === seenAnchors) return;
       seen = where; seenAnchors = anchors.current;
       for (const [key, el] of els.current) {
@@ -336,7 +354,7 @@ export function BuildingLabels({ className }: { className?: string }) {
     };
     frame();
     return () => { clearInterval(id); cancelAnimationFrame(raf); };
-  }, [on, grid, view]);
+  }, [on, saying, grid, view]);
 
   /**
    * THE POINTER'S BUILDING, everything about it, the moment the pointer is on
@@ -352,14 +370,19 @@ export function BuildingLabels({ className }: { className?: string }) {
     const w = vp.toWorld(top.x, top.y);
     return { id: s.id, info, x: w.x, y: w.y };
   }
-  useEffect(() => { if (on) setLabel(labelFor(hovered)); }, [on, hovered]);
+  useEffect(() => { if (saying) setLabel(labelFor(hovered)); }, [saying, hovered]);
+  // Placed before it is seen, now that its size is known. @see labelAt
+  useLayoutEffect(() => {
+    const vp = useWorldStore.getState().viewport;
+    if (label && labelEl.current && vp) putLabel(labelEl.current, label, vp);
+  }, [label]);
 
-  if (!on) return null;
+  if (!saying) return null;
   const ref = (key: string) => (el: HTMLDivElement | null) => { if (el) els.current.set(key, el); else els.current.delete(key); };
   return (
     <>
     <div className={twMerge("pointer-events-none absolute inset-0 overflow-hidden", className)}>
-      {marks.map((m) => {
+      {on && marks.map((m) => {
         // The pointer's building wears its full label instead.
         if (hovered !== null && m.key.slice(1) === String(hovered)) return null;
         if (m.kind === "dot") {
@@ -372,7 +395,7 @@ export function BuildingLabels({ className }: { className?: string }) {
               className={twMerge("invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-sm border px-1 py-0.5 text-[10px] leading-[12px] tabular-nums", TONE_CLASS[m.badge.tone])}>
               <Icon size={12} stroke={2} aria-hidden />
               <span>{m.badge.text}</span>
-              {m.more > 0 && <span className="border-l border-current/30 pl-1 opacity-70">{m.more} more</span>}
+              {m.more > 0 && <span className="border-l border-current/30 pl-1 opacity-70">+{m.more} near</span>}
             </div>
           );
         }
@@ -383,11 +406,10 @@ export function BuildingLabels({ className }: { className?: string }) {
     <div className={twMerge("pointer-events-none absolute inset-0 z-30 overflow-hidden", className)}>
       {label && (() => {
         const { info } = label;
-        const vp = useWorldStore.getState().viewport;
         return (
           <div ref={labelEl}
             className="absolute left-0 top-0 whitespace-nowrap border border-l-2 border-line-quiet bg-surface-2/95 px-1.5 py-0.5 text-[10px] leading-[13px] text-fg"
-            style={{ borderLeftColor: hex(info.accent), transform: vp ? placed(vp, label, false) : undefined }}>
+            style={{ borderLeftColor: hex(info.accent) }}>
             {info.leaks
               ? <Glitch key={label.id} arrive every={2.5} strength={0.8}>
                   <Text as="p" mode="decipher" text={info.title} className="font-display uppercase tracking-wider text-ai" />

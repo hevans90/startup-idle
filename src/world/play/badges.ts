@@ -133,7 +133,7 @@ function buildBadge(s: Structure, ctx: BadgeContext): Badge | null {
   const h = isLot(s.def) ? housedBy(s.def) : null;
   if (h) {
     const free = h.slots - residentsIn(s) - (ctx.arriving.get(s.id) ?? 0);
-    return free > 0 ? { icon: "bed", text: `${free} free`, tone: "info" } : null;
+    return free > 0 ? { icon: "bed", text: `${free} bed${free === 1 ? "" : "s"} free`, tone: "info" } : null;
   }
   const d = ctx.desks?.get(s.id);
   if (d && workplaceKind(s.def)) return { icon: "desk", text: `${d.used}/${d.of}`, tone: d.used >= d.of ? "warn" : "info" };

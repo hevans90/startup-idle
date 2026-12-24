@@ -7,7 +7,6 @@
  * plans/ai-mode-rebuild.md
  */
 import { coldDesksAway } from "./winter";
-import { landOpened } from "./landmarks/late-land";
 import { processorKind, type ProcessorKind } from "../game/processors";
 import { eventCrew } from "./events/events";
 import { addBeds, awaitingArrival, housingCapacity, housingResidents } from "../game/housing";
@@ -24,12 +23,15 @@ import { cultureNow, cultureVersion } from "../game/culture-now";
 import { liveMoods, moodOffsets } from "./agents/mood";
 import { needsShare } from "./agents/services";
 import { structureDef } from "./structures/def";
-import { builtProjects, catchUpWorks } from "./projects/works";
-import { announceOpened, ownedNow, payForLoad } from "./projects/economy";
+import { builtProjects } from "./projects/works";
+import { buildUntil } from "./projects/away";
+import { MIN_OFFLINE_MS } from "../game/offline-progress";
+import { ownedNow, startOwedInterns } from "./projects/economy";
 import { useSessionStore } from "../state/session.store";
 import { evacuatedAway } from "./events/flood";
 import { damagedAway, damagedDesksAway } from "./events/damage";
 import { cleanupAway } from "./events/cleanup";
+import { restoreTown } from "./events/keep";
 import { labReading } from "./projects/labs";
 import { rackReading } from "./projects/racks";
 import { agentsARack } from "../game/agents";
@@ -107,16 +109,16 @@ export function foundPlayedProjects(): void {
   useWorldStore.getState().foundEarnedProjects(owned, features);
   // Whoever was on their way has arrived while the map was not looked at.
   useWorldStore.getState().settleHousing(owned, useSessionStore.getState().remoteBeds ?? {});
-  const opened = catchUpWorks(useWorldStore.getState().grid, owned, payForLoad, Date.now());
-  if (opened.length) {
-    landOpened(useWorldStore.getState().grid, useWorldStore.getState().palette, opened, useWorldStore.getState().raiseLevee);
-    announceOpened(opened);
-  }
-  // And the roads being built. @see roads/jobs
-  useWorldStore.getState().catchUpRoadWorks(Date.now());
-  useWorldStore.getState().catchUpLineWorks(Date.now());
+  // THE WORKS CAUGHT UP — unless there is time away still to be credited: they are then worked beside its income,
+  // which pays for their loads. @see awayWorks, computeOfflineProgress
+  // The event under way and what is damaged come back after it, for the same reason: they are not played by it. @see restoreTown
+  if (!(Date.now() - useSessionStore.getState().lastSeenAt >= MIN_OFFLINE_MS)) { buildUntil(Date.now()); restoreTown(); }
   // WHAT THE BUILDINGS STANDING HAVE OPENED, had: a save from before projects opened them. @see grantFeatures
-  for (const id of builtProjects(useWorldStore.getState().grid)) useInnovationStore.getState().grantFeatures(projectDef(id)?.grants);
+  for (const id of builtProjects(useWorldStore.getState().grid)) {
+    useInnovationStore.getState().grantFeatures(projectDef(id)?.grants);
+    // A garage that came with a head start: nothing opened, and those owed start all the same.
+    if (projectDef(id)?.unlocks === "intern") startOwedInterns();
+  }
 }
 
 /** What is built, who is away and how well the rest work, for the economy: asked every tick, worked out again only as the map changes. @see setProjectReader */

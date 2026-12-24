@@ -13,6 +13,9 @@ type TutorialState = {
   skipped: string[];
   /** Tutorials broken off, by a stage skipped or by turning them off: they go on from where the company is. @see nextTip */
   left: string[];
+  /** The card each tutorial under way had got to, by its title, in this company: a page loaded again goes on from there. */
+  at: Record<string, string>;
+  reached: (id: string, card: string) => void;
   off: boolean;
   /** Put away: shown, or not needed. */
   see: (ids: readonly string[]) => void;
@@ -20,9 +23,16 @@ type TutorialState = {
   leave: (id: string, stage?: string) => void;
   /** Tips off, or on again — and on again, what was skipped is shown again. */
   setOff: (off: boolean) => void;
+  /** Whether a company has been through a winter: with none yet, the frost is told of again in the next. */
+  wintered: boolean;
+  /** A company gone, by a sale or an Ascension; `wintered` if it saw its first winter out. */
+  newCompany: (wintered: boolean) => void;
   /** Every tip to be shown again. */
   reset: () => void;
 };
+
+/** The frost's lesson, by its id. @see TIPS */
+const FROST = "first-frost";
 
 export const useTutorialStore = create<TutorialState>()(
   persist(
@@ -30,6 +40,8 @@ export const useTutorialStore = create<TutorialState>()(
       seen: [],
       skipped: [],
       left: [],
+      at: {},
+      reached: (id, card) => set((s) => (s.at[id] === card ? s : { at: { ...s.at, [id]: card } })),
       off: false,
       leave: (id, stage) => set((s) => ({
         left: s.left.includes(id) ? s.left : [...s.left, id],
@@ -37,10 +49,12 @@ export const useTutorialStore = create<TutorialState>()(
       })),
       see: (ids) => set((s) => {
         const fresh = ids.filter((id) => !s.seen.includes(id));
-        return fresh.length ? { seen: [...s.seen, ...fresh] } : s;
+        return fresh.length ? { seen: [...s.seen, ...fresh], at: Object.fromEntries(Object.entries(s.at).filter(([id]) => !fresh.includes(id))) } : s;
       }),
       setOff: (off) => set(off ? { off } : { off, skipped: [] }),
-      reset: () => set({ seen: [], skipped: [], left: [], off: false }),
+      wintered: false,
+      newCompany: (lived) => set((s) => (s.wintered || lived ? { wintered: true, at: {} } : { at: {}, seen: s.seen.filter((id) => id !== FROST) })),
+      reset: () => set({ seen: [], skipped: [], left: [], at: {}, off: false, wintered: false }),
     }),
     { name: "tutorial" },
   ),

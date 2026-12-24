@@ -2,8 +2,10 @@
  * World v2 — WHAT AN EVENT DOES TO THE STREETS AND HOMES, live: a junction
  * closed for road works, which no commute may cross; and homes on a tenants'
  * strike working at a share for a while. Read by the commutes, which work out
- * again whenever these change. Live state; not saved. @see ROAD_WORKS, TENANTS
+ * again whenever these change. The strikes are kept with the company; a closure
+ * is its event's, and comes back with it. @see ROAD_WORKS, TENANTS, keepTown
  */
+import { heldNow } from "../../state/pause.store";
 import type { Grid } from "../grid";
 import { idx } from "../grid";
 import { connects } from "../roads/mask";
@@ -59,11 +61,25 @@ export function setHouseWork(ids: Iterable<number>, share: number, until: number
   version++;
 }
 /** The share of its work a home does now: one, unless on strike. */
-export function houseWork(id: number, now = Date.now()): number {
+export function houseWork(id: number, now = heldNow()): number {
   const h = houses.get(id);
   if (!h) return 1;
   if (h.until <= now) { houses.delete(id); version++; return 1; }
   return h.share;
+}
+/** Every strike's end moved on by `ms`: none is waited out in a pause. @see shiftClocks */
+export function shiftStrikes(ms: number): void {
+  for (const h of houses.values()) h.until += ms;
+}
+/** A home on strike, as it is kept with the company. @see keepTown */
+export type SavedStrike = { id: number; share: number; until: number };
+/** The strikes still on, to keep. */
+export const savedStrikes = (now = heldNow()): SavedStrike[] =>
+  [...houses].filter(([, h]) => h.until > now).map(([id, h]) => ({ id, share: h.share, until: h.until }));
+/** And put back, on the map they are of. */
+export function restoreStrikes(g: Grid, saved: readonly SavedStrike[]): void {
+  closuresOn(g);
+  for (const s of saved) if (g.structures.has(s.id)) setHouseWork([s.id], s.share, s.until);
 }
 /** A new company: nothing closed, nobody on strike. */
 export function resetClosures(): void {

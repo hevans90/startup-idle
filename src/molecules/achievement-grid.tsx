@@ -19,7 +19,7 @@ export function AchievementGrid({ list, unlocked, above, fresh }: {
       {list.map((a) => {
         const done = unlocked.has(a.id), hiddenLocked = a.isHidden && !done;
         return (
-          <Popover key={a.id} openOnHover placement="top">
+          <Popover key={a.id} openOnHover openOnClick placement="top">
             <PopoverTrigger asChild>
               <div tabIndex={0} data-achievement={a.id} data-earned={done || undefined}
                 className={twMerge(

@@ -28,10 +28,20 @@ export const HELD_FASTER = 0.06, BUDGET = { first: 32, perHold: 1, least: 28, la
 /** The share of its marks that are feints; and the lanes where it is on every machine. */
 export const FEINTS = 1 / 3, MANY_LANES = 7;
 
-/** A sentry's damage in a fight, as it is told: against what it is with nothing changed. @see Fight.push */
-export function damageSays(push: number): string {
-  const by = Math.round((push - 1) * 100);
-  return by === 0 ? "their usual damage" : `${by > 0 ? "+" : "−"}${Math.abs(by)}% damage`;
+/** A figure of a fight against what it is with nothing changed: "+18% speed", or "Usual". @see Fight.push, Fight.pace */
+export function againstUsual(mult: number, of: string): string {
+  const by = Math.round((mult - 1) * 100);
+  return by === 0 ? "Usual" : `${by > 0 ? "+" : "−"}${Math.abs(by)}% ${of}`;
+}
+
+/** THE FIGHT IN FIGURES, wherever it is offered: how long, how fast its signal comes, what a sentry does, the firewalls. */
+export function fightFigures(f: Fight): { label: string; value: string }[] {
+  return [
+    { label: "Time to hold", value: `${f.seconds} s` },
+    { label: "Its signal", value: againstUsual(f.pace, "speed") },
+    { label: "Sentries", value: againstUsual(f.push, "damage") },
+    { label: "Firewalls", value: String(f.firewalls) },
+  ];
 }
 
 /**

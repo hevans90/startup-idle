@@ -120,6 +120,31 @@ export function floodBaseline(field: WaterField, g: Grid): FloodBase {
   return { water: out, dry };
 }
 
+/** A baseline as it is kept with the company: the level by house, which tiles were dry as runs of dry and wet by turns, and what was done about the flood. */
+export type SavedFloodBase = { water: [number, number][]; dry: number[]; shield: FloodShield };
+let kept: { g: Grid; base: FloodBase; shield: FloodShield } | null = null;
+/** THE BASELINE OF THE FLOOD ON, given to be kept with the event, or null with none: after a reload the water stands high, and the map would be taken for wet. */
+export const keepFloodBase = (g: Grid, base: FloodBase | null, shield: FloodShield = null) => { kept = base && { g, base, shield }; };
+/** The one kept, or put back, for this map. */
+export const keptFloodBase = (g: Grid) => (kept?.g === g ? kept : null);
+export function savedFloodBase(g: Grid): SavedFloodBase | null {
+  const k = keptFloodBase(g);
+  if (!k) return null;
+  const dry: number[] = [];
+  let was = 1, n = 0;
+  for (const d of k.base.dry) { if (d === was) n++; else { dry.push(n); was = d; n = 1; } }
+  dry.push(n);
+  return { water: [...k.base.water], dry, shield: k.shield };
+}
+export function restoreFloodBase(g: Grid, was: SavedFloodBase | null | undefined): void {
+  kept = null;
+  if (!was || !Array.isArray(was.water) || !Array.isArray(was.dry) || was.dry.reduce((a, n) => a + n, 0) !== g.w * g.h) return;
+  const dry = new Uint8Array(g.w * g.h);
+  let i = 0;
+  was.dry.forEach((n, k) => { if (k % 2 === 0) dry.fill(1, i, i + n); i += n; });
+  kept = { g, base: { water: new Map(was.water), dry }, shield: was.shield === "sandbags" || was.shield === "evacuate" ? was.shield : null };
+}
+
 /** Half steps a second that floodwater left on dry ground soaks away. */
 const SOAK_RATE = 0.08;
 

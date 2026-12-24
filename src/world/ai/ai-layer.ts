@@ -81,6 +81,8 @@ export type AiView = {
   hue?: Hue;
   /** Where the Ascension sequence is, beat by beat, while it plays. @see beatsAt, drawAscension */
   beats?: Beats;
+  /** Calm: nothing of the sequence flickers or beats. */
+  calm?: boolean;
   /** The seals broken, and the share of the agents It holds: what of the Ascension is its. @see holdOnMap */
   it?: { broken: number; held: number };
   /** The screen's height and width, for the Ascension's sky. @see drawAscension */
@@ -591,7 +593,7 @@ export function createAiLayer(overlay: Container, above?: Container): AiLayer {
         const every = Math.max(1, Math.ceil(others.length / 140));
         const zoomed = Math.max(1e-3, onScreen ? Math.hypot(onScreen.c, onScreen.d) : 1);
         drawAscension({
-          gfx, add, lights, lit: view.lit, hidden: view.hidden, sc, t, beats: view.beats, hue: view.hue, sky: (view.sky ?? 700) / zoomed, wide: (view.skyW ?? 1200) / zoomed, P: (u, v, z) => P(sc, u, v, z),
+          gfx, add, lights, lit: view.lit, hidden: view.hidden, sc, t, beats: view.beats, calm: view.calm, hue: view.hue, sky: (view.sky ?? 700) / zoomed, wide: (view.skyW ?? 1200) / zoomed, P: (u, v, z) => P(sc, u, v, z),
           town: others.filter((_, k) => k % every === 0).map((s) => spot(s, 1.5)),
           dc: { u: cu, v: cv, base, roof, w: dc.w, h: dc.h },
           racks: racks.map((r) => spot(r, 2.2)).sort((a, b) => Math.hypot(a.u - cu, a.v - cv) - Math.hypot(b.u - cu, b.v - cv)),

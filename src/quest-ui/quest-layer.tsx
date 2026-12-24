@@ -6,13 +6,21 @@
  * given. Answering plays the decision tone; a transmission arriving, its own.
  * Loaded lazily, only once the arc has something to show. @see QuestArc
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { openTo, voiceOf } from "../game/ai-trait";
 import { sfx } from "../audio/sound";
 import { bookNow, chapterKicker, chapterOf } from "../game/quests/books";
-import { CHAPTER_WAIT, REQUEST_WAIT, offered, useQuestStore, type Running } from "../state/quest.store";
-import { useWorldStore } from "../state/world.store";
+import { CHAPTER_WAIT, REQUEST_WAIT, holdForFilm, offered, useQuestStore, type Running } from "../state/quest.store";
+import { aiAwake } from "../state/ai-singularity.store";
+import { GENERATOR_TYPES } from "../state/generators.store";
+import { useAiDriving } from "../hooks/use-ai-driving";
+import { getNetwork, useWorldStore } from "../state/world.store";
+import { PopGroup, PopRow } from "../ui/console";
+import { NEED_KIND, serviceDef, type NeedId, type ServiceId } from "../world/agents/needs";
+import { liveCoverage } from "../world/agents/services";
+import { CHECK_EVERY, MIN_DEMAND, OPEN_EVERY, wantedMost } from "../world/agents/town-services";
+import { needOpen, serviceOpen } from "../world/agents/unlocks";
 import { idx, inBounds, structureAt, type Grid } from "../world/grid";
 import { BLOCK, SITE, boxAround } from "../world/ai/arc-rules";
 import { cellToWorld } from "../world/iso";
@@ -20,7 +28,7 @@ import { Tracker } from "./tracker";
 import { runningAgents } from "../state/agents.store";
 import { LATTICE_AGENTS, latticeNeeds } from "../world/ai/lattice";
 import { Transmission } from "./transmission";
-import { ChapterFilm } from "./chapter-film";
+import { ChapterFilm, type ChapterFilmProps } from "./chapter-film";
 import { COUNTER_SHARE, COUNTER_WAIT, useCounterStore } from "../state/counter.store";
 import { answerCounter, counterSays, getAiRunner, type CounterAnswer } from "../world/ai/ai-runner";
 import type { Disposition, Option } from "../game/quests/types";
@@ -84,6 +92,29 @@ function latticeLine(): { label: string; ok: boolean }[] {
 }
 
 /**
+ * WHAT BRINGS ONE, for an objective that waits on the town: it opens its own services, where enough people want one and
+ * have none near. The most who do, of how many it takes. Null for what you build yourself. @see stepTown
+ */
+function wantLine(def: string, g: Grid): { label: string; value: string; ok?: boolean; help?: ReactNode } | null {
+  const need = (def.startsWith("need:") ? def.slice(5) : serviceDef(def)?.need) as NeedId | undefined;
+  if (!need) return null;
+  const who = GENERATOR_TYPES.find((t) => t.id === NEED_KIND[need])?.name ?? "People";
+  const help = (
+    <PopGroup label="The town opens it">
+      <PopRow label="Wanted by" value={who} />
+      <PopRow label="In one neighbourhood" value={`${MIN_DEMAND} with none near`} />
+      <PopRow label="Between openings" value={`${OPEN_EVERY} s at least`} />
+    </PopGroup>
+  );
+  // (Not known to the town yet: no number of people brings it.)
+  if (!needOpen(g, need) || (!def.startsWith("need:") && !serviceOpen(g, def as ServiceId))) return { label: "Not open to the town yet", value: "More staff", help };
+  const net = getNetwork();
+  if (!net) return null;
+  const want = wantedMost(g, net, liveCoverage(g, net), need);
+  return { label: "Want one near", value: `${Math.min(want, MIN_DEMAND)}/${MIN_DEMAND}`, ok: want >= MIN_DEMAND, help };
+}
+
+/**
  * The ring on the map, where the objective under way has a place — and the picking of that place: here, as this is up
  * once and as long as the objective is, while its tracker gives way in comms to what must be answered. @see dockItems
  */
@@ -144,12 +175,17 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
   const offer = useQuestStore((s) => s.offer);
   const objective = useQuestStore((s) => s.objective);
   const at = useQuestStore((s) => s.disposition);
+  const driving = useAiDriving();
   const picking = useQuestStore((s) => s.picking);
   const block = useQuestStore((s) => s.block);
   const keep = useQuestStore((s) => s.keep);
   /** What the tracker's button does, for an objective that asks for a place. */
   const start = (what: "block" | "keep" | "site") => { useWorldStore.getState().setTool("inspect"); useQuestStore.getState().setPicking(what); };
   const spec = objective?.spec;
+  // (Looked at again every five seconds of its window: the town looks no oftener. @see CHECK_EVERY)
+  const wants = spec?.kind === "buildBy" ? spec.def : null, looked = Math.floor((objective?.elapsed ?? 0) / CHECK_EVERY);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `looked` is when to look again, not what is read.
+  const figure = useMemo(() => (tracker && wants ? wantLine(wants, useWorldStore.getState().grid) : null), [tracker, wants, looked]);
   const action = !spec ? undefined
     : picking ? { label: picking === "block" ? "Click a block of your town" : picking === "keep" ? "Click the building to keep" : "Click open ground for it", onClick: () => useQuestStore.getState().setPicking(null), busy: true }
       : spec.kind === "selectBlock" ? (block && spec.keep && keep === null ? { label: "Pick the building to keep", onClick: () => start("keep") } : !block ? { label: "Pick the block", onClick: () => start("block") } : undefined)
@@ -161,7 +197,9 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
     <>
         {tracker && objective && (
           <Tracker says={objective.spec.says} progress={objective.progress} left={objective.spec.window - objective.elapsed} action={action}
-            needs={objective.spec.kind === "latticeCharged" ? latticeLine() : undefined} />
+            needs={objective.spec.kind === "latticeCharged" ? latticeLine() : undefined} figure={figure ?? undefined}
+            waits={!aiAwake() ? "Needs a Data Centre" : undefined}
+            onGiveUp={driving ? undefined : () => { sfx("decision"); useQuestStore.getState().giveUp(); }} />
         )}
         {/* ITS COUNTER, when nothing else is asked. @see CounterTransmission */}
         {showOffer && !offer && <CounterTransmission at={at} />}
@@ -186,7 +224,10 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
 /**
  * A CHAPTER, over everything: the film, till it is answered — its tone as it
  * arrives, the decision's as it is. Its options are those open to the family
- * it asked in, each answered by its place among them all. @see ChapterFilm, Option.family
+ * it asked in, each answered by its place among them all. THE GAME STANDS STILL
+ * while it is up and somebody is at it — it covers the map, and the town is not
+ * to burn behind it — and its own clock runs on. (Not under AI mode, which
+ * plays on.) @see ChapterFilm, Option.family, holdForFilm
  */
 export function QuestChapter() {
   const offer = useQuestStore((s) => s.offer);
@@ -199,21 +240,27 @@ export function QuestChapter() {
     heard.current = chapter.id;
     sfx("transmission");
   }, [chapter]);
-  if (!offer || !chapter) return null;
-  const q = offered(offer);
-  if (!q) return null;
-  const open = openTo(q.options, offer.voice);
-  return (
-    <ChapterFilm
-      kicker={chapterKicker(chapter)}
-      title={chapter.title}
-      lines={[...[voiceOf(chapter.voices, offer.voice)].filter((l): l is string => !!l), ...chapter.transmission(new Set(flags))]}
-      options={open.map((x) => x.o)}
-      preferred={Math.max(0, open.findIndex((x) => x.i === q.preferred))}
-      at={at}
-      left={CHAPTER_WAIT - offer.waited}
-      total={CHAPTER_WAIT}
-      onChoose={(i) => { sfx("decision"); useQuestStore.getState().choose(open[i].i); }}
-    />
-  );
+  const driving = useAiDriving();
+  const holds = !!chapter && !driving;
+  // (Its page put away, or nobody at it, the game runs on as it does behind any other. @see holdForFilm)
+  useEffect(() => (holds ? holdForFilm() : undefined), [holds]);
+  // ANSWERED, by you or for you, it is shown as it last stood while it fades. @see QuestArcChapter
+  const last = useRef<ChapterFilmProps | null>(null);
+  const q = offer && chapter ? offered(offer) : null;
+  if (offer && chapter && q) {
+    const open = openTo(q.options, offer.voice);
+    last.current = {
+      kicker: chapterKicker(chapter),
+      title: chapter.title,
+      lines: [...[voiceOf(chapter.voices, offer.voice)].filter((l): l is string => !!l), ...chapter.transmission(new Set(flags))],
+      options: open.map((x) => x.o),
+      preferred: Math.max(0, open.findIndex((x) => x.i === q.preferred)),
+      at,
+      left: CHAPTER_WAIT - offer.waited,
+      total: CHAPTER_WAIT,
+      onChoose: (i) => { sfx("decision"); useQuestStore.getState().choose(open[i].i); },
+    };
+    return <ChapterFilm {...last.current} />;
+  }
+  return last.current && <ChapterFilm {...last.current} over />;
 }

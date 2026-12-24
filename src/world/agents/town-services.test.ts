@@ -9,8 +9,9 @@ import { placeCommand, validatePlacement } from "../structures/place";
 import { placesOf } from "./roads";
 import { RANGE, coverageOf } from "./services";
 import {
-  CHECK_EVERY, CLOSE_AFTER, MIN_DEMAND, OPEN_EVERY, OPEN_GAP, createTownServices, giftShop, neighbourhoodsOf, stepTown, type TownHands,
+  CHECK_EVERY, CLOSE_AFTER, MIN_DEMAND, OPEN_EVERY, OPEN_GAP, createTownServices, giftShop, neighbourhoodsOf, shopWanted, stepTown, wantedMost, type TownHands,
 } from "./town-services";
+import { serviceDef } from "./needs";
 
 /** A road along row 5, 40 long; things on its north side; each house two people. */
 function street(things: [string, number][], rows = [5]) {
@@ -80,6 +81,27 @@ describe("the town's own services", () => {
     step(t, g, CHECK_EVERY, h);
     for (let s = CHECK_EVERY; s < OPEN_GAP; s += CHECK_EVERY) expect(step(t, g, CHECK_EVERY, h)).toEqual([]);
     expect(step(t, g, CHECK_EVERY, h)).toEqual([expect.objectContaining({ kind: "open", service: "bar" })]);
+  });
+
+  test("a home knows what its street wants of the town: how many want it, and what there was no room for", () => {
+    const few = street(lots("intern", [8, 10])), t = createTownServices();
+    step(t, few.g, CHECK_EVERY, hands(few.g));
+    expect(t.asked!.get(few.ids[0])!.want.get("food")).toBe(4);
+    expect(t.asked!.get(few.ids[0])!.full).toBeUndefined();
+    // Enough of them, and nowhere to put the club.
+    const { g, ids } = street(lots("intern", [8, 10, 12])), t2 = createTownServices();
+    for (const id of ids) g.structures.get(id)!.shop = "bakery";
+    const none = { ...hands(g, () => 0.4), canPlace: () => false };
+    for (let s = 0; s < OPEN_GAP * 2; s += CHECK_EVERY) expect(step(t2, g, CHECK_EVERY, none)).toEqual([]);
+    expect(t2.asked!.get(ids[0])!.full).toBe("nightlife");
+  });
+
+  test("the shop a street goes without is the first of what most of its homes lack", () => {
+    const { g, ids } = street(lots("intern", [8, 10, 12]));
+    const none = coverageOf(g, placesOf(g, createNetwork(g)));
+    expect(serviceDef(shopWanted(g, "intern", ids, none))!.need).toBe("food");
+    g.structures.get(ids[1])!.shop = "bakery";
+    expect(serviceDef(shopWanted(g, "intern", ids, coverageOf(g, placesOf(g, createNetwork(g)))))!.need).toBe("nightlife");
   });
 
   test("a big service gets a building of its own, within reach of those lacking it", () => {
@@ -166,6 +188,14 @@ describe("the town's own services", () => {
     const later: string[] = [];
     for (let s = 0; s < OPEN_GAP * 3; s += CHECK_EVERY) for (const e of step(t, g, CHECK_EVERY, h)) later.push(e.service);
     expect(later.filter((sv) => ["bar", "club", "arcade"].includes(sv))).toEqual([]);
+  });
+
+  test("how near a need is to being met: those of one neighbourhood who want it and have none near", () => {
+    const { g, ids } = street(lots("intern", [8, 10]));
+    const net = createNetwork(g), most = () => wantedMost(g, net, coverageOf(g, placesOf(g, net)), "food");
+    expect(most()).toBe(4); expect(wantedMost(g, net, new Map(), "quiet")).toBe(0);
+    g.structures.get(ids[0])!.shop = "bakery";
+    expect(most()).toBe(0);
   });
 
   test("streets apart are neighbourhoods apart", () => {

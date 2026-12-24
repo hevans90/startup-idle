@@ -14,7 +14,7 @@ import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useMoneyStore } from "../state/money.store";
 import { usePrestigeStore } from "../state/prestige.store";
-import { CURRENT_VERSION, hasMajorOrMinorChanged, useVersionStore } from "../state/version.store";
+import { backupVersion, CURRENT_VERSION, hasMajorOrMinorChanged, useVersionStore } from "../state/version.store";
 
 const PASSED = "home-passed";
 
@@ -83,7 +83,21 @@ export type SavedGame = {
  * @see useCompareVersion, dev-bank
  */
 export function savedGame(): SavedGame | null {
-  if (hasMajorOrMinorChanged(useVersionStore.getState().version, CURRENT_VERSION)) return null;
+  return hasMajorOrMinorChanged(useVersionStore.getState().version, CURRENT_VERSION) ? null : inSave();
+}
+
+/**
+ * THE VERSION OF A SAVE THIS ONE CANNOT OPEN, or null: one found as the page loads, before the game has put it aside,
+ * or one put aside earlier. @see clearAllStorageExceptVersion
+ */
+export function oldSave(): string | null {
+  const { version } = useVersionStore.getState();
+  if (hasMajorOrMinorChanged(version, CURRENT_VERSION) && inSave()) return version;
+  return backupVersion();
+}
+
+/** What the stores hold, whatever version it is of. */
+function inSave(): SavedGame | null {
   const founderId = useFounderStore.getState().selectedFounderId;
   const { generation, sales, past } = useGenerationStore.getState();
   const exits = Math.max(usePrestigeStore.getState().exits, sales);

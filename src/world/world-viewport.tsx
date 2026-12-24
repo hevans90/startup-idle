@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { applyViewportControls } from "../utils/viewport-controls";
 import { useWorldStore } from "../state/world.store";
+import { setFilming } from "./play/camera-keep";
+import { boundsCentre, fitScale, worldBounds } from "./render/camera";
 
 extend({ Viewport, Text });
 
@@ -20,6 +22,9 @@ const KEY_PAN = 900;
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
+
+/** What a press of a zoom key multiplies the zoom by, with the shift that types it or without. */
+const ZOOMS: Record<string, number> = { "+": 1.35, "=": 1.35, "-": 1 / 1.35, "_": 1 / 1.35 };
 
 /** Per second, how quickly the arrow pan takes up the speed asked of it, and lets it go. */
 const KEY_EASE = 10;
@@ -67,9 +72,22 @@ function useArrowPan(vp: React.RefObject<Viewport | null>, ticker: Ticker | unde
     if (!ticker) return;
     const held = new Set<string>();
     const down = (ev: KeyboardEvent) => {
-      if (!(ev.key in ARROWS) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const zoom = ZOOMS[ev.key];
+      if ((!(ev.key in ARROWS) && !zoom && ev.key !== "Home") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (useWorldStore.getState().mapHidden || document.querySelector('[aria-modal="true"]')) return;
       if (arrowIsElsewhere(ev.target as HTMLElement | null, ev.key)) return;
+      // + AND − ZOOM on the middle of the screen, and HOME frames the whole town: the game's, not the editor's.
+      if (zoom || ev.key === "Home") {
+        const { playing, grid, scale } = useWorldStore.getState(), v = vp.current;
+        if (!playing || !v || v.destroyed) return;
+        ev.preventDefault();
+        const all = worldBounds(grid, scale), c = zoom ? v.center : boundsCentre(all);
+        setFilming(false);
+        v.plugins.remove("animate");
+        v.animate({ position: { x: c.x, y: c.y }, scale: zoom ? Math.max(minScaleFor(grid), Math.min(8, v.scale.x * zoom)) : fitScale(all, v.screenWidth, v.screenHeight),
+          time: zoom ? 120 : 450, ease: "easeOutQuad", removeOnInterrupt: true });
+        return;
+      }
       ev.preventDefault();
       held.add(ev.key);
     };

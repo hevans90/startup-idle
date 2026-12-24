@@ -18,11 +18,15 @@ type SkillTreeUiState = {
   setViewport: (viewport: Viewport | null) => void;
   hovered: HoveredSkillNode | null;
   setHovered: (hovered: HoveredSkillNode | null) => void;
+  /** THE NODE CHOSEN by a press, its card held open with the button that buys it (or, respeccing, refunds it):
+   * a press on the tree spends nothing. While one is chosen it is the one published above. @see SkillTreeTooltip */
+  selected: string | null;
+  setSelected: (id: string | null) => void;
   /** Cheapest route (unallocated node ids, allocate order) to reach the hovered
    * node from the current allocation. Published by the renderer for the tooltip. */
   previewPath: string[];
   setPreviewPath: (path: string[]) => void;
-  /** When on, clicking an allocated node refunds it instead of allocating. */
+  /** When on, an allocated node chosen is offered back instead. */
   respecMode: boolean;
   setRespecMode: (on: boolean) => void;
   /** Live search term — matching nodes "pop" and the rest dim. */
@@ -38,10 +42,12 @@ export const useSkillTreeUiStore = create<SkillTreeUiState>()((set) => ({
   setViewport: (viewport) => set({ viewport }),
   hovered: null,
   setHovered: (hovered) => set({ hovered }),
+  selected: null,
+  setSelected: (selected) => set({ selected }),
   previewPath: [],
   setPreviewPath: (previewPath) => set({ previewPath }),
   respecMode: false,
-  setRespecMode: (respecMode) => set({ respecMode }),
+  setRespecMode: (respecMode) => set({ respecMode, selected: null }),
   search: "",
   setSearch: (search) => set({ search }),
   highlightIds: [],

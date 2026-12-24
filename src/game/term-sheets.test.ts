@@ -8,7 +8,7 @@ import { EVENT_DEFS } from "../world/events/defs";
 import { cultureNow } from "./culture-now";
 import { moralePartsNow } from "./morale-parts";
 import { SPONSORS, SWEETENER, sponsorSaleMult, sponsorWeight, stakeOffered } from "./sponsors";
-import { QUICK_SALE, TERM_SHEETS, setTermReader, termBonusNow, termSheet, termSheetsFor, termStatus, forgetRerolls, noteReroll, rerollsPaid } from "./term-sheets";
+import { QUICK_SALE, TERM_SHEETS, setTermReader, termBonusNow, termNow, termSheet, termSheetsFor, termStatus, forgetRerolls, noteReroll, rerollsPaid } from "./term-sheets";
 
 afterEach(() => {
   useSessionStore.getState().reset();
@@ -130,6 +130,15 @@ describe("goals", () => {
     expect(termStatus()!.progress.met).toBe(true);
     useAgentsStore.getState().reset();
     expect(termStatus()!.progress.met).toBe(false);
+  });
+
+  test("how far it has come is said as finely as what is asked, and never as met before it is", () => {
+    const now = termNow();
+    const said = (unit: RegExp, over: Partial<typeof now>) => TERM_SHEETS.find((t) => unit.test(t.goal))!.progress({ ...now, ...over }).text;
+    expect(said(/average morale/, { morale: 8.171 })).toBe("8.1/10 average morale");
+    expect(said(/average morale/, { morale: 9.999 })).toBe("9.9/10 average morale");
+    expect(said(/average morale/, { morale: 12 })).toBe("10/10 average morale");
+    expect(said(/innovation a second/, { ips: 0.1519 })).toBe("0.15/0.2 innovation a second");
   });
 
   test("a sponsor no longer offered pays nothing: a run signed with them keeps no kicker or rule", () => {

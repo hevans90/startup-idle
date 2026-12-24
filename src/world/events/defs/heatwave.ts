@@ -1,12 +1,12 @@
 /**
- * A HEATWAVE: for three minutes what cools the agents drinks twice as much.
+ * A HEATWAVE: for fifteen minutes what cools the agents drinks three times as much.
  * Pay for emergency pumps (every tank kept full), throttle the agents (none
  * running for it: their boost and the meter stop), or ride it out — and
  * whatever runs short of water overheats, idle until the repair crew has been —
  * and one still overheated when the smoke starts catches fire. @see FIRE
  * The weather is the scene's. @see setHeat, setThrottled
  */
-import { minutes, type EventDef, type GameEvent } from "../events";
+import { minutes, money, type EventDef, type GameEvent, type TownView } from "../events";
 import { FIRE_AFTER_MS } from "./fire";
 
 /** How long it lasts, and the warning, ms. */
@@ -27,6 +27,12 @@ export const OVERHEAT_SHARE = 0.5;
 export const agentsThrottled = (events: readonly Pick<GameEvent, "kind" | "phase" | "chosen">[]): boolean =>
   events.some((e) => e.phase === "active" && ((e.kind === "heatwave" && e.chosen === "throttle") || (e.kind === "blackout" && e.chosen === "shed")));
 
+/** THROTTLING, in the money it gives up, to weigh against the pumps' price: the agents' share of income for as long as it lasts. */
+const throttled = (v: TownView) => {
+  const lost = v.income * (v.agentIncome ?? 0) * (HEAT_MS / 1000);
+  return `no agents running while it lasts: ${lost > 0 ? `about ${money(lost)} less income` : "their boost stops"}, and the meter stops`;
+};
+
 export const HEATWAVE: EventDef = {
   kind: "heatwave",
   where: (v) => v.drinkers && { x: v.drinkers.x, y: v.drinkers.y },
@@ -36,7 +42,7 @@ export const HEATWAVE: EventDef = {
   active: { title: "Heatwave", text: `Everything that cools the agents is drinking ${HEAT_THIRST} times as much.` },
   choices: [
     { id: "pumps", label: "Emergency pumps", price: (v) => v.income * PUMP_SECONDS, note: () => "every tank kept full while it lasts" },
-    { id: "throttle", label: "Throttle the agents", note: () => "no agents running while it lasts: their boost and the meter stop" },
+    { id: "throttle", label: "Throttle the agents", note: throttled },
     { id: "ride", label: "Ride it out", note: () => "whatever runs short of water overheats: idle until repaired" },
   ],
   default: "throttle",

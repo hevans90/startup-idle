@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { EVENT_DEFS } from "./defs";
 import { BLACKOUT_MS, BLACKOUT_WARN_MS } from "./defs/blackout";
 import { BURST_MS, BURST_WARN_MS, CONTRACT_MS, MEND_MS } from "./defs/burst-main";
-import { QUAKE_WEIGHT } from "./defs/earthquake";
+import { QUAKE_DAMAGED, QUAKE_WEIGHT, quakeHits, quakeView } from "./defs/earthquake";
 import { BACKUP_MS, BACKUP_WARN_MS, PUMP_OUT_MS, ROD_MS } from "./defs/sewer-backup";
 import { pickEvent } from "./director";
 import { startEvent, stepEvents, type EventKind, type GameEvent, type TownView } from "./events";
@@ -134,5 +134,26 @@ describe("the planned disasters", () => {
     const bursts = Array.from({ length: 400 }, (_, k) => pickEvent({ gap: 0, last: null } as never, v, defs, false, (k + 0.5) / 400)?.kind).filter((k) => k === "burst-main").length;
     expect(quakes).toBeGreaterThan(0);
     expect(quakes).toBeLessThan(bursts);
+  });
+
+  test("an earthquake names what it would hit, and straps down no racks that are in no danger", () => {
+    const at = { x: 0, y: 0 };
+    const s = (id: number, def: string, x: number) => [id, { id, def, x, y: 0, w: 1, h: 1 }] as const;
+    const g = (...list: (readonly [number, unknown])[]) => ({ structures: new Map(list) }) as unknown as Parameters<typeof quakeHits>[0];
+    const near = g(s(1, "hq", 0), s(2, "office", 1), s(3, "farm", 2), s(4, "farm", 3), s(5, "farm", 4), s(6, "rack", 5));
+    expect(quakeHits(near, at, false).map((x) => x.id)).toEqual([2, 3, 4, 5]);
+    const far = quakeView(near, at, (x) => x.def);
+    expect(far).toMatchObject({ hits: "office, farm ×3", ai: false });
+    expect(far.marks).toHaveLength(QUAKE_DAMAGED);
+    const base = { hq: { x: 0, y: 0 }, owned: { vibe_coder: 9 }, datacentre: { x: 1, y: 1, policy: false } };
+    // The racks not among them: not offered, and unanswered it is the bracing that is taken, not every coder off work.
+    const safe = unanswered("earthquake", { ...base, quake: far }, base.owned, 1e9).events[0];
+    expect(safe).toMatchObject({ chosen: "brace", by: "default" });
+    expect(startEvent(EVENT_DEFS.earthquake, town(0, { ...base, quake: far }), 1)!.choices.find((c) => c.id === "strap")?.unavailable).toBe("None of the racks in danger");
+    // One among them: strapped down, and what is hit instead is said.
+    const racked = g(s(1, "hq", 0), s(2, "office", 1), s(6, "rack", 2), s(3, "farm", 3), s(4, "farm", 4), s(5, "farm", 5));
+    const quake = quakeView(racked, at, (x) => x.def);
+    expect(quake).toMatchObject({ ai: true, strapped: "office, farm ×3" });
+    expect(unanswered("earthquake", { ...base, quake }, base.owned, 1e9).events[0].chosen).toBe("strap");
   });
 });

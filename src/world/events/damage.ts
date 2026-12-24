@@ -3,8 +3,7 @@
  * (its people off work, its quays shut) until the repair crew has been round.
  * One crew, one building at a time, in the order they were damaged; none
  * while the cause is still at it. Floods damage what they reach; other
- * disasters will use the same queue, badge and line. Live state; not saved.
- * @see stepRepairs, problemOf
+ * disasters will use the same queue, badge and line. Kept with the company. @see keepTown, stepRepairs, problemOf
  */
 import { housedBy, residentsIn } from "../../game/housing";
 import type { GeneratorId } from "../../state/generators.store";
@@ -27,6 +26,19 @@ export const FIRE_REPAIR_SECONDS = 480;
 const damaged = new Map<number, { left: number; cause: DamageCause; timed?: boolean }>();
 /** The map the damage is on: another map has none. */
 let damagedOn: Grid | null = null;
+
+/** A damaged building, as it is kept with the company, in the crew's order. @see keepTown */
+export type SavedDamage = { id: number; left: number; cause: DamageCause; timed?: boolean };
+/** What is damaged or shut on this map, to keep. */
+export const savedDamage = (g: Grid): SavedDamage[] => (damagedOn === g ? [...damaged].map(([id, d]) => ({ id, ...d })) : []);
+/** And put back, on the map it is of. */
+export function restoreDamage(g: Grid, saved: readonly SavedDamage[]): void {
+  damaged.clear();
+  damagedOn = g;
+  for (const { id, left, cause, timed } of saved) {
+    if (g.structures.has(id) && left > 0 && cause in DAMAGE_NAME) damaged.set(id, { left, cause, ...(timed ? { timed } : {}) });
+  }
+}
 
 /** Buildings marked damaged, by `cause`; one already damaged keeps its place in the queue. */
 export function damage(g: Grid, ids: Iterable<number>, cause: DamageCause = "flood") {
@@ -106,6 +118,15 @@ export function repairedIn(id: number): number | null {
     if (d === id) return t;
   }
   return null;
+}
+
+/** How many buildings the crew sees to before this one; 0 for one not in its queue. */
+export function queueAhead(id: number): number {
+  const own = damaged.get(id);
+  if (!own || own.timed) return 0;
+  let n = 0;
+  for (const [d, { timed }] of damaged) { if (d === id) break; if (!timed) n++; }
+  return n;
 }
 
 export const isDamaged = (id: number) => damaged.has(id);

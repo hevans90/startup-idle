@@ -16,7 +16,7 @@ import { twMerge } from "tailwind-merge";
 import { ascensionWeights } from "../game/ascension";
 import { useTicking } from "../hooks/use-ticking";
 import { stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
-import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { canBegin, useAscensionUiStore } from "../state/ascension-ui.store";
 import { usePilotView, type JobView, type PilotLine, type PilotState, type PilotView } from "../state/pilot-view.store";
 import { useSessionStore } from "../state/session.store";
 import { Button, IconButton, Num, Segmented, Text, Tooltip, toneVar } from "../ui/console";
@@ -107,9 +107,10 @@ function Meter() {
 function Now() {
   const { kind, says, job, queue } = usePilotView();
   const now = queue.find((j) => j.id === job);
-  const full = useAiSingularityStore((s) => s.value) >= 100;
-  const waiting = useAscensionUiStore((s) => s.waiting);
-  if (full && waiting) {
+  useAiSingularityStore((s) => s.value);
+  useAscensionUiStore((s) => s.waiting);
+  // (Asleep, with no Data Centre, there is nothing to begin: the job it is on is shown, which is getting one. @see canBegin)
+  if (canBegin() === "now") {
     return (
       <Button variant="primary" tone="ai" className="w-full py-3 font-display uppercase tracking-[0.2em]" onClick={() => useAscensionUiStore.getState().begin()}>
         The AI is waiting · Begin

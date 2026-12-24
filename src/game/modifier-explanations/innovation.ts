@@ -1,19 +1,22 @@
+import Decimal from "break_infinity.js";
+
 import { useFounderStore } from "../../state/founder.store";
-import { useInnovationStore } from "../../state/innovation.store";
+import { boostOf, useInnovationStore } from "../../state/innovation.store";
+import { formatCurrency } from "../../utils/money-utils";
 import type { BreakdownRow, ModifierBreakdown } from "./types";
 import { times } from "../wording";
 
-const innovRef = (i: number) => `×${(1 + Math.log10(i + 1)).toFixed(0)}`;
+/** What so much held gives, by the founder's own curve. */
+const innovRef = (i: number) => times(boostOf(new Decimal(i)));
 
 export const entries: Record<string, () => ModifierBreakdown> = {
   innovationCurve: () => {
     const innov = useInnovationStore.getState();
     const founder = useFounderStore.getState();
     const total = innov.getMultiplier().toNumber();
-    const innovTotal = innov.innovation.toNumber();
     const rows: BreakdownRow[] = [
       {
-        source: `1 + log₁₀(${innovTotal.toFixed(0)} + 1)`,
+        source: `1 + log₁₀(${formatCurrency(innov.innovation, { showDollarSign: false })} + 1)`,
         value: times(total),
         tone: "good",
       },
@@ -26,7 +29,7 @@ export const entries: Record<string, () => ModifierBreakdown> = {
       });
     return {
       label: "Innovation's boost",
-      description: `Logarithmic:\n1k I → ${innovRef(1e3)}, 1M I → ${innovRef(1e6)}, 1B I → ${innovRef(1e9)}.`,
+      description: `By innovation held:\n1 → ${innovRef(1)}, 10 → ${innovRef(10)}, 100 → ${innovRef(100)}, 1,000 → ${innovRef(1000)}.`,
       rows,
       total: times(total),
     };

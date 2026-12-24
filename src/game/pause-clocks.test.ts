@@ -11,11 +11,40 @@ import { useSessionStore } from "../state/session.store";
 import { UNDO_WINDOW_MS, useWorldStore } from "../state/world.store";
 import { YEAR_SECONDS } from "../world/calendar";
 import { WORLD_PAGES } from "../wiki/pages/world";
+import { houseWork, setHouseWork } from "../world/events/closures";
+import { conditionsNow, loadConditions } from "./conditions";
 import { SURGE_SECONDS } from "./culture";
 import { POST_OPEN, makeApplicant } from "./linkedout";
 import { computeOfflineProgress } from "./offline-progress";
-import { installPauseClocks, shiftClocks } from "./pause-clocks";
+import { installPauseClocks, mapPutAway, mapPutBack, seenAgain, settleMapAway, shiftClocks } from "./pause-clocks";
 import { termNow } from "./term-sheets";
+
+describe("the map put away for the Ascension", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("an event under way has the time left it had when it is back: a hidden tab in it counted once, and one saved in it settled", () => {
+    const t = Date.now(), MIN = 60_000;
+    const event = { kind: "river-flood" as const, choices: [], title: "", text: "", where: { x: 1, y: 1 } };
+    useWorldStore.getState().setEvents([
+      { ...event, id: 1, phase: "warning", strikesAt: t + 45_000 },
+      { ...event, id: 2, phase: "active", strikesAt: null, endsAt: t + 90_000, runsTo: t + 90_000 },
+    ]);
+    const left = (now: number) => useWorldStore.getState().events.map((e) => (e.strikesAt ?? e.endsAt!) - now);
+    // (With the map up nothing is settled: the clocks run.)
+    settleMapAway(t + MIN); mapPutBack(t + MIN);
+    expect(left(t)).toEqual([45_000, 90_000]);
+    mapPutAway(t);
+    settleMapAway(t + 2 * MIN);
+    expect(left(t + 2 * MIN)).toEqual([45_000, 90_000]);
+    // Hidden for a minute of the next two.
+    seenAgain(t + 2 * MIN, MIN, t + 3 * MIN);
+    mapPutBack(t + 4 * MIN);
+    expect(left(t + 4 * MIN)).toEqual([45_000, 90_000]);
+    // Back, they run again.
+    settleMapAway(t + 5 * MIN);
+    expect(left(t + 5 * MIN)).toEqual([-15_000, 30_000]);
+  });
+});
 
 describe("what a pause holds", () => {
   beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
@@ -67,6 +96,23 @@ describe("what a pause holds", () => {
     lo.tick(t + ms + 1000, 1, 0);
     expect(useLinkedOutStore.getState().posts.length).toBe(1);
     expect(useLinkedOutStore.getState().applicants.length).toBe(1);
+  });
+
+  test("a boost, a penalty and a strike have the time left they had; one for the run stays for the run", () => {
+    const t = Date.now(), ms = 11 * 60 * 1000;
+    loadConditions([{ source: "boost", effects: { output: 1.2 }, until: t + 60_000 }, { source: "run", effects: { output: 1.1 }, until: null }]);
+    setHouseWork([7], 0.4, t + 60_000);
+    usePauseStore.getState().hold("test");
+    try {
+      // Read while it stands still: nothing runs out in it.
+      expect(conditionsNow().map((c) => c.source)).toEqual(["boost", "run"]);
+    } finally { usePauseStore.getState().release("test"); }
+    shiftClocks(ms);
+    expect(conditionsNow(t + ms + 30_000)).toMatchObject([{ until: t + ms + 60_000 }, { until: null }]);
+    expect(houseWork(7, t + ms + 30_000)).toBe(0.4);
+    expect(houseWork(7, t + ms + 61_000)).toBe(1);
+    expect(conditionsNow(t + ms + 61_000).map((c) => c.source)).toEqual(["run"]);
+    loadConditions([]);
   });
 
   test("racks never dark are not made dark", () => {

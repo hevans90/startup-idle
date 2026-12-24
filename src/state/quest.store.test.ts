@@ -5,7 +5,7 @@ import type { Chapter, Request } from "../game/quests/types";
 import type { QuestWorld } from "../game/quests/objectives";
 import { questIncomeMult, questMorale } from "../game/quests/effects";
 import { MAYOR_ASKS, MAYOR_SNUB, MAYOR_SNUB_S } from "../game/natures";
-import { CHAPTER_WAIT, LONGEST_STEP, REQUEST_EVERY, REQUEST_WAIT, setFamilyLean, useQuestStore } from "./quest.store";
+import { CHAPTER_WAIT, LONGEST_STEP, QUIET, REQUEST_EVERY, REQUEST_WAIT, setFamilyLean, useQuestStore } from "./quest.store";
 import { useGenerationStore } from "./generation.store";
 import { useFounderStore } from "./founder.store";
 import { marksOf } from "../game/imprints";
@@ -42,6 +42,8 @@ const ARC = [LEDGER, THIRST];
 const step = (w: Partial<QuestWorld>, dt = 1, rand = () => 0.5) =>
   useQuestStore.getState().step(world(w), dt, rand, ARC, [ask("river", "elemental"), ask("press", "shepherd")]);
 const q = () => useQuestStore.getState();
+/** The minute after something settled, played out. @see QUIET */
+const quiet = (w: Partial<QuestWorld>) => { for (let k = 0; k < QUIET; k++) step(w); };
 
 describe("the arc", () => {
   test("a chapter is offered the first time the meter reaches its stage, once, one thing at a time", () => {
@@ -50,11 +52,78 @@ describe("the arc", () => {
     step({ meter: 61 });
     expect(q().offer).toMatchObject({ kind: "chapter", id: "ledger", waited: 0 });
     q().choose(0, ARC);
-    step({ meter: 61 });
+    quiet({ meter: 61 });
     expect(q().offer?.id).toBe("thirst");
     q().choose(0, ARC);
+    quiet({ meter: 61 });
+    expect(q().offer).toBeNull();
+  });
+
+  test("a minute at the least between one thing settled and the next chapter", () => {
+    step({ meter: 61 });
+    q().choose(0, ARC);
+    for (let k = 0; k < QUIET - 1; k++) step({ meter: 61 });
+    expect(q().offer).toBeNull();
+    step({ meter: 61 });
+    expect(q().offer?.id).toBe("thirst");
+  });
+
+  test("an objective under way is never dropped: nothing is asked till it is met, missed or given up", () => {
+    step({ meter: 61 });
+    q().choose(1, ARC);
+    useQuestStore.setState({ requestIn: 5 });
+    // The next chapter is due, and a request: neither comes.
+    for (let k = 0; k < 25; k++) { step({ meter: 61 }); expect(q().offer).toBeNull(); expect(q().objective?.id).toBe("ledger"); }
+    expect(q().requestIn).toBe(QUIET);
+    // The dark chapter waits for it too.
+    useGenerationStore.getState().recordShutdown();
     step({ meter: 61 });
     expect(q().offer).toBeNull();
+    // Given up: missed, with what that brings, and what it says.
+    q().giveUp(ARC);
+    expect(q().objective).toBeNull(); expect(q().flags).toContain("forgot"); expect(q().said).toEqual(["You forgot about me."]);
+    step({ meter: 61 });
+    expect(q().offer?.id).toBe("cold-start");
+  });
+
+  test("a chapter asked beside an objective, in an older save, is put back and asked again", () => {
+    step({ meter: 25 });
+    answer("ledger", 1);
+    useQuestStore.setState({ offer: { kind: "chapter", id: "thirst", waited: 40 } });
+    step({ meter: 61, running: 10 });
+    expect(q().offer).toBeNull(); expect(q().objective?.id).toBe("ledger"); expect(q().chapters.thirst).toBeUndefined();
+    for (let k = 0; k < 30; k++) step({ meter: 61, running: 10 });
+    expect(q().objective).toBeNull();
+    quiet({ meter: 61 });
+    expect(q().offer).toMatchObject({ id: "thirst" });
+  });
+
+  test("with no Data Centre an objective stands still; one done by hand can still be done", () => {
+    step({ meter: 25 });
+    answer("ledger", 1);
+    step({ meter: 25, running: 4 });
+    for (let k = 0; k < 60; k++) step({ asleep: true, running: 0 });
+    expect(q().objective).toMatchObject({ elapsed: 1, held: 1 });
+    // Sold: its window whole again on the new map.
+    q().newCompany();
+    expect(q().objective).toMatchObject({ elapsed: 0, progress: 0, held: 0 });
+    useQuestStore.setState({ objective: { kind: "request", id: "park", option: 0, spec: { kind: "buildBy", def: "park", window: 5, says: "A park opens" }, elapsed: 0, progress: 0, held: 0 } });
+    for (let k = 0; k < 20; k++) step({ asleep: true });
+    expect(q().objective?.elapsed).toBe(0);
+    step({ asleep: true, counts: { park: 1 } });
+    expect(q().objective).toBeNull();
+  });
+
+  test("its film holding the game still, a chapter's own clock runs on, and it picks for itself in the end", () => {
+    step({ meter: 25 });
+    q().waitOn(1, ARC);
+    expect(q().offer?.waited).toBe(1); expect(q().clock).toBe(1);
+    for (let k = 1; k < CHAPTER_WAIT; k++) q().waitOn(1, ARC);
+    expect(q().chapters.ledger).toBe(0); expect(q().disposition).toEqual({ autonomy: 0, machine: 0 });
+    // Only a chapter's.
+    useQuestStore.setState({ offer: { kind: "request", id: "river", waited: 3 } });
+    q().waitOn(1, ARC);
+    expect(q().offer?.waited).toBe(3);
   });
 
   test("an answer moves the disposition, within ±3, puts its effects in force and sets its echoes", () => {
@@ -69,7 +138,7 @@ describe("the arc", () => {
     expect(q().path.length).toBe(1);
     // AND THE SAY GONE: the axis capped at three either way.
     useQuestStore.setState({ disposition: { autonomy: 3, machine: 3 } });
-    step({ meter: 65 });
+    quiet({ meter: 65 });
     answer("thirst", 0);
     expect(q().disposition).toEqual({ autonomy: 3, machine: 3 });
   });
@@ -94,7 +163,7 @@ describe("the arc", () => {
     expect(q().said).toEqual(["Fine."]);
     // Thirst: never cooled, its window runs out.
     useQuestStore.setState({ said: [] });
-    step({ meter: 61 });
+    quiet({ meter: 61 });
     answer("thirst", 0);
     for (let k = 0; k < 20; k++) step({ meter: 61, dcCooled: 0.5 });
     expect(q().objective).toBeNull();

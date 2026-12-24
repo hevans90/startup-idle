@@ -40,6 +40,9 @@ export function fadeWithSnow(c: Container): void {
   c.renderable = c.alpha > 0;
 }
 
+/** Whether it is a sprite of snow, whose alpha is the weather's and nobody else's to set. @see fadeWithSnow */
+export const isSnow = (c: Container) => faded.has(c);
+
 /** Steps the snow sprites are faded in. */
 const FADE_STEPS = 32;
 /** Lots set a call. */

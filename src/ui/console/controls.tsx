@@ -4,10 +4,11 @@
  * console's colour. A primary button is a choice, so it wears the corners
  * frame.
  */
-import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type ForwardedRef, type ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ForwardedRef, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { sfx } from "../../audio/sound";
+import { useConfirm } from "./confirm";
 import { toneVar, type Tone } from "./frame";
 
 /** The focus ring every control shows from the keyboard. */
@@ -39,16 +40,10 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "prefix"
 };
 
 export const Button = forwardRef(function Button(
-  { variant = "secondary", size = "md", tone = "console", loading, confirm, className, children, onClick, disabled, onBlur, ...rest }: ButtonProps,
+  { variant = "secondary", size = "md", tone = "console", loading, confirm, className, children, onClick, disabled, onBlur, onKeyDown, ...rest }: ButtonProps,
   ref: ForwardedRef<HTMLButtonElement>,
 ) {
-  const [armed, setArmed] = useState(false);
-  // Armed, it disarms on its own after a while.
-  useEffect(() => {
-    if (!armed) return;
-    const t = window.setTimeout(() => setArmed(false), 4000);
-    return () => window.clearTimeout(t);
-  }, [armed]);
+  const { armed, disarm, press, keyDown } = useConfirm(!!confirm);
   const body = (
     <span className="relative flex items-center justify-center gap-1.5">
       {armed ? (typeof confirm === "string" ? confirm : "Press again") : children}
@@ -62,10 +57,11 @@ export const Button = forwardRef(function Button(
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      onBlur={(e) => { setArmed(false); onBlur?.(e); }}
+      onBlur={(e) => { disarm(); onBlur?.(e); }}
+      onKeyDown={(e) => { keyDown(e); onKeyDown?.(e); }}
       onClick={(e) => {
-        if (confirm && !armed) { setArmed(true); return; }
-        if (confirm) { setArmed(false); sfx("confirm"); }
+        if (press(e) !== "acts") return;
+        if (confirm) sfx("confirm");
         onClick?.(e);
       }}
       className={twMerge(
@@ -98,7 +94,8 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
 }
 
 /** One of a few: a row of choices, the chosen one lit. Arrow keys move between them. */
-export function Segmented<T extends string>({ value, options, onChange, label, size = "sm" }: {
+export function Segmented<T extends string>({ value, options, onChange, label, size = "sm", disabled }: {
+  disabled?: boolean;
   value: T;
   options: readonly { value: T; label: ReactNode; title?: string }[];
   onChange: (value: T) => void;
@@ -113,13 +110,13 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
     group.querySelectorAll<HTMLElement>("[role=radio]")[j]?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex border border-line"
-      onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1, e.currentTarget); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1, e.currentTarget); } }}>
+    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={twMerge("inline-flex border border-line", disabled && "opacity-50")}
+      onKeyDown={(e) => { if (disabled) return; if (e.key === "ArrowRight") { e.preventDefault(); move(1, e.currentTarget); } else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1, e.currentTarget); } }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" role="radio" aria-checked={on} title={o.title} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)}
-            className={twMerge("cursor-pointer transition-colors", FOCUS, SIZE[size],
+          <button key={o.value} type="button" role="radio" aria-checked={on} title={o.title} tabIndex={on ? 0 : -1} disabled={disabled} onClick={() => onChange(o.value)}
+            className={twMerge("cursor-pointer transition-colors disabled:pointer-events-none", FOCUS, SIZE[size],
               on ? "bg-surface-3 text-console" : "text-fg-muted hover:bg-surface-2 hover:text-fg")}>
             {o.label}
           </button>
@@ -162,6 +159,8 @@ export const Tile = forwardRef(function Tile(
       className={twMerge(
         "relative cursor-pointer border border-line-quiet bg-surface-1 text-left text-fg transition-colors hover:border-line-strong hover:bg-surface-2",
         "disabled:cursor-not-allowed disabled:text-fg-muted disabled:hover:border-line-quiet disabled:hover:bg-surface-1",
+        // (One that still opens its card, but does nothing: `aria-disabled` keeps the hover and the focus.)
+        "aria-disabled:cursor-help aria-disabled:text-fg-muted aria-disabled:hover:border-line-quiet aria-disabled:hover:bg-surface-1",
         FOCUS,
         lit && "border-console-line",
         selected && "border-console bg-console-soft shadow-[inset_3px_0_0_var(--ui-console)] hover:bg-console-fill",

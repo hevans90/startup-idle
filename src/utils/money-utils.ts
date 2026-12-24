@@ -36,8 +36,20 @@ export const formatCurrency = (
     return sign + (showDollarSign ? `$${sci}` : sci);
   }
 
-  return sign + formatterFor(showDollarSign, steady).format(abs.toNumber());
+  // UNDER ONE, and not money: two figures, "0.43", "0.02" — never a nought for what is not nought. (Money's tenths do.)
+  if (!showDollarSign && abs.gt(0) && abs.lt(1)) {
+    if (abs.lt(LEAST)) return `${sign}<${LEAST}`;
+    const small = abs.toNumber().toPrecision(2);
+    return sign + (steady ? small : String(Number(small)));
+  }
+
+  // (Under ten dollars, the cents: "$0.85". Tenths would be one figure or two.)
+  const places = showDollarSign && !steady && abs.lt(10) ? 2 : 1;
+  return sign + formatterFor(showDollarSign, steady, places).format(abs.toNumber());
 };
+
+/** The least written out: less is "<0.001". */
+const LEAST = 0.001;
 
 /**
  * THE FORMATTERS, made once each. An `Intl.NumberFormat` is slow to build and
@@ -45,14 +57,14 @@ export const formatCurrency = (
  * on a big town, thousands a second for the map's labels alone.
  */
 const formatters = new Map<string, Intl.NumberFormat>();
-function formatterFor(dollar: boolean, steady: boolean): Intl.NumberFormat {
-  const key = `${dollar}|${steady}`;
+function formatterFor(dollar: boolean, steady: boolean, places: number): Intl.NumberFormat {
+  const key = `${dollar}|${steady}|${places}`;
   let f = formatters.get(key);
   if (!f) {
     f = new Intl.NumberFormat("en-US", {
       style: dollar ? "currency" : "decimal",
       currency: "USD",
-      maximumFractionDigits: 1,
+      maximumFractionDigits: places,
       minimumFractionDigits: steady ? 1 : 0,
     });
     formatters.set(key, f);

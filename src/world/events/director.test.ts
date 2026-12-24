@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { EVENT_DEFS } from "./defs";
-import { EVENT_HEADCOUNT, FIRST_GAP, GAP, createDirector, dueFollowUp, eventStarted, pickEvent, queueFollowUp, tickDirector } from "./director";
+import { EVENT_HEADCOUNT, FIRST_GAP, GAP, LATE_FOLLOW_UP, createDirector, dueFollowUp, eventStarted, pickEvent, queueFollowUp, tickDirector } from "./director";
 import type { TownView } from "./events";
 
 const town = (over: Partial<TownView> = {}): TownView => ({
@@ -86,6 +86,14 @@ describe("the director", () => {
     expect(dueFollowUp(e, town({ now: 5000, port }), defs, false)?.kind).toBe("convoy");
     expect(e.next).toEqual({ kind: "convoy", at: 2000 });
     expect(e.more).toEqual([{ kind: "inspector", at: 1000 }]);
+  });
+
+  test("one that fell due with the page shut comes a little after the load, not at it; one still to come keeps its time", () => {
+    const now = 1_000_000;
+    const d = createDirector({ gap: 600, last: null, next: { kind: "inspector", at: 5000 }, more: [{ kind: "convoy", at: 9000 }, { kind: "tall-ship", at: now + 700_000 }] }, now);
+    expect(d.next).toEqual({ kind: "inspector", at: now + LATE_FOLLOW_UP });
+    expect(d.more).toEqual([{ kind: "convoy", at: now + LATE_FOLLOW_UP }, { kind: "tall-ship", at: now + 700_000 }]);
+    expect(createDirector(null, now)).toEqual({ gap: null, last: null, next: null });
   });
 
   test("the Hustler's luck weighs the opportunities, not the trouble", () => {

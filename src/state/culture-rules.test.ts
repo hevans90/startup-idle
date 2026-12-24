@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { agentBonus, agentCost, agentsARack } from "../game/agents";
 import { ascensionWeights, deckWeights, inheritTrait, shutDown } from "../game/ascension";
 import { emptyDeck, FREEZE_HALVES, HAPPY_AT, SURGE_SECONDS, weightHeld, weightSources, type CardId } from "../game/culture";
+import { computeOfflineProgress } from "../game/offline-progress";
 import { setSlopSpilling } from "../game/slop";
 import { resetRunStores } from "../simulation/reset-game-stores";
 import { DAY_SECONDS } from "../world/daylight";
 import { useAgentsStore } from "./agents.store";
 import { singularityMult } from "./ai-singularity.store";
 import { useGenerationStore } from "./generation.store";
+import { useFounderStore } from "./founder.store";
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "./generators.store";
+import { useSessionStore } from "./session.store";
 import { useTrainingStore } from "./training.store";
 
 /** These cards slotted, at these ranks. */
@@ -142,12 +145,30 @@ describe("the AI families, in their systems", () => {
     slot({});
     play(60);
     expect(ascensionWeights() / weights).toBeCloseTo(2, 1);
-    // A sale keeps it: it is the generation's. Time away counts neither way.
-    useGeneratorStore.setState({ globalLastTick: Date.now() - 3600_000 });
-    g().tickGenerators();
-    expect(useGenerationStore.getState().played).toBeCloseTo(120, 0);
+    // A sale keeps it: it is the generation's.
     resetRunStores();
     expect(ascensionWeights() / weights).toBeCloseTo(2, 1);
+  });
+
+  test("time away counts by the deck left slotted: cards put in only while the page is open earn next to nothing", () => {
+    /** Twenty visits of a minute with `open` slotted, each followed by eight hours away with `shut`. */
+    const visits = (open: Partial<Record<CardId, number>>, shut: Partial<Record<CardId, number>>) => {
+      useGenerationStore.setState({ played: 0, weightsHeld: {} });
+      for (let k = 0; k < 20; k++) {
+        slot(open);
+        useGeneratorStore.setState({ globalLastTick: Date.now() - 9000 });
+        g().tickGenerators();
+        slot(shut);
+        useSessionStore.setState({ lastSeenAt: Date.now() - 8 * 3600_000 });
+        computeOfflineProgress();
+      }
+      return deckWeights();
+    };
+    useFounderStore.setState({ selectedFounderId: "neet" });
+    const safety = { redteam: 2, constitution: 2, killswitch: 2 } as const;
+    expect(visits(safety, {})).toBeLessThan(1.01);
+    // Left in, they have earned all of it.
+    expect(visits(safety, safety)).toBeCloseTo(6, 6);
   });
 
   test("the three Safety cards: each card's and the set's own time, and a rank by the time it had it", () => {

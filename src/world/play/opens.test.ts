@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { clickTakesOver, opensSomething } from "./opens";
+import { clickTakesOver, opensSomething, takesOver } from "./opens";
 
 describe("what on the map can be clicked", () => {
   test("a finished building that opens something, and the Data Centre", () => {
@@ -20,5 +20,16 @@ describe("what on the map can be clicked", () => {
     expect(clickTakesOver("placeStructure")).toBe(true);
     expect(clickTakesOver("inspect")).toBe(true);
     expect(clickTakesOver("demolish")).toBe(false);
+  });
+
+  test("with a tool in hand, only on its own plot: the ground its walls stand in front of can be built on", () => {
+    const hq = { def: "hq", x: 10, y: 10, w: 5, h: 3 };
+    expect(takesOver("placeStructure", hq, { x: 12, y: 11 })).toBe(true);
+    expect(takesOver("placeStructure", hq, { x: 7, y: 6 })).toBe(false);
+    expect(takesOver("paintRoad", hq, { x: 10, y: 9 })).toBe(false);
+    // Looking, all of it: roof and wall.
+    expect(takesOver("inspect", hq, { x: 7, y: 6 })).toBe(true);
+    expect(takesOver("inspect", hq, null)).toBe(true);
+    expect(takesOver("demolish", hq, { x: 12, y: 11 })).toBe(false);
   });
 });

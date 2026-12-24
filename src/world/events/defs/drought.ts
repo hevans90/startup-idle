@@ -7,7 +7,8 @@
  */
 import { addMorale } from "../../../game/morale";
 import type { GeneratorId } from "../../../state/generators.store";
-import { minutes, type EventDef } from "../events";
+import { buildCost } from "../../../game/build-cost";
+import { FELT, minutes, money, type EventDef } from "../events";
 
 /** How long it lasts, and the warning, ms. */
 export const DROUGHT_MS = 900_000;
@@ -31,10 +32,11 @@ export const DROUGHT: EventDef = {
     {
       id: "dig", label: "Dig a reservoir", price: (v) => v.income * DIG_SECONDS,
       unavailable: (v) => (v.drinkers?.dig ? undefined : "Nowhere level to dig"),
-      note: () => "a 3×3 basin by what drinks, filled now, to pipe from",
+      // (The one answer that fills no tank: what it takes to drink from it, in the same words.)
+      note: () => `a 3×3 basin by what drinks, filled once · tanks not kept full: a main and a pump to lay to it (pump ${money(buildCost("pump")?.toNumber() ?? 0)})`,
       act: (v) => v.drinkers?.dig?.(),
     },
-    { id: "ration", label: "Ration the homes", note: () => `every tank kept full · −${RATION_MORALE} morale for a day` },
+    { id: "ration", label: "Ration the homes", note: () => `every tank kept full · then everyone −${RATION_MORALE} morale ${FELT}` },
     { id: "truck", label: "Truck water in", price: (v) => v.income * TRUCK_SECONDS * (DROUGHT_MS / 60_000), note: () => "every tank kept full while it lasts" },
   ],
   default: "ration",
@@ -42,6 +44,6 @@ export const DROUGHT: EventDef = {
   outcome: (e, v) => {
     if (e.chosen !== "ration") return { text: "The river is back." };
     const kinds = (Object.keys(v.owned) as GeneratorId[]).filter((k) => (v.owned[k] ?? 0) > 0);
-    return { text: `The river is back, and the taps are on again: −${RATION_MORALE} morale for a day.`, then: () => { for (const k of kinds) addMorale(k, -RATION_MORALE); } };
+    return { text: `The river is back, and the taps are on again: −${RATION_MORALE} morale ${FELT}.`, then: () => { for (const k of kinds) addMorale(k, -RATION_MORALE); } };
   },
 };

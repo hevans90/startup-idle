@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import Decimal from "break_infinity.js";
 import type { OfflineSummary } from "../game/offline-progress";
 import { type GeneratorId, GENERATOR_TYPES } from "../state/generators.store";
 import { Button, CountUp, Dialog, Section } from "../ui/console";
+import { pauseToRead } from "../state/presence";
 import type { Role } from "../ui/theme/tokens";
 import { formatCurrency } from "../utils/money-utils";
 import { formatDuration as fmtDuration } from "../utils/time-utils";
@@ -17,6 +19,14 @@ function Row<T extends number | Decimal>({ label, to, format, role }: { label: s
   );
 }
 
+/** A row that is a state, not a sum. */
+const State = ({ label, state }: { label: string; state: string }) => (
+  <div className="flex items-baseline justify-between gap-4">
+    <span className="text-fg-muted">{label}</span>
+    <span className="font-display text-sm text-fg">{state}</span>
+  </div>
+);
+
 /**
  * "While you were away": what the company earned and auto-hired during the
  * absence, counting up, and the chapter the AI is waiting at. Gains are
@@ -31,6 +41,10 @@ export const OfflineSummaryModal = ({
 }) => {
   const genName = (id: GeneratorId) =>
     GENERATOR_TYPES.find((g) => g.id === id)?.name ?? id;
+  // THE GAME STANDS STILL while it is read: no warning's clock runs down behind it. With nobody there to read it, it
+  // runs on and earns. @see pauseToRead
+  useEffect(() => pauseToRead("welcome-back"), []);
+  const { built } = summary;
   const hires = (
     Object.entries(summary.hires) as [GeneratorId, number][]
   ).filter(([, n]) => n > 0);
@@ -50,6 +64,15 @@ export const OfflineSummaryModal = ({
             The AI is waiting for you at <b>Chapter {summary.chapter.number} · {summary.chapter.title}</b>.
           </p>
         )}
+        {/* WHAT WAS BUILT, a row a project, and what the loads took. @see awayWorks */}
+        {built.opened.length + built.under.length + built.others > 0 || summary.building.gt(0) ? (
+          <Section label="Built">
+            {built.opened.map((name, i) => <State key={`o${i}`} label={name} state="Open" />)}
+            {built.under.map((u, i) => <State key={`u${i}`} label={u.name} state={`${u.delivered}/${u.deliveries} loads`} />)}
+            {built.others > 0 && <State label="Other buildings" state={`${built.others} finished`} />}
+            {summary.building.gt(0) && <Row label="Paid for loads" to={summary.building} format={(v) => `−${formatCurrency(v)}`} role="money" />}
+          </Section>
+        ) : null}
         {hires.length > 0 && (
           <Section label="Auto-hired">
             {hires.map(([id, n]) => <Row key={id} label={genName(id)} to={n} format={(v) => `+${Math.round(v)}`} />)}

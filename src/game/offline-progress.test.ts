@@ -15,9 +15,11 @@ import { emptyDeck } from "./culture";
 import {
   chapterWaiting,
   computeOfflineProgress,
+  creditOpenGap,
   MIN_OFFLINE_MS,
   OFFLINE_CAP_MS,
 } from "./offline-progress";
+import { BOOKS } from "./quests/books";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -33,6 +35,9 @@ function startRunningGame(interns: number) {
       ),
   });
 }
+
+/** The first `n` chapters of the first book answered: none waits under the next step. */
+const answered = (n: number) => useQuestStore.setState({ chapters: Object.fromEntries(BOOKS[0].chapters.slice(0, n).map((c) => [c.id, 0])), offer: null });
 
 describe("computeOfflineProgress", () => {
   beforeEach(() => {
@@ -129,6 +134,7 @@ describe("computeOfflineProgress", () => {
   describe("the AI, while you were away", () => {
     test("gets as far as the next quest step and waits there", () => {
       startRunningGame(50);
+      answered(1);
       useAgentsStore.setState({ agents: 40, running: null });
       useAiSingularityStore.setState({ value: 25 });
       const now = Date.now();
@@ -138,8 +144,31 @@ describe("computeOfflineProgress", () => {
       expect(useAiSingularityStore.getState().value).toBe(40);
     });
 
+    test("at a chapter unanswered it stays, however many sleeps and loads come after", () => {
+      startRunningGame(50);
+      useGenerationStore.setState({ generation: 1, book: 1 });
+      useQuestStore.setState({ chapters: { ledger: 0 }, offer: null });
+      useAgentsStore.setState({ agents: 40, running: null });
+      useAiSingularityStore.setState({ value: 25 });
+      const now = Date.now(), away = () => { useSessionStore.setState({ lastSeenAt: now - 48 * HOUR }); computeOfflineProgress(now); return useAiSingularityStore.getState().value; };
+      expect(away()).toBe(40);
+      expect(away()).toBe(40);
+      // The machine asleep, and one long live tick, the same.
+      useGeneratorStore.setState({ globalLastTick: now - 48 * HOUR });
+      creditOpenGap(now);
+      useGeneratorStore.setState({ globalLastTick: now - 48 * HOUR });
+      useGeneratorStore.getState().tickGenerators();
+      expect(useAiSingularityStore.getState().value).toBe(40);
+      // Answered, it goes on to the next. (Back in play first, a tick of a second.)
+      useGeneratorStore.setState({ globalLastTick: Date.now() - 1000 });
+      useGeneratorStore.getState().tickGenerators();
+      answered(2);
+      expect(away()).toBe(60);
+    });
+
     test("short of the next step, it goes as far as it would have", () => {
       startRunningGame(50);
+      answered(2);
       useAgentsStore.setState({ agents: 4, running: null });
       useAiSingularityStore.setState({ value: 41 });
       const now = Date.now();
@@ -150,6 +179,7 @@ describe("computeOfflineProgress", () => {
 
     test("training done meanwhile is held to the step too", () => {
       startRunningGame(50);
+      answered(2);
       // Every agent training: nothing pushes the meter but the levels learned.
       useAgentsStore.setState({ agents: 4, running: null, train: 1 });
       useAiSingularityStore.setState({ value: 59.5 });

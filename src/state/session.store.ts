@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { loadConditions, setConditionsSink, type Condition } from "../game/conditions";
 import type { Director } from "../world/events/director";
+import type { SavedTown } from "../world/events/keep";
 import { usePauseStore } from "./pause.store";
 
 /** What the company's AI is told to work at. @see world/ai/focus */
@@ -35,6 +36,8 @@ type SessionState = {
    */
   remoteBeds: Record<string, number> | null;
   setRemoteBeds: (beds: Record<string, number>) => void;
+  /** Interns this company is owed, who start when its garage opens: Permanent Acqui-hire's. @see startOwedInterns */
+  internsOwed: number;
   /**
    * THE LAND CHOSEN for this company when it was founded: the generator's
    * seed and settings, as previewed. The map is made from it the first time
@@ -63,6 +66,8 @@ type SessionState = {
   setEventDirector: (d: Director) => void;
   /** What events have left on the company, kept across loads. @see game/conditions */
   conditions: readonly Condition[];
+  /** The event under way, what is damaged, the strikes: put back on the map when it is loaded. Null with none; missing from saves before it was kept. @see world/events/keep */
+  town: SavedTown | null;
   /** Regular routes won by serving convoys: each adds to every port call. @see ROUTE_BONUS */
   routes: number;
   addRoute: (max: number) => void;
@@ -143,6 +148,7 @@ export const useSessionStore = create<SessionState>()(
       pausedSince: null,
       remoteBeds: null,
       setRemoteBeds: (remoteBeds) => set({ remoteBeds }),
+      internsOwed: 0,
       mapChoice: null,
       setMapChoice: (mapChoice) => set({ mapChoice }),
       seenProjects: [],
@@ -154,6 +160,7 @@ export const useSessionStore = create<SessionState>()(
       eventDirector: null,
       setEventDirector: (eventDirector) => set({ eventDirector }),
       conditions: [],
+      town: null,
       routes: 0,
       addRoute: (max) => set((s) => ({ routes: Math.min(max, (s.routes ?? 0) + 1) })),
       termSheet: null,
@@ -196,8 +203,8 @@ export const useSessionStore = create<SessionState>()(
       incorporate: () => set({ incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null }),
       noteAway: (ms) => { if (Number.isFinite(ms) && ms > 0) set((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms })); },
       reset: () => set({
-        lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null, remoteBeds: null, mapChoice: null, seenProjects: [],
-        portIncomePerSecond: 0, eventDirector: null, conditions: [], routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
+        lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null, remoteBeds: null, internsOwed: 0, mapChoice: null, seenProjects: [],
+        portIncomePerSecond: 0, eventDirector: null, conditions: [], town: null, routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
     {
@@ -209,6 +216,7 @@ export const useSessionStore = create<SessionState>()(
         pausedMs: s.pausedMs,
         pausedSince: s.pausedSince,
         remoteBeds: s.remoteBeds,
+        internsOwed: s.internsOwed,
         mapChoice: s.mapChoice,
         seenProjects: s.seenProjects,
         projectsOpen: s.projectsOpen,
@@ -216,6 +224,7 @@ export const useSessionStore = create<SessionState>()(
         mapEventsOff: s.mapEventsOff,
         eventDirector: s.eventDirector,
         conditions: s.conditions,
+        town: s.town,
         routes: s.routes,
         termSheet: s.termSheet,
         termStake: s.termStake,
@@ -240,6 +249,12 @@ export const useSessionStore = create<SessionState>()(
     },
   ),
 );
+
+/** HOW LONG THIS COMPANY HAS BEEN PLAYED, ms: since it was founded, less every pause and all time away. The one clock: the sponsor's, the toolbar's and the sale's. */
+export function playedMs(now = Date.now()): number {
+  const { incorporatedAt, pausedMs } = useSessionStore.getState();
+  return Math.max(0, (usePauseStore.getState().since ?? now) - incorporatedAt - (pausedMs ?? 0));
+}
 
 /**
  * THE CONDITIONS, kept: every change made to them saved here, and whatever

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { twMerge } from "tailwind-merge";
 import {
   aggregateGrants,
   type BonusStat,
@@ -14,7 +16,8 @@ import { usePrestigeStore } from "../../state/prestige.store";
 import { useSkillTreeUiStore } from "../../state/skill-tree-ui.store";
 import { ModifierTag } from "../../ui/ModifierTag";
 import { percent, times } from "../../game/wording";
-import { Empty } from "../../ui/console";
+import { isPhone } from "../../hooks/use-phone";
+import { Empty, FOCUS } from "../../ui/console";
 
 const NODES = nodeById(SKILL_TREE);
 const toneClass = (tone: "good" | "bad") =>
@@ -55,6 +58,7 @@ const STAT_MOD_KEY: Partial<Record<BonusStat, string>> = {
  */
 export const SkillTreeBonuses = () => {
   const allocated = usePrestigeStore((s) => s.allocated);
+  const [open, setOpen] = useState(() => !isPhone());
 
   const nodes = allocated
     .map((id) => NODES.get(id))
@@ -82,9 +86,20 @@ export const SkillTreeBonuses = () => {
     minorGroups.set(m.cluster, g);
   }
 
+  // ITS HEADER SHUTS IT, to a tab at the corner: shut on a phone until it is asked for, the screen being the tree's.
+  const header = (
+    <button type="button" aria-expanded={open} onClick={() => { clearSpotlight(); setOpen(!open); }}
+      className={twMerge("flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 text-left font-display text-sm uppercase tracking-wider", FOCUS)}>
+      Allocated bonuses
+      <span aria-hidden className={twMerge("text-fg-muted transition-transform", open ? "rotate-90" : "")}>›</span>
+    </button>
+  );
+  if (!open) return <div className="pointer-events-auto absolute right-0 top-0 border-b border-l border-line bg-surface-1/95 px-3 text-fg">{header}</div>;
+
   return (
-    <div className="pointer-events-auto absolute inset-y-0 right-0 w-72 overflow-y-auto border-l border-line bg-surface-1/85 p-3 text-fg">
-      <h3 className="font-display text-sm uppercase tracking-wider">Allocated bonuses</h3>
+    <div className={twMerge("pointer-events-auto absolute inset-y-0 right-0 w-72 overflow-y-auto border-l border-line bg-surface-1/85 p-3 text-fg",
+      isPhone() && "bottom-auto z-20 max-h-[70%] w-full border-b border-l-0 bg-surface-1 pt-0")}>
+      {header}
       <p className="mb-3 text-[11px] opacity-50">
         {nodes.length} {nodes.length === 1 ? "node" : "nodes"} · {totals.length}{" "}
         {totals.length === 1 ? "stat" : "stats"} affected

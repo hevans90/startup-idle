@@ -8,8 +8,8 @@
  *    done, and a moment more for the camera. @see choiceCamera
  *  - PUT BACK: told "not yet", or shut down — the meter under 100. Ascended or
  *    sold, the company's map goes with the company, and the next has its own.
- * The town stands still meanwhile: the scene's ticks are the map's. The
- * economy's readers stay in — they are the host's, not the canvas's.
+ * The town stands still meanwhile, an event under way with it: the scene's
+ * ticks are the map's. The economy's readers stay in — they are the host's, not the canvas's.
  * @see CompanyMap, AscensionCard, useFoundWorld
  */
 import { useApplication } from "@pixi/react";
@@ -17,6 +17,7 @@ import { UPDATE_PRIORITY } from "pixi.js";
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import { mapPutAway, mapPutBack } from "../../game/pause-clocks";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";
 import { useAscensionUiStore } from "../../state/ascension-ui.store";
 import { useFounderStore } from "../../state/founder.store";
@@ -42,6 +43,8 @@ function putBack() {
   const { picture } = useMapStillStore.getState();
   if (picture) URL.revokeObjectURL(picture);
   useMapStillStore.setState({ wanted: false, down: false, picture: null });
+  // (What was under way on it has the time left it had. @see mapPutAway)
+  mapPutBack();
 }
 
 /**
@@ -94,6 +97,7 @@ export function StillTaker() {
       const end = (picture: string | null) => {
         // (No longer wanted — put back while the picture was being made: let it go.)
         if (!useMapStillStore.getState().wanted) { if (picture) URL.revokeObjectURL(picture); return; }
+        mapPutAway();
         useMapStillStore.setState({ wanted: false, down: true, picture });
       };
       if (!copy) return end(null);

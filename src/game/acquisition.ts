@@ -1,11 +1,11 @@
 import Decimal from "break_infinity.js";
-import { founderOf } from "./founders.catalog";
+import { FOUNDERS, founderOf } from "./founders.catalog";
 import { useMoneyStore } from "../state/money.store";
 import { useAgentsStore } from "../state/agents.store";
 import { ROGUE_FROM } from "./natures";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { resetRunStores } from "../simulation/reset-game-stores";
-import { useExitsStore } from "../state/exits.store";
+import { exitsMade, useExitsStore } from "../state/exits.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useFounderStore } from "../state/founder.store";
 import { usePrestigeStore } from "../state/prestige.store";
@@ -97,6 +97,12 @@ export function canAcquire(): boolean {
   return pendingEquity().gt(0);
 }
 
+/** The founders that sales have opened so far, by id. @see UnlockCondition */
+const foundersOpen = (): string[] => {
+  const made = exitsMade(usePrestigeStore.getState().exits), best = useExitsStore.getState().bestExitValuation;
+  return FOUNDERS.filter((f) => f.unlockCondition?.check(made, best)).map((f) => f.id);
+};
+
 /**
  * Accept the acquisition offer: bank the Equity, then soft-reset the run
  * (founder cleared → the app drops back to founder-select for the next
@@ -112,9 +118,14 @@ function executeAcquisition(equityMultiplier = 1, forced = false): Decimal {
 
   const accrued = useValuationStore.getState().accruedThisRun;
   const equityGain = equityMultiplier !== 1 ? gain.mul(equityMultiplier).floor() : gain;
+  const before = foundersOpen();
   useExitsStore.getState().recordExit(founderId, accrued.toNumber());
   usePrestigeStore.getState().bankAcquisition(equityGain);
-
+  // Told once, as the next company is founded. (A fire sale has had its own screen. @see FireSaleScreen)
+  useExitsStore.getState().setSale(forced ? null : {
+    founder: founderId, valuation: accrued.toNumber(), equity: equityGain.toNumber(),
+    opened: foundersOpen().filter((id) => !before.includes(id)),
+  });
 
   // One more company this generation: the singularity keeps more of itself. @see afterSale
   useGenerationStore.getState().recordSale(founderId, equityGain.toNumber());

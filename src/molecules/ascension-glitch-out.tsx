@@ -33,6 +33,8 @@ const GLYPHS = "▓▒░█▌▐<>/\\|#%&@$01ｱｲｳｴｵｶｷｸｹｺ∆
 const BLOCKS = ["#a855f7", "#00f0ff", "#ff2bd6", "#f5ff3b", "#ffffff"];
 /** Its own, among them: more of them with each seal broken. */
 const ITS_BLOCKS = [IT_RED, "#0d0004", "#7a0016"];
+/** Rows of the noise re-rolled at a time, of its hundred. */
+const NOISE_ROWS = 10;
 /** How long after the tube dies its eye opens, seconds. */
 const EYE_OPENS = 0.4;
 
@@ -114,12 +116,13 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
           else ctx.fillRect(rand(-40, b.width), rand(0, b.height), rand(8, 60 + 220 * i), rand(4, 10 + 50 * i));
         }
       }
-      // NOISE, coarse, re-rolled.
+      // NOISE, coarse: rolled whole once, then a band of rows at a time, down the screen — never the whole of it in a frame.
       const nz = noise.current, nctx = nz?.getContext("2d");
-      if (nz && nctx && frame % 2 === 0) {
-        const img = nctx.createImageData(nz.width, nz.height);
+      if (nz && nctx && (frame === 1 || frame % 2 === 0)) {
+        const rows = frame === 1 ? nz.height : NOISE_ROWS;
+        const img = nctx.createImageData(nz.width, rows);
         for (let p = 0; p < img.data.length; p += 4) { const v = Math.random() * 255; img.data[p] = img.data[p + 1] = img.data[p + 2] = v; img.data[p + 3] = 255; }
-        nctx.putImageData(img, 0, 0);
+        nctx.putImageData(img, 0, frame === 1 ? 0 : ((frame / 2) * NOISE_ROWS) % nz.height);
       }
     };
     raf = requestAnimationFrame(step);
@@ -142,7 +145,7 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
     {/* BLACK BEHIND IT: torn sideways, it shows nothing of the game; crushed, nothing at all. */}
     {createPortal(<div aria-hidden className="fixed inset-0 z-[49] bg-black" />, document.body)}
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] overflow-hidden">
-      <canvas ref={noise} width={160} height={100} className="absolute inset-0 h-full w-full mix-blend-overlay [image-rendering:pixelated]" style={{ opacity: 0.08 + 0.35 * i }} />
+      <canvas ref={noise} width={160} height={100} className="absolute inset-0 h-full w-full mix-blend-overlay [image-rendering:pixelated]" style={{ opacity: 0.05 + 0.17 * i }} />
       <canvas ref={blocks} className="absolute inset-0 h-full w-full mix-blend-difference" />
       {/* SCANLINES, and a bright band rolling down through them. */}
       <div className="talk-scanlines absolute inset-0" style={{ opacity: 0.25 + 0.6 * i }} />

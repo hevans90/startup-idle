@@ -37,6 +37,15 @@ type CalendarState = {
   setYear: (t: number, wall?: number) => void;
   /** A NEW GAME: the first year, from its start, and running — unless a year is asked for in the address. */
   reset: (wall?: number) => void;
+  /**
+   * A NEW COMPANY: the first of spring again, as the first one had, and held there while it is founded and its map
+   * loads — Seasons off stays off, on its new first day. @see begin
+   */
+  newCompany: () => void;
+  /** Held for a company whose map has not been seen yet; not saved: a load begins it. */
+  waiting: boolean;
+  /** Its map is up: the year starts, if it was held for that. */
+  begin: (wall?: number) => void;
 };
 
 /** Whether Seasons is on: the player's setting, which a pause's stop of the clock leaves as it was. @see CalendarState.paused */
@@ -60,8 +69,16 @@ export const useCalendarStore = create<CalendarState>()(
       },
       setRunning: (on, wall = Date.now()) => {
         const t = get().real(wall);
-        set({ t0: t, at: on ? wall : null, paused: false, pausedFrom: null });
+        set({ t0: t, at: on ? wall : null, paused: false, pausedFrom: null, waiting: false });
       },
+      waiting: false,
+      newCompany: () => {
+        if (ASKED !== null && Number.isFinite(+ASKED)) return;
+        // (Kept as a pause's stop is, so that the setting reads as it was and a page closed now does not load with Seasons off.)
+        const on = seasonsOn(get());
+        set({ t0: 0, at: null, paused: on, pausedFrom: null, waiting: on });
+      },
+      begin: (wall = Date.now()) => { if (get().waiting) set({ at: wall, paused: false, pausedFrom: null, waiting: false }); },
       paused: false,
       pausedFrom: null,
       catchUp: (lastSeen, creditedMs, wall = Date.now()) => {
@@ -78,7 +95,7 @@ export const useCalendarStore = create<CalendarState>()(
         set({ t0: t0 + (Math.max(0, lastSeen - at) + Math.max(0, creditedMs)) / (YEAR_SECONDS * 1000), at: wall });
       },
       setYear: (t, wall = Date.now()) => set((s) => ({ t0: t, at: s.at === null ? null : wall })),
-      reset: (wall = Date.now()) => set(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null, paused: false, pausedFrom: null } : { t0: 0, at: wall, paused: false, pausedFrom: null }),
+      reset: (wall = Date.now()) => set(ASKED !== null && Number.isFinite(+ASKED) ? { t0: +ASKED, at: null, paused: false, pausedFrom: null, waiting: false } : { t0: 0, at: wall, paused: false, pausedFrom: null, waiting: false }),
     }),
     {
       name: "calendar",

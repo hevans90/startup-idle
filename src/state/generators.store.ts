@@ -45,12 +45,13 @@ import {
   getGeneratorCost,
   getUnlockedGeneratorIds,
 } from "../utils/generator-utils";
-import { awayHeld, awayHoldFrom, holdWhileAway, useAiSingularityStore } from "./ai-singularity.store";
+import { awayHeld, awayStopFrom, holdWhileAway, useAiSingularityStore } from "./ai-singularity.store";
 import { useFounderStore } from "./founder.store";
 import { getManagementTierTotal, useInnovationStore } from "./innovation.store";
 import { useMoneyStore } from "./money.store";
 import { usePrestigeStore } from "./prestige.store";
 import { useSessionStore } from "./session.store";
+import { pageHidden, unattended } from "./presence";
 import { useLinkedOutStore } from "./linkedout.store";
 import { useTeamLeadersEmployeesStore } from "./team-leaders.store";
 import { syncAvailableUpgrades } from "./upgrades.store";
@@ -64,7 +65,7 @@ import { useValuationStore } from "./valuation.store";
  * on oversight, or held by It — and more for an AI that has studied itself.
  * @see workingAgents, game/compute, ITSELF_BOOST
  */
-const trainedAgentBonus = () => 1 + (agentBonus(workingAgents()) - 1) * (skillOf("itself") >= 3 ? ITSELF_BOOST : 1);
+export const trainedAgentBonus = () => 1 + (agentBonus(workingAgents()) - 1) * (skillOf("itself") >= 3 ? ITSELF_BOOST : 1);
 
 export type UnlockCondition = {
   requiredId: GeneratorId;
@@ -161,12 +162,12 @@ type GeneratorState = {
   /** $/sec for `units` of one generator, with the full multiplier chain. */
   getGeneratorMoneyPerSecond: (id: GeneratorId, units: number) => number;
   /** Full per-employee + global breakdown of $/sec (for the money popover). */
-  getMoneyBreakdown: () => ResourceBreakdown;
+  getMoneyBreakdown: (/** This kind alone, hired yet or not. */ kind?: GeneratorId) => ResourceBreakdown;
   getInnovationPerSecond: () => number;
   /** Innovation/sec for `units` of one generator, with the full multiplier chain. */
   getGeneratorInnovationPerSecond: (id: GeneratorId, units: number) => number;
   /** Full per-employee + global breakdown of innovation/sec. */
-  getInnovationBreakdown: () => ResourceBreakdown;
+  getInnovationBreakdown: (kind?: GeneratorId) => ResourceBreakdown;
   /** Valuation accrued per second (drives the board/mandate economy). */
   getValuationPerSecond: () => number;
   /** Full breakdown of valuation/sec (for the valuation popover). */
@@ -205,6 +206,8 @@ type GeneratorState = {
     money: number;
     innovation: number;
   };
+  /** The same in its parts, as a breakdown lists them: the cards and what events and the sponsor do, the map, the AI's agents, and its story (traits, quests, seals). */
+  getOutputParts: (id: GeneratorId) => Record<"cards" | "map" | "agents" | "story", { money: number; innovation: number }>;
   getEmployeeCostMult: (id: GeneratorId) => number;
   getAutoBuyRate: (id: GeneratorId) => number;
 
@@ -249,7 +252,7 @@ const EMPLOYEE_MGMT_STORAGE_KEY = "employeeManagement";
 /** The most a gap in the clock is made up for, with the game open: as much as with it closed. @see OFFLINE_CAP_MS */
 const MAX_CATCH_UP_MS = 2 * 24 * 60 * 60 * 1000;
 /** A gap in the clock this long, with the game open, is time away: the least that is credited as it with it closed. @see MIN_OFFLINE_MS */
-const AWAY_GAP_MS = 10 * 1000;
+export const AWAY_GAP_MS = 10 * 1000;
 
 /** The scale saved scores are on, saved beside them: before it was saved, ±100. @see TO_MORALE */
 const MORALE_SCALE = SATISFACTION_MAX;
@@ -491,6 +494,8 @@ export const useGeneratorStore = create<GeneratorState>()(
         return { ...em, autoBuyAcc: acc };
       };
 
+      /** Where the AI's meter stood as the player went, while a hidden or unattended game holds it. Not saved. @see holdWhileAway */
+      let heldFrom: number | null = null;
       /** Seconds Pivot Weekly has been slotted since its last swap. Not saved. */
       let pivotFor = 0;
       /** When Hire Freeze's rule came into force, while it holds. Not saved. @see FREEZE_HALVES */
@@ -513,6 +518,20 @@ export const useGeneratorStore = create<GeneratorState>()(
       };
       /** Whether a first Ascension is made: the AI families are dealt from then. */
       const ascended = () => useGenerationStore.getState().generation > 1;
+      /** A kind's output parts as a breakdown's rows, the sponsor's house rule apart from the cards. @see getOutputParts */
+      const partFactors = (id: GeneratorId, coin: "money" | "innovation") => {
+        const { cards, map, agents, story } = get().getOutputParts(id);
+        const of = coin === "money" ? "output" : "innovation";
+        const without = sponsorEffects(id).length ? cultureEffects(get().employeeManagement.deck, id, conditionEffects(id))[of] : 0;
+        const sponsor = without > 0 ? get().getCultureEffects(id)[of] / without : 1;
+        return [
+          { label: "culture and events", mult: sponsor > 0 ? cards[coin] / sponsor : cards[coin] },
+          { label: "sponsor", mult: sponsor > 0 ? sponsor : 1 },
+          { label: "the map", mult: map[coin] },
+          { label: "AI agents", mult: agents[coin] },
+          { label: "traits, quests, seals", mult: story[coin] },
+        ];
+      };
       /** The kinds employed: their own cards are dealt from then. */
       const employs = () => new Set(get().generators.filter((g) => g.amount > 0).map((g) => g.id as GeneratorId));
 
@@ -585,7 +604,7 @@ export const useGeneratorStore = create<GeneratorState>()(
 
         placeCard: (id, at) => setDeck(culture.place(get().employeeManagement.deck, id, at)),
 
-        getEmployeeOutputMults: (id) => {
+        getOutputParts: (id) => {
           const e = get().getCultureEffects(id);
           // AWAY BUILDING: a desk with nobody at it makes nothing. One here,
           // so the live tick and every readout agree. @see attendance
@@ -605,10 +624,20 @@ export const useGeneratorStore = create<GeneratorState>()(
           const dice = culture.hallucination(get().employeeManagement.deck, outputNow(), e);
           // AND THE WONDERS standing on the map, its R&D labs, and the AI
           // agents running in its racks; and what the broken seals give. @see wonderBonus, labBonus, agentBonus, home/seals
+          const map = here * atDesks * atHome;
           return {
-            money: e.output * rules.money * dice.money * here * atDesks * atHome * wonderBonus("money") * trainedAgentBonus() * fusionNow().incomeMult * questIncomeMult() * sealsNow().money,
+            cards: { money: e.output * rules.money * dice.money, innovation: e.innovation * rules.innovation * dice.innovation },
             // And the slop refineries, by how busy they are. @see game/processors
-            innovation: e.innovation * rules.innovation * dice.innovation * here * atDesks * atHome * wonderBonus("innovation") * labBonus() * refineryBonus() * sealsNow().innovation,
+            map: { money: map * wonderBonus("money"), innovation: map * wonderBonus("innovation") * labBonus() * refineryBonus() },
+            agents: { money: trainedAgentBonus(), innovation: 1 },
+            story: { money: fusionNow().incomeMult * questIncomeMult() * sealsNow().money, innovation: sealsNow().innovation },
+          };
+        },
+        getEmployeeOutputMults: (id) => {
+          const { cards, map, agents, story } = get().getOutputParts(id);
+          return {
+            money: cards.money * map.money * agents.money * story.money,
+            innovation: cards.innovation * map.innovation * agents.innovation * story.innovation,
           };
         },
 
@@ -737,17 +766,27 @@ export const useGeneratorStore = create<GeneratorState>()(
           // ── 3. AI singularity: the agents running push it. @see singularityRate
           // A LONG GAP WITH THE PAGE OPEN — the machine asleep, the tab frozen — is time away, paid in this one
           // tick: the meter stops at the next quest step, as it does for time away with the page shut. @see holdWhileAway
-          const away = rawInterval >= AWAY_GAP_MS && !awayHeld();
-          if (away) holdWhileAway(awayHoldFrom(useAiSingularityStore.getState().value));
+          // SO IS A HIDDEN TAB, however often the browser lets it tick. And with nobody at it the meter is held the
+          // same: at the one step above where it stood as they left, through every tick till they are back. @see presence
+          const replayed = awayHeld();
+          const away = !replayed && (rawInterval >= AWAY_GAP_MS || pageHidden());
+          const held = away || (!replayed && unattended());
+          if (held) heldFrom ??= useAiSingularityStore.getState().value;
+          else if (!replayed) heldFrom = null;
+          if (held) holdWhileAway(awayStopFrom(heldFrom!));
           // (And off the sponsor's clock, which counts play. @see termNow)
           if (away) useSessionStore.getState().noteAway(rawInterval);
-          // THE DECK'S WEIGHTS ARE EARNED by the time played with them in force: a second of play, and what held through it.
-          // Time away is neither. @see weightsEarned
-          else if (!awayHeld()) useGenerationStore.getState().recordPlayed(seconds, culture.weightSources(get().employeeManagement.deck));
+          // AND THE SEAPORTS, whose boats move only with the map in view: their last rate, as with the page shut. (Time
+          // away replayed pays its own.) @see portIncomePerSecond, computeOfflineProgress
+          const portRate = away ? useSessionStore.getState().portIncomePerSecond : 0;
+          if (Number.isFinite(portRate) && portRate > 0) useMoneyStore.getState().increaseMoney(portRate * seconds);
+          // THE DECK'S WEIGHTS ARE EARNED by the time paid with them in force, played or away: it is all paid by the
+          // deck that is slotted, so it all counts for the share, whichever cards were left in. @see weightsEarned
+          useGenerationStore.getState().recordPlayed(seconds, culture.weightSources(get().employeeManagement.deck));
           try {
             useAiSingularityStore.getState().tick(seconds);
           } finally {
-            if (away) holdWhileAway(null);
+            if (held) holdWhileAway(null);
           }
 
           // ── 4. Income accrual (side effects only) ────────────────────────────
@@ -839,7 +878,7 @@ export const useGeneratorStore = create<GeneratorState>()(
             0,
           ),
 
-        getMoneyBreakdown: () => {
+        getMoneyBreakdown: (kind) => {
           const m = get()._buildModifiers();
 
           const globals = [
@@ -865,12 +904,12 @@ export const useGeneratorStore = create<GeneratorState>()(
               mult: m.prestigeMoney * m.prestigeEmployeeOutput,
               modKey: "skillTreeMoney",
             },
+            { label: "Founder", mult: m.founderGlobalMoney, modKey: "founderGlobalMoney" },
           ];
 
           const perGenerator = get()
-            .generators.filter((g) => g.amount > 0)
+            .generators.filter((g) => (kind ? g.id === kind : g.amount > 0))
             .map((gen) => {
-              const out = get().getEmployeeOutputMults(gen.id);
               return {
                 id: gen.id,
                 name: gen.name,
@@ -879,14 +918,15 @@ export const useGeneratorStore = create<GeneratorState>()(
                 total: get().getGeneratorMoneyPerSecond(gen.id, gen.amount),
                 factors: [
                   { label: "upgrades", mult: gen.multiplier },
-                  { label: "policies, the map", mult: out.money },
+                  ...partFactors(gen.id, "money"),
                   {
                     label: "morale",
                     mult: m.satisfactionRevenue[gen.id] ?? 1,
                     modKey: `satisfactionRevenue.${gen.id}`,
                   },
-                  { label: "leader", mult: m.teamLeaderEmpRoleRevenue[gen.id] ?? 1, modKey: `leader.${gen.id}` },
+                  { label: "leader", mult: (m.teamLeaderEmpRoleRevenue[gen.id] ?? 1) * (m.teamLeaderLegacyRevenue[gen.id] ?? 1), modKey: `leader.${gen.id}` },
                   { label: "founder", mult: m.founderMoney[gen.id] ?? 1 },
+                  { label: "AGI-Pilled", mult: gen.id === "intern" ? m.prestigeInternOutput : 1 },
                 ],
               };
             });
@@ -908,7 +948,7 @@ export const useGeneratorStore = create<GeneratorState>()(
             0,
           ),
 
-        getInnovationBreakdown: () => {
+        getInnovationBreakdown: (kind) => {
           const m = get()._buildModifiers();
 
           const globals = [
@@ -945,9 +985,8 @@ export const useGeneratorStore = create<GeneratorState>()(
           ];
 
           const perGenerator = get()
-            .generators.filter((g) => g.amount > 0)
+            .generators.filter((g) => (kind ? g.id === kind : g.amount > 0))
             .map((gen) => {
-              const out = get().getEmployeeOutputMults(gen.id);
               return {
                 id: gen.id,
                 name: gen.name,
@@ -959,12 +998,13 @@ export const useGeneratorStore = create<GeneratorState>()(
                 ),
                 factors: [
                   { label: "upgrades", mult: gen.innovationMultiplier },
-                  { label: "policies, the map", mult: out.innovation },
-                  { label: "leader", mult: m.teamLeaderEmpRoleIps[gen.id] ?? 1, modKey: `leader.${gen.id}` },
+                  ...partFactors(gen.id, "innovation"),
+                  { label: "leader", mult: (m.teamLeaderEmpRoleIps[gen.id] ?? 1) * (m.teamLeaderLegacyIps[gen.id] ?? 1), modKey: `leader.${gen.id}` },
                   {
                     label: "founder",
                     mult: m.founderInnovation[gen.id] ?? 1,
                   },
+                  { label: "AGI-Pilled", mult: gen.id === "intern" ? m.prestigeInternOutput : 1 },
                 ],
               };
             });
@@ -1038,6 +1078,7 @@ export const useGeneratorStore = create<GeneratorState>()(
         generators: state.generators,
         employeeManagement: state.employeeManagement,
         satisfactionScores: state.satisfactionScores,
+        purchaseMode: state.purchaseMode,
         moraleScale: MORALE_SCALE,
       }),
       merge: (persisted, current) => {
@@ -1045,6 +1086,7 @@ export const useGeneratorStore = create<GeneratorState>()(
           generators: OwnedGenerator[];
           employeeManagement: EmployeeManagementData;
           satisfactionScores: SatisfactionScores;
+          purchaseMode: "single" | "max";
           moraleScale: number;
         }> | null;
         if (!p) return current;
@@ -1066,6 +1108,7 @@ export const useGeneratorStore = create<GeneratorState>()(
             ? normalizeEmployeeManagement(p.employeeManagement)
             : current.employeeManagement,
           satisfactionScores: mergedScores,
+          purchaseMode: p.purchaseMode === "max" ? "max" : "single",
         };
       },
     },

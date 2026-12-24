@@ -12,7 +12,7 @@ import { addMorale } from "../../../game/morale";
 import { sponsorIs } from "../../../game/sponsors";
 import { useGeneratorStore, type GeneratorId } from "../../../state/generators.store";
 import { useInnovationStore } from "../../../state/innovation.store";
-import { minutes, money, type EventDef, type EventKind, type Outcome } from "../events";
+import { FELT, minutes, money, type EventDef, type EventKind, type Outcome } from "../events";
 
 /** How long after one of a sponsor's events ends the next comes, ms. */
 export const SPONSOR_EVERY_MS = 15 * 60_000;
@@ -160,18 +160,18 @@ export const WELLNESS_DAY: EventDef = {
   active: { title: "Wellness day", text: "The office is shut. Someone is doing yoga on the roof." },
   choices: [
     {
-      id: "close", label: "Close the office", note: () => `an office shut for ${minutes(WELLNESS_MS)} · then +${WELLNESS_MORALE} morale for everyone for a day`,
+      id: "close", label: "Close the office", note: () => `an office shut for ${minutes(WELLNESS_MS)} · then +${WELLNESS_MORALE} morale for everyone ${FELT}`,
       act: (v) => v.offices?.close(v.offices.id, WELLNESS_MS / 1000, "dayoff"), atStrike: true,
     },
-    { id: "usual", label: "Business as usual", note: () => `−${WELLNESS_SNUB} morale for everyone for a day` },
+    { id: "usual", label: "Business as usual", note: () => `−${WELLNESS_SNUB} morale for everyone ${FELT}` },
   ],
   // (Refused, everyone is put out for a day: not what nobody answering should come to.)
   default: "close",
   ai: () => "close",
   goesAhead: (e) => e.chosen === "close",
   outcome: (e) => e.chosen === "close"
-    ? { text: `Back and rested: +${WELLNESS_MORALE} morale for everyone for a day.`, then: () => KINDS.forEach((k) => addMorale(k, WELLNESS_MORALE)), next: again("wellness-day") }
-    : { text: `No day off, and they noticed: −${WELLNESS_SNUB} morale for everyone for a day.`, then: () => KINDS.forEach((k) => addMorale(k, -WELLNESS_SNUB)), next: again("wellness-day") },
+    ? { text: `Back and rested: +${WELLNESS_MORALE} morale for everyone ${FELT}.`, then: () => KINDS.forEach((k) => addMorale(k, WELLNESS_MORALE)), next: again("wellness-day") }
+    : { text: `No day off, and they noticed: −${WELLNESS_SNUB} morale for everyone ${FELT}.`, then: () => KINDS.forEach((k) => addMorale(k, -WELLNESS_SNUB)), next: again("wellness-day") },
 };
 
 /** THE HARBOUR: a tall ship in port, to charter as a convoy now. */

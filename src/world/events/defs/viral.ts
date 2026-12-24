@@ -8,7 +8,7 @@ import { card } from "../../../game/culture";
 import { addCondition } from "../../../game/conditions";
 import { addMorale } from "../../../game/morale";
 import { useGeneratorStore, type GeneratorId } from "../../../state/generators.store";
-import { minutes, type EventDef } from "../events";
+import { FELT, minutes, type EventDef } from "../events";
 
 export const VIRAL_MS = 480_000;
 const VIRAL_WARN_MS = 20_000;
@@ -27,7 +27,7 @@ export const VIRAL: EventDef = {
   choices: [
     {
       id: "lean", label: "Lean in",
-      note: (v) => (v.viral ? `${card(v.viral.card).keystone} for ${minutes(VIRAL_MS)} · then −${VIRAL_MORALE} morale for a day` : ""),
+      note: (v) => (v.viral ? `${card(v.viral.card).keystone} for ${minutes(VIRAL_MS)} · then everyone −${VIRAL_MORALE} morale ${FELT}` : ""),
       act: (v) => { if (v.viral) addCondition({ source: "viral", effects: card(v.viral.card).rule, until: v.now + VIRAL_WARN_MS + VIRAL_MS }); },
     },
     { id: "bank", label: "Bank it", note: () => "a culture point" },
@@ -38,6 +38,6 @@ export const VIRAL: EventDef = {
   outcome: (e, v) => {
     if (e.chosen !== "lean") return { text: "Banked: a culture point to spend on the deck.", then: () => useGeneratorStore.getState().bankPoint() };
     const kinds = (Object.keys(v.owned) as GeneratorId[]).filter((k) => (v.owned[k] ?? 0) > 0);
-    return { text: `It has blown over, and everyone is tired: −${VIRAL_MORALE} morale for a day.`, then: () => { for (const k of kinds) addMorale(k, -VIRAL_MORALE); } };
+    return { text: `It has blown over, and everyone is tired: −${VIRAL_MORALE} morale ${FELT}.`, then: () => { for (const k of kinds) addMorale(k, -VIRAL_MORALE); } };
   },
 };

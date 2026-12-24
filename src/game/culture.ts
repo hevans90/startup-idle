@@ -511,9 +511,9 @@ export function weightSources(d: Deck): { key: WeightKey; mult: number }[] {
   return out;
 }
 
-/** For each, the seconds of play it was in force this generation, and those seconds × what it gave over ×1, at the rank it had. */
+/** For each, the seconds, time away among them, it was in force this generation, and those seconds × what it gave over ×1, at the rank it had. */
 export type WeightsHeld = Partial<Record<WeightKey, { seconds: number; gain: number }>>;
-/** One's part: the share of the generation's play it was in force, and the multiplier it has earned — all of it only if held throughout. */
+/** One's part: the share of the generation's time it was in force, and the multiplier it has earned — all of it only if held throughout. */
 export function weightHeld(held: WeightsHeld, played: number, key: WeightKey): { share: number; mult: number } {
   const h = held[key];
   if (!h || played <= 0) return { share: 0, mult: 1 };

@@ -2,6 +2,7 @@
  * World v2 — WHAT A MAIN IS DOING, said plainly: for the card a main looked
  * at opens, and the warning sign over one that cannot deliver. @see MainInfo, warnSign
  */
+import { PUMP_HEAD } from "../../game/cooling";
 import type { MainReport, MainState } from "./mains";
 
 export type Say = { title: string; text: string; tone: "good" | "warn" | "bad" };
@@ -17,10 +18,12 @@ export const SAYS: Record<MainState, Say> = {
   unpaid: { title: "Pump stopped", text: "Its pump has stopped: not enough money to run it", tone: "bad" },
   "no-source": { title: "No water source", text: "Draws from nothing: one end must be at water", tone: "bad" },
   "no-outlet": { title: "Feeds nothing", text: "Feeds nothing: one end must be at an inlet of a building that drinks", tone: "bad" },
-  icing: { title: "Icing up", text: "Icing: too little flow to keep it clear", tone: "warn" },
-  frozen: { title: "Frozen", text: "Frozen: no flow until it thaws", tone: "bad" },
+  icing: { title: "Icing up", text: "Icing: too little flow to keep it clear. A boiler house keeps a main in its heat from freezing", tone: "warn" },
+  frozen: { title: "Frozen", text: "Frozen: no flow until it thaws, or a boiler house warms it", tone: "bad" },
   iced: { title: "Iced intake", text: "Iced: the water at its intake has frozen", tone: "bad" },
 };
+/** A pumped main whose water stands lower than its pump lifts. @see PUMP_HEAD */
+const TOO_LOW: Say = { title: "Too low for its pump", text: `The water is too low even for its pump, which lifts it ${PUMP_HEAD / 2} slabs: draw from higher water`, tone: "bad" };
 /** And a sewer's. Nothing moves in one till workplaces fill with slop. @see solveSewer */
 export const SEWER_SAYS: Partial<Record<MainState, Say>> = {
   flowing: { title: "Joined up", text: "Joined up: its workplaces drain into it", tone: "good" },
@@ -36,7 +39,8 @@ export const LATERAL_SAYS: Partial<Record<MainState, Say>> = {
 
 /** What a main, sewer or lateral is doing, as its report says. */
 export function sayOf(r: MainReport): Say {
-  if (!r.sewer) return SAYS[r.state];
+  // (Pumped already, and still too low: another pump there is no help.)
+  if (!r.sewer) return r.state === "no-head" && r.intakes.some((k) => k.pump) ? TOO_LOW : SAYS[r.state];
   const own = r.sewer.node !== undefined ? LATERAL_SAYS : SEWER_SAYS;
   return own[r.state] ?? SAYS[r.state];
 }

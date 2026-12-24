@@ -56,7 +56,7 @@ describe("the Machine on site", () => {
     const site = siteOf(g, SMALL)!;
     // A small job: one load, half a minute's work, as the Garage was.
     Object.assign(site.build!, { cost: 400, deliveries: 1, need: 30 });
-    const net = createNetwork(g), t = createTown(), w = createWorks();
+    const net = createNetwork(g), t = createTown(), w = createWorks(), build = site.build!;
     let paid = 0, flew = 0;
     for (let k = 0; k < 30 * 20 && site.build; k++) {
       stepTown(t, g, net, 0, 1 / 30);
@@ -66,6 +66,7 @@ describe("the Machine on site", () => {
     }
     expect(flew).toBe(1);
     expect(paid).toBeCloseTo(400 * AIRLIFT_PRICE);
+    expect(build.paid).toBeCloseTo(paid);   // what Undo gives back
     expect(site.build?.delivered ?? 1).toBe(1);
   });
 });

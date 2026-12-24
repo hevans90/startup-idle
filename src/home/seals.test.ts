@@ -23,6 +23,12 @@ describe("the ten seals", () => {
     expect(SEALS[STAGES - 1].benefit).toBe("");
   });
 
+  test("with none broken nothing is asked for: the first is the logo's, and that it asks is what it costs", () => {
+    expect(nextSeal()).toBe(1); expect(askOpen()).toBe(false);
+    broken(1);
+    expect(nextSeal()).toBe(2); expect(askOpen()).toBe(true);
+  });
+
   test("one a run: asked for until answered, and not again until the run is over", () => {
     broken(3);
     expect(nextSeal()).toBe(4); expect(askOpen()).toBe(true);
@@ -125,7 +131,7 @@ describe("the ten seals", () => {
   });
 
   test("what is said of a seal is written from its numbers: whole sentences, the amount in them, and \"another\" where an earlier seal changed the same thing", () => {
-    expect(SEALS[1].benefit).toBe("AI agents cost 20% less."); expect(SEALS[1].cost).toBe("The AI meter fills 20% faster: less time to train and sell before each Ascension.");
+    expect(SEALS[1].benefit).toBe("AI agents cost 20% less."); expect(SEALS[1].cost).toBe("The AI meter fills 20% faster: its takeover comes sooner.");
     expect(SEALS[6].benefit).toBe("AI agents cost another 30% less."); expect(SEALS[6].cost).toBe("When you fight to hold a seal, you have one firewall fewer.");
     expect(heldGives(2)).toBe("AI agents cost 10% less."); expect(heldGives(9)).toBe("Staff earn 25% more money.");
     for (const s of SEALS) for (const t of [s.benefit, s.cost]) if (t) expect(t).toMatch(/^[A-Z].*\.$/);

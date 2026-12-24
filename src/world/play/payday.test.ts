@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
 import { useGeneratorStore } from "../../state/generators.store";
@@ -8,6 +8,9 @@ import { createGrid, fillTerrain, idx } from "../grid";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
 import { payday } from "./payday";
+
+// (Not left playing for the files after it.)
+afterAll(() => useWorldStore.setState({ playing: false }));
 
 describe("payday", () => {
   beforeEach(() => { localStorage.clear(); resetAllGameStores(); });

@@ -35,7 +35,7 @@ import { sendOnJob, stepTown, type Mover } from "./agents/town";
 import { stepTown as stepTownServices, type TownEvent } from "./agents/town-services";
 import { ladderOf, stepLadder } from "./agents/unlocks";
 import { classOf } from "./boats/classes";
-import { perMinute, recordCall } from "./boats/exports";
+import { moveHarbourClock, perMinute, recordCall } from "./boats/exports";
 import { fitting } from "./boats/fittings";
 import { stepFleet } from "./boats/fleet";
 import { BARGE_COST, BARGE_HOLDS, bargeLoad, bargeTakes } from "./boats/slop-loader";
@@ -251,7 +251,7 @@ export type HarbourSeen = {
   paid: number;
 };
 
-/** When what the ports earn a second was last worked out, on the frame clock: begun a minute ahead, so the first is measured over a whole minute of calls. */
+/** When what the ports earn a second was last worked out, by it: begun a minute ahead, so the first is measured over a whole minute of calls. */
 let portRateAt: number | null = null;
 
 /**
@@ -260,7 +260,8 @@ let portRateAt: number | null = null;
  * money; in the editor, counted and never paid. What the ports earn a second
  * is kept with the company for the time away. @see portCallFee, stepTraffic
  */
-export function stepHarbour(g: Grid, field: WaterField, dt: number, playing: boolean, now = performance.now()): HarbourSeen {
+export function stepHarbour(g: Grid, field: WaterField, dt: number, playing: boolean): HarbourSeen {
+  const now = moveHarbourClock(dt * 1000);
   const traffic = getTraffic(), fleet = getFleet();
   stepTraffic(traffic, fleet, g, field.columns, dt);
   stepTrade(dt);
@@ -299,7 +300,7 @@ export function stepHarbour(g: Grid, field: WaterField, dt: number, playing: boo
   }
   // WHAT THE PORTS EARN A SECOND — a few times a minute, from the last minute's calls. @see portIncomePerSecond
   if (playing) {
-    if (portRateAt === null || now < portRateAt - 60_000) portRateAt = now + 55_000;
+    portRateAt ??= now + 55_000;
     if (now - portRateAt > 5000) {
       portRateAt = now;
       const ex = getExports();

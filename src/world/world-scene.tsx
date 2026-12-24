@@ -35,7 +35,7 @@ import { projectReading } from "../game/projects";
 import { bankGroundTruth } from "../game/ground-truth";
 import { AGRITECH_PAY, CLIMATE_REPAIRS, DRONE_HARVEST } from "../game/vegetation-cost";
 import { farmReach, setDroneFarming } from "./vegetation/fields";
-import { farmsOf } from "./vegetation/tend";
+import { farmsOf, plantable } from "./vegetation/tend";
 import { farmDronesAt } from "./farms/farm-drones";
 import { dairy, harvestMilk } from "./farms/oat-milk";
 import { wallRunInfo } from "./events/flood-reach";
@@ -45,7 +45,7 @@ import { rgbOf, type Hue } from "../game/ai-colour";
 import { aiHue, aiLight } from "../game/ai-colour-now";
 import { inherited, type AiAction } from "./ai/planner";
 import { holdOnMap } from "../game/ascension-hold-now";
-import { CUTS, SEQUENCE_MS, aiFixturePreview, beatsAt, FLASH_AT, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ai/ascension-sequence";
+import { CUTS, SEQUENCE_MS, aiFixturePreview, beatsAt, beatsNow, FLASH_AT, sequenceDone, sequenceIntensity, sequenceProgress, skipSequence, stepSequence } from "./ai/ascension-sequence";
 import { answerCounter, catchUpAi, droneAt, getAiRunner, refuseTakeover, takenBoxes, restorePending, savedPending, stepAi, stepMemos, vetoAt } from "./ai/ai-runner";
 import { buildDronesOn, dronePort } from "./drones/build-drones";
 import { VETO_REPLIES } from "./ai/memos";
@@ -58,7 +58,7 @@ import { filmCamera } from "./play/map-focus";
 import { runningAgents, setThrottled, useAgentsStore } from "../state/agents.store";
 import { liveMeter, setLatticeReader, stageNow, stageOf, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { stageChanges } from "../game/ai-stages";
-import { report } from "../state/comms.store";
+import { report, useCommsStore } from "../state/comms.store";
 import { useCounterStore } from "../state/counter.store";
 import { latticeDone, latticeWaits, stepLattice } from "./ai/lattice";
 import { liveStreetEarnings, liveStreets, streetName } from "./play/street-earnings";
@@ -70,11 +70,14 @@ import { BindGroup } from "pixi.js";
 import { nappeStepsAt } from "./render/nappe";
 import { extend, useApplication, useTick } from "@pixi/react";
 import { heldNow, isPaused, playNow } from "../state/pause.store";
+import { unattended } from "../state/presence";
+import { hadStruck } from "./events/keep";
+import { wakeMapClocks } from "../game/pause-clocks";
 import {
   Container, Graphics, RenderTexture, UPDATE_PRIORITY,
   type FederatedPointerEvent,
 } from "pixi.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { mainWet, drainDirty, playRules, startedOnFixture, startFixture, lotLine, getExports, getFleet, getNetwork, getTown, getTraffic, getWorks, useWorldStore } from "../state/world.store";
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
@@ -141,7 +144,7 @@ import {
   syncStructures, tickStructures, type StructureLayer,
 } from "./structures/layer";
 import type { RenderCtx } from "./structures/render";
-import { AI_BUILDINGS, structureDef } from "./structures/def";
+import { structureDef } from "./structures/def";
 import { planUpgrade, quayBanks, strokeFootprint as structureFootprint, validatePlacement } from "./structures/place";
 import { createPortGuide, type PortGuide } from "./render/port-guide";
 import { createConnectGuide, type ConnectGuide } from "./render/connect-guide";
@@ -204,7 +207,7 @@ const GI_LAMP = 13, GI_SIGN = 1.6, GI_WINDOW = 0.05, GI_SPILL = 0.6;
 /** How strong each of the lights along a club's beam is. @see clubBeams */
 const GI_BEAM = 18;
 /** The Ascension's lights, as strong as a lamp is 13: the heartbeat's, the gathering's, the sigil's ring and its rim, a rack's, the column's, and the flash's. */
-const ASC_LIGHT = { heart: 1.4, gather: 2.2, sigil: 4, rim: 1.5, rack: 2.2, beam: 9, flash: 10 };
+const ASC_LIGHT = { heart: 1.4, gather: 2.2, sigil: 4, rim: 1.5, rack: 2.2, beam: 9, flash: 3 };
 /** A boat's headlight and a lighthouse's sweep, as so many times a car's headlamp beam. @see gi BEAM_WGSL */
 const BOAT_BEAM = 3, LIGHTHOUSE_BEAM = 5;
 /** How long a frame spends on a map's new lanes, ms. @see pumpLanes */
@@ -242,7 +245,7 @@ import { fireAfterDry } from "./events/defs/wildfire";
 import { HACKATHON_CODERS } from "./events/defs/hackathon";
 import { FLOOD_MS } from "./events/defs/flood";
 import {
-  droughtDrop, evacuatedAway, floodBaseline, floodedNow, floodMisery, floodPeak, riseAt, riverHead, setFloodState, soakAway, type FloodBase, type FloodShield,
+  droughtDrop, evacuatedAway, floodBaseline, floodedNow, floodMisery, floodPeak, keepFloodBase, keptFloodBase, riseAt, riverHead, setFloodState, soakAway, type FloodBase, type FloodShield,
 } from "./events/flood";
 import { burn, closeFor, damage, damageCause, damagedNow, firstOverheated, isDamaged, openAgain, stepRepairs, type DamageCause } from "./events/damage";
 import { FIRE_MS, FIRE_SPREAD, HOSE_OUT_MS } from "./events/defs/fire";
@@ -250,16 +253,18 @@ import { spreadTargets } from "./events/fire-spread";
 import { answerFor, setTownView, startEvent, stepEvents, type TownView } from "./events/events";
 import { busiestJunction, setClosed, tileOf } from "./events/closures";
 import { POACH_LEAST, POACH_SHARE, MATCH_SHARE } from "./events/defs/poaching";
-import { STRIKE_HOMES, STRIKE_MOOD } from "./events/defs/tenants";
+import { SHOP_SECONDS, STRIKE_HOMES, STRIKE_MOOD } from "./events/defs/tenants";
 import { getRehireCost } from "../utils/generator-utils";
 import { AI_TAGS, CARDS, card as cultureCard, rankNow } from "../game/culture";
 import { LEVEE_RUSH, leveeCells } from "./events/levee";
 import { buildCost, setRoadsFree } from "../game/build-cost";
 import { useMoneyStore } from "../state/money.store";
-import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
+import { trainedAgentBonus, useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { fusionNow } from "../game/fusion";
 import { skillOf, training } from "../state/training.store";
 import { useSessionStore } from "../state/session.store";
+import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { isCalm } from "../ui/motion";
 import { sitesOf } from "./projects/works";
 import { ownedNow } from "./projects/economy";
 import { wantFleet } from "./boats/fleet";
@@ -276,9 +281,12 @@ import { pourAt, stepWater, syncGround } from "./water/field";
 import { applyPinned, runPerfScene } from "./debug/perf-scene";
 import { allTanks, hoseFor, onMains, setHeat, stepCooling, tankFor, wateredShare } from "./projects/cooling";
 import { HEAT_THIRST, OVERHEAT_SHARE, agentsThrottled } from "./events/defs/heatwave";
-import { giftRoom } from "./agents/town-services";
+import { giftRoom, shopWanted } from "./agents/town-services";
+import { serviceDef } from "./agents/needs";
+import { saleName } from "./play/building-info";
 import { CLEAN_RECORD } from "./events/defs/inspector";
 import { removeConditions } from "../game/conditions";
+import { becauseOf } from "../game/morale";
 import { digReservoir, siteFor } from "./ai/reservoir";
 import { isDrinker } from "../game/cooling";
 import { createGpuDripLayer, destroyGpuDripLayer, drawGpuDrips, type GpuDripLayer } from "./render/drips-gpu";
@@ -300,8 +308,10 @@ import {
 } from "./render/falls-gpu";
 import { COLUMNS_PER_TILE } from "./water/field";
 import { pointerRead, type PointerAt } from "./debug/pointer-at";
-import { demolishTakes } from "./play/demolish";
-import { clickTakesOver, takesClick } from "./play/opens";
+import { aiStreets, demolishTakes } from "./play/demolish";
+import { clickTakesOver, takesOver } from "./play/opens";
+import { calledOff, rightClick } from "./play/hand";
+import { cameraOwner, keepView, keptView, setFilming, watchCamera, type View } from "./play/camera-keep";
 import { drawOpenHighlight } from "./render/open-highlight";
 import { createJuice, type Juice } from "./render/juice";
 import { createDisasterFx, type DisasterFx } from "./render/disaster-fx";
@@ -352,8 +362,8 @@ const nightOn = () => (useWorldStore.getState().playing && useGlobalSettingsStor
 const TOWN_FULL = 80;
 import { plannedCorners } from "./render/works-surface";
 import { plannedGrid } from "./roads/jobs";
-import { HOLO_SAVING, createHolograms, partsOf, plotLevel, type HoloSpec, type Holograms } from "./render/holograms";
-import { drawnBounds } from "./structures/layer";
+import { HOLO_SAVING, createHolograms, glassOf, plotLevel, type HoloSpec, type Holograms } from "./render/holograms";
+import { drawnBounds, structureHitAt } from "./structures/layer";
 import { heldDevice } from "./debug/gpu-device";
 import { deviceLost, deviceWhy, onDeviceLost, sayLoad } from "./render/device";
 import { rendererAsked } from "./render/use-gpu";
@@ -390,7 +400,7 @@ import { shopName } from "./agents/shop-names";
 import { createLights, lightsOf, type Lights } from "./render/lights";
 import { keystone, notable } from "../game/machine";
 import { inAiDistrictNow } from "./ai/district";
-import { serviceOf } from "./agents/services";
+import { liveCoverage, serviceOf } from "./agents/services";
 
 /** The services a Holo-Concierge stands at: those in the AI's district. @see game/machine "concierge" */
 const conciergesOf = (g: import("./grid").Grid) =>
@@ -399,7 +409,7 @@ import { breakableCell, hasMain, planMain, previewSewer, setBackedUp, setBurst }
 import { mainStroke } from "./water/main-stroke";
 import { pipeKindOf, strokeRoute } from "./pipes/stroke-route";
 import { BLACKOUT_RADIUS } from "./events/defs/blackout";
-import { QUAKE_DAMAGED, QUAKE_MS } from "./events/defs/earthquake";
+import { QUAKE_MS, quakeHits, quakeView } from "./events/defs/earthquake";
 import { createMainsLayer, type MainsLayer } from "./render/mains-layer";
 import { createSewerLayer, type SewerLayer } from "./render/sewer-layer";
 
@@ -483,24 +493,6 @@ function pickSeen(g: Grid, wx: number, wy: number, scale: number) {
   const wet = pointsAtWater(useWorldStore.getState());
   // (Against the ground AS DRAWN — a bank is a fan, not a level top — and with room for a bank's corners over its cell.)
   return pickCell(wx, wy, drawnSampler(g, wet ? wetSurfaceSampler(g) : surfaceSampler(g)), { min: g.minHeight - CLIFF, max: g.maxHeight + CLIFF }, scale);
-}
-
-/**
- * The structure drawn under a point on the screen, the frontmost if several
- * overlap there — by the bounds of what its renderer drew. Null for none.
- */
-function structureHitAt(sl: StructureLayer | null, gx: number, gy: number, only?: (s: Structure) => boolean): Structure | null {
-  if (!sl) return null;
-  let best: Structure | null = null, bestBand = -Infinity;
-  for (const m of sl.mounted.values()) {
-    if (only && !only(m.s)) continue;
-    const h = m.handle as { sprites?: Container[]; columns?: Container[]; g?: Container };
-    const drawn = h.sprites ?? h.columns ?? (h.g ? [h.g] : []);
-    const band = m.s.x + m.s.w - 1 + m.s.y + m.s.h - 1;
-    if (band <= bestBand) continue;
-    if (drawn.some((d) => d.getBounds().rectangle.contains(gx, gy))) { best = m.s; bestBand = band; }
-  }
-  return best;
 }
 
 /**
@@ -675,7 +667,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   // WHEN THE NEXT EVENT IS DUE, and for a flood the water against each
   // building before it, how far the river is risen, and what it has reached.
   // @see world/events/flood
-  const director = useRef(createDirector(useSessionStore.getState().eventDirector));
+  const director = useRef(createDirector(useSessionStore.getState().eventDirector, Date.now()));
   const pacingSaved = useRef(0);
   const floodBase = useRef<FloodBase | null>(null);
   /** Whether the AI has been caught up on time away, and when it last said where it was. @see catchUpAi */
@@ -2043,20 +2035,50 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
 
   // Frame the map once the viewport registers. Separate from the build effect
   // because the viewport can arrive after the scene is already drawn, and it
-  // re-runs on resize since the fit depends on the canvas size.
+  // re-runs on resize since where the middle lies depends on the canvas size.
   //
   // Set the zoom explicitly rather than via `fitWidth`: that helper's centring
   // and clamping interact in ways that left the camera stranded well outside
   // the map (scale 0.05 where 0.12 was wanted). Two lines of arithmetic are
   // easier to reason about than its argument semantics.
   const viewport = useWorldStore((s) => s.viewport);
-  useEffect(() => {
+  // THE PLAYER'S OWN VIEW is not taken from them: a window made another size keeps its middle and zoom, and a map
+  // come back to — the page loaded again, a phone's other tab — is seen as it was left. Only a map never moved
+  // round is framed whole, again at every size. @see camera-keep
+  const seenAs = useRef<{ vp: unknown; grid: Grid; scale: number; owner: string; view: View; moved: boolean } | null>(null);
+  useLayoutEffect(() => {
     if (!viewport || !screenSize.width || !screenSize.height) return;
-    const b = worldBounds(grid, scale);
-    viewport.scale.set(fitScale(b, screenSize.width, screenSize.height));
-    const c = boundsCentre(b);
-    viewport.moveCenter(c.x, c.y);
+    const was = seenAs.current, owner = cameraOwner();
+    const same = was && was.vp === viewport && was.grid === grid && was.scale === scale ? was : null;
+    const view = same?.moved ? same.view : same || !useWorldStore.getState().playing ? null : keptView(owner);
+    if (view) {
+      viewport.scale.set(view.s);
+      viewport.moveCenter(view.x, view.y);
+    } else {
+      const b = worldBounds(grid, scale);
+      viewport.scale.set(fitScale(b, screenSize.width, screenSize.height));
+      const c = boundsCentre(b);
+      viewport.moveCenter(c.x, c.y);
+    }
+    setFilming(false);
+    seenAs.current = { vp: viewport, grid, scale, owner, view: { x: viewport.center.x, y: viewport.center.y, s: viewport.scale.x }, moved: !!view };
   }, [viewport, grid, scale, screenSize.width, screenSize.height]);
+  useEffect(() => {
+    if (!viewport) return;
+    const onFrame = () => {
+      const at = seenAs.current, now = at && at.vp === viewport ? watchCamera(viewport, at.grid, at.scale) : null;
+      if (!at || !now) return;
+      if (Math.abs(now.x - at.view.x) * now.s < 0.5 && Math.abs(now.y - at.view.y) * now.s < 0.5 && Math.abs(now.s / at.view.s - 1) < 1e-4) return;
+      at.view = now;
+      at.moved = true;
+      if (useWorldStore.getState().playing && cameraOwner() === at.owner) keepView(at.owner, now);
+    };
+    // A drag, a wheel or a pinch takes the camera back from a film.
+    const onMoved = (e: { type?: string }) => { if (e.type === "drag" || e.type === "wheel" || e.type === "pinch") setFilming(false); };
+    viewport.on("frame-end", onFrame);
+    viewport.on("moved", onMoved);
+    return () => { viewport.off("frame-end", onFrame); viewport.off("moved", onMoved); };
+  }, [viewport]);
 
   // ── overlays ────────────────────────────────────────────────────────────
   // World space, so Pixi: they must pan and zoom with the map. Geometry and
@@ -2206,12 +2228,19 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (!st.playing) return null;
       const hit = structureHitAt(slRef.current, e.global.x, e.global.y);
       for (const c of [hit ? { x: hit.x, y: hit.y } : null, cellAt(e)]) {
-        if (c && vetoAt(getAiRunner(), st.grid, c.x, c.y, true)) return c;
+        // (A tool in hand, only on what is marked: a road laid beside it is a road, and no refusal.)
+        if (c && vetoAt(getAiRunner(), st.grid, c.x, c.y, true, st.tool !== "inspect")) return c;
       }
       return null;
     };
     let vetoHover = false;
     const canvas = app.canvas;
+    // Whether a stroke is being drawn with its button or finger still down.
+    let held = false;
+    // Where the right button went down: let go there it is a click, dragged away the camera's. @see rightClick
+    let rightPress: { x: number; y: number } | null = null;
+    // A right press begun on the map: the browser's menu is kept off it, let go over a panel or not.
+    let rightBegan = false;
 
     const onMove = (e: FederatedPointerEvent) => {
       const p = vp.toWorld(e.global.x, e.global.y);
@@ -2227,7 +2256,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // mid-stroke: tested only against those, by what they drew. @see opensSomething
       const st = useWorldStore.getState();
       const open = st.playing && !st.stroke && clickTakesOver(st.tool)
-        ? structureHitAt(slRef.current, e.global.x, e.global.y, (s) => takesClick(s.def, s.build) && clickTakesOver(st.tool, s.def))
+        ? structureHitAt(slRef.current, e.global.x, e.global.y, (s) => takesOver(st.tool, s, st.hover))
         : null;
       st.setHoverOpen(open?.id ?? null);
       // THE BUILDING UNDER THE POINTER, for its full label: tested only against
@@ -2245,8 +2274,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       st.setHoverBuilding(null);
       st.setHover(null);
       st.setPointer(null);
-      // A pipe being laid by clicks stays in hand: the pointer leaves the map to reach its card.
-      if (!st.stroke?.pins) st.cancelStroke();
+      // A pipe being laid by clicks stays in hand: the pointer leaves the map to reach its card. And a stroke still held
+      // down goes on under a panel or the map's edge: let go outside the map, it is dropped. @see onUpOutside
+      if (!st.stroke?.pins && !held) st.cancelStroke();
     };
 
     // Left button paints. pixi-viewport keeps left-drag pan, so a paint drag
@@ -2300,10 +2330,15 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         }
       }
       const st = useWorldStore.getState();
-      // A PIPE BEING LAID BY CLICKS: the right button takes its last pin back; the left is a click on it, answered when let go. @see pinnedClick
+      // THE RIGHT BUTTON pans, and let go where it went down puts back one thing. @see rightClick
+      if (e.button === 2) { rightPress = { x: e.global.x, y: e.global.y }; rightBegan = true; return; }
+      // A PIPE BEING LAID BY CLICKS: the left is a click on it, answered when let go. @see pinnedClick
       if (st.stroke?.pins) {
-        if (e.button === 2) st.unpinStroke();
-        else if (e.button === 0) pinPress = { x: e.global.x, y: e.global.y };
+        if (e.button !== 0) return;
+        pinPress = { x: e.global.x, y: e.global.y };
+        // (Run to where the press landed first: a finger has no hover to have brought it there.)
+        const at = cellAt(e);
+        if (at) { st.setHover(at); st.updateStroke(at); }
         return;
       }
       if (e.button !== 0) return;
@@ -2314,8 +2349,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         return;
       }
       // Tested where the press lands, not taken from the hover: a finger has no hover, and the last one may be stale.
+      const ground = cellAt(e);
       const open = st.playing && clickTakesOver(st.tool)
-        ? structureHitAt(slRef.current, e.global.x, e.global.y, (s) => takesClick(s.def, s.build) && clickTakesOver(st.tool, s.def))
+        ? structureHitAt(slRef.current, e.global.x, e.global.y, (s) => takesOver(st.tool, s, ground))
         : null;
       if (open) {
         lookFrom = { x: e.global.x, y: e.global.y, cell: { x: open.x, y: open.y }, open: true };
@@ -2335,12 +2371,19 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (!cell) return;                       // pressed off the map
       st.setHover(cell);
       st.beginStroke(cell);
+      held = true;
     };
     const onUp = (e: FederatedPointerEvent) => {
       const pinching = touches.size > 1;
       touches.delete(e.pointerId);
+      held = false;
       if (pinching) return;
       const st = useWorldStore.getState();
+      if (rightPress) {
+        if (Math.hypot(e.global.x - rightPress.x, e.global.y - rightPress.y) <= LOOK_CLICK_SLOP) rightClick();
+        rightPress = null;
+        return;
+      }
       if (endDrag) {
         const { cell, moving } = endDrag;
         endDrag = null;
@@ -2359,7 +2402,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (lookFrom?.veto) {
         // REFUSED: called off, remembered, and answered. @see recordVeto
         const moved = Math.hypot(e.global.x - lookFrom.x, e.global.y - lookFrom.y);
-        const refused = moved <= LOOK_CLICK_SLOP ? vetoAt(getAiRunner(), st.grid, lookFrom.cell!.x, lookFrom.cell!.y) : null;
+        const refused = moved <= LOOK_CLICK_SLOP ? vetoAt(getAiRunner(), st.grid, lookFrom.cell!.x, lookFrom.cell!.y, false, st.tool !== "inspect") : null;
         // A TAKEOVER REFUSED sticks, and it counters; anything else refused is noted and answered. @see refuseTakeover
         if (refused?.kind === "convert") refuseTakeover(getAiRunner(), st.grid, refused, stageNow().stage);
         else if (refused) {
@@ -2395,6 +2438,21 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // A pipe being laid by clicks is ended by a click on it and nothing else: a button let go is not one. @see pinnedClick
       if (st.stroke && !st.stroke.pins) st.endStroke();
     };
+    /** LET GO OFF THE CANVAS: over a panel on the map, as on the map under it; off the map altogether, a stroke is dropped. */
+    const onUpOutside = (e: FederatedPointerEvent) => {
+      const r = canvas.getBoundingClientRect(), st = useWorldStore.getState();
+      const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      if (out && held && st.stroke && !st.stroke.pins) calledOff();
+      onUp(e);
+    };
+    /** THE RIGHT BUTTON WHILE THE LEFT STILL HOLDS A STROKE calls it off. (Pixi is told of no second button: the browser's own event is.) */
+    const onChord = (ev: MouseEvent) => {
+      if (ev.button !== 2 || !(ev.buttons & 1)) return;
+      rightBegan = true;
+      if (endDrag) { endDrag = null; vp.plugins.resume("drag"); calledOff(); }
+      else if (held) { held = false; calledOff(); }
+    };
+    canvas.addEventListener("mousedown", onChord);
     /**
      * A TOUCH THE BROWSER TOOK BACK — a system gesture, a palm, the tab switched mid-press — never comes up: Pixi
      * listens for no cancelled pointer. The finger is let go of here, and whatever it had begun is dropped, not done.
@@ -2404,35 +2462,38 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // (And the camera's own count of fingers down, which no pointerup will put right either.)
       vp.input.remove(ev.pointerId);
       if (endDrag) { endDrag = null; vp.plugins.resume("drag"); }
+      held = false;
       pinPress = null;
       lookFrom = null;
       const st = useWorldStore.getState();
       if (st.stroke && !st.stroke.pins) st.cancelStroke();
     };
     window.addEventListener("pointercancel", onCancel);
-    /** Escape drops a pipe in hand, Enter lays it as it stands, P lays a main with or without its pump. */
+    /** Escape drops whatever is being drawn, Enter lays a pipe in hand as it stands, P lays a main with or without its pump. */
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       // (A dialog or the wiki up over the map keeps its keys: the pipe waits behind it.)
       if (document.querySelector('[aria-modal="true"]')) return;
       const st = useWorldStore.getState(), s0 = st.stroke;
+      if (ev.key === "Escape") { if (calledOff()) { held = false; ev.stopPropagation(); } return; }
       if (!s0 || !st.playing || (s0.tool !== "pipe" && s0.tool !== "sewer")) return;
-      if (ev.key === "Escape" && s0.pins) { ev.stopPropagation(); st.cancelStroke(); }
       // (Enter on a button or a link is that one's own press; a chord with P is the browser's.)
-      else if (ev.key === "Enter" && s0.pins) { if (!t?.closest?.("button, a[href], select, summary")) st.endStroke(); }
+      if (ev.key === "Enter" && s0.pins) { if (!t?.closest?.("button, a[href], select, summary")) st.endStroke(); }
       else if (ev.key.toLowerCase() === "p" && s0.tool === "pipe" && !s0.sewer && !ev.ctrlKey && !ev.metaKey && !ev.altKey) st.toggleStrokePump();
     };
     window.addEventListener("keydown", onKey, true);
-    const noMenu = (ev: Event) => { if (useWorldStore.getState().stroke?.pins) ev.preventDefault(); };
+    // NO BROWSER MENU OVER THE MAP: the right button is the camera's, and puts down what is in hand.
+    const noMenu = (ev: Event) => { if (ev.target === canvas || rightBegan || useWorldStore.getState().stroke?.pins) ev.preventDefault(); rightBegan = false; };
     window.addEventListener("contextmenu", noMenu);
     vp.eventMode = "static";
     vp.on("pointermove", onMove);
     vp.on("pointerleave", onLeave);
     vp.on("pointerdown", onDown);
     vp.on("pointerup", onUp);
-    vp.on("pointerupoutside", onUp);
+    vp.on("pointerupoutside", onUpOutside);
     return () => {
+      canvas.removeEventListener("mousedown", onChord);
       window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("contextmenu", noMenu);
@@ -2440,7 +2501,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       vp.off("pointerleave", onLeave);
       vp.off("pointerdown", onDown);
       vp.off("pointerup", onUp);
-      vp.off("pointerupoutside", onUp);
+      vp.off("pointerupoutside", onUpOutside);
     };
   }, [viewportForPick, app]);
 
@@ -2843,7 +2904,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       setCollapsed(id, down);
       m.renderer.update(m.handle, m.s, def, { bands: bl, grid: useWorldStore.getState().grid, scale });
     } else {
-      for (const p of partsOf(m.handle)) p.alpha = down ? CUT_FADE : 1;
+      for (const p of glassOf(m.handle, down)) p.alpha = down ? CUT_FADE : 1;
     }
   }, [cutBounds, scale]);
   /** The outlines of everything down, its full height standing where it was. */
@@ -2898,7 +2959,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const m = sl?.mounted.get(id), def = m && structureDef(m.s.def);
       if (!m || !def || !bl) continue;
       if (def.render.kind === "tiles") m.renderer.update(m.handle, m.s, def, { bands: bl, grid: useWorldStore.getState().grid, scale });
-      else for (const p of partsOf(m.handle)) p.alpha = 1;
+      else for (const p of glassOf(m.handle, false)) p.alpha = 1;
     }
     return () => {
       for (const id of cut.clear()) { setCollapsed(id, false); wasDown.push(id); }
@@ -2945,7 +3006,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // DEMOLISH marks what will go and nothing else, in red: the building whole, the road or pipe along the drag. One
       // ordered down already is marked green: the click keeps it. @see demolishTakes
       const takes = s0.tool === "demolish" ? demolishTakes(grid, s0, brushRadius) : null;
-      const colour = s0.tool !== "demolish" ? undefined : !takes ? CURSOR_IDLE : takes.kind === "keep" ? CURSOR_OK : CURSOR_TAKES;
+      const colour = s0.tool !== "demolish" ? undefined : !takes || takes.kind === "ai" ? CURSOR_IDLE : takes.kind === "keep" ? CURSOR_OK : CURSOR_TAKES;
       let cells = s0.tool === "demolish"
         ? takes?.cells ?? [s0.head]
         : isStructureTool(s0.tool)
@@ -3012,6 +3073,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const can = new Set(dredgeCells(grid, cells).map((c) => `${c.x},${c.y}`));
         valid = (_g, x, y) => ({ ok: can.has(`${x},${y}`) });
       }
+      // PLANTING, in the game: the tiles that would take it, which are what is charged for. @see plantable
+      if (s0.tool === "plant" && useWorldStore.getState().playing) {
+        const can = new Set(plantable(grid, palette, cells, useWorldStore.getState().planting).map((c) => `${c.x},${c.y}`));
+        valid = (_g, x, y) => ({ ok: can.has(`${x},${y}`) });
+      }
 
       // A ROAD OVER A HILL, as it will lie: its cells at the heights it grades
       // them to, and red where the climb is too steep for the run. @see gradeRoad
@@ -3058,6 +3124,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         };
         }
         if (no.size) valid = (_g, x, y) => (no.has(`${x},${y}`) ? { ok: false, reason: grade.why } : { ok: true });
+        // THE AI'S STREETS: no road of the player's goes in its district, so none is shown going. @see aiStreets
+        const its = useWorldStore.getState().playing ? new Set(aiStreets(grid, cells).map((c) => `${c.x},${c.y}`)) : null;
+        if (its?.size) valid = (_g, x, y) => ({ ok: !its.has(`${x},${y}`) && !no.has(`${x},${y}`) });
       }
 
       // THE HOLOGRAM of what the click puts down: the building itself, red where it cannot go. @see createHolograms
@@ -3694,6 +3763,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         stepPeople(st.grid, net, st.revision, dt, st.playing, import.meta.env.DEV ? window.__fakeHires : undefined);
         // EVENTS, in the game: the director's look twice a second, and what
         // an event under way does to the map. @see world/events
+        // (A frame can come before the first tick after a sleep: nothing strikes in it for that. @see wakeMapClocks)
+        if (st.playing) wakeMapClocks();
         const sEvents = section("tick: leaders, events, flood");
         if (st.playing) {
           // THE TEAM LEADERS, walking between home and work. @see stepLeaders
@@ -3783,6 +3854,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             if (!wildEv || wildEv.id !== WF.event) {
               // (Over, or another: what still burns goes out where it is.)
               WF.fire = null; WF.at = null; WF.built = new Set(); WF.event = wildEv?.id ?? -1;
+              // (One warned of before the page was loaded: its wood is the one it named. @see restoreTown)
+              if (wildEv?.phase === "warning") WF.tinder ??= { x: wildEv.where.x, y: wildEv.where.y, dryness: dryNow };
             }
             if (groundMode() !== "smooth") WF.tinder = null;
             else if (!wildEv && Date.now() - WF.lookedAt > 5000) { WF.lookedAt = Date.now(); WF.tinder = tinderAt(st.grid, st.palette, dryNow); }
@@ -3846,6 +3919,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
                 return ids.length ? { x: j.x, y: j.y, ids } : null;
               })(),
               hq: (() => { const h = built(["hq", "boardroom", "ipo"]); return h ? { x: h.x, y: h.y } : null; })(),
+              // WHAT AN EARTHQUAKE WOULD DAMAGE: as the one announced would, from where it was announced. @see quakeHits
+              quake: (() => {
+                const at = st.events.find((e) => e.kind === "earthquake" && e.phase === "warning")?.where ?? built(["hq", "boardroom", "ipo"]);
+                return at ? quakeView(st.grid, at, (s) => { const d = structureDef(s.def); return d ? saleName(d) : s.def; }) : null;
+              })(),
+              agentIncome: 1 - 1 / trainedAgentBonus(),
               poach: tenx >= POACH_LEAST && tenxWork ? {
                 x: tenxWork.x, y: tenxWork.y, n: poachN,
                 score: useGeneratorStore.getState().satisfactionScores["10x_dev"] ?? 0,
@@ -3858,8 +3937,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               viral: viralCard ? { card: viralCard, name: cultureCard(viralCard).name, slotted: deck.slotted.length } : null,
               unhappy: worstHome && street.length >= STRIKE_HOMES ? {
                 x: worstHome.x, y: worstHome.y, homes: street.map((s) => s.id), who: housedBy(worstHome.def)!.id,
-                cafe: buildCost("cafe")?.toNumber() ?? 0, room: giftRoom(st.grid, street.map((s) => s.id)),
-                gift: () => useWorldStore.getState().giftShop("cafe", { x: worstHome.x, y: worstHome.y }, street.map((s) => s.id)),
+                ...(() => {
+                  // THE SHOP THEY GO WITHOUT, for a price like the other events' quick fixes. @see shopWanted
+                  const ids = street.map((s) => s.id), sv = shopWanted(st.grid, housedBy(worstHome.def)!.id, ids, liveCoverage(st.grid, net));
+                  return {
+                    shop: serviceDef(sv)!.name, cafe: useGeneratorStore.getState().getMoneyPerSecond() * SHOP_SECONDS, room: giftRoom(st.grid, ids),
+                    gift: () => useWorldStore.getState().giftShop(sv, { x: worstHome.x, y: worstHome.y }, ids),
+                  };
+                })(),
               } : null,
               datacentre: dcBuilt && useAgentsStore.getState().agents > 0 ? { x: dcBuilt.x, y: dcBuilt.y, policy: deckOpen && aiCardsLeft } : null,
               site: waiting?.build ? {
@@ -3905,10 +3990,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const forced = import.meta.env.DEV && window.__eventNow ? EVENT_DEFS[window.__eventNow] : null;
             if (import.meta.env.DEV) window.__eventNow = undefined;
             // A FOLLOW-UP DUE comes first, outside the gap. @see Outcome.next
-            const followUp = !on || live || forced ? null : dueFollowUp(director.current, view, Object.values(EVENT_DEFS), false);
+            // (None at all with nobody at the game: it would only take its default. @see unattended)
+            const alone = unattended();
+            const followUp = !on || live || forced || alone ? null : dueFollowUp(director.current, view, Object.values(EVENT_DEFS), false);
             // THE HUSTLER'S LUCK: the opportunities twice as likely. @see HUSTLER_EVENTS
             const luck = founderIs("hustler") ? HUSTLER_EVENTS : 1;
-            const def = !on || live ? null : forced ?? followUp ?? pickEvent(director.current, view, Object.values(EVENT_DEFS), false, Math.random(), luck);
+            const def = !on || live ? null : forced ?? followUp ?? (alone ? null : pickEvent(director.current, view, Object.values(EVENT_DEFS), false, Math.random(), luck));
+            // (Numbered on from any put back with the map. @see restoreTown)
+            for (const e of next) eventIds.current = Math.max(eventIds.current, e.id + 1);
             const fresh = def && startEvent(def, view, eventIds.current++);
             if (fresh) {
               if (followUp) { fresh.chained = true; director.current.next = null; }
@@ -3928,7 +4017,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               const after = outcome.next ?? fireAfterDry(event.kind, view, Math.random());
               if (after) queueFollowUp(director.current, after.kind, view.now, after.inMs);
               if (outcome.again) queueFollowUp(director.current, outcome.again.kind, view.now, outcome.again.inMs);
-              outcome.then?.();
+              // (Named by the event, for the Morale panel. @see moraleLeans)
+              becauseOf(EVENT_DEFS[event.kind]?.active.title ?? event.title, () => outcome.then?.());
               if (event.kind === "river-flood") evacuees.current.clear();
               if (event.kind === "heatwave") overheated.current.clear();
             }
@@ -3978,7 +4068,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           const flood = st.events.find((e) => e.kind === "river-flood" && e.phase !== "over");
           // THE DIRECTOR'S CLOCK, once the company is big enough; the Hustler's come round faster. @see HUSTLER_EVENTS
           const headcount = Object.values(ownedNow()).reduce((a, n) => a + (n ?? 0), 0);
-          tickDirector(director.current, dt, headcount);
+          // (Standing still with nobody at the game: no event has anybody to ask. @see unattended)
+          if (!unattended()) tickDirector(director.current, dt, headcount);
           // KEPT WITH THE COMPANY every few seconds, so short sessions add up. @see Session.eventDirector
           pacingSaved.current += dt;
           if (pacingSaved.current >= 5) { pacingSaved.current = 0; useSessionStore.getState().setEventDirector({ ...director.current }); }
@@ -4017,13 +4108,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // AN EARTHQUAKE, felt once as it strikes: the nearest the HQ damaged — braced, none; the racks
           // strapped down, none of the AI's. @see QUAKE_DAMAGED
           const quake = st.events.find((e) => e.kind === "earthquake" && e.phase === "active");
-          if (quake && quakeFelt.current !== quake.id) {
+          if (quake && quakeFelt.current !== quake.id && !hadStruck(quake.id)) {
             quakeFelt.current = quake.id;
             const at = quake.where;
-            const near = [...st.grid.structures.values()]
-              .filter((s) => !s.build && !["hq", "boardroom", "ipo"].includes(s.def) && (quake.chosen !== "strap" || !AI_BUILDINGS.some((d) => d.id === s.def)))
-              .sort((a, b) => Math.abs(a.x - at.x) + Math.abs(a.y - at.y) - (Math.abs(b.x - at.x) + Math.abs(b.y - at.y)) || a.id - b.id)
-              .slice(0, quake.chosen === "brace" ? 0 : QUAKE_DAMAGED).map((s) => s.id);
+            const near = quake.chosen === "brace" ? [] : quakeHits(st.grid, at, quake.chosen === "strap").map((s) => s.id);
             if (near.length) damage(st.grid, near, "quake");
             quakeDust.current = near;
           }
@@ -4047,8 +4135,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // A SUPPLIER STRIKE: loads held, or from the map's edge. @see STRIKE
           const strike = st.events.find((e) => e.kind === "strike" && e.phase === "active");
           setStrike(strike?.chosen === "wait" ? "held" : strike?.chosen === "edge" ? "edge" : null);
-          if (flood && !floodBase.current && field) floodBase.current = floodBaseline(field, st.grid);
+          // (One that was on when the page was loaded: the water as it stood before it, not as the save has it. @see keepFloodBase)
+          if (!floodBase.current && field) {
+            const kept = keptFloodBase(st.grid);
+            if (kept) { floodBase.current = kept.base; floodShield.current = kept.shield; }
+            else if (flood) floodBase.current = floodBaseline(field, st.grid);
+          }
           if (flood) floodShield.current = flood.chosen === "sandbags" || flood.chosen === "evacuate" ? flood.chosen : null;
+          if (floodBase.current && (keptFloodBase(st.grid)?.base !== floodBase.current || keptFloodBase(st.grid)?.shield !== floodShield.current)) keepFloodBase(st.grid, floodBase.current, floodShield.current);
           // A DROUGHT: the river let down to nothing at its head. @see droughtDrop
           const rise = flood?.phase === "active" && flood.endsAt !== undefined ? riseAt((heldNow() - (flood.endsAt - FLOOD_MS)) / 1000, floodPeak(st.grid))
             : drought ? -droughtDrop(st.grid) : 0;
@@ -4074,6 +4168,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             if (!flood && !wet.size && !left) {
               floodBase.current = null;
               floodShield.current = null;
+              keepFloodBase(st.grid, null);
             }
           }
         }
@@ -4191,6 +4286,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // A SHOP OPENED: its pop, and its name floating up. @see Juice.opened
           const juice = juiceRef.current, bands = blRef.current;
           for (const e of changed) {
+            // (And one closed, into the log: its homes have lost what it gave them. @see TownEvent)
+            if (e.kind === "close") useCommsStore.getState().note({ kind: "report", title: `${serviceDef(e.service)!.name} closed`, text: "Nobody it serves lives near." });
             const s = e.kind === "open" && st.grid.structures.get(e.structure);
             if (!s || !juice || !bands) continue;
             juice.opened(s, slRef.current?.mounted.get(s.id)?.handle, { bands, grid: st.grid, scale }, shopName(e.service, s.id), SHOP_LOOK[e.service].neon ? SHOP_LOOK[e.service].letters : SHOP_LOOK[e.service].awning);
@@ -4370,10 +4467,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const playing = useWorldStore.getState().playing;
       // The meter as the game reads it: nought while the AI sleeps, no Data Centre standing. @see liveMeter
       const meter = playing ? liveMeter() : 0;
-      // THE ASCENSION SEQUENCE: begun when the meter is full; the camera to the Data Centre. @see stepSequence
-      if (playing && stepSequence(meter, now)) {
-        // SEEN ALREADY at this 100% — a reload — it goes straight to the card. @see aiSequenceSeen
-        if (useSessionStore.getState().aiSequenceSeen) skipSequence(now);
+      // THE ASCENSION SEQUENCE: begun when the meter is full; the camera to the Data Centre. Told "not yet", it is off
+      // the map, and the town looks and is lit as it ever was. @see stepSequence, useAscensionUiStore
+      if (playing && stepSequence(meter, now, useAscensionUiStore.getState().waiting)) {
+        // SEEN ALREADY at this 100% — a reload, or begun after waiting — it goes straight to the card. @see aiSequenceSeen
+        if (useSessionStore.getState().aiSequenceSeen) skipSequence(now, true);
         else {
           // THE CAMERA in on the Data Centre, where it rises from. @see filmCamera
           const marks = [...useWorldStore.getState().grid.structures.values()].filter((x) => !x.build && x.def === "datacentre");
@@ -4387,7 +4485,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // And each signal cut, heard. @see CUTS
       if (CUTS.some((c) => seqP >= c && lastSeqP.current < c && lastSeqP.current > 0 && seqP < 1)) sfx("glitch");
       lastSeqP.current = seqP;
-      const beats = beatsAt(seqP);
+      // (Calm: no flash, no bolts, no cuts. @see beatsNow)
+      const beats = playing ? beatsNow(now, isCalm()) : beatsAt(0);
       // Seen to its end, remembered; the meter off 100, forgotten. @see aiSequenceSeen
       if (playing) {
         const seen = useSessionStore.getState().aiSequenceSeen;
@@ -4651,10 +4750,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // (Its pipeline, the light's and the clouds' below, in the background while the map loads: each draws afresh every frame. @see pipelines-soon)
           const m = pipelinesSoon(() => createMirror(app.renderer, world, gpu.mirror, scale, waterLookGroup, MIRROR_GLOW_WGSL, 21, (above) => stripCullRef.current?.(above)));
           if (m) {
-            const r = app.renderer as unknown as { runners: { prerender: { add: (o: object) => void; remove: (o: object) => void }; postrender: { add: (o: object) => void; remove: (o: object) => void } } };
+            const r = app.renderer as unknown as { runners: { prerender: { items?: object[] | null; add: (o: object) => void; remove: (o: object) => void }; postrender: { add: (o: object) => void; remove: (o: object) => void } } };
             const pre = { prerender: (o: { target?: unknown }) => m.before(o) }, post = { postrender: (o: { target?: unknown }) => m.after(o) };
             r.runners.prerender.add(pre); r.runners.postrender.add(post);
-            mirrorRef.current = { m, of: gpu, off: () => { r.runners.prerender.remove(pre); r.runners.postrender.remove(post); } };
+            mirrorRef.current = { m, of: gpu, off: () => { if (!r.runners.prerender?.items) return; r.runners.prerender.remove(pre); r.runners.postrender.remove(post); } };
           }
         }
         if (mirrorRef.current && gm && gpu && gm.heights.length === g.w * g.h * 16) {
@@ -4725,11 +4824,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
                 const b = beats, ts = now / 1000;
                 const tone = mixColour(0xb44aff, rgbOf(aiHue(), 56), b.breach);
                 const cx = (dc.x + dc.w / 2) * 4, cy = (dc.y + dc.h / 2) * 4, R = (Math.max(dc.w, dc.h) / 2 + 1.8) * 4;
-                const beat = 1 - ((ts * (1 + 1.5 * b.p)) % 1), calm = 1 - 0.6 * b.after;
+                const beat = isCalm() ? 0.5 : 1 - ((ts * (1 + 1.5 * b.p)) % 1), calm = 1 - 0.6 * b.after;
                 const ringK = (ASC_LIGHT.heart * b.dim * (0.5 + 0.5 * beat) + ASC_LIGHT.gather * b.gather + ASC_LIGHT.sigil * b.sigil * (0.85 + 0.15 * Math.sin(ts * 3)) + ASC_LIGHT.flash * b.flash) * calm;
                 for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + ts * 0.2; lights.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, hx: 2.4, hy: 2.4, ...rgb(tone, ringK), solid: 0, z: 0.5 }); }
                 if (b.sigil > 0) for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2 - ts * 0.12; lights.push({ x: cx + Math.cos(a) * R * 2.1, y: cy + Math.sin(a) * R * 2.1, hx: 2, hy: 2, ...rgb(tone, ASC_LIGHT.rim * b.sigil * calm), solid: 0, z: 0.5 }); }
-                if (b.beam > 0) for (const z of [6, 12, 20, 30]) lights.push({ x: cx, y: cy, hx: 2.5, hy: 2.5, ...rgb(mixColour(tone, 0xffffff, 0.35), ASC_LIGHT.beam * b.beam * (1 + 1.5 * b.flash) * (1 - 0.75 * b.after)), solid: 0, z });
+                if (b.beam > 0) for (const z of [6, 12, 20, 30]) lights.push({ x: cx, y: cy, hx: 2.5, hy: 2.5, ...rgb(mixColour(tone, 0xffffff, 0.35), ASC_LIGHT.beam * b.beam * (1 + 0.4 * b.flash) * (1 - 0.75 * b.after)), solid: 0, z });
                 if (b.links > 0) {
                   const racks = [...st.grid.structures.values()].filter((s) => s.def === "rack" && !s.build).sort((p, q) => Math.hypot(p.x - dc.x, p.y - dc.y) - Math.hypot(q.x - dc.x, q.y - dc.y)).slice(0, 48);
                   for (const [k, r] of racks.entries()) {
@@ -4864,7 +4963,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         const v = preview?.value ?? meter;
         ai.draw(useWorldStore.getState().grid, scale, {
           stage: stageOf(v).stage, value: v, running: preview ? 1 : runningAgents(), training: preview?.training ?? training() !== null,
-          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, sky: app.screen.height, skyW: app.screen.width, hue: aiHue(), lit: ascLit, hidden: tlRef.current?.ground ? ((gm) => (u: number, v: number, z: number) => hiddenAt(gm, u, v, z, 0, 0.3))(tlRef.current.ground) : undefined,
+          night: on ? nightAt(phase) : 0, ascension: preview?.ascension ?? ascension, beats: preview ? preview.beats : ascension > 0 ? beats : undefined, calm: isCalm(), sky: app.screen.height, skyW: app.screen.width, hue: aiHue(), lit: ascLit, hidden: tlRef.current?.ground ? ((gm) => (u: number, v: number, z: number) => hiddenAt(gm, u, v, z, 0, 0.3))(tlRef.current.ground) : undefined,
           // WHAT OF IT IS ITS, while the sequence plays. @see holdOnMap
           it: (preview?.ascension ?? ascension) > 0 ? holdOnMap() : undefined,
           drones: getAiRunner().jobs.map(droneAt),

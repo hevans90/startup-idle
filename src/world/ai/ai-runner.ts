@@ -12,6 +12,7 @@
  * @see planner
  */
 import { DRONE_SWARM, moduleLevel } from "../../game/modules";
+import { becauseOf } from "../../game/morale";
 import { aiTraitNow } from "../../game/ai-trait";
 import { TAKEOVER_VOICES } from "../../game/quests/takeover-voices";
 import { ROGUE_TAKE_S, SWARM_BUILD_S, SWARM_NODES, SWARM_TAKE_S, asGift, natureLevel } from "../../game/natures";
@@ -88,7 +89,7 @@ export function stepMemos(r: AiRunner, stage: Stage, dt: number, said: readonly 
   const m = pickMemo(stage, rand);
   if (!m) return null;
   const text = m.text();
-  m.apply?.();
+  becauseOf("The AI's memo", () => m.apply?.());
   return { text };
 }
 
@@ -261,10 +262,11 @@ export function catchUpAi(r: AiRunner, g: Grid, ai: AiNow, since: number, now: n
  * drone over its target or on its way, a building it means to take, or the
  * one it is putting up. Nothing was spent: jobs are paid for when they land.
  * AI mode's jobs are the player's own, and not refused. Returns what was
- * called off, or null; with `peek`, what would be, left as it is.
- * @see Pending, recordVeto
+ * called off, or null; with `peek`, what would be, left as it is. `own`: only
+ * on what is marked itself — a tool in hand, a click beside it or under its
+ * drone is the tool's. @see Pending, recordVeto
  */
-export function vetoAt(r: AiRunner, g: Grid, x: number, y: number, peek = false): AiAction | null {
+export function vetoAt(r: AiRunner, g: Grid, x: number, y: number, peek = false, own = false): AiAction | null {
   const covers = (a: AiAction, to: Cell, near: Cell | null) => {
     if (a.kind === "deferred") return false;
     if (a.kind === "convert") {
@@ -275,6 +277,7 @@ export function vetoAt(r: AiRunner, g: Grid, x: number, y: number, peek = false)
       const fp = structureDef(a.def)?.footprint ?? { w: 1, h: 1 };
       if (x >= a.at.x && y >= a.at.y && x < a.at.x + fp.w && y < a.at.y + fp.h) return true;
     }
+    if (own) return false;
     const by = (c: Cell) => Math.abs(c.x - x) <= 1 && Math.abs(c.y - y) <= 1;
     return by({ x: Math.round(to.x), y: Math.round(to.y) }) || (!!near && by({ x: Math.round(near.x), y: Math.round(near.y) }));
   };

@@ -27,6 +27,8 @@ import { isDamaged } from "../events/damage";
  */
 let heat = { thirst: 1, topUp: false };
 export const setHeat = (thirst: number, topUp: boolean) => { heat = { thirst, topUp }; };
+/** What every demand is multiplied by now, shade aside. */
+export const thirstNow = (): number => heat.thirst;
 
 /** How much of a heatwave's extra thirst full shade takes off. @see shadeOf */
 export const SHADE_COOLS = 0.5;

@@ -23,6 +23,7 @@ import { coolingKept } from "../../game/pollution";
 import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, MAIN_STUB, SEWER_FIT, SEWER_GRATE, VOID, edited, idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { solveSewers } from "../sewers/solve";
+import { heatedTiles } from "../winter";
 import { fillTank, hosing, offerTank, tankRoom } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { COLUMNS_PER_TILE, columnOf, tileOf, type WaterField } from "./field";
@@ -186,6 +187,8 @@ type Solved = {
   iceSig?: string;
   /** Each link's own pipe, a joint between two tiles at a time: what its ice is kept by when the map is made again. @see jointsOf */
   joints?: number[][];
+  /** Which links a lit boiler house keeps warm, and by which boilers. @see heatedLinks */
+  warm?: { at: (x: number, y: number) => boolean; w: number; links: Uint8Array };
 };
 /**
  * THE PIPE OF A RUN, as the joints between its tiles — each the lower of its two tiles, twice, and one more where
@@ -220,15 +223,33 @@ function iced(base: WaterModel, ice: Float64Array): WaterModel {
     outlets: base.outlets.map((o) => (reach[o.node] >= 1 ? o : { ...o, most: o.most * reach[o.node] })),
   };
 }
-/** A frame of a network's ice at `temp` °C. True when the model the solvers run has changed for it. */
-function freeze(s: Solved, temp: number, dt: number): boolean {
-  if (!s.state || !(dt > 0) || (!s.ice && temp >= 0)) return false;
+/** How warm a pipe stands by a lit boiler house while it freezes, °C. */
+const HEATED = 4;
+/**
+ * THE LINKS A BOILER HOUSE KEEPS FROM FREEZING: those with every tile in its heat — a run half out of it freezes
+ * where it is out, and is shut there. Null with none lit. Asked again when the boilers, or the pipe, change. @see heatedTiles
+ */
+function heatedLinks(g: Grid, s: Solved): Uint8Array | null {
+  const at = heatedTiles(g);
+  if (!at || !s.joints) return null;
+  if (s.warm?.at !== at || s.warm.w !== g.w) {
+    // (A joint is the lower of its two tiles, and which way the other is. @see jointsOf)
+    s.warm = { at, w: g.w, links: Uint8Array.from(s.joints, (run) => (run.length && run.every((j) => {
+      const c = j >> 1, x = c % g.w, y = (c / g.w) | 0;
+      return at(x, y) && (j & 1 ? at(x, y + 1) : at(x + 1, y));
+    }) ? 1 : 0)) };
+  }
+  return s.warm.links;
+}
+/** A frame of a network's ice at `weather` °C, `warm` its links by a boiler house. True when the model the solvers run has changed for it. */
+function freeze(s: Solved, weather: number, dt: number, warm: Uint8Array | null = null): boolean {
+  if (!s.state || !(dt > 0) || (!s.ice && weather >= 0)) return false;
   const base = s.base ?? s.model, n = base.links.length;
   if (!s.ice || s.ice.length !== n) s.ice = new Float64Array(n);
   const flows = s.mean && s.mean.length === n ? s.mean : s.state.flow;
   let any = false, sig = "";
   for (let k = 0; k < n; k++) {
-    const l = base.links[k], v = Math.abs(flows[k]);
+    const l = base.links[k], v = Math.abs(flows[k]), temp = warm?.[k] ? Math.max(HEATED, weather) : weather;
     const wet = s.state.held[l.a] > 1e-6 || s.state.held[l.b] > 1e-6;
     let ic = s.ice[k];
     if (temp < 0 && wet) ic += ((PIPE_FREEZE * -temp) / (1 + (v / V_PIPE) * (v / V_PIPE))) * dt;
@@ -917,7 +938,7 @@ export function runMains(field: WaterField, g: Grid, dt: number, pumps: MainPump
       fold(solved, dt);
       // ITS ICE: this frame's, and what it makes of the main. The device is told of a model that changed for it
       // by being packed again. @see freeze
-      if (freeze(solved, field.columns.iceTemp, dt * field.columns.iceSpeed)) repack = true;
+      if (freeze(solved, field.columns.iceTemp, dt * field.columns.iceSpeed, heatedLinks(g, solved))) repack = true;
       const most = solved.ice ? solved.ice.reduce((m, v) => (v > m ? v : m), 0) : 0;
       if (most > 0) r.ice = most;
       // (Shut: what it could carry is nothing, or as good as.)

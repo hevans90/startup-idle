@@ -1,5 +1,7 @@
 // First, before any store reads the save: a fixture session works on a copy. @see fixture-sandbox
 import './fixture-sandbox'
+// And before any store writes it: one tab has the save. @see tab-lock
+import { claimSave } from './state/tab-lock'
 // A chunk gone from the site since this tab was opened. @see stale-build
 import { installStaleBuild } from './stale-build'
 installStaleBuild()
@@ -35,6 +37,17 @@ const isWorldV2 = new URLSearchParams(window.location.search).get('world') === '
 const mount = (node: ReactNode) =>
   createRoot(document.getElementById('root')!).render(<StrictMode><ErrorScreen>{node}</ErrorScreen></StrictMode>)
 
+/**
+ * THE GAME, in the one tab that has its save: what it waits for, and then what it shows. Any other says where it is
+ * open. (Its code is fetched meanwhile; the maps are not read, for the first read may move an old save.) @see claimSave
+ */
+const mountGame = (node: () => ReactNode, first: () => Promise<unknown>) => {
+  const ready = first()
+  void claimSave().then((mine) => (mine
+    ? Promise.all([ready, primeSaves()]).then(() => mount(node()))
+    : import('./molecules/elsewhere-screen.tsx').then(({ ElsewhereScreen }) => mount(<ElsewhereScreen />))))
+}
+
 // The editor's route is loaded with `.then` rather than a top-level `await`,
 // which is what it used to use. TLA is not in the build's target — es2021,
 // chrome105, safari15 — so esbuild refused to transpile the entry and `npm run
@@ -64,12 +77,12 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('uiki
 } else if (opensOnHome(window.location.search, homePassed())) {
   // A FRESH OPEN lands on home: continue, a new game, or the creative map — and home does not wait for the game's
   // code, which is fetched behind it. @see HomeScreen, loadGame
-  void primeSaves().then(() => mount(<Home />))
+  mountGame(() => <Home />, () => Promise.resolve())
 } else if (useFounderStore.getState().selectedFounderId != null) {
   // A COMPANY ALREADY FOUNDED opens on its map: the map's chunk first, so it is drawn with the first render and
   // not held behind a suspense that React keeps back a third of a second. @see CompanyMap
   // (Inside home's wrapper, entered: "Main menu" then shows home over the game, with no load. @see Home)
-  void Promise.all([loadCompanyMap().catch(() => {}), loadGame(), primeSaves()]).then(() => mount(<Home entered />))
+  mountGame(() => <Home entered />, () => Promise.all([loadCompanyMap().catch(() => {}), loadGame()]))
 } else {
-  void Promise.all([loadGame(), primeSaves()]).then(() => mount(<Home entered />))
+  mountGame(() => <Home entered />, loadGame)
 }

@@ -14,7 +14,7 @@ import { ascensionEquity, ascensionWeights, contain, deckWeights, containOpen, s
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
 import { useTicking } from "../hooks/use-ticking";
-import { useAiSingularityStore } from "../state/ai-singularity.store";
+import { aiAwake, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useTalkStore } from "../state/talk.store";
 import { bookNow } from "../game/quests/books";
@@ -22,7 +22,9 @@ import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useWorldStore } from "../state/world.store";
 import { sequenceDone, sequenceProgress, skipSequence } from "../world/ai/ascension-sequence";
-import { CountUp, SETTLE, Text, Tooltip, useGlitch, type Kick } from "../ui/console";
+import { aiHoldsRoads, districtRadius, roadsHeld } from "../world/ai/district";
+import { CountUp, PopGroup, PopRow, SETTLE, Text, Tooltip, useConfirm, useGlitch, type Kick } from "../ui/console";
+import { AscensionShell, ITS_LINE } from "./ascension-shell";
 import { isCalm } from "../ui/motion";
 import { Cinematic } from "./ascension-cinematic";
 import { ascensionLine } from "../game/quests/ascension-lines";
@@ -33,8 +35,9 @@ import { times } from "../game/wording";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { FIRE_SALE, failShutdown } from "../game/acquisition";
 import { SHUTDOWN } from "../game/hold-line";
+import { fightFigures } from "../game/seal-fight";
 import { HoldLine } from "./hold-line";
-import { askOpen, lastOpen, resealOpen } from "../home/seals";
+import { askOpen, askedThisRun, lastOpen, resealOpen } from "../home/seals";
 import { watchNow } from "../state/agents.store";
 import { SealAsk } from "./seal-ask";
 import { cardAside } from "../game/ascension-hold";
@@ -63,16 +66,19 @@ export function AscensionCard() {
   kick.current = glitch;
   const going = useRef(false);
   // SHUT IT DOWN, played: the line held till its breakers have cut, it is shut down; not, it sells the company. @see HoldLine, failShutdown
-  const [cutting, setCutting] = useState(false);
+  // (Kept while it is on: the page loaded again, it is begun again once, and the time after that it is lost. @see fightLeft)
+  const cutting = useAscensionUiStore((s) => s.fight === "shutdown" && s.live), forfeit = useAscensionUiStore((s) => s.forfeit);
+  useEffect(() => { const s = useAscensionUiStore.getState(); if (s.fight === "shutdown") s.fightLeft(); }, []);
   const shut = () => {
     if (going.current) return;
     going.current = true;
-    if (isCalm()) return setCutting(true);
+    const begin = () => useAscensionUiStore.getState().fightBegun("shutdown");
+    if (isCalm()) return begin();
     kick.current?.({ strength: 1.8, burst: 0.7 });
-    window.setTimeout(() => setCutting(true), 650);
+    window.setTimeout(begin, 650);
   };
   const ended = (ok: boolean) => {
-    setCutting(false);
+    useAscensionUiStore.getState().fightOver();
     if (ok) shutDown();
     else failShutdown();
   };
@@ -91,9 +97,15 @@ export function AscensionCard() {
   const choosing = value >= 100 && !!founder && !waiting && !talking && useWorldStore.getState().playing && sequenceDone(Date.now());
   useEffect(() => { if (choosing) choiceCamera(); }, [choosing]);
   // (The film or the choice up, a figure pressed is not a tool taken on the map underneath. @see useKeysKept)
-  useKeysKept(value >= 100 && !!founder && !waiting && !talking);
+  // (Asleep, with no Data Centre, nothing is up on the map: the keys stay the map's.)
+  useKeysKept(value >= 100 && !!founder && !waiting && !talking && (aiAwake() || sequenceDone(Date.now())));
   // ONCE MORE, for the next time it asks: shut down, the meter left 100 and the card its going. @see shutDown
-  useEffect(() => { if (value < 100) going.current = false; }, [value]);
+  // (And nothing waits under 100: a "not yet" left over from before would swallow the next ask.)
+  useEffect(() => {
+    if (value >= 100) return;
+    going.current = false;
+    if (useAscensionUiStore.getState().waiting) useAscensionUiStore.setState({ waiting: false });
+  }, [value]);
   // THE ASK, FIRST: a seal a run, asked for before anything else is chosen — and once it has begun, seen through. @see SealAsk
   const sealing = useRef(false);
   const [, sealed] = useState(0);
@@ -101,12 +113,18 @@ export function AscensionCard() {
   const up = useRef(false);
   // (All of it turned off, there is no ask to see through: one begun before is dropped, and asked afresh if it is turned back on.)
   if (useHorrorOff()) sealing.current = false;
-  if (cutting) return <HoldLine onDone={ended} />;
-  if (value < 100 || !founder || waiting || talking) { up.current = false; return null; }
+  if (cutting) return <HoldLine onDone={ended} forfeit={forfeit} />;
+  if (value < 100 || !founder || waiting || talking) {
+    up.current = false;
+    // (Answered for this run, and put away before it could say it was over: it does not begin on the next seal.)
+    if (askedThisRun()) sealing.current = false;
+    return null;
+  }
   // On the map, the sequence plays first: the bars, its lines, the flash. @see Cinematic
   // A CLICK ANYWHERE skips it. @see skipSequence
-  const onMap = useWorldStore.getState().playing;
-  if (onMap && !sequenceDone(Date.now()))
+  // (The page just loaded, the map is not up yet: nothing of this is till it is and its film is over — put up for the
+  // moment before, a fight left twice was lost there, and its breach cut off as the map came.)
+  if (!sequenceDone(Date.now()))
     return sequenceProgress(Date.now()) <= 0 ? null : <Cinematic done={false} founderSpeaks={founderSpeaks} onSkip={() => { skipSequence(Date.now()); hushSwells(); }} />;
   // (Or, with all ten open, by a run that kept its watch: the last, to be shut again. @see resealOpen)
   if (askOpen() || lastOpen() || (!up.current && resealOpen(watchNow(), founder))) sealing.current = true;
@@ -128,9 +146,8 @@ export function AscensionCard() {
   const hold = holdNow(), aside = cardAside(hold);
   // It must be answered: no way to close it but a choice.
   const choice = (
-    <div role="dialog" aria-modal="true" aria-label="The Ascension" data-hint="ascension" className="pointer-events-auto absolute inset-x-0 bottom-0 flex justify-center px-4 pb-[3vh] pt-40"
-      style={{ background: "linear-gradient(to top, #000 0%, #000 38%, color-mix(in oklab, #08000a 70%, transparent) 70%, transparent 100%)" }}>
-      <div ref={box} className="flex w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
+    <AscensionShell aria-label="The Ascension" data-hint="ascension">
+      <div ref={box} className="flex h-fit w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
         <p className="asc-rise flex items-center gap-2 font-display text-xs uppercase tracking-[0.3em]" style={{ ...rise(0), color: "var(--asc-hot)" }}>
           <span aria-hidden className="asc-blink inline-block h-3 w-2" style={{ background: "var(--asc-hot)" }} />
           Generation {generation} · {book.title}
@@ -141,10 +158,10 @@ export function AscensionCard() {
           </div>
         </div>
         <div className="asc-rise mt-4 max-w-2xl" style={rise(2)}>
-          <Text as="p" mode="sequence" delay={SETTLE + 0.6} text={quote} className="text-base italic md:text-lg" />
+          <Text as="p" mode="sequence" delay={SETTLE + 0.6} text={quote} className={ITS_LINE} />
           {aside && <div className="mt-2"><ItSays text={aside} broken={hold.broken} delay={SETTLE + 0.6 + typedIn(quote)} className="text-lg md:text-xl" /></div>}
         </div>
-        <div className="asc-rise mt-5 flex items-stretch gap-3" style={rise(3)}>
+        <div className="asc-rise mt-5 flex flex-wrap items-stretch justify-center gap-3" style={rise(3)}>
           <Chamfer>
             <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
             <span className="font-display text-2xl">{talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" /></span>
@@ -163,14 +180,26 @@ export function AscensionCard() {
         </div>
         {/* (The ten seals are at the head of the screen, over the film's meter. @see Cinematic) */}
         <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
-          <Tooltip content={tip(<>It waits at 100% while you sell on. Begin from the AI tab, or the AI in the bar, when you are ready.</>)}>
+          {/* WHAT WAITING LEAVES STANDING, on the map. @see stageChanges */}
+          <Tooltip content={
+            <PopGroup label="While it waits">
+              <PopRow label="AI meter" value="Stays at 100%, through sales" />
+              <PopRow label="Begin again" value="AI tab, or the AI in the bar" />
+              {districtRadius("ascension") !== null && <PopRow label="Its district" value="The whole map" />}
+              {roadsHeld() && <PopRow label="Streets" value={aiHoldsRoads() ? "Its own" : "Yours"} />}
+            </PopGroup>
+          }>
             <Choice kind="quiet" onPick={later}>Not yet</Choice>
           </Tooltip>
           {/* A RISK: its own look, and a warning on hover. @see HoldLine, failShutdown */}
           <Tooltip content={
             <div className="flex max-w-80 flex-col gap-1.5 border-l-2 pl-2 text-xs" style={{ borderColor: RISK }}>
               <b className="flex items-center gap-1 font-display uppercase tracking-[0.2em]" style={{ color: RISK }}><IconAlertTriangle size={14} /> Risk</b>
-              <p>A line defence: place sentries and firewalls, and hold for {SHUTDOWN.seconds} seconds. It may reach the line {SHUTDOWN.integrity - 1} times.</p>
+              {/* (The same figures a fight for a seal is offered with. @see fightFigures) */}
+              <PopGroup label="A line defence">
+                {fightFigures(SHUTDOWN).map((f) => <PopRow key={f.label} label={f.label} value={f.value} />)}
+                <PopRow label="Hits the line takes" value={SHUTDOWN.integrity - 1} />
+              </PopGroup>
               <p><b>Held:</b> {shutdownHeld().join(", ")}.</p>
               <p style={{ color: RISK }}><b>Fail:</b> it sells the company for {Math.round(FIRE_SALE * 100)}% of its Equity, and your next AI goes rogue.</p>
             </div>
@@ -189,7 +218,7 @@ export function AscensionCard() {
           </Tooltip>
         </div>
       </div>
-    </div>
+    </AscensionShell>
   );
   return <Cinematic done founderSpeaks={founderSpeaks}>{choice}</Cinematic>;
 }
@@ -204,7 +233,7 @@ const CUT_CORNERS = "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% -
 export function Chamfer({ children }: { children: ReactNode }) {
   return (
     <div className="p-px" style={{ background: "var(--asc-hot)", clipPath: CUT_CORNERS }}>
-      <div className="flex h-full flex-col items-center px-7 py-2" style={{ background: "#0a0208", clipPath: CUT_CORNERS }}>{children}</div>
+      <div className="flex h-full flex-col items-center px-4 py-2 md:px-7" style={{ background: "#0a0208", clipPath: CUT_CORNERS }}>{children}</div>
     </div>
   );
 }
@@ -219,25 +248,23 @@ export const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HT
   confirm?: boolean;
   onPick: () => void;
   children: ReactNode;
-}>(function Choice({ kind = "secondary", confirm = false, onPick, children, onBlur, ...rest }, ref) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = window.setTimeout(() => setArmed(false), 4000);
-    return () => window.clearTimeout(t);
-  }, [armed]);
+}>(function Choice({ kind = "secondary", confirm = false, onPick, children, onBlur, onKeyDown, ...rest }, ref) {
+  const { armed, disarm, press, keyDown } = useConfirm(confirm);
   const filled = kind === "primary" || armed;
   if (kind === "risk") {
     return (
       <button ref={ref} type="button" {...rest}
         className="group relative min-w-40 cursor-pointer p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4"
         style={{ background: RISK, clipPath: CUT_CORNERS, outlineColor: RISK }}
-        onClick={() => {
-          if (confirm && !armed) { setArmed(true); sfx("alert"); return; }
-          if (confirm) { setArmed(false); sfx("confirm"); }
+        onKeyDown={(e) => { keyDown(e); onKeyDown?.(e); }}
+        onClick={(e) => {
+          const did = press(e);
+          if (did === "arms") sfx("alert");
+          if (did !== "acts") return;
+          if (confirm) sfx("confirm");
           onPick();
         }}
-        onBlur={(e) => { setArmed(false); onBlur?.(e); }}>
+        onBlur={(e) => { disarm(); onBlur?.(e); }}>
         <span className="relative flex items-center justify-center gap-2 overflow-hidden px-6 py-3" style={{ clipPath: CUT_CORNERS, background: armed ? "color-mix(in oklab, " + RISK + " 75%, #000)" : "#140304", color: "#fff" }}>
           {/* Hazard stripes, brighter under the pointer. */}
           <span aria-hidden className="absolute inset-0 opacity-25 transition-opacity group-hover:opacity-60"
@@ -252,12 +279,13 @@ export const Choice = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HT
     <button ref={ref} type="button" {...rest}
       className={`asc-choice-button relative min-w-40 cursor-pointer p-px font-display text-sm uppercase tracking-[0.2em] transition-transform duration-100 hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === "quiet" ? "opacity-70 hover:opacity-100" : ""}`}
       style={{ background: kind === "quiet" ? "color-mix(in oklab, var(--asc-hot) 40%, transparent)" : "var(--asc-hot)", clipPath: CUT_CORNERS, outlineColor: "var(--asc-hot)" }}
-      onClick={() => {
-        if (confirm && !armed) { setArmed(true); return; }
-        if (confirm) { setArmed(false); sfx("confirm"); }
+      onKeyDown={(e) => { keyDown(e); onKeyDown?.(e); }}
+      onClick={(e) => {
+        if (press(e) !== "acts") return;
+        if (confirm) sfx("confirm");
         onPick();
       }}
-      onBlur={(e) => { setArmed(false); onBlur?.(e); }}>
+      onBlur={(e) => { disarm(); onBlur?.(e); }}>
       <span data-filled={filled || undefined} className="asc-choice flex items-center justify-center gap-2 px-6 py-3"
         style={{ clipPath: CUT_CORNERS, background: filled ? "color-mix(in oklab, var(--asc-hot) 70%, #000)" : "#0a0208", color: "#fff" }}>
         <span aria-hidden className={twMerge("opacity-70", armed && "asc-blink")}>{filled ? "■" : "□"}</span>

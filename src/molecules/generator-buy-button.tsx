@@ -36,6 +36,8 @@ export const GeneratorBuyButton = ({
         <span className="text-warn">No beds</span>
       ) : (
         <>
+          {/* (What a press does, before what it costs: the figure alone in its box read as a field.) */}
+          <span>Hire</span>
           <span className="text-money">{formatCurrency(cost)}</span>
           <span className="opacity-70">
             {purchaseMode === "max" && max.amount > 1 && <>({max.amount})</>}

@@ -5,6 +5,7 @@
  * once it stands, what it runs: the agents and their power, the racks, the
  * cooling, and its training wing. @see game/agents, game/compute, AiTab
  */
+import type Decimal from "break_infinity.js";
 import { type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
@@ -32,7 +33,7 @@ import { GateChips } from "../world/play/gate-chips";
 import { useGateUnlocks } from "../world/play/gates";
 import { GoingFoot, LandmarkName, ReadyFoot } from "../world/play/landmarks-panel";
 
-const fmt = (n: number) => (n < 100 ? n.toFixed(n < 10 ? 2 : 1) : Math.round(n).toLocaleString());
+const fmt = (n: number | Decimal) => formatCurrency(n, { showDollarSign: false });
 
 export function AiDataCentre() {
   useTicking(500);
@@ -52,40 +53,44 @@ export function AiDataCentre() {
   );
 }
 
-/** A step on the way to the Data Centre: its number, its name — what it brings on hover — how it stands, and what to do about it. */
-function Step({ n, name, state, help, children }: { n: number; name: string; state: "done" | "now"; help: ReactNode; children?: ReactNode }) {
+/** One of the two to commission: its name — what it brings on hover — how it stands, and what to do about it. */
+function Step({ name, state, help, children }: { name: string; state: "done" | "optional" | "now"; help: ReactNode; children?: ReactNode }) {
   return (
     <li className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-baseline gap-1.5 font-bold">
-          <span className="tabular-nums text-fg-faint">{n}</span>
+        <span className="font-bold">
           <InfoPop title={name} placement="right" trigger={<span className={TERM}>{name}</span>}>{help}</InfoPop>
         </span>
         {state === "done" && <Badge tone="good">Done</Badge>}
+        {state === "optional" && <Badge>Optional</Badge>}
       </div>
       {children}
     </li>
   );
 }
 
-/** THE WAY TO A DATA CENTRE, two steps: the pilot, then the building. */
+/**
+ * WHAT CAN BE COMMISSIONED before there is a Data Centre: the pilot, and the building. Not one after the other: the
+ * building does not wait on the pilot, which is often dearer in innovation than there is by then.
+ */
 function Commission() {
   const pilot = pilotOn();
   const blocked = useAgentsStore((s) => s.pilotBlocked)();
   const start = useAgentsStore((s) => s.startPilot);
   // (Its price is in innovation: nothing to pay it with until the HQ opens the Innovation tab.)
   const innovationOpen = useInnovationStore((s) => s.unlocks.managers?.unlocked ?? false);
-  useInnovationStore((s) => s.innovation);
+  const innovation = useInnovationStore((s) => s.innovation);
   return (
-    <Panel title="Commissioning" tone="ai" help="Two steps to the company's AI: a pilot on the office's own machines, then the Data Centre.">
+    <Panel title="Commissioning" wiki="pilot" tone="ai" help="The Data Centre wakes the company's AI. A pilot on the office's own machines gives you agents before it stands; the Data Centre does not wait for one.">
       <ol className="flex flex-col divide-y divide-line-quiet">
-        <Step n={1} name="The pilot" state={pilot ? "done" : "now"}
+        <Step name="The pilot" state={pilot ? "done" : "optional"}
           help={(
             <PopGroup>
               <PopRow label="AI agents" value={`Up to ${PILOT_AGENTS}`} />
               <PopRow label="Racks" value="None needed" />
               <PopRow label="Cooling water" value="None needed" />
               <PopRow label="Through a sale" value="Kept" />
+              <PopRow label="Through an Ascension" value="Lost" valueClass="text-warn" />
             </PopGroup>
           )}>
           {!pilot && (
@@ -95,7 +100,7 @@ function Commission() {
                 <span className="flex w-full items-center justify-between gap-2">
                   <span>Start the pilot</span>
                   <span className="flex flex-col items-end leading-tight">
-                    <span className="text-innovation">{PILOT_COST} innovation</span>
+                    <span className="tabular-nums text-innovation">{innovationOpen && blocked === "innovation" && `${fmt(innovation)}/`}{PILOT_COST} innovation</span>
                     <IncomeTrade spend={PILOT_COST} />
                   </span>
                 </span>
@@ -103,7 +108,7 @@ function Commission() {
             </Manual>
           )}
         </Step>
-        <Step n={2} name="The Data Centre" state="now"
+        <Step name="The Data Centre" state="now"
           help={(
             <PopGroup>
               <PopRow label="AI meter" value="Starts to move" />
@@ -172,7 +177,7 @@ function Agents() {
   } as const;
   const half = Math.round(UNPOWERED_SHARE * 100);
   return (
-    <Panel title="Agents" tone="ai"
+    <Panel title="Agents" wiki="agents" tone="ai"
       help={`Each agent at work adds ${Math.round(AGENT_BOOST * 100)}% to all income. Agents cost innovation, not money, and a sale starts the next company with none. One powered down earns nothing and does not push the AI meter; with all of them down, the meter sinks.`}>
       <StatGrid>
         <Stat label="Spun up" value={agents} sub={Number.isFinite(room) ? `of ${room}` : undefined} title="Agents bought, of the room there is for them" />
@@ -247,7 +252,7 @@ function Wing() {
   const p = projectDef("dataplant");
   if (!p || builtProjects(grid).has("dataplant")) return null;
   return (
-    <Panel title="Training wing" tone="ai" help="Slop, labelled, is training data. Training goes faster and its jumps land harder, by how much slop its plants take.">
+    <Panel title="Training wing" wiki="training" tone="ai" help="Slop, labelled, is training data. Training goes faster and its jumps land harder, by how much slop its plants take.">
       <LandmarkName p={p} className="font-bold" />
       <Project id="dataplant" />
     </Panel>

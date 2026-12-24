@@ -22,7 +22,7 @@ export const ROAD_WORKS: EventDef = {
   calledOff: "The junction is gone.",
   choices: [
     { id: "overtime", label: "Pay for overtime", price: (v) => v.income * OVERTIME_SECONDS, note: () => `closed ${minutes(OVERTIME_MS)}, not ${minutes(WORKS_MS)}` },
-    { id: "bypass", label: "Build a bypass", note: () => "road free while the works are on" },
+    { id: "bypass", label: "Build a bypass", note: () => `all road free for the ${minutes(WORKS_MS)}, anywhere · what is laid stays` },
     { id: "put-up", label: "Put up with it" },
   ],
   // (Free, and never less than putting up with it.)

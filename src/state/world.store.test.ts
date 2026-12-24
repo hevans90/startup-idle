@@ -658,7 +658,8 @@ describe("in the game, road costs money and a refusal says why", () => {
     s().setTool("placeStructure");
     s().setStructureDef("kit:intern.t0");
     s().commitStructure({ x: 6, y: 6 });     // no road anywhere
-    expect(s().notice?.text).toMatch(/no road access/);
+    // (In the words of the line by the pointer. @see refusalText)
+    expect(s().notice?.text).toBe("Needs a road beside it");
   });
 });
 

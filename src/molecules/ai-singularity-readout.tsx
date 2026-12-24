@@ -5,7 +5,7 @@ import { useTicking } from "../hooks/use-ticking";
 import { useAgentsStore } from "../state/agents.store";
 import { meterRate, stageOf, useAiSingularityStore } from "../state/ai-singularity.store";
 import { meterStatus } from "../game/ai-stages";
-import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { canBegin, useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { FOCUS, Meter, useTakeoverGlitch } from "../ui/console";
 
@@ -22,7 +22,9 @@ export const AiSingularityReadout = ({ className, compact = false }: { className
   const agents = useAgentsStore((s) => s.agents);
   const setTab = useGlobalSettingsStore((s) => s.setSidebarTab);
   // Full and waiting, a click begins. @see useAscensionUiStore
-  const waiting = useAscensionUiStore((s) => s.waiting) && value >= 100;
+  useAscensionUiStore((s) => s.waiting);
+  // (Asleep, with no Data Centre, there is nothing to begin: a click opens the AI tab, which says so.)
+  const begins = canBegin(), waiting = begins === "now";
   const open = () => (waiting ? useAscensionUiStore.getState().begin() : setTab("ai"));
   // TORN as the takeover goes on, and hard as it crosses into a new stage. @see useTakeoverGlitch
   const box = useRef<HTMLButtonElement>(null);
@@ -40,6 +42,7 @@ export const AiSingularityReadout = ({ className, compact = false }: { className
   const stage = stageOf(pct);
   const detail = waiting
     ? <span className="text-ai">Begin ›</span>
+    : begins === "asleep" ? <span className="text-fg-muted">100% · asleep</span>
     : <>{pct.toFixed(1)}% <span className={rate > 0 ? "text-ai" : "text-fg-faint"}>{rate > 0 ? "▲" : rate < 0 ? "▼" : ""}</span></>;
   if (compact) {
     return (

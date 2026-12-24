@@ -8,10 +8,10 @@ import { useTicking } from "../hooks/use-ticking";
 import { useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
-import { PopCard, PopGroup, PopRow, POPOVER_BARE, useGlitch } from "../ui/console";
+import { FOCUS, PopCard, PopGroup, PopRow, POPOVER_BARE, useGlitch } from "../ui/console";
 
 /**
- * Toolbar badge showing the chosen founder; hovering reveals their tagline,
+ * Toolbar badge showing the chosen founder and how far the sponsor's goal is; a hover or a press reveals their tagline,
  * perks, rule on the map, the run's term sheet and starting cash. Hidden until a founder is picked.
  */
 export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
@@ -30,19 +30,29 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
   const Icon = founder.icon;
 
   return (
-    <Popover openOnHover={true} persistOnHoverContent={true} placement="bottom">
+    <Popover openOnHover={true} openOnClick persistOnHoverContent={true} placement="bottom">
       <PopoverTrigger asChild>
         <div
+          tabIndex={0}
           className={twMerge(
             "flex cursor-help items-center gap-2 px-2 py-1 hover:bg-surface-2",
+            FOCUS,
             className,
           )}
         >
           <span ref={self} className="flex min-w-0 items-center gap-2">
             <Icon size={18} className="shrink-0 opacity-80" />
-            {/* The name where there is room for it; the icon alone, and the name on hover, where not. */}
-            <span className="hidden max-w-[10rem] truncate text-sm font-medium whitespace-nowrap @2xl:inline">
-              {founder.name}
+            <span className="flex min-w-0 flex-col leading-tight">
+              {/* The name where there is room for it; the icon alone, and the name on hover, where not. */}
+              <span className="hidden max-w-[10rem] truncate text-sm font-medium whitespace-nowrap @2xl:inline">
+                {founder.name}
+              </span>
+              {/* THE SPONSOR'S GOAL, how far along: the one the run was signed for, always in sight. The rest of it on a hover or a press. */}
+              {term && (
+                <span data-goal className={twMerge("max-w-[10rem] truncate text-[10px] tabular-nums whitespace-nowrap", term.progress.met ? "text-good" : "text-fg-muted")}>
+                  {term.progress.text}
+                </span>
+              )}
             </span>
           </span>
         </div>
@@ -50,7 +60,7 @@ export const FounderBadge = ({ className }: { className?: ClassNameValue }) => {
 
       <PopoverContent className={POPOVER_BARE}>
         <PopCard title={founder.name} icon={<Icon size={14} className="shrink-0" />} className="w-72"
-          foot={<>Founded with <span className="text-money">${founder.startingCash}</span></>}>
+          foot={<>Cash <span className="text-money">${founder.startingCash}</span></>}>
           <p className="italic text-fg-muted">{founder.tagline}</p>
           <PopGroup label="Perks">
             {founder.perks(exitCount).map((perk) => <PopRow key={perk} wrap label={<span className="text-fg">{perk}</span>} />)}

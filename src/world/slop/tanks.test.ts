@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { SLOP_FROM, SLOP_PER_CODER, SPILL_DEPTH, TANK_SECONDS, slopMade, slopMaking, slopPerCoder } from "../../game/slop";
+import { useGeneratorStore } from "../../state/generators.store";
+import { SEWER_FROM, SLOP_FROM, SLOP_PER_CODER, SPILL_DEPTH, TANK_SECONDS, slopMade, slopMaking, slopPerCoder } from "../../game/slop";
 import { sewerFlow } from "../../game/mains";
 import { SATISFACTION_MAX } from "../../game/satisfaction";
 import { DESKS } from "../agents/commute";
@@ -14,7 +15,7 @@ import { createWaterField } from "../water/field";
 import { breakableCell, layMain, mainReportAt, planMain, runMains, setBackedUp } from "../water/mains";
 import { foulingIn, pollutionAt, restorePollution, setFoul } from "../water/pollution";
 import { fromJSON, serializeWorld, toJSON } from "../io/serialize";
-import { getWater, useWorldStore } from "../../state/world.store";
+import { getWater, playRules, sewersOpen, useWorldStore } from "../../state/world.store";
 import { stepSlop, tanksOf } from "./tanks";
 
 /** A lake down the west edge; two vibe offices on dry ground, the first's slop port at (12, 4). */
@@ -27,6 +28,21 @@ function street() {
   const [a, b] = [...g.structures.values()].filter((s) => s.def === "office-vibe");
   return { g, a, b, field: createWaterField(g) };
 }
+describe("sewers, ahead of the slop", () => {
+  test("the Sewer tool is there from 40 vibe coders, and slop, and the need of a manhole, only from 50", () => {
+    const was = useGeneratorStore.getState().generators;
+    const hired = (n: number) => useGeneratorStore.setState({ generators: [...was.filter((g) => g.id !== "vibe_coder"), { ...was[0], id: "vibe_coder", amount: n }] });
+    const seen = (n: number) => { hired(n); return [sewersOpen(), !!playRules(createGrid(4, 4)).needsSewer, slopMade(n, 0) > 0]; };
+    try {
+      expect(seen(SEWER_FROM - 1)).toEqual([false, false, false]);
+      expect(seen(SEWER_FROM)).toEqual([true, false, false]);
+      expect(seen(SLOP_FROM - 1)).toEqual([true, false, false]);
+      expect(seen(SLOP_FROM)).toEqual([true, true, true]);
+      expect(SLOP_FROM - SEWER_FROM).toBeGreaterThanOrEqual(10);
+    } finally { useGeneratorStore.setState({ generators: was }); }
+  });
+});
+
 const wetOf = (g: Grid) => (x: number, y: number) => g.pool[idx(g, x, y)] > 0;
 /** Units of slop standing on the map, on the street or mixed into the water. */
 const slopOut = (f: ReturnType<typeof createWaterField>) => foulingIn(f) / SPILL_DEPTH;

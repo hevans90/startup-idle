@@ -6,13 +6,18 @@
  */
 import { useAgentsStore } from "../state/agents.store";
 import { useCalendarStore } from "../state/calendar.store";
-import { useGeneratorStore } from "../state/generators.store";
+import { AWAY_GAP_MS, useGeneratorStore } from "../state/generators.store";
 import { useLinkedOutStore } from "../state/linkedout.store";
-import { onPause, onResume } from "../state/pause.store";
+import { isPaused, onPause, onResume, playNow } from "../state/pause.store";
+import { hiddenFor, noteHidden, pageHidden, takeHidden } from "../state/presence";
 import { useSessionStore } from "../state/session.store";
 import { useWorldStore } from "../state/world.store";
 import { getAiRunner } from "../world/ai/ai-runner";
+import { shiftStrikes } from "../world/events/closures";
 import { shiftOfferPremium } from "./acquisition";
+import { shiftConditions } from "./conditions";
+import { MIN_OFFLINE_MS, OPEN_GAP_MS } from "./offline-progress";
+import { awayBuilder } from "./world-ready";
 
 let installed = false;
 
@@ -32,19 +37,106 @@ export function installPauseClocks(): void {
     // (Unless Seasons was switched off meanwhile, in Settings: the player's off is not undone.)
     if (stopped && useCalendarStore.getState().paused) useCalendarStore.getState().setRunning(true, now);
     stopped = false;
+    movedTo = now;
     shiftClocks(ms);
+  });
+  // THE TAB HIDDEN, and seen again: by the game's own clock, so a pause in it is not counted twice. @see seenAgain
+  if (typeof window === "undefined") return;
+  if (pageHidden()) noteHidden();
+  document.addEventListener("visibilitychange", () => {
+    if (pageHidden()) { noteHidden(); return; }
+    const h = takeHidden(), now = Date.now();
+    if (h) seenAgain(h.at, playNow(now) - h.play, now, { at: h.workAt, ms: playNow(now) - h.workPlay });
   });
 }
 
-/** Every wall-clock deadline moved on by `ms`. */
-export function shiftClocks(ms: number): void {
-  if (ms <= 0) return;
+/** Up to when the map's clocks have been moved on for time it stood still. @see wakeMapClocks */
+let movedTo = -Infinity;
+
+/** The events' clocks moved on by `ms`: the warning, and the end. */
+function shiftEvents(ms: number): void {
   for (const e of useWorldStore.getState().events) {
     if (e.strikesAt !== null) e.strikesAt += ms;
     if (e.endsAt !== undefined) e.endsAt += ms;
     if (e.runsTo !== undefined) e.runsTo += ms;
   }
+}
+
+/** What runs by the wall clock but only with the map in view moved on by `ms`: an event's warning and its end, a takeover's minute. */
+function shiftMapClocks(ms: number): void {
+  shiftEvents(ms);
   for (const p of getAiRunner().pending) p.until += ms;
+}
+
+/**
+ * THE MAP PUT AWAY for the Ascension, its events stand as they are till it is back: their clocks moved on by the time
+ * it was down, less what a pause, a hidden tab or a sleep has moved them by already. SETTLED as they are saved, too,
+ * so a page loaded again under it finds them with the time they had. (A takeover's minute is put back by its runner,
+ * with what it had left. @see restorePending) @see useMapDown, keepTown
+ */
+let settledAt: number | null = null;
+/** How far the map's clocks have been moved on for a tab hidden or a machine asleep, in all, ms. (A pause is off `playNow` already.) */
+let movedMs = 0;
+export function mapPutAway(now: number = Date.now()): void { settledAt ??= playNow(now) - movedMs; }
+export function settleMapAway(now: number = Date.now()): void {
+  // (Hidden, it waits: that time is counted when the tab is seen. @see seenAgain)
+  if (settledAt === null || pageHidden()) return;
+  const at = playNow(now) - movedMs;
+  // (Behind it, a sleep was settled before it was counted: what comes next makes it up.)
+  if (at <= settledAt) return;
+  shiftEvents(at - settledAt);
+  settledAt = at;
+}
+/**
+ * HOW FAR THE EVENTS' CLOCKS ARE BEHIND, ms: the time a tab has been hidden, or the map put away, that they are still to
+ * be moved on by. One and the same time, if both. What is saved now is as it stood that long ago. @see keepTown
+ */
+export const mapClocksBehind = (now: number = Date.now()): number =>
+  settledAt === null ? hiddenFor(now) : Math.max(0, playNow(now) - movedMs - settledAt);
+export function mapPutBack(now: number = Date.now()): void { settleMapAway(now); settledAt = null; }
+
+/**
+ * THE MACHINE WOKEN with the tab in view, no pause and no hiding having said so: the gap since the last tick moved on
+ * past the map's clocks, as it is paid as time away. Asked before a tick and before the map's frame, whichever is first
+ * after the wake, and done once. (Hidden, it waits: that time is counted when the tab is seen.) @see creditOpenGap, seenAgain
+ */
+export function wakeMapClocks(now: number = Date.now()): void {
+  if (isPaused() || pageHidden()) return;
+  const gap = now - Math.max(movedTo, useGeneratorStore.getState().globalLastTick);
+  if (gap < AWAY_GAP_MS) return;
+  movedTo = now;
+  movedMs += gap;
+  shiftMapClocks(gap);
+}
+
+/**
+ * THE TAB SEEN AGAIN, after `ms` of the game's own time hidden: its map stood still while the company earned, so no
+ * event has struck behind the player's back — each has the time left it had — and what was being built is built now,
+ * out of what was earned. (The last of it, if the browser had put the page to sleep, is left to the catch-up that
+ * pays for that; and `work` is what is still to be built in, less than the whole once a sleep in it has been credited.)
+ * Under `MIN_OFFLINE_MS` the clocks move and nothing else. @see creditOpenGap, awayWorks
+ */
+export function seenAgain(hidAt: number, ms: number, now: number = Date.now(), work = { at: hidAt, ms }): void {
+  if (ms <= 0) return;
+  movedTo = now;
+  movedMs += ms;
+  shiftMapClocks(ms);
+  const ticked = useGeneratorStore.getState().globalLastTick;
+  const until = now - ticked >= OPEN_GAP_MS ? ticked : now;
+  const seconds = Math.min(work.ms, until - work.at) / 1000;
+  if (seconds * 1000 < MIN_OFFLINE_MS) return;
+  const works = awayBuilder(work.at);
+  works?.step(until, seconds);
+  works?.done();
+}
+
+/** Every wall-clock deadline moved on by `ms`. */
+export function shiftClocks(ms: number): void {
+  if (ms <= 0) return;
+  shiftMapClocks(ms);
+  // What an event left on the company, a boost or a penalty, and the homes on strike. @see game/conditions, events/closures
+  shiftConditions(ms);
+  shiftStrikes(ms);
   shiftOfferPremium(ms);
   // LinkedOut's posts and who answered them; the racks' dark time after a shutdown; the deck's surge and Hire Freeze's fall.
   useLinkedOutStore.getState().shiftClocks(ms);

@@ -8,13 +8,13 @@
 import { housedBy, residentsIn } from "../../game/housing";
 import type { GeneratorId } from "../../state/generators.store";
 import type { Grid } from "../grid";
-import type { MoodParts, Why } from "../agents/mood-rules";
+import { chiefTrouble as chief, type MoodParts, type Why } from "../agents/mood-rules";
 import { liveMoods } from "../agents/mood";
 import { getNetwork, useWorldStore } from "../../state/world.store";
 import { liveStreets } from "./street-earnings";
 
-/** One kind's shared trouble: how many of its houses, and why. */
-export type TownProblem = { kind: GeneratorId; houses: number; why: Why };
+/** One kind's shared trouble: how many of its houses, why, and the worst off of them, to be shown. */
+export type TownProblem = { kind: GeneratorId; houses: number; why: Why; worst: number };
 
 /** Fewer houses than this of a kind is a street, not a town. */
 export const TOWN_FROM = 8;
@@ -22,14 +22,6 @@ export const TOWN_FROM = 8;
 export const MOST = 0.5;
 /** How much worse than its street a house must be, mood points, to keep its badge. */
 export const WORSE_BY = 5;
-
-/** A house's chief trouble: its worst part, if it is unhappy. */
-const chief = (m: MoodParts | undefined): Why | null => {
-  if (!m || m.total >= 0) return null;
-  let worst: MoodParts["parts"][number] | null = null;
-  for (const p of m.parts) if (p.points < 0 && (!worst || p.points < worst.points)) worst = p;
-  return worst?.why ?? null;
-};
 
 /**
  * WHAT THE TOWN SHARES, and the houses whose badge it says for them: those
@@ -60,8 +52,9 @@ export function townProblems(
     let top: Why | null = null, most = 0;
     for (const [why, n] of k.why) if (n > most) { top = why; most = n; }
     if (!top || most < k.houses.length * MOST) continue;
-    problems.push({ kind, houses: most, why: top });
     const sharing = k.houses.filter((id) => chief(moods.get(id)) === top);
+    const worst = sharing.reduce((a, b) => (moods.get(b)!.total < moods.get(a)!.total ? b : a));
+    problems.push({ kind, houses: most, why: top, worst });
     // EACH STREET'S SHARE of it: the average mood of its houses that share it.
     const street = new Map<number, { sum: number; n: number }>();
     for (const id of sharing) {

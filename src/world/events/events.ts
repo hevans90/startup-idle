@@ -13,6 +13,7 @@
  * director's. @see director
  */
 import type { CardId, HackathonGain } from "../../game/culture";
+import { MORALE_SECONDS } from "../../game/morale";
 import type { GeneratorId } from "../../state/generators.store";
 import { formatCurrency } from "../../utils/money-utils";
 
@@ -78,6 +79,8 @@ export type GameEvent = {
   acted?: string;
   /** Come back as a follow-up of one before it. @see Outcome.next */
   chained?: boolean;
+  /** Where on the map each thing it is about to hit stands, ringed beside its own place. @see EventMarkers */
+  marks?: Spot[];
 };
 
 /**
@@ -163,6 +166,13 @@ export type TownView = {
   /** THE HQ, once it stands (or what came after it), for an earthquake. @see EARTHQUAKE */
   hq: Spot | null;
   /**
+   * WHAT AN EARTHQUAKE WOULD DAMAGE: the buildings nearest the HQ, in words and where they stand; the same with the
+   * racks strapped down; and whether any of the first are the AI's. None without. @see quakeHits
+   */
+  quake?: { hits: string; strapped: string; ai: boolean; marks: Spot[] } | null;
+  /** The share of the income the agents at work bring: what throttling them gives up. None without. */
+  agentIncome?: number;
+  /**
    * A RIVAL AFTER THE 10X DEVS: where they work, how many would go, their
    * satisfaction, what matching costs, and letting them go. Null with too few to poach. @see POACHING
    */
@@ -171,9 +181,9 @@ export type TownView = {
   viral: { card: CardId; name: string; slotted: number } | null;
   /**
    * A STREET OF UNHAPPY HOMES: the unhappiest, the homes round it as unhappy,
-   * whose they are, what a café costs, whether one of them has room for it, and putting one down by them. Null with none. @see TENANTS
+   * whose they are, the shop they go without and what opening it costs, whether one of them has room for it, and putting it down by them. Null with none. @see TENANTS
    */
-  unhappy: (Spot & { homes: number[]; who: GeneratorId; cafe: number; room: boolean; gift: () => boolean }) | null;
+  unhappy: (Spot & { homes: number[]; who: GeneratorId; shop?: string; cafe: number; room: boolean; gift: () => boolean }) | null;
   /** The Data Centre, once agents run in it; and whether the deck can deal the AI's cards. @see AGENT_INCIDENT */
   datacentre: (Spot & { policy: boolean }) | null;
   /** A sale, once the company can be sold: its Equity, with an acquirer's premium, and the street that would catch their eye. */
@@ -229,6 +239,13 @@ export type EventDef = {
   default: string;
   /** What is taken instead where that cannot be, or cannot be paid for: each in turn, the last always possible. @see defaultOf */
   orElse?: readonly string[];
+  /**
+   * OPEN TO ITS END: struck, it can still be answered as before, so it goes on asking, and its default is taken only
+   * when it is over. @see eventAsks
+   */
+  open?: boolean;
+  /** What it is about to hit, by place. @see GameEvent.marks */
+  marks?: (v: TownView) => Spot[] | undefined;
   /** Whether it goes ahead when it strikes, given what was chosen. */
   goesAhead?: (e: GameEvent) => boolean;
   /** What it keeps of the town while it is on. */
@@ -257,6 +274,8 @@ export function minutes(ms: number): string {
   if (Number.isInteger(m * 2)) return `${Math.floor(m) || ""}½ minutes`;
   return `${Math.round(m)} minutes`;
 }
+/** HOW LONG MORALE LASTS, said as a time: "a day" is ten minutes, and nothing on a card said so. @see addMorale */
+export const FELT = `for ${minutes(MORALE_SECONDS * 1000)}`;
 const NAMES: Partial<Record<GeneratorId, string>> = { intern: "intern", vibe_coder: "vibe coder", "10x_dev": "10x dev" };
 /** "12 interns", "1 intern". */
 export const people = (n: number, who: GeneratorId) => `${n} ${NAMES[who] ?? who}${n === 1 ? "" : "s"}`;
@@ -400,8 +419,14 @@ export function stepEvents(
       ...ev,
       choices: at ? d.choices.map((c) => (c.id === ev.chosen ? ev.choices.find((x) => x.id === c.id) ?? choiceOf(c, v) : offered(c))) : ev.choices,
     };
+    if (d.marks && e.phase === "warning") e.marks = d.marks(v);
     const price = () => e.choices.find((c) => c.id === e.chosen)?.price ?? 0;
+    const byDefault = () => {
+      Object.assign(e, { chosen: defaultOf(d, e, (v.money ?? 0) - charge), by: "default" });
+      charge += price();
+    };
     const end = () => {
+      if (d.open && e.chosen === undefined) byDefault();
       const o = d.outcome(e, v);
       Object.assign(e, { phase: "over", overAt: v.now, outcome: o.text });
       // (Not said where it comes with money of its own: that is in the outcome.)
@@ -424,10 +449,8 @@ export function stepEvents(
       end();
     } else if (e.phase === "warning" && e.strikesAt !== null && v.now >= e.strikesAt) {
       // UNANSWERED: the event's default, taken for the player — and paid for, if it has a price. @see defaultOf
-      if (e.chosen === undefined) {
-        Object.assign(e, { chosen: defaultOf(d, e, (v.money ?? 0) - charge), by: "default" });
-        charge += price();
-      }
+      // (Or, open to its end, not yet: it is asked until then. @see EventDef.open)
+      if (e.chosen === undefined && !d.open) byDefault();
       if (d.goesAhead && !d.goesAhead(e)) end();
       else Object.assign(e, { phase: "active", strikesAt: null, endsAt: v.now + (d.activeFor?.(e) ?? d.activeMs), runsTo: v.now + d.activeMs, timed: e.chosen, title: d.active.title, text: d.active.text });
     } else if (e.phase === "active") {

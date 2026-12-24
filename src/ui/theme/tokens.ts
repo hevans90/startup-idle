@@ -60,7 +60,8 @@ const NEUTRAL: Record<Theme, Record<string, string>> = {
   dark: {
     "surface-0": GREY(0), "surface-1": GREY(1), "surface-2": GREY(2), "surface-3": GREY(3),
     "line-quiet": GREY(3), "line": GREY(4), "line-strong": GREY(6),
-    "fg": GREY(9), "fg-muted": GREY(7), "fg-faint": GREY(6),
+    // (The faintest is what says what a figure is, in small capitals: quieter than the muted, and still read. @see CONTRAST_DARK)
+    "fg": GREY(9), "fg-muted": GREY(7), "fg-faint": "#949ba5",
   },
 };
 
@@ -121,6 +122,12 @@ export const CONTRAST_LIGHT: { fg: string; bg: string; min: number }[] = ["surfa
   { fg: "line", bg, min: 3.5 },
   ...ROLES.map((r) => ({ fg: r, bg, min: 4.5 })),
 ]);
+
+/** And in the dark: the faintest text at AA on every surface but the raised one, where it is just under. */
+export const CONTRAST_DARK: { fg: string; bg: string; min: number }[] = [
+  ...["surface-0", "surface-1", "surface-2"].map((bg) => ({ fg: "fg-faint", bg, min: 4.5 })),
+  { fg: "fg-faint", bg: "surface-3", min: 4.2 },
+];
 
 /**
  * A TOKEN AS A NUMBER, 0xrrggbb, for what draws on a canvas (Pixi tints and

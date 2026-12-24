@@ -137,8 +137,9 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
       {cloneElement(children, { ref: refs.setReference, ...getReferenceProps(children.props) })}
       {open && (
         <FloatingPortal>
+          {/* (Over a popover too, home's as well: what it explains may be in one. @see POPOVER_BARE) */}
           <div ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}
-            className="z-[60] max-w-xs border border-line-strong border-t-2 border-t-console bg-surface-3 px-2.5 py-1.5 text-xs leading-snug text-fg">
+            className="z-[700] max-w-xs border border-line-strong border-t-2 border-t-console bg-surface-3 px-2.5 py-1.5 text-xs leading-snug text-fg">
             {content}
           </div>
         </FloatingPortal>

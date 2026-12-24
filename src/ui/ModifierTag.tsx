@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { twMerge } from "tailwind-merge";
 import { getModifierBreakdown, type ModifierBreakdown } from "../game/modifier-explanations";
-import { PopCard, PopGroup, PopRow, POPOVER_BARE } from "./console";
+import { FOCUS, PopCard, PopGroup, PopRow, POPOVER_BARE } from "./console";
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
 
 const TONE_CLS = {
@@ -36,7 +37,7 @@ function ModifierTagInner({ modKey, children }: { modKey: string; children: Reac
   return (
     <Popover placement="bottom-start" floatOffset={6}>
       <PopoverTrigger asChild>
-        <span className="cursor-help underline decoration-line-strong decoration-dotted decoration-1 underline-offset-[3px] outline-none hover:decoration-fg-muted">
+        <span role="button" tabIndex={0} className={twMerge("cursor-help underline decoration-line-strong decoration-dotted decoration-1 underline-offset-[3px] hover:decoration-fg-muted", FOCUS)}>
           {children}
         </span>
       </PopoverTrigger>

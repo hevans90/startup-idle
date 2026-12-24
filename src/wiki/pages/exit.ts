@@ -114,9 +114,9 @@ const SELLING: Page = {
     { table: { head: ["Nodes owned", "Next costs"], rows: [0, 1, 2, 4, 9, 19, 29, 49, 74, 99].map((n) => [String(n), `**${nodeCost(n)}**`]) } },
     { h: "What a sale keeps" },
     { list: [
-      "**Kept**: Equity and Exits, the [[skill-tree]], [[mandates|board mandate]] levels, the [[vape-shop|vape shop]] (achievements and juice), each founder's exits, the [[machine|Machine]] and its Weights, the [[generations|generation]], and your [[leaders]] as [[linkedout|LinkedOut]] connections.",
-      "**Wiped**: money, staff, [[upgrades]], [[innovation]], [[valuation]], the founder, the sponsor and the map. The [[ai-meter|AI meter]] restarts at the floor set by the generation's sales.",
-      "**Given back**: the [[module-seed-round|Seed Round]] module's money, and the Permanent Acqui-hire keystone's interns.",
+      "**Kept**: Equity and Exits, the [[skill-tree]], [[mandates|board mandate]] levels, the [[vape-shop|vape shop]] (achievements and juice), each founder's exits, the [[machine|Machine]] and its Weights, the [[generations|generation]], what the AI learned in [[training]], and your [[leaders]] as [[linkedout|LinkedOut]] connections.",
+      "**Reset**: money, staff, agents, [[upgrades]], [[innovation]], managers and the culture deck, [[valuation]] left unspent, the founder, the sponsor and the map. The [[ai-meter|AI meter]] restarts at the floor set by the generation's sales.",
+      "**Given back**: the [[module-seed-round|Seed Round]] module's money, and the Permanent Acqui-hire keystone's interns, who start when the garage opens.",
     ] },
     { h: "Exits" },
     { p: `Exits unlock [[founders]] and can be spent: one buys **${RESPECS_PER_EXIT}** [[skill-tree]] respec points, or rerolls the sponsors at founding. Each founder's own exits grow their perks.` },

@@ -12,10 +12,10 @@ describe("the phone's layout", () => {
     expect(phoneWide(PHONE_MAX + 1)).toBe(false);
   });
 
-  test("is chosen once: a window narrowed afterwards does not swap it at the next render", () => {
+  test("goes with the window: one made full size, or a phone turned, gets the other", () => {
     g.window = { innerWidth: PHONE_MAX + 400 };
     expect(isPhone()).toBe(false);
     g.window = { innerWidth: PHONE_MAX - 400 };
-    expect(isPhone()).toBe(false);
+    expect(isPhone()).toBe(true);
   });
 });

@@ -30,7 +30,7 @@ import { CATCHES, SPREAD, burnTime, fuelOf } from "../../world/vegetation/wildfi
 import { WILDFIRE_AFTER, WILDFIRE_AFTER_MS } from "../../world/events/defs/wildfire";
 import { MORALE_SECONDS } from "../../game/morale";
 import { merged, type Block, type Page } from "../model";
-import { and, money, pct, round, safe, secs, time, times } from "../fmt";
+import { and, money, pct, round, safe, secs, slabs, time, times } from "../fmt";
 
 // ─── The year, sampled ─────────────────────────────────────────────────────
 
@@ -135,7 +135,7 @@ export const WORLD_PAGES: Page[] = [
       const t = calendarNow();
       const w = t === null ? null : safe(() => weatherAt(t), null);
       return [
-        { p: `The season chip, top right, shows the date ("Spring 12"); hover for the year. The calendar runs on play time.` },
+        { p: `The season chip, top right, shows the date ("Spring 12"); hover for the year. The calendar runs on play time, and every company begins on the first of spring, once its map is up.` },
         { stats: [
           ["Year", `**${secs(YEAR_SECONDS)}**, ${PER_YEAR} days`],
           ["Season", `**${secs(SEASON_SECONDS)}**, ${DAYS_PER_SEASON} days`],
@@ -172,7 +172,7 @@ export const WORLD_PAGES: Page[] = [
           `[[heating|Heating]]: below freezing, homes without a boiler house nearby lose **${-MOOD.cold}** mood and cold workplaces lose **${pct(COLD_WORK)}** of their staff.`,
           `[[heating|Snow on roads]] slows commutes by up to **${pct(SNOW_SLOW)}**, except near a gritting depot.`,
         ] },
-        { note: "The **Seasons** switch in [[settings]] pauses the year: no weather, freezing, thawing, growth or harvests until you turn it back on.", tone: "tip" },
+        { note: "The **Seasons** switch in [[settings]] pauses the year: no weather, freezing, heating, thawing or growth until you turn it back on. Farms still harvest, once a season's length.", tone: "tip" },
       ];
     },
   }, [{ id: "calendar", title: "The calendar", section: "world", summary: "", aliases: ["date", "day", "clock", "time"], body: () => [] }]),
@@ -224,7 +224,7 @@ export const WORLD_PAGES: Page[] = [
         { h: "Snow, rain and wind" },
         { list: [
           "Snow builds up while it falls in the cold and melts as it warms, faster in rain. Rain and melt wet the ground, which dries faster when warm.",
-          `Rain and meltwater run off into the [[water]], more from wet ground and in storms: up to **${RAIN_DEPTH}** half steps a tile a year. Standing water evaporates on warm dry days, up to **${EVAPORATE}**. A street that floods in storms needs [[storm-drains]].`,
+          `Rain and meltwater run off into the [[water]], more from wet ground and in storms: up to **${slabs(RAIN_DEPTH)}** slabs a tile a year. Standing water evaporates on warm dry days, up to **${slabs(EVAPORATE)}**. A street that floods in storms needs [[storm-drains]].`,
           `Weather blows in from the upwind edge, crossing a hundred tiles in about **${secs(front)}**. Wind is stronger in storms, autumn and winter, and drives a [[event-wildfire|wildfire]].`,
         ] },
       ];
@@ -236,11 +236,12 @@ export const WORLD_PAGES: Page[] = [
     aliases: ["boiler", "boiler house", "cold", "no heating", "depot", "gritting depot", "gritter", "plough", "snow on roads", "winter"],
     see: ["seasons", "weather", "home-mood", "traffic"],
     body: () => [
-      { p: "Both are in the **Winter** row of the build menu, on maps with weather." },
+      { p: "Both are in the **Winter** row of the build menu, on maps with weather, from a company's first autumn, or sooner if a frost is near." },
       { h: "Boiler houses" },
       { list: [
         `Below **0°C**, every home and workplace more than **${HEAT_REACH}** tiles from a boiler house is cold. It stays freezing until it is over 1°C.`,
         `A cold home loses **${-MOOD.cold}** [[home-mood|mood]]. A cold workplace loses **${pct(COLD_WORK)}** of the people at its desks.`,
+        `A [[water-mains|water main]] wholly within a lit boiler house's **${HEAT_REACH}** tiles doesn't freeze, and thaws if it had.`,
         `A boiler house burns **${pct(BOILER_UPKEEP)}** of income a second (at least ${BOILER_UPKEEP_FLOOR}) while it freezes, and nothing otherwise. If you can't pay, every boiler goes out.`,
       ] },
       { h: "Gritting depots" },

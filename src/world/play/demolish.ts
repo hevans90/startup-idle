@@ -4,7 +4,11 @@
  * by the pointer both ask this, so what is marked is what the click takes. In
  * the order the click tries them. @see WorldState.endStroke, PlaceReadout
  */
+import { keystone } from "../../game/machine";
+import { stageNow } from "../../state/ai-singularity.store";
+import { useSessionStore } from "../../state/session.store";
 import { demolishLifts, fellingFor, useWorldStore } from "../../state/world.store";
+import { aiDistrict, aiHoldsRoads, inDistrict } from "../ai/district";
 import { strokeCells, strokeFootprint, type Stroke } from "../edit/tools";
 import { footprintCells, idx, inBounds, structureOf, VOID, type Grid, type Structure } from "../grid";
 import type { LineKind } from "../lines/jobs";
@@ -16,8 +20,17 @@ export type DemolishTake =
   | { kind: "works"; what: "road" | LineKind; cells: Cell[] }
   | { kind: "road" | "pipe"; cells: Cell[] }
   | { kind: "trees"; trees: number; cells: Cell[] }
+  /** Nothing: what is there is the AI's, a building it took or its district's streets, and the click is refused. */
+  | { kind: "ai"; what: "building" | "streets"; cells: Cell[] }
   /** A finished building ordered down; a site called off at once; or one already ordered down, kept after all. @see callOffRaze */
   | { kind: "raze" | "site" | "keep"; of: Structure; cells: Cell[] };
+
+/** Of these cells, those in the AI's district while its streets are its alone: no road tool of the player's works there. @see aiHoldsRoads */
+export function aiStreets(g: Grid, cells: readonly Cell[]): Cell[] {
+  if (!aiHoldsRoads()) return [];
+  const d = aiDistrict(g, stageNow().stage);
+  return cells.filter((c) => inDistrict(d, c.x, c.y));
+}
 
 export function demolishTakes(g: Grid, stroke: Stroke, brushRadius = 0): DemolishTake | null {
   const { playing, palette } = useWorldStore.getState();
@@ -35,6 +48,7 @@ export function demolishTakes(g: Grid, stroke: Stroke, brushRadius = 0): Demolis
       const i = idx(g, c.x, c.y);
       return lifts === "pipe" ? hasMain(g, i) : g.paved[i] !== VOID;
     });
+    if (lifts === "road" && playing && aiStreets(g, cells).length) return { kind: "ai", what: "streets", cells };
     return { kind: lifts, cells };
   }
   if (playing && inBounds(g, s0.anchor.x, s0.anchor.y) && !structureOf(g, s0.anchor.x, s0.anchor.y)) {
@@ -43,6 +57,10 @@ export function demolishTakes(g: Grid, stroke: Stroke, brushRadius = 0): Demolis
   }
   const of = inBounds(g, s0.head.x, s0.head.y) ? structureOf(g, s0.head.x, s0.head.y) : null;
   if (!of) return null;
+  // WHAT THE AI TOOK is its own, unless it is aligned: marked as refused before the click is. @see commitStructure
+  if (playing && !keystone("alignment") && (useSessionStore.getState().aiTaken ?? []).some((c) => c.x === of.x && c.y === of.y)) {
+    return { kind: "ai", what: "building", cells: footprintCells(of.x, of.y, of.w, of.h) };
+  }
   const kind = g.razeJobs.some((j) => j.structure === of.id && !j.down) ? "keep" : of.build ? "site" : "raze";
   return { kind, of, cells: footprintCells(of.x, of.y, of.w, of.h) };
 }

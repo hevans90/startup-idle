@@ -23,7 +23,12 @@ import { useInnovationStore } from "../state/innovation.store";
 import { usePrestigeStore } from "../state/prestige.store";
 import { useTeamLeadersEmployeesStore } from "../state/team-leaders.store";
 import { useWorldStore } from "../state/world.store";
-import { Empty, FOCUS, Panel } from "../ui/console";
+import { moraleLeans } from "../game/morale";
+import { questMorale } from "../game/quests/effects";
+import { sponsorMorale, sponsorNow } from "../game/sponsors";
+import { Empty, FOCUS, Panel, PopGroup, PopRow } from "../ui/console";
+import { InfoPop } from "../ui/InfoPop";
+import { formatDuration } from "../utils/time-utils";
 import { ModifierTag } from "../ui/ModifierTag";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
@@ -59,6 +64,26 @@ function MoraleBar({ score }: { score: number }) {
           style={score > 0 ? { left: "50%", width: `${half}%` } : { left: `${50 - half}%`, width: `${half}%` }} />
       )}
     </div>
+  );
+}
+
+/** WHAT EACH EVENT DID, and for how much longer: one figure was the sum of a hackathon, a flood and the sponsor's rule. @see moraleLeans */
+function EventsPart({ id, body }: { id: GeneratorId; body: ReactNode }) {
+  const story = questMorale(), house = sponsorMorale(id);
+  const rows: { why: string; lean: number; until: number | null }[] = [
+    ...moraleLeans(id),
+    ...(story ? [{ why: "The story so far", lean: story, until: null }] : []),
+    ...(house ? [{ why: sponsorNow()?.name ?? "Your sponsor", lean: house, until: null }] : []),
+  ];
+  return (
+    <InfoPop title="Events" className="border border-line-quiet px-1.5 py-0.5" trigger={<span>{body}</span>}>
+      <PopGroup>
+        {rows.map((r, i) => (
+          <PopRow key={i} label={<>{r.why}{r.until !== null && <span className="text-fg-faint"> · {formatDuration(r.until - Date.now())}</span>}</>}
+            value={signed(r.lean)} valueClass={r.lean > 0 ? "text-good" : "text-bad"} />
+        ))}
+      </PopGroup>
+    </InfoPop>
   );
 }
 
@@ -129,6 +154,7 @@ export function MoralePanel({ className }: { className?: string }) {
                       {k === "home"
                         ? <button type="button" title={PART_HINT[k]} onClick={() => setOverlay(true)}
                             className={twMerge("cursor-pointer border border-line px-1.5 py-0.5 hover:border-line-strong hover:bg-surface-2", FOCUS)}>{body}</button>
+                        : k === "events" ? <EventsPart id={id} body={body} />
                         : <span title={PART_HINT[k]} className="inline-block border border-line-quiet px-1.5 py-0.5">{body}</span>}
                     </li>
                   );

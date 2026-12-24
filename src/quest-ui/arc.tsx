@@ -3,7 +3,7 @@
  * there is something for it to show — a transmission, an objective, or (for
  * the dossier) an arc this generation. @see loadQuestUi
  */
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { book } from "../game/quests/books";
 import { useCounterStore } from "../state/counter.store";
@@ -16,10 +16,18 @@ const Markers = lazy(() => loadQuestUi().then((m) => ({ default: m.QuestMarkers 
 const ChapterLazy = lazy(() => loadQuestUi().then((m) => ({ default: m.QuestChapter })));
 const DossierLazy = lazy(() => loadQuestUi().then((m) => ({ default: m.Dossier })));
 
-/** Over everything: a chapter of its book, as a film, till it is answered. @see QuestChapter */
+/** How long the film is kept after its answer, to fade: a little over its own fade, ms. @see FADE_MS */
+const KEPT_MS = 750;
+
+/** Over everything: a chapter of its book, as a film, till it is answered and has faded. @see QuestChapter */
 export function QuestArcChapter() {
   const live = useQuestStore((s) => s.offer?.kind === "chapter");
-  return live ? <Suspense fallback={null}><ChapterLazy /></Suspense> : null;
+  const [kept, setKept] = useState(live);
+  useEffect(() => {
+    const id = window.setTimeout(() => setKept(live), live ? 0 : KEPT_MS);
+    return () => window.clearTimeout(id);
+  }, [live]);
+  return live || kept ? <Suspense fallback={null}><ChapterLazy /></Suspense> : null;
 }
 
 /** In comms: the tracker and a request — each only if comms has room for it. @see CommsDock */

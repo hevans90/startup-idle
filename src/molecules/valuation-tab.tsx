@@ -17,7 +17,7 @@ export const ValuationTab = () => {
         <Stat label={<ModifierTag modKey="mandateMoney">Money</ModifierTag>} value={times(board.money)} role="money" />
         <Stat label={<ModifierTag modKey="mandateInnovation">Innovation</ModifierTag>} value={times(board.innovation)} role="innovation" />
       </StatGrid>
-      <Panel title="Board mandates" help="Valuation accrues from revenue (boosted by Sales). Buy mandates for global bonuses.">
+      <Panel title="Board mandates" wiki="mandates" help="Valuation accrues from revenue (boosted by Sales). Buy mandates for global bonuses.">
         <ValuationMandatesPanel />
       </Panel>
     </div>

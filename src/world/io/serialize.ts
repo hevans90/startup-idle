@@ -33,6 +33,7 @@ import { mainsIceSaved, pipesToMains, stashMainsIce } from "../water/mains";
 import { awayTemps, iceSaved, iceYear, stashIce } from "../water/ice";
 import { sewerIceSaved, stashSewerIce } from "../sewers/flow";
 import { vegAll } from "../vegetation/fields";
+import { dairySaved, stashDairy, type SavedDairy } from "../farms/oat-milk";
 
 export const WORLD_FILE_VERSION = 1;
 
@@ -180,6 +181,8 @@ export type WorldFile<L = string> = {
   pipeIce?: [number, number][];
   sewerIce?: [number, number][];
   iceYear?: number;
+  /** OAT MILK in the farms' silos and the cafés. OPTIONAL; only written when there is any. @see world/farms/oat-milk */
+  dairy?: SavedDairy;
   /**
    * THE SERVICES THE TOWN HAS UNLOCKED, by id. OPTIONAL: a file from before
    * the ladder catches up to its headcount on its first step. @see stepLadder
@@ -366,6 +369,7 @@ function fileOf<L>(
     ...(water && pollutionSaved(water) ? { pollution: enc(pollutionSaved(water)!) } : {}),
     ...(tankLevels(grid).length ? { slopTanks: tankLevels(grid) } : {}),
     ...iceOf(grid, water, enc),
+    ...((milk) => (milk ? { dairy: milk } : {}))(dairySaved(grid)),
     ...(unlockedOf(grid) ? { services: unlockedOf(grid) } : {}),
     // Which kinds of pipe the player has laid by hand and seen work: what opens their suggestions.
     ...(suggestOpen(grid).water || suggestOpen(grid).sewer ? { pipeHelp: suggestOpen(grid) } : {}),
@@ -426,10 +430,13 @@ function readBuild(raw: unknown): Build | null {
   const priority = [0, 1, 2, 3].includes(b.priority as number) ? (b.priority as Build["priority"]) : 2;
   // ITS DRONE is kept, in the air or landed, and with it no machines to come by road; a crew's machines are not: they are sent afresh. @see build-drones
   const drone = readDrone(b.drone);
+  // WHAT A LANDMARK'S TIER RISES FROM. @see Build.from
+  const f = b.from, from = f && typeof f === "object" && typeof f.def === "string" && [f.x, f.y, f.w, f.h].every(Number.isInteger) && f.w > 0 && f.h > 0
+    ? { def: f.def, x: f.x, y: f.y, w: f.w, h: f.h, ...(f.facing === "N" || f.facing === "E" || f.facing === "S" || f.facing === "W" ? { facing: f.facing } : {}) } : null;
   return {
     done: Math.max(0, b.done!), need: b.need!, delivered: Math.max(0, Math.min(b.deliveries!, b.delivered!)),
     deliveries: b.deliveries!, cost: Math.max(0, b.cost!), priority, updatedAt: b.updatedAt!,
-    ...(drone ? { drone, plant: false as const } : {}),
+    ...(drone ? { drone, plant: false as const } : {}), ...(from ? { from } : {}),
   };
 }
 
@@ -548,6 +555,7 @@ export function deserializeWorld(
     restoreTanks(grid, f.slopTanks.filter((t): t is { id: number; level: number } =>
       !!t && Number.isInteger(t.id) && typeof t.level === "number" && Number.isFinite(t.level) && t.level > 0 && grid.structures.has(t.id)));
   }
+  if (f.dairy && typeof f.dairy === "object") stashDairy(grid, f.dairy);
   if (Array.isArray(f.services)) startLadder(grid, f.services.filter((s): s is string => typeof s === "string"));
   if (f.pipeHelp && typeof f.pipeHelp === "object") setSuggestOpen(grid, { water: f.pipeHelp.water === true, sewer: f.pipeHelp.sewer === true });
   return { grid, palette, boats };

@@ -1,17 +1,11 @@
-import { useEffect, useState } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
-import { useSessionStore } from "../state/session.store";
+import { useTicking } from "../hooks/use-ticking";
+import { playedMs } from "../state/session.store";
 import { formatDuration } from "../utils/time-utils";
 
-/** "Incorporated X ago" — a live clock since the current company was founded. */
+/** HOW LONG THE COMPANY HAS BEEN PLAYED, live: the clock a sponsor goes by. @see playedMs */
 export const CompanyTimer = ({ className }: { className?: ClassNameValue }) => {
-  const incorporatedAt = useSessionStore((s) => s.incorporatedAt);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  useTicking(1000);
 
   return (
     <div
@@ -19,13 +13,13 @@ export const CompanyTimer = ({ className }: { className?: ClassNameValue }) => {
         "flex flex-col leading-tight text-fg-muted",
         className,
       )}
-      title="Time since this company was founded"
+      title="Time played since this company was founded. Pauses and time away are not counted."
     >
       <span className="text-[10px] uppercase tracking-wide opacity-70">
-        Incorporated
+        Played
       </span>
       <span className="responsive-text-xs tabular-nums">
-        {formatDuration(now - incorporatedAt)} ago
+        {formatDuration(playedMs())}
       </span>
     </div>
   );

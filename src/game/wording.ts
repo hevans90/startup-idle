@@ -68,7 +68,7 @@ export const NEVER: readonly { word: RegExp; say: string }[] = [
   { word: /\bequity payout\b/i, say: "Equity" },
   { word: /\b10x (developer|engineer)s?\b/i, say: "10x devs" },
   { word: /\bautomation\b/i, say: "auto-buy" },
-  { word: /\bcost growth\b/i, say: "cost exponent" },
+  { word: /\bcost (growth|exponent|multiplier)\b/i, say: "price rise a hire, or hires" },
   { word: /\bcheaper\b/i, say: "a minus on the price: Hires −10%" },
   { word: /\$(?!\d)/, say: "money" },
 ];
@@ -135,12 +135,17 @@ export function describe(effects: Partial<Record<Stat, number>>, scope?: string,
 export const part = (stat: Stat, value: number): string => `${STATS[stat].name} ${change(stat, value)}`;
 
 /**
- * A CHANGE TO THE COST EXPONENT, the next price over the last: its points —
- * `costExponent(-0.02)` is "Cost exponent −0.02", `costExponent(-0.025, "Mandate")`
- * "Mandate cost exponent −0.025".
+ * A CHANGE TO THE COST EXPONENT, how much more each costs than the last: its
+ * points — `costExponent(-0.02)` is "Price rise a hire −2 points",
+ * `costExponent(-0.025, "mandate")` "Price rise a mandate −2.5 points".
  */
-export const costExponent = (delta: number, what?: string): string =>
-  `${what ? `${what} cost` : "Cost"} exponent ${delta < 0 ? "−" : "+"}${Number(Math.abs(delta).toFixed(3))}`;
+export const costExponent = (delta: number, what = "hire"): string => {
+  const points = Number(Math.abs(delta * 100).toFixed(1));
+  return `Price rise a ${what} ${delta < 0 ? "−" : "+"}${points} ${points === 1 ? "point" : "points"}`;
+};
+
+/** The exponent itself, as what each costs over the last: "+10%", "×10". */
+export const priceRise = (exponent: number): string => change("hires", exponent);
 
 /** The longest an effect line runs, characters: more goes in its popover's detail. */
 export const EFFECT_MAX = 60;

@@ -18,6 +18,7 @@ import { HEIGHT_UNIT, HH, HW } from "../iso";
 import { placementOf, structureDef } from "../structures/def";
 import { medianHeight } from "../structures/place";
 import { rendererFor, type RenderCtx, type StructureHandle, type StructureRenderer } from "../structures/render";
+import { isSnow } from "./snow-cover";
 
 /**
  * One hologram: what, where, and whether it could go there. `key` keeps it
@@ -55,11 +56,21 @@ export type Holograms = {
   clear: () => void;
 };
 
-/** What a renderer drew, to restyle: sprites, columns of graphics, a sky. */
+/** What a renderer drew, to restyle: sprites, columns of graphics, a landmark's baked sprites, a sky. @see drawnParts */
 export const partsOf = (h: StructureHandle): Container[] => {
-  const x = h as { sprites?: Container[]; columns?: Container[]; g?: Container; sky?: Container };
-  return [...(x.sprites ?? []), ...(x.columns ?? []), ...(x.g ? [x.g] : []), ...(x.sky ? [x.sky] : [])];
+  const x = h as { sprites?: Container[]; columns?: Container[]; g?: Container; sky?: Container; baked?: Container[] };
+  return [...(x.sprites ?? []), ...(x.columns ?? []), ...(x.g ? [x.g] : []), ...(x.baked ?? []), ...(x.sky ? [x.sky] : [])];
 };
+
+/**
+ * THE SAME TO BE SEEN THROUGH, or stood solid again: its parts but for the snow on them, which is put away while it
+ * is glass — its alpha is the weather's, and snow left on would lie on nothing. @see snow-cover
+ */
+export const glassOf = (h: StructureHandle, glass = true): Container[] => partsOf(h).filter((p) => {
+  if (!isSnow(p)) return true;
+  p.visible = !glass;
+  return false;
+});
 
 /** A footprint's diamond on the ground, in the scan layer's space; null without a grid to stand on. */
 let groundOf: ((x: number, y: number) => number) | null = null;
@@ -132,7 +143,7 @@ export function createHolograms(): Holograms {
         if (m.spec.planned) {
           if (m.styled) continue;
           // Glass, not light: tinted over what is under it, so it stays cyan on grass.
-          for (const p of partsOf(m.handle)) {
+          for (const p of glassOf(m.handle)) {
             (p as Container & { tint: number }).tint = colour;
             p.blendMode = "normal";
             p.alpha = PLANNED_ALPHA;
@@ -144,7 +155,7 @@ export function createHolograms(): Holograms {
         // ground — no glow, no flicker, no warp-in.
         if (m.spec.steady) {
           if (!m.styled) {
-            for (const p of partsOf(m.handle)) {
+            for (const p of glassOf(m.handle)) {
               (p as Container & { tint: number }).tint = colour;
               p.blendMode = "normal";
               p.alpha = STEADY_ALPHA;
@@ -160,7 +171,7 @@ export function createHolograms(): Holograms {
         const stutter = Math.sin(t * 23 + seed * 7) > 0.93 ? 0.45 : 1;
         const alpha = (0.62 + 0.12 * Math.sin(t * 3 + seed)) * stutter;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const p of partsOf(m.handle)) {
+        for (const p of glassOf(m.handle)) {
           (p as Container & { tint: number }).tint = colour;
           // LIGHT, not paint: added to what is behind it, so it glows over grass and roofs alike.
           p.blendMode = "add";

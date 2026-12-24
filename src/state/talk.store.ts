@@ -1,9 +1,11 @@
 /**
  * THE NEGOTIATION UNDER WAY: begun from the Ascension card, played an
- * argument at a time, left and come back to while the AI waits. Not saved: a
- * reload begins it again. @see game/negotiation, NegotiationScreen
+ * argument at a time, left and come back to while the AI waits. Saved as far as
+ * it has got: an answer given is given, whatever is reloaded; it is opened
+ * again from the card. @see game/negotiation, NegotiationScreen
  */
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 import { play, startTalk, type TalkState } from "../game/negotiation";
 import type { Disposition } from "../game/quests/types";
@@ -26,7 +28,7 @@ type TalkStore = {
   clear: () => void;
 };
 
-export const useTalkStore = create<TalkStore>()((set, get) => ({
+export const useTalkStore = create<TalkStore>()(persist((set, get) => ({
   state: null,
   from: null,
   trait: null,
@@ -46,4 +48,8 @@ export const useTalkStore = create<TalkStore>()((set, get) => ({
   },
   close: () => set({ open: false }),
   clear: () => set({ state: null, from: null, trait: null, open: false }),
+}), {
+  name: "ascension-talk",
+  storage: createJSONStorage(() => localStorage),
+  partialize: (s) => ({ state: s.state, from: s.from, trait: s.trait }),
 }));

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 
 import { LANDMARKS, PROJECTS, projectDef, tierBelow, tiersIn } from "../../game/projects";
 import { housingCapacity } from "../../game/housing";
@@ -14,6 +14,9 @@ import { createNetwork } from "../roads/network";
 import { builtProjects, siteOf, startUpgradeCommand, upgradeFrom } from "./works";
 import { useWorldStore } from "../../state/world.store";
 import { WORKPLACES } from "../agents/commute";
+
+// (Not left playing for the files after it.)
+afterAll(() => useWorldStore.setState({ playing: false }));
 
 /** A road along row 5, and a building north of it. */
 function street(def: string, w?: number, h?: number) {

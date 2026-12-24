@@ -52,7 +52,7 @@ import { CATCHES } from "../../world/vegetation/wildfire";
 import { floodOdds } from "../../world/weather";
 import { kindLink } from "./people";
 import type { Block, Page } from "../model";
-import { and, money, pct, round, safe, secs, time, times } from "../fmt";
+import { and, money, pct, round, safe, secs, slabs, time, times } from "../fmt";
 
 // ─── A town to ask the defs with ───────────────────────────────────────────
 
@@ -142,7 +142,7 @@ const EXTRA: Record<EventKind, Extra> = {
       "**Brace for it**: everything the water reaches is [[damage|flood damaged]] until the repair crew comes.",
     ],
     more: () => [
-      { p: `The flood is real water: it rises over **${secs(FLOOD_UP)}**, holds **${secs(FLOOD_HOLD)}** and falls over **${secs(FLOOD_DOWN)}**, reaching ${FLOOD_OVER} half steps above the lowest bank near the river's head. A building floods once water stands ${FLOODED} half step above normal; the repair crew waits until it falls.` },
+      { p: `The flood is real water: it rises over **${secs(FLOOD_UP)}**, holds **${secs(FLOOD_HOLD)}** and falls over **${secs(FLOOD_DOWN)}**, reaching ${slabs(FLOOD_OVER)} slab above the lowest bank near the river's head. A building floods once water stands ${slabs(FLOODED)} of a slab above normal; the repair crew waits until it falls.` },
     ],
   },
   convoy: {
@@ -195,7 +195,7 @@ const EXTRA: Record<EventKind, Extra> = {
     notes: { accept: "Equity with their premium against without (half the premium with a right of first refusal) · sells the company" },
     outcome: [
       `The offer stands for **${time(OFFER_MS)}**. **Look at the offer** to [[selling|sell]] with their premium on your [[equity|Equity]].`,
-      "**Hold out** (default): they walk away; another may come.",
+      "**Hold out** (default): they walk away; another may come. Unanswered, the offer can still be taken until its time is up.",
     ],
   },
   heatwave: {
@@ -219,7 +219,7 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { dig: "there's no level ground near what drinks" },
     outcome: [
       `For **${time(DROUGHT_MS)}** no river water comes onto the map.`,
-      `**Dig a reservoir**: a permanent 3×3 basin beside what drinks, filled at once, to pipe from (${secs(DIG_SECONDS)} of income).`,
+      `**Dig a reservoir**: a permanent 3×3 basin beside what drinks, filled once, to pipe from (${secs(DIG_SECONDS)} of income). The main and its pump are yours to lay; no tank is kept full.`,
       `**Ration the homes** (default): tanks stay full; everyone gets **${lean(-RATION_MORALE)}** morale for a day afterwards.`,
       `**Truck water in**: tanks stay full (${secs(TRUCK_SECONDS)} of income per minute of drought).`,
       `A [[event-wildfire|wildfire]] follows ${pct(WILDFIRE_AFTER)} of the time if something is dry enough to catch.`,
@@ -273,8 +273,8 @@ const EXTRA: Record<EventKind, Extra> = {
       counter: `the rival's people replace them · valuation ${times(COUNTER_VALUE)} until the next diligence`,
     },
     outcome: [
-      "**Match the offer** (default): they stay. **Let them go**: they leave, freeing their beds.",
-      `**Counter-poach** (default if you can't pay to match): the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
+      "**Match the offer** (default): they stay. **Let them go** (default if you can't pay to match): they leave, freeing their beds.",
+      `**Counter-poach** (never taken for you): the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
     ],
   },
   viral: {
@@ -295,11 +295,16 @@ const EXTRA: Record<EventKind, Extra> = {
     needs: `At least **${STRIKE_HOMES}** homes of one kind on a street at mood ${STRIKE_MOOD} or worse.`,
     weight: "1.",
     warning: "The unhappy homes on this street have stopped paying.",
-    prices: { cafe: "a café's usual price" },
+    notes: {
+      cafe: "the shop they go without, on their street at once",
+      freeze: `the street's work ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)} · everyone of their kind ${lean(FREEZE_MORALE)} morale for ${day}`,
+      ignore: `the street's work ${times(IGNORE_WORK)} for ${secs(TENANTS_SECONDS)} · everyone of their kind ${lean(-IGNORE_MORALE)} morale for ${day}`,
+    },
+    unavailable: { cafe: "no home on the street has a ground floor free" },
     outcome: [
-      "**Build them a café**: one opens in a ground floor on their street at once and they're back; with none free, they work to rule as if ignored.",
-      `**Freeze the rent** (default): their work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but they're pleased: **${lean(FREEZE_MORALE)}** morale for a day.`,
-      `**Ignore it**: they work to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)} and get **${lean(-IGNORE_MORALE)}** morale for a day.`,
+      "**Open them a shop**: of what their kind [[services|needs]], the one most of them have none of near, in a ground floor on their street, and they're back. With no ground floor left by then, the money comes back and they work to rule.",
+      `**Freeze the rent** (default): the street's work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but all of their kind, all over town, are pleased: **${lean(FREEZE_MORALE)}** morale for ${day}.`,
+      `**Ignore it**: the street works to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)}, and all of their kind get **${lean(-IGNORE_MORALE)}** morale for ${day}.`,
     ],
   },
   agents: {
@@ -373,10 +378,11 @@ const EXTRA: Record<EventKind, Extra> = {
     aliases: ["earthquake", "quake", "tremors", "brace"], see: ["damage", "project-hq", "racks"],
     needs: "The [[project-hq|HQ]] (or what replaced it).",
     weight: `${round(QUAKE_WEIGHT)}: rare.`,
-    unavailable: { strap: "no agents are running" },
+    unavailable: { strap: "no agents are running, or no rack or AI building is among those in danger" },
     outcome: [
-      "**Brace the buildings**: nothing damaged.",
-      `**Strap down the racks** (default): the AI's buildings are spared; the ${QUAKE_DAMAGED} nearest others are damaged instead.`,
+      "The buildings it would damage are named on the card, and ringed on the map, while it is warned of.",
+      "**Brace the buildings** (default if the racks can't be strapped down, and you can pay): nothing damaged.",
+      `**Strap down the racks** (default): the racks and the AI's buildings are spared; the ${QUAKE_DAMAGED} nearest others are damaged instead.`,
       `**Carry on**: the ${QUAKE_DAMAGED} buildings nearest the HQ (not the HQ itself) are [[damage|quake damaged]].`,
     ],
   },
@@ -623,7 +629,7 @@ export const EVENT_PAGES: Page[] = [
           ["Your walls", `**${walls}**`],
         ] },
         { h: "The flood line" },
-        { p: `Where a flood would reach, judged from the ground alone: water spreads from the river losing ${round(REACH_DECAY)} half steps a tile, rising up to ${REACH_SLACK} half steps above the flood along valleys, never more than ${REACH_MOST} tiles out.` },
+        { p: `Where a flood would reach, judged from the ground alone: water spreads from the river losing ${slabs(REACH_DECAY)} slabs a tile, rising up to ${slabs(REACH_SLACK)} slab above the flood along valleys, never more than ${REACH_MOST} tiles out.` },
         { list: [
           `A home inside it with no wall between it and the river is **at risk**: **${lean(MOOD.floodRisk)}** [[home-mood|mood]], all the time.`,
           `A home under water in a flood: **${lean(MOOD.flooded)}** while it lasts.`,

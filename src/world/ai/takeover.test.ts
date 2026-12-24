@@ -199,6 +199,17 @@ describe("a refusal", () => {
     expect(r.jobs.map((j) => j.action.kind)).toEqual(["deferred"]);
   });
 
+  test("a tool in hand, only on what is marked: not beside a job, nor under its drone", () => {
+    const g = town([["cafe", 20, 11]]);
+    const r = createAiRunner();
+    const lot: AiAction = { kind: "place", def: "kit:intern.t0", at: { x: 6, y: 13 }, why: "" };
+    r.jobs.push({ action: lot, from: { x: 13, y: 10 }, to: lot.at, t: 0, fly: 7 });
+    r.pending.push({ action: { kind: "convert", at: { x: 20, y: 11 }, into: "gpu-farm", why: "" }, def: "cafe", until: WARN_MS });
+    expect(vetoAt(r, g, 13, 10, true, true)).toBeNull(); expect(vetoAt(r, g, 5, 13, true, true)).toBeNull();
+    expect(vetoAt(r, g, 5, 13, true)).toBe(lot);
+    expect(vetoAt(r, g, 6, 13, true, true)).toBe(lot); expect(vetoAt(r, g, 21, 11, true, true)?.kind).toBe("convert");
+  });
+
   test("leans the AI resentful, and a little patient", () => {
     const calm = traitScores(emptyLog()), refused = traitScores({ ...emptyLog(), vetoes: 4 });
     expect(refused.resentful - calm.resentful).toBeGreaterThan(refused.patient - calm.patient);

@@ -39,7 +39,7 @@ type TipNow = TipSay & { el: HTMLElement };
 let tipNow: TipNow | null = null, warmUntil = 0, timer: ReturnType<typeof setTimeout> | undefined;
 const tipSubs = new Set<() => void>();
 const setTip = (t: TipNow | null) => { tipNow = t; for (const f of tipSubs) f(); };
-const TIP_DELAY = 350, TIP_WARM = 400;
+const TIP_DELAY = 350, TIP_WARM = 400, TIP_HOLD = 450;
 function showTip(t: TipNow) {
   clearTimeout(timer);
   if (performance.now() < warmUntil || tipNow) setTip(t);
@@ -62,18 +62,31 @@ export function Tip(say: TipSay) {
   useEffect(() => {
     const el = ref.current?.parentElement;
     if (!el) return;
-    let pressed = false;
-    const enter = () => { if (!pressed) showTip({ ...said.current, el }); };
-    const leave = () => { pressed = false; hideTip(el); };
+    let pressed = false, hold: ReturnType<typeof setTimeout> | undefined, asked = false;
+    const enter = (e: PointerEvent) => { if (!pressed && e.pointerType !== "touch") showTip({ ...said.current, el }); };
+    const leave = () => { pressed = false; clearTimeout(hold); hideTip(el); };
     // A press puts it away till the pointer leaves: what was clicked may open a tray where it stood.
-    const press = () => { pressed = true; clearTimeout(timer); if (tipNow?.el === el) setTip(null); };
+    // A FINGER HELD ON IT, having no hover, asks what it is: said while it is held, and let go it presses nothing.
+    const press = (e: PointerEvent) => {
+      pressed = true; asked = false;
+      clearTimeout(timer);
+      if (tipNow?.el === el) setTip(null);
+      if (e.pointerType === "touch") hold = setTimeout(() => { asked = true; setTip({ ...said.current, el }); }, TIP_HOLD);
+    };
+    const click = (e: Event) => { if (asked) { asked = false; e.preventDefault(); e.stopPropagation(); } };
+    const menu = (e: Event) => { if (asked) e.preventDefault(); };
     const focus = () => { if (el.matches(":focus-visible")) showTip({ ...said.current, el }); };
     el.addEventListener("pointerenter", enter);
     el.addEventListener("pointerleave", leave);
     el.addEventListener("pointerdown", press);
     el.addEventListener("focus", focus);
     el.addEventListener("blur", leave);
+    el.addEventListener("click", click, true);
+    el.addEventListener("contextmenu", menu);
     return () => {
+      clearTimeout(hold);
+      el.removeEventListener("click", click, true);
+      el.removeEventListener("contextmenu", menu);
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", leave);
       el.removeEventListener("pointerdown", press);
@@ -145,7 +158,8 @@ export function DockTool({ on, onClick, name, label, hint, k, tone, children, de
       className={twMerge("group/tip relative z-[1] flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 px-2 text-[10px] whitespace-nowrap transition-colors duration-200", FACE, DOCK_FOCUS,
         dead ? "text-fg-faint opacity-40" : "cursor-pointer", !dead && !on && HOVER, !dead && (on ? "text-fg" : "text-fg-muted hover:text-fg"), className)}>
       <span className={twMerge("grid place-items-center transition-[color,transform] duration-200 group-active/tip:scale-90", on ? "text-tone" : "group-hover/tip:text-tone")}>{children}</span>
-      {(on || always) && <span className="max-w-28 truncate pr-0.5 max-md:hidden">{said}</span>}
+      {/* (On a phone, the one in hand's only: there is no hover there to name it.) */}
+      {(on || always) && <span className={twMerge("max-w-28 truncate pr-0.5", !on && "max-md:hidden")}>{said}</span>}
       {meter}
       <Tip name={name} hint={hint} k={k} />
     </button>

@@ -7,7 +7,8 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { loadBegan, loadLift, loadProgress, loadShown, loadStage, onLoadProgress } from "./load-progress";
+import { LAST_STAGE, MAP_STAGE, loadBegan, loadLift, loadProgress, loadShown, loadStage, onLoadProgress } from "./load-progress";
+import { useCalendarStore } from "../state/calendar.store";
 import { heldGpu } from "./render/device";
 
 /** How long everything must have been done before the screen lifts, ms: the sheets are asked for in the first frames. */
@@ -24,10 +25,11 @@ export function MapLoading() {
   const [begun, setBegun] = useState(false);
   useEffect(() => { loadBegan(); setBegun(true); return () => { loadShown(); loadLift(false); }; }, []);
   // (Gone: the map is up, for whoever waited to point at it. @see loadLifted)
-  useEffect(() => { if (phase === "gone") loadLift(true); }, [phase]);
+  // (And a new company's year starts now, not while it was founded or under this screen. @see useCalendarStore.begin)
+  useEffect(() => { if (phase === "gone") { loadLift(true); useCalendarStore.getState().begin(); } }, [phase]);
   // (Lifting: from here a pipeline is built as it is asked for, not waited on behind a screen that has gone.)
   useEffect(() => { if (phase !== "up") loadShown(); }, [phase]);
-  const stage = begun ? loadStage(p) : "Building the map";
+  const stage = begun ? loadStage(p) : MAP_STAGE;
 
   // ALL OF IT DONE, and still done a moment later: then the GPU is asked to finish what it has, and the screen lifts.
   useEffect(() => {
@@ -67,7 +69,7 @@ export function MapLoading() {
       style={{ transitionDuration: `${FADE_MS}ms` }}
     >
       <div className="boot-bar"><i /></div>
-      <div className="font-display text-[10px] uppercase tracking-[0.2em] text-fg-muted dark:text-fg-muted">{stage ?? "Compiling shaders"}</div>
+      <div className="font-display text-[10px] uppercase tracking-[0.2em] text-fg-muted dark:text-fg-muted">{stage ?? LAST_STAGE}</div>
     </div>
   );
 }

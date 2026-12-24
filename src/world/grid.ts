@@ -89,6 +89,10 @@ export type Build = {
   delivered: number;
   deliveries: number;
   cost: number;
+  /** What its loads have really cost so far, those on their way with them: what Undo gives back. Not kept over a reload, no more than Undo is. */
+  paid?: number;
+  /** A LANDMARK'S NEXT TIER: the building it rises from, as it stood, to go back to if the site is called off. @see stepDownCommand */
+  from?: Pick<Structure, "def" | "x" | "y" | "w" | "h" | "facing">;
   /** How much of the company works on it: paused, low, normal, high. @see PRIORITY_SHARE */
   priority: 0 | 1 | 2 | 3;
   /** When it was last worked on, ms since the epoch — for the time away. */

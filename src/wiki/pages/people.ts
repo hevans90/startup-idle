@@ -7,6 +7,7 @@
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "../../state/generators.store";
 import { UPGRADES, useUpgradeStore, type GeneratorEffect, type Upgrade } from "../../state/upgrades.store";
 import { getGeneratorCost } from "../../utils/generator-utils";
+import { costExponent, priceRise } from "../../game/wording";
 import { PROJECTS } from "../../game/projects";
 import { hasLots, STARTER_REMOTE_BEDS } from "../../game/housing";
 import {
@@ -28,7 +29,7 @@ export function effectText(genId: GeneratorId, c: GeneratorEffect): string {
   const who = kindLink(genId, true);
   if (c.type === "multiplier") return `${who} earn **${times(c.value)}**`;
   if (c.type === "costMultiplier") return `${who} cost **${times(c.value)}** to hire`;
-  return `${kindLink(genId, true)}' prices grow ${c.delta < 0 ? "slower" : "faster"} (**${c.delta > 0 ? "+" : "−"}${round(Math.abs(c.delta))}**)`;
+  return `${who}: **${costExponent(c.delta).toLowerCase()}**`;
 }
 
 const needsText = (u: Upgrade) => u.unlockConditions.map((c) => `${c.requiredAmount} ${kindLink(c.requiredId, c.requiredAmount !== 1)}`);
@@ -53,7 +54,7 @@ function kindPage(id: GeneratorId, kind: string, intro: string, extra: () => Blo
           ["Earns", `**${money(g.baseProduction)}**/s each`],
           ["Innovation", `**${round(g.innovationProduction)}**/s each`],
           ["First hire", `**${money(g.cost)}**`],
-          ["Price growth", `**${times(g.costExponent)}** a hire`],
+          ["Price rise a hire", `**${priceRise(g.costExponent)}**`],
           ["Unlocked by", g.unlockConditions?.length ? and(g.unlockConditions.map((c) => `${c.requiredAmount} ${kindLink(c.requiredId, true)}`)) + (opener ? ` and the [[project-${opener.id}|${opener.name}]]` : "") : opener ? `the [[project-${opener.id}|${opener.name}]]` : "from the start"],
           ["Housing", hasLots(id) ? `their own [[housing|lots]] in [[tool-placeStructure|Build]]; each needs a bed${STARTER_REMOTE_BEDS[id] ? `, and a new company starts with **${STARTER_REMOTE_BEDS[id]}** off the map` : ""}` : "the [[project-campus|Campus]]"],
         ] },
@@ -95,16 +96,16 @@ export const PEOPLE_PAGES: Page[] = [
   ]),
   {
     id: "hiring", title: "Hiring", section: "people",
-    summary: "Hire one, ten, or as many as you can afford and house.",
+    summary: "Hire one, or as many as you can afford and house.",
     aliases: ["buy", "max", "purchase", "buy mode"], hints: ["buy-mode", "employees", "tab-employees"],
     see: ["kind-intern", "housing", "morale", "upgrades"],
     body: () => [
-      { p: "Hire **1**, **10** or **Max** from the Employees tab. Each hire costs more than the last." },
-      { table: { head: ["Kind", "First", "Growth", "Earns /s", "Innovation /s"], rows: GENERATOR_TYPES.map((g) => [kindLink(g.id as GeneratorId, true), money(g.cost), times(g.costExponent), money(g.baseProduction), round(g.innovationProduction)]) } },
+      { p: "Hire **×1** or **Max** from the Employees tab. Each hire costs more than the last. Hover or tap a kind's row for what each earns in money and innovation, part by part, and what the next hire's price is made of." },
+      { table: { head: ["Kind", "First", "Price rise", "Earns /s", "Innovation /s"], rows: GENERATOR_TYPES.map((g) => [kindLink(g.id as GeneratorId, true), money(g.cost), priceRise(g.costExponent), money(g.baseProduction), round(g.innovationProduction)]) } },
       { list: [
         "**Beds**: nobody is hired without one. Zone [[housing|lots]] for interns and vibe coders; 10x devs live on the [[project-campus|Campus]].",
         `**Work**: too few [[desks]] or a long [[commute]] costs output. Pay comes every ${secs(GENERATOR_TYPES[0].interval / 1000)}, times every [[multipliers|multiplier]].`,
-        "**Prices**: changed by [[upgrades]], [[culture]] cards, the [[skill-tree]], HR fused into the founder, the term sheet's option pool, the [[vape-shop]] and the kind's [[leaders|leader]]. Price growth is bent by upgrades, cards, [[founders]] and 10x devs' [[morale]], and counts once for every one already hired: a small change moves the next price a long way. Upgrades and cards show it before you take them.",
+        "**Prices**: changed by [[upgrades]], [[culture]] cards, the [[skill-tree]], HR fused into the founder, the term sheet's option pool, the [[vape-shop]] and the kind's [[leaders|leader]]. The price rise a hire is bent by upgrades, cards, [[founders]] and 10x devs' [[morale]], and counts once for every one already hired: a small change moves the next price a long way. Upgrades and cards show it before you take them.",
       ] },
     ],
   },

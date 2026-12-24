@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { CAFE_BOOST, CAFE_REACH, deskPerks } from "../agents/desk-perks";
 import { createGrid, type Grid, type Structure } from "../grid";
-import { CAFE_HOLDS, OAT_BOOST, OAT_REACH, SILO_CAP, UNIT_SECONDS, cafeStock, dairy, dairyOf, delivered, harvestMilk, newDairy, pickCafe, useStock } from "./oat-milk";
+import { CAFE_HOLDS, OAT_BOOST, OAT_REACH, SILO_CAP, UNIT_SECONDS, cafeStock, dairy, dairyOf, dairyOn, dairySaved, delivered, harvestMilk, newDairy, pickCafe, stashDairy, useStock } from "./oat-milk";
 
 /** OAT MILK: a unit a field into the silo, a van a unit, a café's stock used a season at a time. @see oat-milk */
 const noLead = { of: new Map(), leads: new Map() };
@@ -51,6 +51,25 @@ describe("deliveries", () => {
     delivered(D, 5, 2);
     expect(dairyOf(D, g, 1).stocked).toBe(0);
     expect(dairyOf(D, g, 2)).toMatchObject({ stocked: 1, low: 0 });
+  });
+});
+
+describe("the dairy, saved with the map", () => {
+  test("a reload keeps the silos and the cafés' stock, whose it is, and a van's unit back in its silo", () => {
+    const g = createGrid(8, 8), saved = createGrid(8, 8);
+    for (const m of [g, saved]) { add(m, { id: 1, def: "farm", x: 1, y: 4, w: 2, h: 2 }); add(m, { id: 5, def: "cafe", x: 5, y: 1, w: 1, h: 1 }); }
+    dairyOn(g);
+    harvestMilk(dairy, 1, 12);
+    delivered(dairy, 5, 1);
+    dairy.vans.set(99, { farm: 1, cafe: 5 });
+    const kept = JSON.parse(JSON.stringify(dairySaved(g)));
+    // (And a building of its number that is not there any more keeps none.)
+    kept.silo.push([42, 5]);
+    stashDairy(saved, kept);
+    dairyOn(saved);
+    expect([...dairy.silo]).toEqual([[1, 13]]);
+    expect(cafeStock(dairy, 5)).toBe(1);
+    expect(dairyOf(dairy, saved, 1)).toMatchObject({ silo: 13, stocked: 1, vans: 0 });
   });
 });
 

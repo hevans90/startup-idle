@@ -7,7 +7,7 @@
  */
 import { card, type HackathonGain } from "../../../game/culture";
 import { addMorale } from "../../../game/morale";
-import { CREW_SHARE, cap, minutes, type EventDef } from "../events";
+import { CREW_SHARE, FELT, cap, minutes, type EventDef } from "../events";
 
 /** What a hackathon gives the vibe coders with the culture deck not open yet, and what turning one down costs. */
 export const HACKATHON_MORALE = 6;
@@ -23,7 +23,7 @@ export const HACKATHON_CODERS = 10;
 function cameBack(gain: HackathonGain): string {
   if (gain?.kind === "offer") return "They are back with ideas: a culture card offer is waiting on the deck.";
   if (gain?.kind === "rank") return `They are back with ideas: ${card(gain.card).name} is a rank up.`;
-  return `They are back, and happier for it: +${HACKATHON_MORALE} vibe coder morale for a day.`;
+  return `They are back, and happier for it: +${HACKATHON_MORALE} vibe coder morale ${FELT}.`;
 }
 
 export const HACKATHON: EventDef = {
@@ -38,7 +38,7 @@ export const HACKATHON: EventDef = {
       id: "host", label: "Host it", crew: { who: "vibe_coder", share: CREW_SHARE.hackathon, during: "active" },
       note: () => `the studio's slop tank fills by half · then a culture card offer, 1 of 3 hustle or chaos cards`,
     },
-    { id: "decline", label: "Not now", note: () => `−${HACKATHON_SNUB} vibe coder morale for a day` },
+    { id: "decline", label: "Not now", note: () => `−${HACKATHON_SNUB} vibe coder morale ${FELT}` },
   ],
   // (Turned down, they notice: not what nobody answering should come to.)
   default: "host",
@@ -46,7 +46,7 @@ export const HACKATHON: EventDef = {
   goesAhead: (e) => e.chosen === "host",
   outcome: (e, v) => {
     if (e.chosen !== "host") {
-      return { text: `No hackathon this time, and they noticed: −${HACKATHON_SNUB} vibe coder morale for a day.`, then: () => addMorale("vibe_coder", -HACKATHON_SNUB) };
+      return { text: `No hackathon this time, and they noticed: −${HACKATHON_SNUB} vibe coder morale ${FELT}.`, then: () => addMorale("vibe_coder", -HACKATHON_SNUB) };
     }
     // THE MESS they leave in the studio, and the ideas they bring back. @see slopSpike
     v.studio?.spike(HACKATHON_SLOP);

@@ -1,4 +1,4 @@
-import { isPhone } from "./hooks/use-phone";
+import { usePhone } from "./hooks/use-phone";
 import { useAiSingularityStore } from "./state/ai-singularity.store";
 import { Num, Segmented } from "./ui/console";
 import { FloatingTree } from "@floating-ui/react";
@@ -6,6 +6,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { evaluateAchievements } from "./game/achievements.engine";
 import {
   computeOfflineProgress,
+  creditOpenGap,
+  togetherAway,
   WELCOME_BACK_MS,
   type OfflineSummary,
 } from "./game/offline-progress";
@@ -13,6 +15,7 @@ import { useCompareVersion } from "./hooks/use-compare-version";
 import { AscensionCard } from "./molecules/ascension-card";
 import { NegotiationScreen } from "./molecules/negotiation-screen";
 import { DevDrawer } from "./molecules/dev-panel";
+import { FounderBadge } from "./molecules/founder-badge";
 import { FounderSelect } from "./molecules/founder-select";
 import { FpsCounter } from "./molecules/fps-counter";
 import { GameStageTicker } from "./molecules/game-stage-ticker";
@@ -40,26 +43,25 @@ import { isPaused } from "./state/pause.store";
 import { TutorialTip } from "./ui/tutorial/tutorial-tip";
 import { WikiButton } from "./ui/wiki/wiki-button";
 import { WikiRoot } from "./ui/wiki/wiki-root";
-import { installPauseClocks } from "./game/pause-clocks";
+import { installPauseClocks, settleMapAway, wakeMapClocks } from "./game/pause-clocks";
+import { installPresence, noteTick, sleptReading } from "./state/presence";
+import { keepTown } from "./world/events/keep";
 
 /** What waits for an answer, under the phone's company tab. In a chunk of its own, as the map's cards are. @see CommsAsks */
 const CommsAsks = lazy(() => import("./ui/comms/comms-asks"));
 
 // What a pause must hold that runs by the wall clock. @see installPauseClocks
 installPauseClocks();
+// And whether anybody is at it. @see unattended
+installPresence();
 
 
 
 const useDynamicTitle = (interval = 1000) => {
   useEffect(() => {
     const id = setInterval(() => {
-      document.title = `Startup Idle ${formatCurrency(
-        useMoneyStore.getState().money,
-        {
-          exponentBreakpoint: 1e3,
-          decimals: 0,
-        },
-      )}`;
+      // (As the counter has it, to the dollar: "$2,505", "$1.25e+9".)
+      document.title = `Startup Idle ${formatCurrency(useMoneyStore.getState().money.floor())}`;
     }, interval);
 
     return () => clearInterval(id);
@@ -77,24 +79,26 @@ function PhoneMoney() {
   const getMoneyPerSecond = useGeneratorStore((s) => s.getMoneyPerSecond);
   const mps = getMoneyPerSecond();
   return (
-    <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
+    <button type="button" data-hint="counter-money" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
       <Num role="money" className="block truncate font-display text-base leading-tight">{formatCurrency(money)}</Num>
       <span className="block truncate text-[11px] text-fg-muted">{formatCurrency(mps)}/s</span>
     </button>
   );
 }
 
-/** INNOVATION AND THE AI, on a line of their own under the phone's money: none until there is one of them. */
+/** INNOVATION AND THE AI, on a line of their own under the phone's money, once there is any; and the sponsor's goal, from the founding. */
 function PhoneMeters() {
   const innovation = useInnovationStore((s) => s.innovation);
   const aiValue = useAiSingularityStore((s) => s.value);
-  if (innovation.lt(1) && aiValue <= 0) return null;
+  const some = innovation.gte(0.01);
   return (
     <div className="flex items-center gap-4 px-2 pt-0.5 leading-tight">
-      {innovation.gte(1) && (
-        <Num role="innovation" className="min-w-0 truncate font-display text-sm">I {formatCurrency(innovation, { showDollarSign: false })}</Num>
+      {some && (
+        <span data-hint="counter-innovation" className="flex min-w-0"><Num role="innovation" className="min-w-0 truncate font-display text-sm">I {formatCurrency(innovation, { showDollarSign: false })}</Num></span>
       )}
       {aiValue > 0 && <Num role="ai" className="shrink-0 font-display text-sm">AI {aiValue.toFixed(0)}%</Num>}
+      {/* THE FOUNDER, by icon, and how far the goal is: their perks, the term sheet and its clock, on a tap. */}
+      <FounderBadge className="ml-auto min-w-0 px-2 py-0" />
     </div>
   );
 }
@@ -109,7 +113,7 @@ function App() {
     null,
   );
 
-  const isMobile = isPhone();
+  const isMobile = usePhone();
   const [phoneTab, setPhoneTab] = useState<"map" | "company">("map");
   // SENT FROM THE MAP to show the company's side — a project's gate, say, whose
   // upgrade is bought on the Employees tab — and from there to the map, for
@@ -157,7 +161,8 @@ function App() {
   useEffect(() => {
     // Not before the time away is credited: a touch would erase it.
     if (!offlineDone) return;
-    const touch = () => useSessionStore.getState().touch();
+    // (And the town's troubles as they stand, so that a reload is no cure for them. @see keepTown, settleMapAway)
+    const touch = () => { useSessionStore.getState().touch(); wakeMapClocks(); settleMapAway(); keepTown(); };
     const id = setInterval(touch, 5000);
     const onHide = () => {
       if (document.visibilityState === "hidden") touch();
@@ -194,6 +199,9 @@ function App() {
     evaluateAchievements(undefined, { batch: true });
 
     const id = setInterval(() => {
+      // (Asleep over something being read, it was not a pause but time away. @see sleptReading)
+      sleptReading();
+      noteTick();
       // PAUSED: nothing earned, and the clocks kept at now, so the pause is not paid out after. @see usePauseStore
       if (isPaused()) {
         const now = Date.now();
@@ -201,6 +209,11 @@ function App() {
         useInnovationStore.setState({ globalLastTick: now });
         return;
       }
+      // ASLEEP WITH THE PAGE OPEN: played and told as time away with it shut. @see creditOpenGap
+      wakeMapClocks();
+      const slept = creditOpenGap();
+      // (One still unread, from an earlier sleep, is added to. @see togetherAway)
+      if (slept && !onFixture()) setOfflineSummary((unread) => togetherAway(unread, slept));
       useGeneratorStore.getState().tickGenerators();
       useInnovationStore.getState().tickManagers();
       const now = Date.now();
@@ -209,7 +222,7 @@ function App() {
         evaluateAchievements();
       }
     }, 16);
-    return () => clearInterval(id);
+    return () => { clearInterval(id); noteTick(null); };
   }, [founderId, offlineDone]);
 
   return (
@@ -271,8 +284,7 @@ function App() {
                 </div>
               )}
             </div>
-            {/* THE ASCENSION, on a phone too: both whole-screen. @see AscensionCard, NegotiationScreen */}
-            <AscensionCard />
+            {/* THE TALK, on a phone too: the whole screen. @see NegotiationScreen */}
             <NegotiationScreen />
           </div>
         ) : (
@@ -297,7 +309,6 @@ function App() {
                 {/* THE DEV DRAWER, in development: ` to open it, out of comms' way. @see DevPanel */}
                 <DevDrawer />
 
-                <AscensionCard />
                 <NegotiationScreen />
               </div>
             </div>
@@ -306,6 +317,9 @@ function App() {
             <Sidebar className="h-full min-h-0 min-w-0 max-w-1/3 flex-1 overflow-hidden" />
           </div>
         )}
+        {/* THE ASCENSION, the whole screen, on a phone too: beside both layouts and in neither, so that a window
+            narrowed, or a phone turned, in the middle of a fight does not begin it again. @see AscensionCard */}
+        {founderId != null && <AscensionCard />}
       </SellTransitionProvider>
     </FloatingTree>
   );

@@ -5,14 +5,17 @@
  * about first appears, and point at it. @see game/tutorial, TutorialTip
  */
 import { canAcquire } from "../../game/acquisition";
-import { awaitingArrival, housedBy, housingResidents } from "../../game/housing";
+import { awaitingArrival, housedBy, housingCapacity, housingResidents } from "../../game/housing";
 import { PROJECTS, featureGateOpen, projectForStructure } from "../../game/projects";
 import { mapReading, type TipState } from "../../game/tutorial/tips";
+import { useAgentsStore } from "../../state/agents.store";
 import { useAiSingularityStore, stageOf, aiAwake } from "../../state/ai-singularity.store";
 import { seasonsOn, useCalendarStore } from "../../state/calendar.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useGeneratorStore } from "../../state/generators.store";
+import { ManagerKeyValues, nextManagerCost, useInnovationStore } from "../../state/innovation.store";
+import { usePrestigeStore } from "../../state/prestige.store";
 import { useQuestStore } from "../../state/quest.store";
 import { useSessionStore } from "../../state/session.store";
 import { useUpgradeStore } from "../../state/upgrades.store";
@@ -20,11 +23,11 @@ import { getNetwork, useWorldStore } from "../../state/world.store";
 import { liveCommutes, workplaceKind } from "../agents/commute";
 import { liveMoods } from "../agents/mood";
 import { serviceIn } from "../agents/services";
-import { YEAR_SECONDS, seasonOf, yearOf } from "../calendar";
+import { YEAR_SECONDS, seasonOf, yearOf, yearPart } from "../calendar";
 import { isDaytime } from "../daylight";
 import { floodReachOf } from "../events/flood-reach";
 import { MAIN_SEWER, type Grid } from "../grid";
-import { hotAgents } from "../projects/cooling";
+import { allTanks, hotAgents, onMains } from "../projects/cooling";
 import { builtProjects, ruledOut, sitesOf } from "../projects/works";
 import { structureDef } from "../structures/def";
 import { groundMode } from "../render/ground-mode";
@@ -59,6 +62,12 @@ export function frostNear(t: number, running: boolean): boolean {
   for (let s = 0; s <= (running ? FROST_WARNING : 0); s += 30) if (weatherAt(t + s / YEAR_SECONDS).temp < 0) return true;
   return false;
 }
+
+/**
+ * Whether what winter needs is worth buying at `t` (years): from the first autumn on, or a cold snap on its way. In a
+ * company's first spring it is money spent on nothing for most of a year.
+ */
+export const winterForSale = (t: number, running: boolean): boolean => yearOf(t) > 1 || yearPart(t) >= 0.5 || frostNear(t, running);
 
 export function tutorialSnapshot(): TipState {
   const run = useFounderStore.getState().selectedFounderId != null;
@@ -102,6 +111,7 @@ export function tutorialSnapshot(): TipState {
   const year = useCalendarStore.getState().now();
   const weather = weatherAt(year);
   const quest = useQuestStore.getState();
+  const inn = useInnovationStore.getState(), managersOpen = inn.unlocks.managers?.unlocked ?? false;
   const meter = useAiSingularityStore.getState().value;
   return {
     on: onScreen(),
@@ -113,6 +123,11 @@ export function tutorialSnapshot(): TipState {
     }),
     tool: w.tool,
     owned, built, sites, ready, lots, services, offices, worstCommute,
+    // (What innovation buys, asked for once it is there to spend: the first point comes long after the HQ. @see nextManagerCost)
+    canManage: managersOpen && !usePrestigeStore.getState().modifiers.disableManagers && ManagerKeyValues.some((k) => inn.innovation.gte(nextManagerCost(k))),
+    managed: ManagerKeyValues.reduce((n, k) => n + inn.managers[k].assignment.toNumber(), 0),
+    canPilot: managersOpen && useAgentsStore.getState().pilotBlocked() === null,
+    piloted: useAgentsStore.getState().pilot,
     upgrades: useUpgradeStore.getState().availableUpgrades.length,
     residents: residents.intern + residents.vibe_coder + residents["10x_dev"],
     awaiting: Object.values(away).reduce((n, v) => n + (v ?? 0), 0),
@@ -123,6 +138,8 @@ export function tutorialSnapshot(): TipState {
     deskless,
     hot: Math.round(hotAgents()),
     pipes: waterMainTiles(grid),
+    piped: [...allTanks().keys()].some((id) => onMains(id)),
+    vibeBeds: run ? housingCapacity(grid).vibe_coder + (session.remoteBeds?.vibe_coder ?? 0) : 0,
     // (Only on the continuous surface is there weather on the town, and a boiler house to build. @see setWinter)
     frostNear: groundMode() === "smooth" && frostNear(year, seasonsOn(useCalendarStore.getState())),
     heated,

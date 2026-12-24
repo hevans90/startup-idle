@@ -12,20 +12,21 @@ import { usePrestigeStore } from "../state/prestige.store";
 import { useValuationStore } from "../state/valuation.store";
 import { useVapeAchievementsStore } from "../state/vape-achievements.store";
 import { useSessionStore } from "../state/session.store";
-import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionEquity, ascensionWeights, inheritTrait, weightsNow, shutDown, shutdownHeld, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
+import { DARK_MS, MUTATION, SHUTDOWN_AT, ascend, ascensionEquity, ascensionTally, ascensionWeights, inheritTrait, weightsNow, shutDown, shutdownHeld, weightsFor, WEIGHTS_A_RUN, WEIGHTS_SHRINK } from "./ascension";
 import { FUSIONS, fusedInto, fusionNow, fusionOf } from "./fusion";
 import { IMPRINT, imprintOf, marksOf, NO_MARKS } from "./imprints";
 import { refundRetired } from "./modules";
 import { ACQUISITION_THRESHOLD } from "./acquisition";
 import { INHERITANCE, ringRevealed } from "./machine";
 import { trait } from "./traits";
+import { canBegin, useAscensionUiStore } from "../state/ascension-ui.store";
 import { useQuestStore } from "../state/quest.store";
 import { questDistrictTiles, questIncomeMult, questMorale, questTakeoverShift } from "./quests/effects";
 import { LEGACY_INCOME, LEGACY_MORALE, LEGACY_TILES } from "./quests/endings";
 import { creditWallet, walletCap } from "../world/ai/wallet";
 import { setProjectReader } from "./projects";
 import { MONOLITH_WEIGHTS } from "./agents";
-import { farmSpeed } from "../state/training.store";
+import { farmSpeed, useTrainingStore } from "../state/training.store";
 import { FARM_TRAINING, MAX_FARMS } from "./training";
 
 afterEach(() => resetAllGameStores());
@@ -49,6 +50,44 @@ describe("the Ascension", () => {
     expect(mutated.mutated).toBe(true);
     expect(mutated.trait).not.toBe(kept.trait);
     expect(trait(mutated.trait).family).toBe("elemental");
+  });
+
+  test("told to wait, it is begun only with a Data Centre standing; and once answered nothing waits", () => {
+    let built = false;
+    const unwire = setProjectReader(() => ({ built: new Set(built ? ["datacentre"] : []), away: {} }) as never);
+    try {
+      useAiSingularityStore.setState({ value: 100 });
+      expect(canBegin()).toBeNull();
+      useAscensionUiStore.getState().later();
+      expect(canBegin()).toBe("asleep");
+      useAscensionUiStore.getState().begin();
+      expect(useAscensionUiStore.getState().waiting).toBe(true);
+      built = true;
+      expect(canBegin()).toBe("now");
+      useAscensionUiStore.getState().begin();
+      expect(useAscensionUiStore.getState().waiting).toBe(false);
+      useAscensionUiStore.getState().later();
+      shutDown();
+      expect(useAscensionUiStore.getState().waiting).toBe(false);
+    } finally { unwire(); }
+  });
+
+  test("what it says is kept is kept, and what it says is lost goes", () => {
+    useFounderStore.getState().chooseFounder("neet");
+    useAgentsStore.setState({ agents: 12, pilot: true });
+    useTrainingStore.setState({ skills: { money: 2, town: 1 } });
+    usePrestigeStore.setState({ equity: new Decimal(500), allocated: ["x"] });
+    useAiSingularityStore.setState({ value: 100 });
+    const { kept, lost } = ascensionTally();
+    expect(lost).toEqual(["The company, its map and money", "Employees and upgrades", "Innovation and managers", "The culture deck", "AI agents · 12", "The model's skills · 3", "The pilot"]);
+    expect(kept).toContain("Equity and its skill tree");
+    expect(kept).toContain("The Vape shop");
+    ascend(seq(0, 0.99));
+    expect(useAgentsStore.getState().agents).toBe(0); expect(useAgentsStore.getState().pilot).toBe(false);
+    expect(Object.values(useTrainingStore.getState().skills).some((n) => (n ?? 0) > 0)).toBe(false);
+    expect(usePrestigeStore.getState().equity.toNumber()).toBeGreaterThanOrEqual(500);
+    // With none of it to lose, none of it is listed.
+    expect(ascensionTally().lost).toEqual(["The company, its map and money", "Employees and upgrades", "Innovation and managers", "The culture deck"]);
   });
 
   test("wipes the company but keeps the generation, the achievements, Equity and the skill tree, founders' exits and board mandates, and fuses the trait into the founder played", () => {

@@ -71,11 +71,11 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
             <span className="inline-flex"><IconButton label={`Take innovation back from ${managerName}`} onClick={onUnassign} disabled={assignment.equals(0)} className="h-8 w-8 border border-line">−</IconButton></span>
           </Tooltip>
           <Tooltip content={<>Assign{numberToAssign > 1 && ` ${numberToAssign}`}: {formatCurrency(totalCost, { showDollarSign: false })} innovation <IncomeTrade spend={totalCost} note="while assigned" className="block text-xs" /></>}>
-            <span className="inline-flex"><IconButton label={`Assign innovation to ${managerName}`} onClick={onAssign} disabled={totalCost.gte(innovation)} className="h-8 w-8 border border-line">+</IconButton></span>
+            <span className="inline-flex"><IconButton label={`Assign innovation to ${managerName}`} onClick={onAssign} disabled={totalCost.gt(innovation)} className="h-8 w-8 border border-line">+</IconButton></span>
           </Tooltip>
         </div>
         {/* What assigning takes off all income, before it is pressed: held innovation is a multiplier. @see boostAfter */}
-        {!totalCost.gte(innovation) && <IncomeTrade spend={totalCost} />}
+        {!totalCost.gt(innovation) && <IncomeTrade spend={totalCost} />}
         </div>
         </Manual>
       </div>

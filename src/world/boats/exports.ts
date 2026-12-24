@@ -18,6 +18,11 @@ export type Exports = {
   fresh: Paid[];
 };
 
+/** THE HARBOUR'S OWN CLOCK, ms: the time its boats have moved for. A pause or a hidden tab is not a minute without a call. What calls are stamped with, and so what `perMinute` is asked by. */
+let harbourMs = 0;
+export const moveHarbourClock = (ms: number): number => (harbourMs += ms);
+export const harbourNow = (): number => harbourMs;
+
 /** How far back "a minute" looks, ms. */
 const WINDOW = 60_000;
 

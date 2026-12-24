@@ -46,6 +46,22 @@ function effectiveCostExponent(generator: OwnedGenerator, id: string, change: Hi
   return Math.max(MIN_GENERATOR_COST_EXPONENT, raw);
 }
 
+/**
+ * HOW MUCH MORE EACH HIRE COSTS than the one before, as charged now and after an upgrade's points on it: morale, the
+ * founder and the deck counted in. For a kind not on the books yet, as it would come. @see priceRise
+ */
+export function hireRise(id: GeneratorId, points = 0): { now: number; after: number } {
+  const gen = useGeneratorStore.getState().generators.find((g) => g.id === id)
+    ?? { ...GENERATOR_TYPES.find((g) => g.id === id)!, amount: 0, multiplier: 1, costMultiplier: 1, innovationMultiplier: 1, lastTick: 0 };
+  return { now: effectiveCostExponent(gen, id), after: effectiveCostExponent(gen, id, { exponent: points }) };
+}
+
+/** What the next hire's price is made of, past its first price and its rise: the kind's upgrades, and everything else together. */
+export function hireFactors(gen: OwnedGenerator): { upgrades: number; others: number } {
+  const bare = new Decimal(hireRise(gen.id).now).pow(gen.amount).times(gen.cost).times(gen.costMultiplier);
+  return { upgrades: gen.costMultiplier, others: getGeneratorCost(gen.id).div(bare).toNumber() };
+}
+
 export const getGeneratorCost = (id: string, amount: number = 1, change: HireChange = {}): Decimal => {
   const { generators } = useGeneratorStore.getState();
   const generator = generators.find((g) => g.id === id);

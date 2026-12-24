@@ -5,6 +5,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
 import { setHousingReader } from "../game/housing";
+import { creditOpenGap } from "../game/offline-progress";
+import { termNow } from "../game/term-sheets";
+import { useFounderStore } from "./founder.store";
+import { playedMs, useSessionStore } from "./session.store";
 import { exitsMade, useExitsStore } from "./exits.store";
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "./generators.store";
 import { MANGER_TICK_INTERVAL, PROGRESS_THRESHOLD, useInnovationStore } from "./innovation.store";
@@ -27,6 +31,42 @@ describe("income over a tick that is not a whole number of seconds", () => {
     expect(three).toBeGreaterThan(0);
     expect(oneAndAHalf / three).toBeGreaterThan(0.48);
     expect(oneAndAHalf / three).toBeLessThan(0.52);
+  });
+});
+
+describe("the machine asleep with the page open", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+  const running = () => {
+    useFounderStore.getState().chooseFounder("neet");
+    useGeneratorStore.setState({ generators: useGeneratorStore.getState().generators.map((g) => (g.id === "intern" ? { ...g, amount: 50 } : g)) });
+    useMoneyStore.setState({ money: new Decimal(0) });
+  };
+
+  test("a hidden tab's minute is not a sleep; hours are, told as time away, and paid once", () => {
+    running();
+    const now = Date.now();
+    useGeneratorStore.setState({ globalLastTick: now - 60_000 });
+    expect(creditOpenGap(now)).toBeNull();
+    useGeneratorStore.setState({ globalLastTick: now - 2 * 3600_000 });
+    const told = creditOpenGap(now)!;
+    expect(told.elapsedMs).toBe(2 * 3600_000);
+    expect(told.money.gt(0)).toBe(true);
+    // The tick after it finds nothing left to pay.
+    const paid = useMoneyStore.getState().money.toNumber();
+    useGeneratorStore.getState().tickGenerators();
+    expect(useMoneyStore.getState().money.toNumber() / paid).toBeLessThan(1.001);
+    expect(creditOpenGap(now)).toBeNull();
+  });
+});
+
+describe("time played", () => {
+  beforeEach(() => { localStorage.clear(); resetAllGameStores(); });
+
+  test("leaves out the pauses and the time away, and is the sponsor's clock", () => {
+    const now = Date.now();
+    useSessionStore.setState({ incorporatedAt: now - 10 * 3600_000, pausedMs: 7 * 3600_000 });
+    expect(playedMs(now)).toBe(3 * 3600_000);
+    expect(termNow().secondsIn).toBeCloseTo(3 * 3600, 0);
   });
 });
 

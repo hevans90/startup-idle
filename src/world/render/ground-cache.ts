@@ -506,6 +506,7 @@ export function createGroundCache(renderer: Renderer, ground: () => GroundMesh |
       idleLeft = IDLE;
     },
     says: () => ({ made, reading, strips }),
-    destroy: () => { renderer.runners.prerender.remove(guard); drop(); },
+    // (The renderer gone first, its runners have no list to be taken from.)
+    destroy: () => { if (renderer.runners.prerender?.items) renderer.runners.prerender.remove(guard); drop(); },
   };
 }

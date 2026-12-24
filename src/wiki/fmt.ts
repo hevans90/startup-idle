@@ -22,6 +22,8 @@ export function round(n: number, places = 3): string {
   if (n !== 0 && (Math.abs(n) >= 1e7 || Math.abs(n) < 1e-3)) return n.toExponential(2);
   return String(Number(n.toFixed(places))).replace("-", "−");
 }
+/** A height or a depth, kept in half steps, in the unit the map and its cards show: slabs, two half steps each. */
+export const slabs = (halfSteps: number) => round(halfSteps / 2);
 /** Anything the game says with a function, read without breaking the page if it cannot be. */
 export function safe<T>(f: () => T, otherwise: T): T {
   try { return f(); } catch { return otherwise; }

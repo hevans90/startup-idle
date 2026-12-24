@@ -229,7 +229,7 @@ describe("a hackathon", () => {
   test("turned down never starts; unanswered, it is hosted", () => {
     expect(step(start("hackathon", at(0)), at(45_000)).events[0]).toMatchObject({ phase: "active", chosen: "host", by: "default" });
     const evs = step(start("hackathon", at(0)).map((e) => ({ ...e, chosen: "decline" })), at(45_000)).events;
-    expect(evs[0]).toMatchObject({ phase: "over", outcome: `No hackathon this time, and they noticed: −${HACKATHON_SNUB} vibe coder morale for a day.` });
+    expect(evs[0]).toMatchObject({ phase: "over", outcome: `No hackathon this time, and they noticed: −${HACKATHON_SNUB} vibe coder morale for 10 minutes.` });
   });
 });
 
@@ -246,8 +246,14 @@ describe("an acquirer's offer", () => {
     expect(evs[0].choices.map((c) => c.id)).toEqual(["accept", "hold"]);
     expect(evs[0].choices[0].cost).toContain("+20 Equity, against 16");
     evs = step(evs, at(20_000)).events;
-    expect(evs[0]).toMatchObject({ phase: "active", chosen: "hold" });
-    expect(step(evs, at(140_000)).events[0].outcome).toMatch(/walked away/);
+    // On the table: still asked, and nothing said of a default until it lapses. @see EventDef.open
+    expect(evs[0].phase).toBe("active");
+    expect(evs[0].chosen).toBeUndefined();
+    evs = step(evs, at(139_000)).events;
+    expect(evs[0].chosen).toBeUndefined();
+    const over = step(evs, at(140_000)).events[0];
+    expect(over).toMatchObject({ phase: "over", chosen: "hold", by: "default" });
+    expect(over.outcome).toMatch(/walked away/);
   });
 
   test("names the street that caught their eye", () => {
@@ -419,7 +425,7 @@ describe("poaching", () => {
     expect(start("poaching", at(0))[0].choices[0].price).toBe(900);
   });
 
-  test("unanswered, it is matched with the money for it and counter-poached without: they do not go", () => {
+  test("unanswered, it is matched with the money for it, and without they go: never the counter-poach unasked", () => {
     const rich = { ...at(45_000), money: 1000 };
     const matched = step(start("poaching", at(0)), rich);
     expect(matched.events[0]).toMatchObject({ chosen: "match", by: "default" });
@@ -427,7 +433,7 @@ describe("poaching", () => {
     // (Charged once.)
     expect(step(matched.events, { ...rich, now: 45_500 }).charge).toBe(0);
     const poor = step(start("poaching", at(0)), { ...at(45_000), money: 899 });
-    expect(poor.events[0].chosen).toBe("counter");
+    expect(poor.events[0].chosen).toBe("let-go");
     expect(poor.charge).toBe(0);
   });
 
@@ -464,7 +470,7 @@ describe("a viral post", () => {
 });
 
 describe("a tenants' strike", () => {
-  const at = (now: number, gift = true, room = true) => town(now, { unhappy: { x: 3, y: 3, homes: [5, 6, 7], who: "intern", cafe: 900, room, gift: () => gift } });
+  const at = (now: number, gift = true, room = true) => town(now, { unhappy: { x: 3, y: 3, homes: [5, 6, 7], who: "intern", shop: "Bakery", cafe: 900, room, gift: () => gift } });
 
   test("on a street of unhappy homes, the rent frozen unanswered", () => {
     expect(startEvent(EVENT_DEFS.tenants, town(0), 1)).toBeNull();
@@ -472,22 +478,24 @@ describe("a tenants' strike", () => {
     expect(evs[0].text).toContain("3 unhappy homes");
     expect(evs[0].choices.find((c) => c.id === "freeze")?.cost).toContain(`×${FREEZE_WORK}`);
     expect(evs[0].choices.find((c) => c.id === "ignore")?.cost).toContain(`×${IGNORE_WORK}`);
+    // Whose work, and whose morale: the street's, and the whole kind's.
+    expect(evs[0].choices.find((c) => c.id === "freeze")?.cost).toMatch(/this street's work .* for 30 minutes · all your interns \+/);
     const over = step(step(evs, at(45_000)).events, at(46_000));
     expect(over.events[0]).toMatchObject({ chosen: "freeze" });
   });
 
-  test("a café is not sold where none can be built; and one paid for that cannot be built after all is given back", () => {
+  test("the shop they go without is not sold where none can be built; and one paid for that cannot be built after all is given back", () => {
     expect(start("tenants", at(0))[0].choices.find((c) => c.id === "cafe")).toMatchObject({ price: 900 });
     expect(start("tenants", at(0))[0].choices.find((c) => c.id === "cafe")?.unavailable).toBeUndefined();
     expect(start("tenants", at(0, true, false))[0].choices.find((c) => c.id === "cafe")?.unavailable).toBe("No home there with room for one");
     // Paid for with room, built: nothing back.
     const paid = step(start("tenants", at(0)).map((e) => ({ ...e, chosen: "cafe" })), at(45_000)).events;
     const built = step(paid, at(46_000)).ended[0].outcome;
-    expect(built.text).toBe("A café on their street: they are back.");
+    expect(built.text).toBe("A bakery on their street: they are back.");
     expect(built.money).toBeUndefined();
     // The room gone before it ends: the price back, and said.
     const none = step(paid, at(46_000, false, false)).ended[0].outcome;
-    expect(none.text).toMatch(/^No café could be built/);
+    expect(none.text).toMatch(/^No bakery could be opened/);
     expect(none.money).toBe(900);
   });
 });

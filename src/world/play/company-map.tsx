@@ -25,7 +25,9 @@ import { useResizeToWrapper } from "../../hooks/use-resize-to-wrapper";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { useSessionStore } from "../../state/session.store";
 import { useWorldStore } from "../../state/world.store";
-import { structureOf } from "../grid";
+import { idx, inBounds, structureOf } from "../grid";
+import { hasMain } from "../water/mains";
+import { opensSomething } from "./opens";
 import { useFoundWorld, WorldCanvas } from "../world-canvas";
 import { BuildBar } from "./build-bar";
 import { PilotPins } from "./pilot-pins";
@@ -33,8 +35,11 @@ import { BuildingLabels } from "./building-labels";
 import { PortIncome } from "./port-income";
 import { LandmarksPanel } from "./landmarks-panel";
 import { EventMarkers } from "./event-cards";
+import { closeLooked } from "./hand";
+import { ShownRing } from "./shown-ring";
+import { useTeamLeadersEmployeesStore } from "../../state/team-leaders.store";
 import { CommsDock, DOCK_MOST } from "../../ui/comms/comms-dock";
-import { isPhone } from "../../hooks/use-phone";
+import { usePhone } from "../../hooks/use-phone";
 import { startCommsBridge } from "../../ui/comms/bridge";
 import { LeaderTags } from "./leader-tags";
 import { PerfHud } from "../debug/perf-hud";
@@ -60,14 +65,24 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
    * studio the employees. A drag pans the map and opens nothing.
    * @see ProjectDef.opens, WorldState.lookedAt
    */
-  // ESC PUTS THINGS AWAY: the pointer's label and the projects log — not
-  // while typing, nor while a dialog is up: the key is its. @see Modal
+  // ESC PUTS ONE THING AWAY: what is in hand first — the scene's and the build bar's to take, before this — then the
+  // card of what was looked at, then the landmarks' panel. Not while typing, nor while a dialog is up: the key is its.
+  // @see Modal, BuildBar
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key !== "Escape" || hidden || document.querySelector('[aria-modal="true"]')) return;
+      if (e.key !== "Escape" || e.defaultPrevented || hidden || document.querySelector('[aria-modal="true"]')) return;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      useWorldStore.getState().setHoverBuilding(null);
+      if (useTeamLeadersEmployeesStore.getState().placing) return;
+      const st = useWorldStore.getState();
+      if (st.tool !== "inspect" || st.stroke) return;
+      if (st.lookedAt) {
+        // (Bare ground, or a building that opened its tab: nothing of it is up, and the key goes on.)
+        const { x, y } = st.lookedAt, g = st.grid, on = inBounds(g, x, y), s = on ? structureOf(g, x, y) : null;
+        closeLooked();
+        if (s ? !opensSomething(s.def, s.build) : on && (hasMain(g, idx(g, x, y)) || g.sewer[idx(g, x, y)] !== 0)) return;
+      }
+      st.setHoverBuilding(null);
       useSessionStore.getState().setProjectsOpen(false);
     };
     window.addEventListener("keydown", esc);
@@ -79,11 +94,12 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
     if (!st.lookedAt || st.lookedAt === was.lookedAt) return;
     const s = structureOf(st.grid, st.lookedAt.x, st.lookedAt.y);
     const p = s && !s.build ? projectForStructure(s.def) : null;
-    if (p?.opens) useGlobalSettingsStore.getState().setSidebarTab(p.opens);
+    // (And on a phone, the company's side with it: the tab is there. @see App)
+    if (p?.opens) { useGlobalSettingsStore.getState().setSidebarTab(p.opens); window.dispatchEvent(new CustomEvent("startup:show-company")); }
     // The Talent Agency: and LinkedOut, where leaders are found. @see LinkedOut
     if (p?.id === "agency") useLinkedOutStore.getState().setOpen(true);
   }), []);
-  const phone = isPhone();
+  const phone = usePhone();
   // PUT AWAY FOR THE ASCENSION: its film played, the map is a picture till the choice is made. @see useMapDown
   const { down, picture } = useMapDown(!hidden);
   if (down) return (
@@ -104,7 +120,7 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
       <PlaceReadout />
       <PortIncome />
       {phone ? (
-        // ON A PHONE, ONE COLUMN: comms' one card, then the work under it. @see isPhone
+        // ON A PHONE, ONE COLUMN: comms' one card, then the work under it. @see usePhone
         <div className="absolute inset-x-2 top-2 z-20 flex max-h-[calc(100%-9rem)] flex-col items-stretch gap-2 overflow-y-auto">
           <SeasonChip className="self-end" />
           <CommsDock most={1} />
@@ -122,13 +138,15 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
           </div>
           {/* THE SEASON AND THE DAY, over COMMS: the objective, what the AI asks, events, reports, a hint — three at
               most, the rest in the log. @see SeasonChip, CommsDock */}
-          <div className="absolute right-2 top-9 z-20 flex flex-col items-end gap-2">
+          {/* (No taller than the map over the build bar, and scrolled past that: several events may be waiting at once.) */}
+          <div data-dock-column className="absolute right-1 top-8 z-20 flex max-h-[calc(100%-8.5rem)] flex-col items-end gap-2 overflow-y-auto p-1">
             <SeasonChip />
             <CommsDock most={DOCK_MOST} />
           </div>
         </>
       )}
       <EventMarkers />
+      <ShownRing />
       {/* UNDER AI MODE, a pin on each thing the pilot has in mind. @see PilotPins */}
       <PilotPins />
       {/* THE ARC's ring on the map, where an objective has a place. @see QuestArcMarkers */}

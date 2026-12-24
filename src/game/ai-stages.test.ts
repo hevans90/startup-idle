@@ -6,6 +6,7 @@ import { HARD_TAKEOFF_AT, LATTICE_AT, setLatticeReader, stageOf, useAiSingularit
 import { ACHIEVEMENT_CATALOG } from "./achievements.catalog";
 import { useFounderStore } from "../state/founder.store";
 import { useGenerationStore } from "../state/generation.store";
+import { useSessionStore } from "../state/session.store";
 import { DISTRICT_RADIUS } from "../world/ai/district";
 import { INTERVAL } from "../world/ai/planner";
 import { meterMovers, meterStatus, nextStage, stageChanges } from "./ai-stages";
@@ -32,6 +33,16 @@ describe("what each stage brings and takes, off the game's own numbers", () => {
     expect(stageChanges("manager").brings).toContain(`A job every ${INTERVAL.manager} s with every agent powered up`);
     expect(stageChanges("overseer").takes).toContain("Its district's streets are its own");
     expect(stageChanges("overseer").takes).not.toContain("May take idle houses and offices");
+  });
+
+  test("at 100%: the whole map its district, every street its own; and the Lattice it is held for, till it is charged", () => {
+    const { brings, takes } = stageChanges("ascension");
+    expect(brings).toContain("Its district is the whole map");
+    expect(takes).toEqual(["Every street is its own", `Held at ${LATTICE_AT}% till the Lattice is charged`]);
+    useSessionStore.getState().setAiLattice(1);
+    expect(stageChanges("ascension").takes).toEqual(["Every street is its own"]);
+    useGenerationStore.setState({ machine: ["machine_k_airgap"] });
+    expect(stageChanges("ascension")).toEqual({ brings: ["It asks to go"], takes: [] });
   });
 
   test("aligned, it never takes nor holds the streets", () => {

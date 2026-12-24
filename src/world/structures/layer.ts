@@ -39,14 +39,41 @@ export const setShownStructures = (sl: StructureLayer | null) => { shown = sl; }
 export const shownStructures = () => shown;
 
 /**
+ * EVERYTHING A STRUCTURE DREW, for whoever asks where it is on the screen: its sprites, its columns, its one
+ * graphic — and its BAKED sprites, in place of the columns, which are left empty then. Asked of the columns alone,
+ * the Garage, the HQ, the Boardroom and the IPO Tower were nowhere: not hovered, not clicked, not seen behind.
+ * @see project-renderer placeBaked
+ */
+export function drawnParts(handle: StructureHandle): Container[] {
+  const h = handle as { sprites?: Container[]; columns?: Container[]; g?: Container; baked?: Container[] };
+  const drawn = h.sprites ?? h.columns ?? (h.g ? [h.g] : []);
+  return h.baked?.length ? [...drawn, ...h.baked] : drawn;
+}
+
+/**
+ * The structure drawn under a point on the screen, the frontmost if several
+ * overlap there — by the bounds of what its renderer drew. Null for none.
+ */
+export function structureHitAt(sl: StructureLayer | null, gx: number, gy: number, only?: (s: Structure) => boolean): Structure | null {
+  if (!sl) return null;
+  let best: Structure | null = null, bestBand = -Infinity;
+  for (const m of sl.mounted.values()) {
+    if (only && !only(m.s)) continue;
+    const band = m.s.x + m.s.w - 1 + m.s.y + m.s.h - 1;
+    if (band <= bestBand) continue;
+    if (drawnParts(m.handle).some((d) => d.getBounds().rectangle.contains(gx, gy))) { best = m.s; bestBand = band; }
+  }
+  return best;
+}
+
+/**
  * The top middle of what a structure drew, in the canvas's own pixels, or
  * null if it drew nothing.
  */
 export function drawnTop(sl: StructureLayer, id: number): { x: number; y: number } | null {
   const m = sl.mounted.get(id);
   if (!m) return null;
-  const h = m.handle as { sprites?: Container[]; columns?: Container[]; g?: Container };
-  const drawn = h.sprites ?? h.columns ?? (h.g ? [h.g] : []);
+  const drawn = drawnParts(m.handle);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const d of drawn) {
     const b = d.getBounds().rectangle;
@@ -60,8 +87,7 @@ export function drawnTop(sl: StructureLayer, id: number): { x: number; y: number
 export function drawnBounds(sl: StructureLayer, id: number): { x: number; y: number; w: number; h: number } | null {
   const m = sl.mounted.get(id);
   if (!m) return null;
-  const h = m.handle as { sprites?: Container[]; columns?: Container[]; g?: Container };
-  const drawn = h.sprites ?? h.columns ?? (h.g ? [h.g] : []);
+  const drawn = drawnParts(m.handle);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const d of drawn) {
     const b = d.getBounds().rectangle;

@@ -44,6 +44,25 @@ export function waterReader(g: Grid) {
   };
 }
 
+/** How much further than the nearest water a main might as well go for higher water, tiles. */
+const WATER_ABOUT = 12;
+/**
+ * THE WATER A BUILDING PUT HERE WOULD DRINK, against its floor: half steps above it, or below; null with no water on
+ * the map. The highest of what is about as near as the nearest. For siting the Data Centre, before a main shows it. @see PlaceReadout
+ */
+export function waterOver(g: Grid, at: { x: number; y: number; w: number; h: number }): number | null {
+  const r = waterReader(g), found: { d: number; top: number }[] = [];
+  let near = Infinity;
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    const d = Math.max(0, at.x - x, x - (at.x + at.w - 1)) + Math.max(0, at.y - y, y - (at.y + at.h - 1));
+    if (d > near + WATER_ABOUT || !r.wet(x, y)) continue;
+    found.push({ d, top: r.surface(x, y) });
+    if (d < near) near = d;
+  }
+  const tops = found.filter((f) => f.d <= near + WATER_ABOUT).map((f) => f.top);
+  return tops.length ? tops.reduce((a, b) => Math.max(a, b)) - g.height[idx(g, at.x, at.y)] : null;
+}
+
 /** Seconds of what is drawn from a body of water, the new main's too, it must hold to be piped from: an hour. */
 export const SUSTAIN_SECONDS = 3600;
 /** What a new main is reckoned to draw, a second, before it is solved. */
@@ -58,6 +77,17 @@ const NEW_DRAW = 0.5;
  * reservoirs it keeps topped up: they bear their mains. @see plans/ai-takeover.md
  */
 export function waterThatLasts(g: Grid, wet: (x: number, y: number) => boolean, depth: (x: number, y: number) => number): (x: number, y: number) => boolean {
+  const left = waterLeft(g, wet, depth, NEW_DRAW);
+  return (x, y) => { const s = left(x, y); return s !== null && s >= SUSTAIN_SECONDS; };
+}
+/**
+ * HOW LONG THE WATER ON A TILE'S BODY WOULD LAST, seconds, with a new main drawing `more` a second on it: for ever off
+ * the map's edge, or with springs that give as much as is drawn; null off the water. `asked`: the mains there already
+ * counted as drawing what their buildings drink, not all they could carry. @see MainCard
+ */
+export function waterLeft(
+  g: Grid, wet: (x: number, y: number) => boolean, depth: (x: number, y: number) => number, more: number, asked = false,
+): (x: number, y: number) => number | null {
   const body = new Int32Array(g.w * g.h).fill(-1);
   const bodies: { volume: number; edge: boolean; draw: number; inflow: number; own: boolean }[] = [];
   for (let y0 = 0; y0 < g.h; y0++) for (let x0 = 0; x0 < g.w; x0++) {
@@ -94,7 +124,8 @@ export function waterThatLasts(g: Grid, wet: (x: number, y: number) => boolean, 
   // WHAT IS DRAWN FROM EACH: every main's capacity, on the body its intake stands in or beside.
   for (const net of findMains(g).list) {
     const r = mainReportOf(g, net);
-    const draw = r ? r.capacity : NEW_DRAW;
+    const drunk = asked && r ? [...new Set(r.outlets.map((o) => o.building))].reduce((n, id) => n + (tankFor(id)?.demand ?? 0), 0) : Infinity;
+    const draw = r ? Math.min(r.capacity, drunk) : NEW_DRAW;
     for (const i of net.intakes) {
       const x = i % g.w, y = (i - x) / g.w;
       const at = [[x, y], [x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].find(([a, c]) => inBounds(g, a, c) && body[idx(g, a, c)] >= 0);
@@ -102,9 +133,9 @@ export function waterThatLasts(g: Grid, wet: (x: number, y: number) => boolean, 
     }
   }
   return (x, y) => {
-    if (!wet(x, y)) return false;
-    const b = bodies[body[idx(g, x, y)]];
-    return b.edge || b.own || b.volume >= (b.draw + NEW_DRAW - b.inflow) * SUSTAIN_SECONDS;
+    if (!inBounds(g, x, y) || !wet(x, y)) return null;
+    const b = bodies[body[idx(g, x, y)]], net = b.draw + more - b.inflow;
+    return b.edge || b.own || net <= 0 ? Infinity : b.volume / net;
   };
 }
 

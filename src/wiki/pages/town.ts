@@ -342,6 +342,7 @@ export const TOWN_PAGES: Page[] = [
           `Every **${secs(CHECK_EVERY)}** the town opens a service where at least **${MIN_DEMAND}** people in a neighbourhood lack the same need, neediest first, preferring one the neighbourhood doesn't have yet.`,
           "A **shop** takes the ground floor of the lot that reaches most of them; a **building** goes up on the free plot nearest their middle.",
           `Then that neighbourhood waits **${secs(OPEN_GAP)}**, and the whole town **${secs(OPEN_EVERY)}**.`,
+          "With nowhere to put it, the town tries again later. A house's label says what it is waiting for: more people wanting it, or a free lot.",
         ] },
         { h: "Reach and closing" },
         { p: `A service reaches every home of its kind within **${RANGE}** road tiles of its door; a park with no road beside it, ${RANGE} tiles in a straight line. With no lived-in home of its kind in reach for **${secs(CLOSE_AFTER)}**, it closes. You can demolish one; the town may open it again.` },

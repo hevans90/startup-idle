@@ -443,7 +443,7 @@ export const BUILDING_PAGES: Page[] = [
     see: ["build-costs", "tool-placeStructure", "housing", "landmarks", "services"],
     body: () => {
       const out: Block[] = [
-        { p: `Buy buildings with [[tool-placeStructure|Build]]; new rows open as you go. Your people raise [[landmarks]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it. Undo within **${time(UNDO_WINDOW_MS)}** for a full refund.` },
+        { p: `Buy buildings with [[tool-placeStructure|Build]]; new rows open as you go. Your people raise [[landmarks]], the town opens its own [[services]], and the [[ai]] builds its own. Click a building with Build to upgrade it; [[tool-demolish|Demolish]] removes it. Undo within **${time(UNDO_WINDOW_MS)}** to get back what it has cost.` },
       ];
       for (const c of CATEGORIES) {
         const defs = DEFS.filter((d) => categoryOf(d) === c).sort(lotOrder);

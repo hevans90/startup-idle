@@ -31,6 +31,12 @@ export type TipState = {
   /** The tool in hand. */
   tool: string;
   owned: { intern: number; vibe_coder: number; "10x_dev": number };
+  /** The managers open and the innovation held for one more; how many are assigned. */
+  canManage: boolean;
+  managed: number;
+  /** The AI tab open and the innovation held for the pilot; and the pilot begun. */
+  canPilot: boolean;
+  piloted: boolean;
   /** Upgrades on offer now, not bought. */
   upgrades: number;
   /** Projects standing, with a site going up, and ready to start. */
@@ -56,9 +62,12 @@ export type TipState = {
   atRisk: number;
   wallsOpen: boolean;
   deskless: number;
-  /** Agents running hot for want of cooling; water main tiles laid — a sewer connection's are not counted. */
+  /** Beds for vibe coders, laid out on the map and off it. */
+  vibeBeds: number;
+  /** Agents running hot for want of cooling; water main tiles laid — a sewer connection's are not counted; and whether a main has water to a drinker. */
   hot: number;
   pipes: number;
+  piped: boolean;
   /** Freezing now or minutes off it, on a map the winter comes to; homes and workplaces in a boiler house's reach; a winter over. */
   frostNear: boolean;
   heated: number;
@@ -117,8 +126,18 @@ export type Tip = {
   map?: boolean;
   /** About a screen between companies (or over the game, its own): shown with no company running. */
   menu?: boolean;
+  /**
+   * WARNS OF A LOSS, and how soon: it does not wait its turn behind a card to do, which may be up for minutes. That
+   * one steps back for it, and for a more urgent one yet, and comes back after where it stood. @see urgentOver
+   */
+  urgent?: number;
+  /** Its moment gone with nothing done: its card to do goes with it, unseen, and comes again with the next. */
+  gone?: (s: TipState) => boolean;
   cards: readonly Card[];
 };
+
+/** Whether a tutorial at `card` is to be put away unseen: its moment is gone, and what it asks was not done. @see Tip.gone */
+export const isGone = (t: Pick<Tip, "gone">, card: Pick<Card, "until">, s: TipState): boolean => !!t.gone?.(s) && !card.until?.(s);
 
 const has = (h: string) => (s: TipState) => s.on.has(h);
 /** The upgrade the studio waits on. */
@@ -126,6 +145,15 @@ const STUDIO_GATE = PROJECTS.find((p) => p.id === "studio")!.gate.upgrade;
 
 /** A stage's handles, the most particular first. */
 export const targetsOf = (t: Pick<Card, "target">): readonly string[] => (t.target === undefined ? [] : typeof t.target === "string" ? [t.target] : t.target);
+/** Handles on the map's side of a phone's screen: its dock, its landmarks, its events. */
+const ON_MAP = /^(map|build|event|projects|ai-mode|season|tool-.+|landmark-.+)$/;
+/** WHICH OF A PHONE'S TWO SIDES a stage is done or read on: the company's for a tab, the map's for what is on it; null for either. */
+export function sideOf(c: Pick<Card, "tab" | "opens" | "target" | "until">): "company" | "map" | null {
+  if (c.tab) return "company";
+  const at = targetsOf(c);
+  if (c.opens || at.some((h) => ON_MAP.test(h)) || (c.until && !at.length)) return "map";
+  return at.some((h) => h.startsWith("tab-")) ? "company" : null;
+}
 const wonder = (id: string) => ["conference", "hackerspace", "ipo"].includes(id);
 const pitch = (id: string) => PROJECTS.find((p) => p.id === id)!.pitch;
 
@@ -138,7 +166,7 @@ export const NEW_KIND: Partial<Record<string, string>> = {
 /** A landmark's two stages to do: its site chosen from Landmarks, and it built. */
 const landmark = (id: string, name: string, line: string, builders: string): Card[] => [
   {
-    title: name, target: [`landmark-${id}`, "projects"], opens: "landmarks", lines: [line, "Open Landmarks and choose a site beside a road."],
+    title: name, target: [`landmark-${id}`, "projects"], opens: "landmarks", lines: [line, "Choose its site in Landmarks, beside a road."],
     until: (s) => s.sites.has(id) || s.built.has(id),
   },
   { title: "Building it", lines: [`${builders} build it, away from their desks. Raise its priority in Landmarks to go faster.`], target: [`landmark-${id}`, "projects"], until: (s) => s.built.has(id) },
@@ -160,13 +188,13 @@ const MAP_DEMO: readonly Step[] = [
 
 /** One card to read, alone. */
 const note = (id: string, title: string, line: string, when: (s: TipState) => boolean, more: Partial<Tip> & Partial<Card> = {}): Tip => {
-  const { was, map, menu, done, ...card } = more;
-  return { id, when, was, map, menu, done, cards: [{ title, lines: [line], ...card }] };
+  const { was, map, menu, urgent, done, ...card } = more;
+  return { id, when, was, map, menu, urgent, done, cards: [{ title, lines: [line], ...card }] };
 };
 
 const BASE: readonly Tip[] = [
   // ——— BETWEEN COMPANIES (none on the founding screens: each says what to do) ———
-  note("skill-tree", "The acquisition tree", "Spend Equity from your sales on permanent bonuses. They carry into every company.", has("skill-tree"), { menu: true, target: "skill-tree" }),
+  note("skill-tree", "The skill tree", "Spend Equity from your sales on permanent bonuses. They carry into every company.", has("skill-tree"), { menu: true, target: "skill-tree" }),
   note("machine", "The Machine", "Weights, banked at each Ascension, buy nodes here. They carry into every generation.", has("machine"), { menu: true, target: "machine" }),
 
   // ——— YOUR FIRST COMPANY: from the map to people at work in it ———
@@ -178,7 +206,7 @@ const BASE: readonly Tip[] = [
       { title: "The map", target: "map", demo: MAP_DEMO, lines: ["Drag to pan; scroll or pinch to zoom; arrow keys pan too. With a tool in hand, pan with the right button."] },
       {
         title: "Your first project", target: ["landmark-garage", "projects"], opens: "landmarks",
-        lines: ["Every company starts in a garage. Open Landmarks and choose a site for the Founder's Garage, beside the road."],
+        lines: ["Every company starts in a garage. Choose a site for the Founder's Garage in Landmarks, beside the road."],
         until: (s) => s.sites.has("garage") || s.built.has("garage"),
       },
       { title: "Building it", target: ["landmark-garage", "projects"], lines: ["You drive in and build the garage yourself. Landmarks shows how far along it is."], until: (s) => s.built.has("garage") },
@@ -208,12 +236,16 @@ const BASE: readonly Tip[] = [
         until: (s) => s.ready.has("studio") || s.sites.has("studio") || s.built.has("studio"),
       },
       ...landmark("studio", "The Vibe Coder Studio", NEW_KIND.studio!, "Your interns"),
+      // (Their beds first: the studio opens with none, and the button beside the next card would read "No beds".)
+      {
+        title: "Beds for them", target: "build", lines: ["Vibe coders need homes of their own. Lay a Lot from their row of Build, along a road."],
+        until: (s) => s.owned.vibe_coder > 0 || (s.built.has("studio") && s.vibeBeds > 0),
+      },
       { title: "Vibe coders", target: "hire-vibe_coder", tab: "employees", lines: ["Five interns' output and ten interns' confidence. Hire one."], until: (s) => s.owned.vibe_coder > 0 },
-      { title: "Innovation", target: "counter-innovation", lines: ["Vibe coders also make innovation. It pays for managers, AI agents and leaders, and boosts itself as it grows."] },
     ],
   },
   {
-    id: "desks", map: true, when: (s) => s.deskless > 0, done: (s) => s.offices > 0,
+    id: "desks", map: true, urgent: 1, when: (s) => s.deskless > 0, done: (s) => s.offices > 0,
     cards: [{
       title: "Desks", target: "build", until: (s) => s.offices > 0,
       lines: ["Your people have outgrown their desks: without one they work at a third of the pace. Build an Office from their row of Build, near their homes."],
@@ -222,11 +254,11 @@ const BASE: readonly Tip[] = [
 
   // ——— SLOP: past 50 vibe coders ———
   {
-    id: "tool-sewer", was: ["spill"], map: true, when: has("tool-sewer"), done: (s) => s.sewered > 0,
+    id: "tool-sewer", was: ["spill"], map: true, urgent: 1, when: has("tool-sewer"), done: (s) => s.sewered > 0,
     cards: [
       { title: "Slop", lines: ["Past 50 vibe coders, workplaces fill tanks with slop. A full tank spills into the street and the water downstream."] },
       {
-        title: "A sewer trunk", target: "tool-sewer", lines: ["Pick Sewer and drag a trunk from a river or lake towards your offices. It runs under roads."],
+        title: "A sewer trunk", target: "tool-sewer", lines: ["Pick Sewer and drag a trunk from a river towards your offices. It runs under roads."],
         until: (s) => s.trunks > 0,
       },
       {
@@ -238,14 +270,28 @@ const BASE: readonly Tip[] = [
 
   // ——— THE HQ: managers and valuation ———
   {
-    id: "project-hq", was: ["tab-innovation", "culture", "valuation", "mandates"], map: true, when: (s) => s.ready.has("hq"), done: (s) => s.built.has("hq"),
+    id: "project-hq", was: ["valuation", "mandates"], map: true, when: (s) => s.ready.has("hq"), done: (s) => s.built.has("hq"),
     cards: [
       ...landmark("hq", "Company HQ", pitch("hq"), "Your people"),
-      { title: "Managers", target: ["managers", "tab-innovation"], tab: "innovation", lines: ["Assign innovation to managers: Agile for innovation, Corpo for money, Sales for valuation. Their tiers buy culture cards."] },
       { title: "Valuation", target: "counter-valuation", lines: ["Valuation grows with your revenue. The more a company builds up, the more a sale pays."] },
       { title: "Board mandates", target: ["mandates", "tab-valuation"], tab: "valuation", lines: ["Spend valuation on small permanent bonuses. Mandates outlast a sale."] },
-      { title: "The AI tab", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["Everything about the company's AI is in this tab. Start the pilot for a little innovation: two AI agents on the office's own machines, each adding to all income."] },
     ],
+  },
+
+  // ——— WHAT INNOVATION BUYS, each once there is enough of it: the HQ stands long before the first whole point does ———
+  {
+    id: "managers", was: ["tab-innovation", "culture"], when: (s) => s.canManage, done: (s) => s.managed > 0,
+    cards: [{
+      title: "Managers", target: ["managers", "tab-innovation"], tab: "innovation", until: (s) => s.managed > 0,
+      lines: ["Assign innovation to a manager: Agile for innovation, Corpo for money, Sales for valuation. Their tiers buy culture cards."],
+    }],
+  },
+  {
+    id: "pilot", when: (s) => s.canPilot, done: (s) => s.piloted || s.built.has("datacentre"),
+    cards: [{
+      title: "The AI's pilot", target: ["datacentre", "tab-ai"], tab: "ai", until: (s) => s.piloted || s.built.has("datacentre"),
+      lines: ["You have the innovation for the pilot: two AI agents on the office's own machines, each adding to all income. The Data Centre does not wait for it."],
+    }],
   },
 
   // ——— THE CAMPUS: 10x devs ———
@@ -254,6 +300,7 @@ const BASE: readonly Tip[] = [
     cards: [
       ...landmark("campus", "The Campus", NEW_KIND.campus!, "Your interns and vibe coders"),
       { title: "10x devs", target: "hire-10x_dev", tab: "employees", lines: ["A hundred interns' worth of output in one hoodie. Hire one."], until: (s) => s.owned["10x_dev"] > 0 },
+      { title: "Innovation", target: "counter-innovation", lines: ["10x devs make nearly all of a company's innovation. It pays for managers, AI agents and leaders, and raises all income while you hold it."] },
       { title: "Labs", target: "build", lines: ["A Lab, in the 10x devs' row of Build, raises innovation, twice as much beside the campus."], until: (s) => s.labs > 0 },
     ],
   },
@@ -275,17 +322,18 @@ const BASE: readonly Tip[] = [
     ],
   },
   {
-    id: "cooling", map: true, when: (s) => s.hot > 0, done: (s) => s.pipes > 0 && s.hot === 0,
+    id: "cooling", map: true, urgent: 1, when: (s) => s.hot > 0, done: (s) => s.pipes > 0 && s.hot === 0,
     cards: [{
       // (Not `hot === 0` alone: that holds from the start of every game, and the tutorial would be put away before any agent ran hot. @see cardsFor)
-      title: "Cooling", target: "tool-pipe", until: (s) => s.pipes > 0 && s.hot === 0,
+      // (And the first water delivered will do: a main laid as asked in a winter can freeze shut before every agent is cool. @see onMains)
+      title: "Cooling", target: "tool-pipe", until: (s) => s.pipes > 0 && (s.piped || s.hot === 0),
       lines: ["Past two agents, the Data Centre needs cooling water, or the rest run at half. Lay a Pipe to it from a river or lake."],
     }],
   },
 
   // ——— WINTER: before the first frost ———
   {
-    id: "first-frost", map: true, when: (s) => s.frostNear && (s.lots > 0 || s.offices > 0), done: (s) => s.heated > 0 || s.wintered,
+    id: "first-frost", map: true, urgent: 2, when: (s) => s.frostNear && (s.lots > 0 || s.offices > 0), done: (s) => s.heated > 0 || s.wintered,
     cards: [{
       title: "The first frost", target: "build", wiki: "heating", until: (s) => s.heated > 0 || s.wintered,
       lines: [`In a frost, unheated homes are unhappier and unheated workplaces lose ${COLD_WORK * 100}% of their people. Build a Boiler house, under Winter in Build: it heats ${HEAT_REACH} tiles round.`],
@@ -322,10 +370,12 @@ const BASE: readonly Tip[] = [
   }),
   note("ai-mode", "AI mode", "Hand the company to the AI: it hires, builds and plays. Turn it off to take back over.", has("ai-mode"), { map: true, target: "ai-mode" }),
   note("events", "Events", "Events come with a warning and a countdown. Pick an answer before it strikes, or it takes the default.", (s) => s.events.size > 0, {
-    was: (Object.keys(EVENT_DEFS) as EventKind[]).map((k) => `event-${k}`), target: "event", demo: [{ do: "fly", to: "event" }, { do: "wait", ms: 2000 }],
+    urgent: 3, was: (Object.keys(EVENT_DEFS) as EventKind[]).map((k) => `event-${k}`), target: "event", demo: [{ do: "fly", to: "event" }, { do: "wait", ms: 2000 }],
   }),
   {
-    id: "flood-walls", map: true, when: (s) => s.events.has("river-flood") && s.wallsOpen, done: (s) => s.levees > 0 && s.atRisk === 0,
+    // (Only with something in the flood's way; and it goes when the flood does, or when nothing is in its way any more.)
+    id: "flood-walls", map: true, urgent: 3, when: (s) => s.events.has("river-flood") && s.wallsOpen && s.atRisk > 0,
+    gone: (s) => !s.events.has("river-flood") || s.atRisk === 0, done: (s) => s.levees > 0 && s.atRisk === 0,
     cards: [{ title: "Flood walls", target: "build", lines: ["A flood is coming. Flood walls, under Defences in Build, hold the water back."], until: (s) => s.levees > 0 && s.atRisk === 0 }],
   },
 ];
@@ -382,4 +432,22 @@ export function nextTip(
   const goesOn = (t: Tip) => s.run && left.has(t.id) && cardsFor(t, s).length < t.cards.length;
   const show = TIPS.find((t) => !seenTip(t, seen) && !settled.includes(t.id) && !waitsOnSkipped(t, s, skipped) && (t.when(s) || goesOn(t)) && can(t)) ?? null;
   return { show, settled };
+}
+
+/**
+ * THE LESSON THAT CANNOT WAIT: one more urgent than the tutorial `up`, whose card is one to do, if one's moment has
+ * come. Nothing over a card being read: that one is a press from its end, and the game stands still for it.
+ */
+export function urgentOver(
+  up: Pick<Tip, "id" | "urgent">, s: TipState, seen: ReadonlySet<string>, can: (t: Tip) => boolean = () => true, unfinished: Unfinished = NONE,
+): Tip | null {
+  return TIPS.filter((t) => t.id !== up.id && (t.urgent ?? 0) > (up.urgent ?? 0))
+    .sort((a, b) => b.urgent! - a.urgent!)
+    .find((t) => nextTip(s, seen, (x) => x === t && can(x), unfinished).show === t) ?? null;
+}
+
+/** A tutorial that stepped back at `card`, taken up again: from that stage, or the next left if it was done meanwhile. */
+export function takenUp(t: Tip, card: Pick<Card, "title">, s: TipState): readonly Card[] {
+  const cards = cardsFor(t, s), at = cards.findIndex((c) => c.title === card.title);
+  return at > 0 ? cards.slice(at) : cards;
 }

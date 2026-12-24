@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { twMerge } from "tailwind-merge";
 import {
   aggregateGrants,
   buildAdjacency,
@@ -7,6 +8,7 @@ import {
   type KeystoneSpecial,
   nodeById,
   nodeEffectRows,
+  nodesFor,
   nodesToRemove,
   pathEquityCost,
   SKILL_TREE,
@@ -17,6 +19,8 @@ import {
 import { usePrestigeStore } from "../../state/prestige.store";
 import { useSkillTreeUiStore } from "../../state/skill-tree-ui.store";
 import { percent, times } from "../../game/wording";
+import { isPhone } from "../../hooks/use-phone";
+import { Button, FOCUS } from "../../ui/console";
 
 const NODES = nodeById(SKILL_TREE);
 const ADJ = buildAdjacency(SKILL_TREE);
@@ -32,9 +36,15 @@ const toneClass = (tone: "good" | "bad") =>
  * the hovered node + its on-screen anchor each frame (so it tracks pan/zoom);
  * this reads that plus live allocation state. Pointer-events off so it never
  * steals hover from the canvas.
+ *
+ * THE NODE CHOSEN by a press keeps it open, with the one button that spends
+ * Equity on the tree, its price on it. On a phone it is a card along the foot
+ * of the screen. @see useSkillTreeUiStore.selected
  */
 export const SkillTreeTooltip = () => {
   const hovered = useSkillTreeUiStore((s) => s.hovered);
+  const pinned = useSkillTreeUiStore((s) => s.selected !== null && s.selected === s.hovered?.id);
+  const docked = pinned && isPhone();
   const respecMode = useSkillTreeUiStore((s) => s.respecMode);
   const allocated = usePrestigeStore((s) => s.allocated);
   const equity = usePrestigeStore((s) => s.equity);
@@ -46,6 +56,7 @@ export const SkillTreeTooltip = () => {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !hovered) return;
+    if (docked) { el.style.left = "0"; el.style.top = "auto"; el.style.transform = "none"; return; }
     const parent = el.offsetParent as HTMLElement | null;
     const pw = parent?.clientWidth ?? window.innerWidth;
     const ph = parent?.clientHeight ?? window.innerHeight;
@@ -111,25 +122,36 @@ export const SkillTreeTooltip = () => {
   // Respec mode: routePath is the subtree this node's refund would remove.
   const refundCount = respecMode ? routePath.length : 0;
   const enoughPoints = respecPoints >= refundCount;
+  // WHAT THE BUTTON DOES: as much of the route as the Equity covers, or of the refund as the points do.
+  const buys = nodesFor(allocated.length, equity.toNumber(), respecMode ? 0 : routePath.length);
+  const refunds = Math.min(refundCount, respecPoints);
+  const nodes = (n: number) => `${n} ${n === 1 ? "node" : "nodes"}`;
 
   return (
     <div
       ref={ref}
-      className="pointer-events-none absolute z-10 w-60"
-      style={{
+      role={pinned ? "group" : undefined}
+      aria-label={pinned ? node.title : undefined}
+      className={twMerge("pointer-events-none absolute z-10 w-60", pinned && "pointer-events-auto", docked && "bottom-0 w-full")}
+      style={docked ? { left: 0 } : {
         left: hovered.x,
         top: hovered.y - hovered.r - 12,
         transform: "translate(-50%, -100%)",
       }}
     >
-      <div className="border border-line-strong border-t-2 border-t-console bg-surface-3 text-xs text-fg">
+      <div className={twMerge("border border-line-strong border-t-2 border-t-console bg-surface-3 text-xs text-fg", docked && "flex max-h-[45dvh] flex-col")}>
         <div className="flex items-baseline justify-between gap-2 border-b border-line-quiet px-3 py-2">
           <span className="font-display text-[11px] uppercase tracking-widest">{node.title}</span>
-          <span className="text-[10px] uppercase tracking-widest text-fg-faint">
+          <span className="flex items-baseline gap-2 text-[10px] uppercase tracking-widest text-fg-faint">
             {node.kind}
+            {pinned && (
+              <button type="button" aria-label="Close" onClick={() => useSkillTreeUiStore.getState().setSelected(null)}
+                className={twMerge("-my-1 -mr-1 cursor-pointer px-1 py-1 text-xs text-fg-muted hover:text-fg", FOCUS)}>✕</button>
+            )}
           </span>
         </div>
 
+        <div className={docked ? "min-h-0 overflow-y-auto" : undefined}>
         {effectRows.length > 0 ? (
           <div className="flex flex-col gap-1 px-3 py-2">
             {effectRows.map((row, i) => (
@@ -159,6 +181,8 @@ export const SkillTreeTooltip = () => {
             <span className="text-good">
               ✓ Allocated
             </span>
+          ) : respecMode ? (
+            <span className="text-fg-muted">Not allocated</span>
           ) : onPathToHere ? (
             <span
               className={
@@ -217,6 +241,26 @@ export const SkillTreeTooltip = () => {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+        </div>
+
+        {/* THE ONE BUTTON THAT SPENDS, on the node chosen. */}
+        {pinned && !respecMode && !isAllocated && (
+          <div className="border-t border-line-quiet p-2">
+            <Button variant={buys.count === routePath.length ? "primary" : "secondary"} size={docked ? "md" : "sm"} className="w-full"
+              disabled={buys.count === 0} onClick={() => usePrestigeStore.getState().allocatePath(node.id)}>
+              {buys.count === 0 ? "Not enough Equity"
+                : buys.count < routePath.length ? `Buy the first ${buys.count} · ${buys.cost} Equity`
+                  : `Buy${buys.count > 1 ? ` ${nodes(buys.count)}` : ""} · ${buys.cost} Equity`}
+            </Button>
+          </div>
+        )}
+        {pinned && refunds > 0 && (
+          <div className="border-t border-line-quiet p-2">
+            <Button variant="danger" size={docked ? "md" : "sm"} className="w-full" onClick={() => usePrestigeStore.getState().respecPath(node.id)}>
+              Refund {nodes(refunds)} · {refunds} {refunds === 1 ? "respec" : "respecs"}
+            </Button>
           </div>
         )}
       </div>

@@ -9,7 +9,7 @@
 import { CARETAKER_FLOODS, natureLevel } from "../../../game/natures";
 import { addMorale } from "../../../game/morale";
 import { questFloodMult } from "../../../game/quests/effects";
-import { CREW_SHARE, minutes, type EventDef } from "../events";
+import { CREW_SHARE, FELT, minutes, type EventDef } from "../events";
 import { FLOOD_SECONDS } from "../flood";
 
 /** Warning before a flood, and how long it runs once it strikes, ms. */
@@ -38,7 +38,7 @@ export const FLOOD: EventDef = {
       note: (v) => `${v.levee?.walls ?? 0} flood walls along the bank the water would come over, there for good · past them, what it reaches is damaged`,
       act: (v) => v.levee?.build(),
     },
-    { id: "evacuate", label: "Evacuate", note: () => `flooded homes stop work until it passes, and are put out: −${EVACUEE_MORALE} morale for a day` },
+    { id: "evacuate", label: "Evacuate", note: () => `flooded homes stop work until it passes, and are put out: −${EVACUEE_MORALE} morale ${FELT}` },
     { id: "brace", label: "Brace for it", note: () => "whatever the water reaches is damaged: idle until repaired, one at a time" },
   ],
   default: "evacuate",

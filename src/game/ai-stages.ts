@@ -7,7 +7,7 @@
 import { assignment, useAgentsStore } from "../state/agents.store";
 import { IT_PUSH } from "./compute";
 import {
-  ALIGNMENT_METER, LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, inheritedStart, meterCap, meterRate, pushingAgents, singularityParts,
+  ALIGNMENT_METER, LATTICE_AT, RATE_PER_AGENT, afterSale, aiAwake, heldAtLattice, inheritedStart, latticeHolds, meterCap, meterRate, pushingAgents, singularityParts,
   stageFrom, stageOf, stagesNow, useAiSingularityStore, type Stage,
 } from "../state/ai-singularity.store";
 import { useGenerationStore } from "../state/generation.store";
@@ -84,7 +84,17 @@ export function stageChanges(stage: Stage): { brings: string[]; takes: string[] 
   // Set against the stage it was before: not one that never came. @see nextStage
   const came = ORDER.filter((s) => s === stage || stageOf(stageFrom(s)).stage === s);
   const prev = came[Math.max(0, came.indexOf(stage) - 1)];
-  if (stage === "ascension") return { brings: ["It asks to go"], takes: [] };
+  // THE LAST: what "Not yet" leaves standing on the map, and what it is held for on the way. @see useAscensionUiStore, latticeHolds
+  if (stage === "ascension") {
+    const wide = districtRadius("ascension") !== null && districtRadius(prev) !== Infinity;
+    return {
+      brings: ["It asks to go", ...(wide ? ["Its district is the whole map"] : [])],
+      takes: [
+        ...(roadsHeld() ? ["Every street is its own"] : []),
+        ...(latticeHolds() ? [`Held at ${LATTICE_AT}% till the Lattice is charged`] : []),
+      ],
+    };
+  }
   if (stage === "assistant") return { brings: ["Memos, and favours"], takes: [] };
   if (keystone("airgap")) return { brings: ["Air-gapped: it stays off the map"], takes: [] };
   const brings: string[] = [], takes: string[] = [];

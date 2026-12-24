@@ -54,7 +54,7 @@ const SAYS: Record<keyof SealEffects, (pct: number, more: string) => string> = {
   money: (p, m) => `Staff earn ${m}${p}% more money.`,
   innovation: (p, m) => `Staff make ${m}${p}% more innovation.`,
   weights: (p, m) => `Each Ascension banks ${m}${p}% more Weights.`,
-  meterRate: (p, m) => `The AI meter fills ${m}${p}% faster: less time to train and sell before each Ascension.`,
+  meterRate: (p, m) => `The AI meter fills ${m}${p}% faster: its takeover comes sooner.`,
   hireCost: (p, m) => `Hiring staff costs ${m}${p}% more.`,
   boardSpeed: (p) => `${FIGHT} its signal comes ${p}% faster.`,
   fightPush: (p) => `${FIGHT} your sentries do ${p}% less damage.`,
@@ -123,10 +123,11 @@ export const holdsEver = (): number => kept(HOLDS_KEY);
 export const askedThisRun = (): boolean => kept(ASKED_KEY) > 0;
 
 /**
- * WHETHER IT ASKS NOW: there is a seal left to ask for, none has been answered this run, and none of it is turned
- * off. (The last is not asked for: it is taken or kept. @see lastOpen)
+ * WHETHER IT ASKS NOW: the first is broken, at the logo — that it asks at all is what that one costs — there is a
+ * seal left to ask for, none has been answered this run, and none of it is turned off. (The last is not asked for:
+ * it is taken or kept. @see lastOpen)
  */
-export const askOpen = (): boolean => !horrorOff() && !askedThisRun() && nextSeal() != null && nextSeal()! < STAGES;
+export const askOpen = (): boolean => !horrorOff() && !askedThisRun() && breachCount() >= 1 && nextSeal() != null && nextSeal()! < STAGES;
 /** Whether the last is to be fought for: nine broken, and not yet fought this run. */
 export const lastOpen = (): boolean => !horrorOff() && !askedThisRun() && nextSeal() === STAGES;
 

@@ -9,6 +9,7 @@ import { useTicking } from "../../hooks/use-ticking";
 import { SEWER_RATE } from "../../game/mains";
 import { PROCESS_RATE } from "../../game/processors";
 import { SLOP_FROM, SLOP_PER_CODER, slopMaking } from "../../game/slop";
+import { useGeneratorStore } from "../../state/generators.store";
 import { useWorldStore } from "../../state/world.store";
 import { InfoPop } from "../../ui/InfoPop";
 import { tanksOf } from "../slop/tanks";
@@ -18,6 +19,7 @@ import { showMe } from "./map-focus";
 
 /** Tanks the slop card lists one by one; past this, it sums them up and lists only the worst. */
 const SLOP_ROWS = 5, SLOP_WORST = 3;
+const NONE: ReturnType<typeof tanksOf> = new Map();
 
 /**
  * SLOP: what the vibe coders make a second, and each workplace's tank — how
@@ -29,7 +31,10 @@ const SLOP_ROWS = 5, SLOP_WORST = 3;
 export const SlopCard = memo(function SlopCard() {
   useTicking(500);
   const grid = useWorldStore((s) => s.grid);
-  const tanks = tanksOf(grid);
+  const coders = useGeneratorStore((s) => s.generators.find((g) => g.id === "vibe_coder")?.amount ?? 0);
+  // BEFORE ANY IS MADE: how near it is, and no tanks to list. @see SEWER_FROM
+  const near = coders < SLOP_FROM;
+  const tanks = near ? NONE : tanksOf(grid);
   const drained = new Set([...mainReportsFor(grid).values()].flatMap((r) => (r.sewer && r.state === "flowing" ? r.sewer.sources : [])));
   const rows = [...tanks.entries()]
     .map(([id, t]) => ({ id, t, s: grid.structures.get(id), full: t.capacity > 0 ? t.level / t.capacity : 0, sewered: drained.has(id) }))
@@ -45,7 +50,8 @@ export const SlopCard = memo(function SlopCard() {
     <div className={twMerge(SMALL, spilling ? "border-bad" : "")}>
       <InfoPop placement="right" className="justify-between gap-2" title="Slop" trigger={<>
         <b>Slop</b>
-        <span className="tabular-nums text-fg-muted">{slopMaking().toFixed(2)} a second</span>
+        {near ? <span className="tabular-nums text-warn">{coders}/{SLOP_FROM} vibe coders</span>
+          : <span className="tabular-nums text-fg-muted">{slopMaking().toFixed(2)} a second</span>}
       </>}>
         <p>{SLOP_FROM}+ vibe coders each make {SLOP_PER_CODER}/s into their workplace's tank. Unhappy coders make more.</p>
         <p>A full tank spills: sludge on the street, or pollution in water.</p>

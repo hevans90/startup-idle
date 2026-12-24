@@ -21,7 +21,6 @@ export const ResourceCounter = ({
   popover,
   title,
   className,
-  rateClassName,
 }: {
   /** What it is: "Money". */
   label?: string;
@@ -36,8 +35,6 @@ export const ResourceCounter = ({
   popover?: ReactNode;
   title?: string;
   className?: ClassNameValue;
-  /** Classes for the per-second line: to hide it where room is short, say. */
-  rateClassName?: ClassNameValue;
 }) => {
   const cls = twMerge(
     "flex h-full min-w-[8.5rem] flex-col justify-center gap-0.5 px-3 text-left leading-none",
@@ -49,10 +46,11 @@ export const ResourceCounter = ({
   const body = (
     <>
       {label && <span className="text-[10px] uppercase tracking-[0.18em] text-fg-faint">{label}</span>}
-      <span className="flex items-baseline gap-2 whitespace-nowrap">
-        <span className="font-display text-base tabular-nums" style={role ? { color: `var(--ui-${role})` } : undefined}>{value}</span>
+      {/* (On a short bar the rate goes under the value, never away.) */}
+      <span className="flex items-baseline gap-2 whitespace-nowrap @max-5xl:flex-col @max-5xl:items-start @max-5xl:gap-[3px]">
+        <span className="font-display text-base/none tabular-nums" style={role ? { color: `var(--ui-${role})` } : undefined}>{value}</span>
         {rate != null && (
-          <span className={twMerge("text-[11px] tabular-nums text-fg-muted", rateClassName)}>{rate}</span>
+          <span className="text-[11px] tabular-nums text-fg-muted">{rate}</span>
         )}
       </span>
     </>
@@ -71,7 +69,8 @@ export const ResourceCounter = ({
   if (!popover) return cell;
 
   return (
-    <Popover openOnHover={true} persistOnHoverContent={true} placement="bottom">
+    // (On a tap too, where a tap does nothing else.)
+    <Popover openOnHover={true} openOnClick={!onClick} persistOnHoverContent={true} placement="bottom">
       <PopoverTrigger asChild>{cell}</PopoverTrigger>
       <PopoverContent className={POPOVER_BARE}>{popover}</PopoverContent>
     </Popover>

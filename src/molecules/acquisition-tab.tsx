@@ -14,12 +14,14 @@ import {
 import { termStatus } from "../game/term-sheets";
 import { sponsorSaleMult } from "../game/sponsors";
 import { useTicking } from "../hooks/use-ticking";
-import { SKILL_TREE } from "../game/skill-tree";
+import { nodeCost, nodesFor, SKILL_TREE } from "../game/skill-tree";
+import { SALE_KEEPS, SALE_RESETS } from "../game/sale-keeps";
 import { useShallow } from "zustand/shallow";
 import { useGeneratorStore } from "../state/generators.store";
+import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { useMoneyStore } from "../state/money.store";
 import { usePrestigeStore } from "../state/prestige.store";
-import { useSessionStore } from "../state/session.store";
+import { playedMs, useSessionStore } from "../state/session.store";
 import { MANDATES, useValuationStore } from "../state/valuation.store";
 import { Button, CountUp, Dialog, Empty, Panel, Section, Stat, StatGrid } from "../ui/console";
 import { ModifierTag } from "../ui/ModifierTag";
@@ -81,6 +83,13 @@ const SummaryRow = ({ label, value, valueClass = "" }: { label: string; value: R
   </div>
 );
 
+/** Things named in a row, a chip each. */
+const ThingRow = ({ things, className }: { things: readonly string[]; className: string }) => (
+  <div className="flex flex-wrap gap-1">
+    {things.map((t) => <span key={t} className={`px-1.5 py-0.5 text-[11px] ${className}`}>{t}</span>)}
+  </div>
+);
+
 /**
  * Confirmation modal — acquisition is destructive (resets the whole run). Shows
  * what this company achieved and what prestiging will bank.
@@ -96,12 +105,9 @@ export const AcquireConfirm = ({
 }) => {
   const accrued = useValuationStore((s) => s.accruedThisRun);
   const money = useMoneyStore((s) => s.money);
-  const incorporatedAt = useSessionStore((s) => s.incorporatedAt);
   const employees = useGeneratorStore((s) =>
     s.generators.reduce((n, g) => n + g.amount, 0),
   );
-  const mandateLevels = useValuationStore((s) => s.mandateLevels);
-  const activeMandates = MANDATES.filter((m) => mandateLevels[m.id] > 0);
   // WHAT GOES UNSPENT: valuation the board could still turn into a mandate, kept for good, is lost with the sale. @see canAffordMandate
   const unspent = useValuationStore((s) => s.valuation);
   const couldBuy = useValuationStore((s) => MANDATES.some((m) => s.canAffordMandate(m.id)));
@@ -117,10 +123,16 @@ export const AcquireConfirm = ({
       </>}>
       <Section label="This company">
         <div className="flex flex-col gap-1 text-xs">
-          <SummaryRow label="Lifespan" value={`${formatDuration(Date.now() - incorporatedAt)}`} />
+          <SummaryRow label="Played" value={formatDuration(playedMs())} />
           <SummaryRow label="Valuation accrued" value={<CountUp to={accrued} format={plain} role="valuation" />} />
           <SummaryRow label="Unspent valuation" valueClass={couldBuy ? "text-warn" : undefined}
-            value={<>{plain(unspent)}{couldBuy && " · buys a mandate"}</>} />
+            value={<>
+              {plain(unspent)}{unspent.gt(0) && " · lost"}
+              {couldBuy && (
+                <Button size="sm" className="ml-2" title="Spend it on a board mandate, kept for good"
+                  onClick={() => { onCancel(); useGlobalSettingsStore.getState().setSidebarTab("valuation"); }}>Spend it</Button>
+              )}
+            </>} />
           <SummaryRow label="Cash on hand" value={<CountUp to={money} format={(v) => formatCurrency(v)} role="money" />} />
           <SummaryRow label="Employees" value={<CountUp to={employees} format={(v) => String(Math.round(v))} />} />
         </div>
@@ -136,14 +148,10 @@ export const AcquireConfirm = ({
               <SummaryRow label={term.goal} valueClass={term.progress.met ? "text-good" : "text-warn"} value={term.progress.text} />
             </>
           )}
-          {activeMandates.map((m) => (
-            <SummaryRow key={m.id} label={m.name} value={`Lv ${mandateLevels[m.id]}`} />
-          ))}
         </div>
       </Section>
-      <p className="mt-2 text-[11px] text-fg-muted">
-        Equity, skill tree and board mandates persist. Money, employees, upgrades, innovation, valuation and the company's map reset — the next company founds on new ground.
-      </p>
+      <Section label="Kept"><ThingRow things={SALE_KEEPS} className="bg-good/15 text-good" /></Section>
+      <Section label="Reset"><ThingRow things={SALE_RESETS} className="bg-surface-3 text-fg-muted" /></Section>
     </Dialog>
   );
 };
@@ -229,6 +237,10 @@ export const AcquisitionTab = () => {
   const span = nextTarget.sub(prevTarget);
   const frac = span.lte(0) ? 1 : accrued.sub(prevTarget).div(span).toNumber();
   const toNext = Decimal.max(0, nextTarget.sub(accrued));
+  // HOW LONG THAT IS, as valuation comes in now: nothing coming in, no time given.
+  const perSecond = useGeneratorStore.getState().getValuationPerSecond();
+  const nextIn = perSecond > 0 ? toNext.div(perSecond).toNumber() : Infinity;
+  const inTime = Number.isFinite(nextIn) ? ` · about ${nextIn < 60 ? "a minute" : formatDuration(Math.round(nextIn / 60) * 60_000).replace(/ 0s$/, "")}` : "";
 
   const chips = modifierChips(modifiers);
 
@@ -246,9 +258,13 @@ export const AcquisitionTab = () => {
   useTicking(1000);
   const premium = offerPremiumNow();
   const premiumUntil = offerPremiumUntil();
+  const diligence = useSessionStore((s) => s.diligence ?? 1);
   const term = termStatus();
   // WITH AN ACQUIRER'S PREMIUM, while their offer is on the table. @see OFFER_PREMIUM
   const paid = premium > 1 ? offer.mul(premium).floor() : offer;
+  // WHAT IT WOULD BUY on the tree, with the Equity already banked.
+  const left = Math.max(0, TOTAL_NODES - allocated);
+  const buys = nodesFor(allocated, equity.add(paid).toNumber(), left).count;
 
   return (
     <div className="flex w-full flex-col gap-3 p-2">
@@ -261,7 +277,7 @@ export const AcquisitionTab = () => {
 
       {/* Skill tree */}
       <Panel
-        title="Acquisition tree"
+        title="Skill tree"
         className="w-full"
         help="Spend Equity on a tree of permanent bonuses. Respec with Exits."
       >
@@ -273,6 +289,12 @@ export const AcquisitionTab = () => {
             </span>
           </div>
           <Bar frac={allocated / TOTAL_NODES} tone="cyan" />
+          {left > 0 && (
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="opacity-70">Next node</span>
+              <span className={`tabular-nums ${equity.gte(nodeCost(allocated)) ? "text-good" : ""}`}>{nodeCost(allocated)} Equity</span>
+            </div>
+          )}
 
           {chips.length > 0 ? (
             <>
@@ -286,7 +308,7 @@ export const AcquisitionTab = () => {
           )}
 
           <Button variant="primary" className="mt-1 w-full" onClick={() => setTreeOpen(true)}>
-            Open acquisition tree
+            Open the skill tree
           </Button>
         </div>
       </Panel>
@@ -315,6 +337,12 @@ export const AcquisitionTab = () => {
               {eligible ? `+${plain(paid)} Equity` : "—"}
             </span>
           </div>
+          {eligible && left > 0 && (
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="opacity-70">With what is banked, buys</span>
+              <span className="tabular-nums">{buys} {buys === 1 ? "node" : "nodes"}</span>
+            </div>
+          )}
           {eligible && premium > 1 && premiumUntil !== null && (
             <p className="text-[11px] tabular-nums text-warn">
               An acquirer's premium of +{Math.round((premium - 1) * 100)}% (against +{plain(offer)} without),
@@ -326,6 +354,13 @@ export const AcquisitionTab = () => {
             <p className="text-[11px] tabular-nums text-warn"
               title="The sponsor's stake, as the deal was signed.">
               After the sponsor's stake you keep {Math.round(sponsorSaleMult() * 100)}%
+            </p>
+          )}
+          {/* THE LAST DUE DILIGENCE, on the sale until the next. @see session.store diligence */}
+          {Math.abs(diligence - 1) >= 0.005 && (
+            <p className={`text-[11px] tabular-nums ${diligence < 1 ? "text-warn" : "text-good"}`}
+              title="What investors made of the company: its mood, its spills and its cooling. Stands until the next due diligence.">
+              Due diligence ×{diligence.toFixed(2)}
             </p>
           )}
           {townBonusNow() > 0 && (
@@ -344,8 +379,8 @@ export const AcquisitionTab = () => {
           <Bar frac={frac} />
           <p className="text-[11px] tabular-nums opacity-60">
             {eligible
-              ? `+1 Equity in ${plain(toNext)} more valuation`
-              : `${plain(toNext)} valuation to your first offer`}
+              ? `+1 Equity in ${plain(toNext)} more valuation${inTime}`
+              : `${plain(toNext)} valuation to your first offer${inTime}`}
           </p>
 
           <Button

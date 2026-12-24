@@ -26,7 +26,7 @@ function withTool(patch: Record<string, unknown>, act: () => void): boolean {
   const st = useWorldStore.getState();
   const kept = {
     tool: st.tool, structureDefId: st.structureDefId, brush: st.brush, brushRadius: st.brushRadius,
-    placingProject: st.placingProject, stroke: st.stroke, notice: st.notice, lastBuild: st.lastBuild, heightStep: st.heightStep,
+    placingProject: st.placingProject, stroke: st.stroke, notice: st.notice, heightStep: st.heightStep,
   };
   const rev = st.revision;
   // WHAT AI MODE ORDERS goes by drone: told new from old by what was there before. @see build-drones
@@ -37,7 +37,7 @@ function withTool(patch: Record<string, unknown>, act: () => void): boolean {
     // What the game said in refusing it, kept for whoever asked: the player's own notice is put back. @see whyNot
     const said = useWorldStore.getState().notice;
     lastWhy = said && said !== kept.notice ? said.text : null;
-    // The AI's work is not the player's last build to take back. @see undoLastBuild
+    // (The player's last build is left as it is: never the AI's, and gone if the AI built over it. @see recordBuild, undoLive)
     useWorldStore.setState(kept);
   }
   return useWorldStore.getState().revision !== rev;

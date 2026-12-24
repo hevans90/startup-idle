@@ -21,9 +21,9 @@ import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
 import { QuestDossier } from "../quest-ui/arc";
 import { assignment, guardNeedNow, sealsBroken, useAgentsStore, workingAgents } from "../state/agents.store";
-import { LATTICE_AT, meterRate, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
+import { LATTICE_AT, meterRate, stageOf, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useAiTabStore } from "../state/ai-tab.store";
-import { useAscensionUiStore } from "../state/ascension-ui.store";
+import { canBegin, useAscensionUiStore } from "../state/ascension-ui.store";
 import { useQuestStore } from "../state/quest.store";
 import { useTrainingStore } from "../state/training.store";
 import { useFounderStore } from "../state/founder.store";
@@ -45,7 +45,7 @@ export function AiModel() {
   const nature = natureNow();
   return (
     <div className="flex flex-col gap-3 text-xs text-fg">
-      <Panel title="The singularity" tone="ai" help="How far the company's AI has come. At 100% it is ready for the Ascension. Hover the meter for what moves it, and the next stage for what it brings and takes.">
+      <Panel title="AI meter" wiki="ai-meter" tone="ai" help="How far the company's AI has come. At 100% it is ready for the Ascension. Hover the meter for what moves it, and the next stage for what it brings and takes.">
         <MeterHead />
       </Panel>
       {agentsOpen() ? (
@@ -58,7 +58,7 @@ export function AiModel() {
       )}
       {/* ITS HANDS ON THE MAP. (The Model's own runs are AI mode's. @see AiAtWork) */}
       {built && founder !== "model" && (
-        <Panel title="On the map" tone="ai" help="What the company's AI works at on the map, what it may spend on it, and what it is doing now.">
+        <Panel title="On the map" wiki="ai-buildings" tone="ai" help="What the company's AI works at on the map, what it may spend on it, and what it is doing now.">
           <Focus />
           <Folds>
             <Lattice />
@@ -68,7 +68,7 @@ export function AiModel() {
         </Panel>
       )}
       {(built || nature || chapters > 0) && (
-        <Panel title="What it is becoming" tone="ai" help="The trait it will likely take at the Ascension, from how you run and train it; its nature, from the talk at the last one; and its book.">
+        <Panel title="What it is becoming" wiki="traits" tone="ai" help="The trait it will likely take at the Ascension, from how you run and train it; its nature, from the talk at the last one; and its book.">
           <Folds>
             {built && <Forecast />}
             {/* ITS NATURE, from the talk at the last Ascension. @see game/natures */}
@@ -89,7 +89,7 @@ export function AiModel() {
   );
 }
 
-/** THE SINGULARITY: how far, which way, what comes next; and, full, the button that begins. */
+/** THE AI METER: how far, which way, what comes next; and, full, the button that begins. */
 function MeterHead() {
   const value = useAiSingularityStore((s) => s.value);
   const carried = useAiSingularityStore((s) => s.carried);
@@ -103,16 +103,17 @@ function MeterHead() {
       <div ref={meter}>
         <Tooltip content={<ul className="max-w-72 text-xs tabular-nums">{meterMovers().map((m) => <li key={m}>{m}</li>)}</ul>}>
           <div>
-            <Meter tone="ai" value={value / 100} under={carried / 100} label="The singularity" detail={`${value.toFixed(1)}%`}
+            <Meter tone="ai" value={value / 100} under={carried / 100} label={stageOf(value).name} detail={`${value.toFixed(1)}%`}
               ticks={[...stagesNow().map((s) => s.from).filter((f) => f > 0 && f < 100), LATTICE_AT].map((f) => f / 100)} />
             <p className={twMerge("mt-1 tabular-nums", status.kind === "rising" ? "text-ai" : "text-fg-muted")}>{status.text}</p>
           </div>
         </Tooltip>
       </div>
       <NextStage />
+      {/* (Asleep, there is nothing to begin: the button stands, and says what it wants. @see canBegin) */}
       {value >= 100 && waiting && (
-        <Button variant="primary" tone="ai" className="mt-2 w-full" onClick={() => useAscensionUiStore.getState().begin()}>
-          The AI is waiting · Begin
+        <Button variant="primary" tone="ai" className="mt-2 w-full" disabled={canBegin() !== "now"} onClick={() => useAscensionUiStore.getState().begin()}>
+          {canBegin() === "now" ? "The AI is waiting · Begin" : "Asleep · needs a Data Centre"}
         </Button>
       )}
     </>
@@ -218,7 +219,7 @@ function Curriculum() {
   const built = dataCentreBuilt();
   return (
     <Panel title="Curriculum" hint="training" tone="ai"
-      help={`Choose what the training agents learn. Each level teaches the model a skill it keeps through a sale${built ? ", and jumps the AI meter" : ", and, once the Data Centre stands, jumps the AI meter"}. What it trains on shapes what it becomes.`}
+      help={`Choose what the training agents learn. Each level teaches the model a skill it keeps through a sale, and not through an Ascension. Each level also jumps the AI meter${built ? "" : " once the Data Centre stands"}. What it trains on shapes what it becomes.`}
       // GROUND TRUTH banked by the farms' drones: what the next level spends. @see groundTruth
       controls={(notable("drones") || truth > 0) && (
         <InfoPop title="Ground truth" placement="bottom"
@@ -241,12 +242,13 @@ function Curriculum() {
               title={`${n < MAX_SKILL ? `Next: ${d.skills[n]}.` : "Every level learned: a further pass still jumps the meter and leans its trait."}${on ? " Click to stop training on it." : ""}`}
               className="flex w-full flex-col gap-1 px-2 py-1">
               <span className="flex w-full items-center justify-between gap-1">
-                <b className="truncate">{d.name}</b>
+                <b className="min-w-0">{d.name}</b>
                 <span className="shrink-0 tabular-nums text-ai" aria-label={`level ${n} of ${MAX_SKILL}, jumps ${d.jump}%`}>
                   {"●".repeat(n)}{"○".repeat(MAX_SKILL - n)} +{d.jump}%
                 </span>
               </span>
-              <span className="truncate text-fg-muted">{n < MAX_SKILL ? d.skills[n] : "Learned"}</span>
+              {/* (What it teaches, whole: it takes a second line before it is cut short.) */}
+              <span className="whitespace-normal leading-snug text-fg-muted">{n < MAX_SKILL ? d.skills[n] : "Learned"}</span>
               {(on || share > 0) && (
                 <span className="flex w-full items-center gap-2">
                   <span className="h-1 flex-1 overflow-hidden bg-surface-3">
