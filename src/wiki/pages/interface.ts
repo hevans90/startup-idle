@@ -200,7 +200,7 @@ export const INTERFACE_PAGES: Page[] = [
     body: () => [
       { table: { head: ["Tab", "Holds", "Appears"], rows: [
         ["Employees", "[[hiring|Hiring]], [[morale]], [[upgrades]] and [[leaders]]", "from the start"],
-        ["Innovation", "[[innovation]], [[morale]] in full, [[managers]] and the [[culture|culture deck]]", `with the ${builtBy("managers")}`],
+        ["Innovation", "[[innovation]], [[managers]] and the [[culture|culture deck]]", `with the ${builtBy("managers")}`],
         ["Valuation", "[[valuation]] and [[mandates|board mandates]]", `with the ${builtBy("managers")} on a first run; from the start once you've earned Equity`],
         ["Acquisition", "[[selling|Selling]] and the [[skill-tree]]", "once there's something to sell; from the start once you've earned Equity"],
         ["Vape shop", "[[achievements]] and the [[vape-shop|juice shop]]", "after your first achievement"],

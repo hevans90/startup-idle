@@ -418,7 +418,7 @@ export const ECONOMY_PAGES: Page[] = [
       const scores = safe(() => useGeneratorStore.getState().satisfactionScores, null);
       const parts = safe(() => moralePartsNow(workMorale(useGeneratorStore.getState().employeeManagement.deck)), null);
       return [
-        { p: `Each kind has a score from **${SATISFACTION_MIN}** to **+${SATISFACTION_MAX}**, on the Employees tab and, once the HQ stands, in full on the Innovation tab.` },
+        { p: `Each kind has a score from **${SATISFACTION_MIN}** to **+${SATISFACTION_MAX}**, on the Employees tab. Hover or tap a kind there for what it is made of.` },
         ...(scores ? [{ table: { head: ["Kind", "Morale", "Money ×", ...(parts ? MORALE_PARTS.map(cap) : []), ...(parts ? ["Target"] : [])], rows: KINDS.map((k) => [
           kindLink(k, true), round(scores[k], 1), times(satisfactionRevenueMultiplier(scores[k])),
           ...(parts ? MORALE_PARTS.map((p) => round(parts[k][p], 1)) : []), ...(parts ? [round(moraleTarget(parts[k]), 1)] : []),

@@ -18,7 +18,7 @@ import { useGateUnlocks } from "../world/play/gates";
 import { sitesNow } from "../world/projects/works";
 import { useGenerationStore } from "../state/generation.store";
 import { LeadersPanel } from "./leaders-panel";
-import { MoralePanel, MoraleStrip } from "./morale-panel";
+import { MoralePanel } from "./morale-panel";
 import { Generators } from "./generators";
 import { InnovationManagers } from "./innovation/innovation-managers";
 import { InnovationSummary } from "./innovation/innovation-summary";
@@ -80,8 +80,7 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
       <div className="flex flex-col gap-6 p-2">
         <Manual><PurchaseModeToggle /></Manual>
         <Generators />
-        {/* MORALE, here until the HQ opens the Innovation tab, where it is in full. */}
-        {!managersOpen && <MoraleStrip className="mx-2" />}
+        <MoralePanel className="mx-2" />
         <Upgrades />
         {/* LEADERS, once the Talent Agency stands. @see LeadersPanel */}
         {leadersOpen && <LeadersPanel className="mx-2" />}
@@ -90,7 +89,6 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
     innovation: (
       <div className="flex w-full flex-col items-center gap-4 p-2 pt-4">
         <InnovationSummary compact={true} className="my-1" />
-        <MoralePanel className="w-full" />
         <InnovationManagers />
       </div>
     ),

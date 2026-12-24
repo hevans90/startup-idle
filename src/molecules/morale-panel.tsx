@@ -1,10 +1,10 @@
 /**
- * MORALE, as the player reads it: each kind's one number, what it does, and
- * what it is made of — Home, Work, Leaders, Events, Founder — every part a
- * figure, Home a way to the map's Morale view. In full on the Innovation tab;
- * before the HQ, a strip on the Employees tab. @see game/morale-parts
+ * MORALE, on the Employees tab, there and the same all game: a row a kind —
+ * a bar, the score, what it does to their money — and what it is made of in
+ * the row's popover: Home, Work, Leaders, Events, Founder. In its header, the
+ * map's Morale view, on or off, as in the dock. @see game/morale-parts, BuildBar
  */
-import type { ReactNode } from "react";
+import { IconMoodSmile } from "@tabler/icons-react";
 import { twMerge } from "tailwind-merge";
 
 import { leadersNow } from "../game/leader-economy";
@@ -26,25 +26,16 @@ import { useWorldStore } from "../state/world.store";
 import { moraleLeans } from "../game/morale";
 import { questMorale } from "../game/quests/effects";
 import { sponsorMorale, sponsorNow } from "../game/sponsors";
-import { Empty, FOCUS, Panel, PopGroup, PopRow } from "../ui/console";
+import { Button, Empty, Panel, PopGroup, PopRow } from "../ui/console";
 import { InfoPop } from "../ui/InfoPop";
 import { formatDuration } from "../utils/time-utils";
-import { ModifierTag } from "../ui/ModifierTag";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
-import { costExponent, times } from "../game/wording";
+import { times } from "../game/wording";
 
 const KINDS: readonly GeneratorId[] = ["intern", "vibe_coder", "10x_dev"];
 
 const PART_NAME: Record<MoralePart, string> = { home: "Home", work: "Work", leaders: "Leaders", events: "Events", founder: "Founder" };
-const PART_HINT: Record<MoralePart, string> = {
-  home: "Their houses' morale: commutes, services, crowding, sludge and fouled water. Show it on the map",
-  work: "The culture deck's cards they are run by",
-  leaders: "Their leader: in full for the team in their building, half for the rest",
-  events: "Hackathons, floods and the AI's memos, felt for a day",
-  founder: "Traits fused into the founder",
-};
-
 function Kind({ id }: { id: GeneratorId }) {
   if (id === "vibe_coder") return <RainbowText text="Vibe coders" inline />;
   if (id === "10x_dev") return <TenXDevText text="10x devs" />;
@@ -68,29 +59,19 @@ function MoraleBar({ score }: { score: number }) {
 }
 
 /** WHAT EACH EVENT DID, and for how much longer: one figure was the sum of a hackathon, a flood and the sponsor's rule. @see moraleLeans */
-function EventsPart({ id, body }: { id: GeneratorId; body: ReactNode }) {
+function eventRows(id: GeneratorId): { why: string; lean: number; until: number | null }[] {
   const story = questMorale(), house = sponsorMorale(id);
-  const rows: { why: string; lean: number; until: number | null }[] = [
+  return [
     ...moraleLeans(id),
     ...(story ? [{ why: "The story so far", lean: story, until: null }] : []),
     ...(house ? [{ why: sponsorNow()?.name ?? "Your sponsor", lean: house, until: null }] : []),
   ];
-  return (
-    <InfoPop title="Events" className="border border-line-quiet px-1.5 py-0.5" trigger={<span>{body}</span>}>
-      <PopGroup>
-        {rows.map((r, i) => (
-          <PopRow key={i} label={<>{r.why}{r.until !== null && <span className="text-fg-faint"> · {formatDuration(r.until - Date.now())}</span>}</>}
-            value={signed(r.lean)} valueClass={r.lean > 0 ? "text-good" : "text-bad"} />
-        ))}
-      </PopGroup>
-    </InfoPop>
-  );
 }
 
 /** Each kind's morale, its effective score, and its parts, now. */
 function useMorale() {
   useTicking(1000);
-  // (Read at the tick above, not listened for: they move every second, and that was the strip drawn twice a second.)
+  // (Read at the tick above, not listened for: they move every second, and that was the panel drawn twice a second.)
   const scores = useGeneratorStore.getState().satisfactionScores;
   const deck = useGeneratorStore((s) => s.employeeManagement.deck);
   const generators = useGeneratorStore((s) => s.generators);
@@ -104,13 +85,15 @@ function useMorale() {
   return { scores, parts, effective, hired };
 }
 
-/** What a kind's morale does now, besides their output. */
-function sideEffect(id: GeneratorId, score: number): ReactNode {
-  if (id === "intern") return <ModifierTag modKey="internIpsMult">innovation {times(internSatisfactionIpsMultiplier(score))}</ModifierTag>;
-  if (id === "vibe_coder") return <>slop made {times(vibeSlopMultiplier(score))}</>;
-  const d = dev10xSatisfactionExponentDelta(score);
-  return <>{d === 0 ? "hires priced as usual" : costExponent(d).toLowerCase()}</>;
+/** What a kind's morale does now, besides their money. */
+function sideEffect(id: GeneratorId, score: number): { label: string; value: string } {
+  if (id === "intern") return { label: "Innovation", value: times(internSatisfactionIpsMultiplier(score)) };
+  if (id === "vibe_coder") return { label: "Slop made", value: times(vibeSlopMultiplier(score)) };
+  const points = Number((dev10xSatisfactionExponentDelta(score) * 100).toFixed(1));
+  return { label: "Price rise a hire", value: `${points > 0 ? "+" : points < 0 ? "−" : "±"}${Math.abs(points)} ${Math.abs(points) === 1 ? "point" : "points"}` };
 }
+
+const tone = (v: number) => (v > 0.5 ? "text-good" : v < -0.5 ? "text-bad" : undefined);
 
 /** The keystones that change what morale does. */
 function KeystoneNote() {
@@ -121,80 +104,60 @@ function KeystoneNote() {
   return null;
 }
 
-/** THE FULL PANEL, on the Innovation tab: a row a kind, its parts underneath. */
-export function MoralePanel({ className }: { className?: string }) {
-  const { scores, parts, effective, hired } = useMorale();
-  const setOverlay = useWorldStore((s) => s.setMoodOverlay);
+/** THE MAP'S MORALE VIEW, on or off: the dock's own switch, by the same name and face. On a phone the map comes up for it. */
+function ViewSwitch() {
+  const on = useWorldStore((s) => s.moodOverlay);
+  const press = () => {
+    useWorldStore.getState().setMoodOverlay(!on);
+    if (!on) window.dispatchEvent(new CustomEvent("startup:show-map"));
+  };
   return (
-    <Panel title="Morale" hint="morale" className={className}
-      help={`Each kind's morale runs ${-SATISFACTION_MAX} to +${SATISFACTION_MAX} and drifts toward the sum of its parts. Output is ×0.5 at the bottom, ×1 at 0, ×2 at the top.`}>
-      <KeystoneNote />
-      <div className="flex flex-col divide-y divide-line-quiet">
-        {KINDS.filter(hired).map((id) => {
-          const score = scores[id], eff = effective(id), p = parts[id], target = moraleTarget(p);
-          return (
-            <section key={id} aria-label={`${id} morale`} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-sm uppercase tracking-wider"><Kind id={id} /></span>
-                <span className="font-display text-base tabular-nums">{signed(score)}</span>
-              </div>
-              <MoraleBar score={score} />
-              <p className="flex flex-wrap justify-between gap-x-3 text-[0.6875rem] text-fg-muted">
-                <span>
-                  <ModifierTag modKey={`satisfactionRevenue.${id}`}>money {times(satisfactionRevenueMultiplier(eff))}</ModifierTag>
-                  {" · "}{sideEffect(id, eff)}
-                </span>
-                {Math.round(target) !== Math.round(score) && <span className="tabular-nums">heading for {signed(target)}</span>}
-              </p>
-              <ul className="flex flex-wrap gap-1 text-[0.6875rem]">
-                {MORALE_PARTS.filter((k) => k === "home" || Math.round(p[k]) !== 0).map((k) => {
-                  const body = <><span className="text-fg-muted">{PART_NAME[k]}</span> <b className={twMerge("tabular-nums", p[k] > 0.5 ? "text-good" : p[k] < -0.5 ? "text-bad" : "text-fg")}>{signed(p[k])}</b></>;
-                  return (
-                    <li key={k}>
-                      {k === "home"
-                        ? <button type="button" title={PART_HINT[k]} onClick={() => setOverlay(true)}
-                            className={twMerge("cursor-pointer border border-line px-1.5 py-0.5 hover:border-line-strong hover:bg-surface-2", FOCUS)}>{body}</button>
-                        : k === "events" ? <EventsPart id={id} body={body} />
-                        : <span title={PART_HINT[k]} className="inline-block border border-line-quiet px-1.5 py-0.5">{body}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-        {!KINDS.some(hired) && <Empty opens="Hire an intern.">No one to be happy or unhappy yet.</Empty>}
-      </div>
-    </Panel>
+    <Button size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} title="Tint every house on the map by its morale" onClick={press}>
+      <IconMoodSmile aria-hidden size="0.875rem" stroke={1.7} />Morale view
+    </Button>
   );
 }
 
-/** THE STRIP, on the Employees tab before the HQ: a bar a kind and what it does to their output. */
-export function MoraleStrip({ className }: { className?: string }) {
-  const { scores, effective, hired } = useMorale();
-  const setOverlay = useWorldStore((s) => s.setMoodOverlay);
+/** THE PANEL: a row a kind hired, each a popover of what its morale does and is made of. */
+export function MoralePanel({ className }: { className?: string }) {
+  const { scores, parts, effective, hired } = useMorale();
   const kinds = KINDS.filter(hired);
-  if (!kinds.length) return null;
   return (
-    <section aria-label="Morale" data-hint="morale" className={twMerge("flex flex-col gap-2 border border-line-quiet bg-surface-1 px-3 py-2", className)}>
-      <header className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-display text-xs uppercase tracking-widest">
-          <span aria-hidden className="h-3 w-0.5 bg-console" />Morale
-        </h3>
-        <button type="button" onClick={() => setOverlay(true)} className={twMerge("cursor-pointer text-[0.625rem] uppercase tracking-widest text-fg-muted hover:text-fg", FOCUS)}>
-          Show homes on the map
-        </button>
-      </header>
+    <Panel title="Morale" hint="morale" className={className} controls={kinds.length > 0 && <ViewSwitch />}>
       <KeystoneNote />
-      {kinds.map((id) => (
-        <div key={id} className="grid grid-cols-[6rem_1fr_auto] items-center gap-2 text-[0.6875rem]">
-          <span className="truncate"><Kind id={id} /></span>
-          <MoraleBar score={scores[id]} />
-          <span className="tabular-nums text-fg-muted">
-            <b className="text-fg">{signed(scores[id])}</b> · <ModifierTag modKey={`satisfactionRevenue.${id}`}>{times(satisfactionRevenueMultiplier(effective(id)))}</ModifierTag>
-          </span>
-        </div>
-      ))}
-    </section>
+      {kinds.map((id) => {
+        const score = scores[id], eff = effective(id), p = parts[id], target = moraleTarget(p), side = sideEffect(id, eff);
+        const money = times(satisfactionRevenueMultiplier(eff)), moves = Math.round(target) - Math.round(score);
+        return (
+          <InfoPop key={id} title={<Kind id={id} />} placement="left"
+            className="grid grid-cols-[6rem_1fr_3rem_3rem] items-center gap-2 py-0.5 text-xs hover:bg-surface-2"
+            trigger={<>
+              <span className="truncate"><Kind id={id} /></span>
+              <MoraleBar score={score} />
+              <span className="whitespace-nowrap text-right tabular-nums">
+                {moves !== 0 && <span aria-hidden className={twMerge("mr-1 text-[0.5rem]", moves > 0 ? "text-good" : "text-bad")}>{moves > 0 ? "▲" : "▼"}</span>}
+                <b>{signed(score)}</b>
+              </span>
+              <span className="text-right tabular-nums text-fg-muted">{money}</span>
+            </>}>
+            <PopGroup label="Does">
+              <PopRow label="Money" value={money} />
+              <PopRow label={side.label} value={side.value} />
+            </PopGroup>
+            <PopGroup label="Made of">
+              {MORALE_PARTS.filter((k) => k === "home" || Math.round(p[k]) !== 0).flatMap((k) => [
+                <PopRow key={k} label={PART_NAME[k]} value={signed(p[k])} valueClass={tone(p[k])} />,
+                ...(k === "events" ? eventRows(id).map((r, i) => (
+                  <PopRow key={`${k}${i}`} indent label={<>{r.why}{r.until !== null && <span className="text-fg-faint"> · {formatDuration(r.until - Date.now())}</span>}</>}
+                    value={signed(r.lean)} valueClass={tone(r.lean)} />
+                )) : []),
+              ])}
+              <PopRow strong label="Heading for" value={signed(target)} />
+            </PopGroup>
+          </InfoPop>
+        );
+      })}
+      {!kinds.length && <Empty opens="Hire an intern.">No one to be happy or unhappy yet.</Empty>}
+    </Panel>
   );
 }
