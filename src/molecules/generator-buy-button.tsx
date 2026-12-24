@@ -14,8 +14,10 @@ export const GeneratorBuyButton = ({
     useGeneratorPurchase(id);
 
   // TWO REASONS A HIRE CAN BE REFUSED, and they want different words. "No
-  // housing" is a thing the player fixes on the MAP, not by waiting for money,
-  // and a button that only ever says the price would leave them waiting.
+  // beds" is a thing the player fixes on the MAP, not by waiting for money,
+  // and a button that only ever says the price would leave them waiting. The
+  // cure is in the row's popover, which a pointer or a tap on the button gets
+  // through to it: a disabled button hears neither. @see Generators
   const blocked = !affordable || !housed;
 
   return (
@@ -23,15 +25,15 @@ export const GeneratorBuyButton = ({
       data-hint={`buy-${id}`}
       onClick={onPurchase}
       disabled={blocked}
-      title={!housed ? "No housing — build somewhere for them to live" : undefined}
       className={twMerge(
         "min-w-32 flex gap-2",
         blocked ? " cursor-not-allowed" : " cursor-pointer",
+        !housed && "pointer-events-none",
         className
       )}
     >
       {!housed ? (
-        <span className="text-warn">No housing</span>
+        <span className="text-warn">No beds</span>
       ) : (
         <>
           <span className="text-money">{formatCurrency(cost)}</span>

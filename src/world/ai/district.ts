@@ -5,7 +5,7 @@
  * built away from it stays theirs. At the Ascension it is the whole map.
  *
  * Inside it the AI builds, converts, repurposes, lays and lifts its streets,
- * and from the Overseer on the streets are its alone; outside it, it only
+ * and from the Overseer on the streets are its alone while it can lay them; outside it, it only
  * lays cooling pipes to water, and hires and buys upgrades at a desk.
  * @see planner, plans/ai-takeover.md
  */
@@ -13,6 +13,10 @@ import { liveMeter, stageFrom, stageNow, type Stage } from "../../state/ai-singu
 import { useGenerationStore } from "../../state/generation.store";
 import { questCharter, questDistrictCentre, questDistrictMult, questDistrictTiles } from "../../game/quests/effects";
 import { useFounderStore } from "../../state/founder.store";
+import { runningAgents } from "../../state/agents.store";
+import { useSessionStore } from "../../state/session.store";
+import { natureLevel } from "../../game/natures";
+import { aiFocus, focusWeight } from "./focus";
 import { keystone } from "../../game/machine";
 import { SOVEREIGN_DISTRICT } from "../../game/quests/endings";
 import type { Grid } from "../grid";
@@ -51,9 +55,18 @@ export const inDistrict = (d: District | null, x: number, y: number): boolean =>
 
 /**
  * Whether the AI holds its district's streets now: from the Overseer on — not
- * on The Model's own runs, which are AI mode's, and never aligned or air-gapped.
+ * on The Model's own runs, which are AI mode's, and never aligned or air-gapped
+ * — and only while it lays them itself. @see aiLaysRoads
  */
-export const aiHoldsRoads = (): boolean => roadsHeld() && liveMeter() >= stageFrom(roadsFrom());
+export const aiHoldsRoads = (): boolean => roadsHeld() && liveMeter() >= stageFrom(roadsFrom()) && aiLaysRoads();
+
+/**
+ * WHETHER IT LAYS STREETS, as you have it set: a focus that has any road in
+ * it, an agent powered up, and an allowance. Without one of them its streets
+ * are yours again: held by it and laid by nobody, they were frozen.
+ */
+const aiLaysRoads = (): boolean =>
+  focusWeight(aiFocus(), "road") > 0 && runningAgents() > 0 && useSessionStore.getState().aiShare > 0;
 
 /** Where it starts holding its district's streets: the Overseer, or a Sovereign's Colleague. */
 export const roadsFrom = (): Stage => (useGenerationStore.getState().legacy === "sovereign" ? "colleague" : "overseer");
@@ -61,6 +74,8 @@ export const roadsFrom = (): Stage => (useGenerationStore.getState().legacy === 
 /** Whether it holds its streets at all, this company, at whatever stage. @see aiHoldsRoads */
 export const roadsHeld = (): boolean =>
   useFounderStore.getState().selectedFounderId !== "model" && !keystone("alignment") && !keystone("airgap")
+  // THE ENGINE lays none: they stay yours. @see game/natures
+  && !natureLevel("engine")
   // A Steward's AI keeps out of your streets for the generation after. @see game/quests/endings
   && !["steward", "ward", "custodian"].includes(useGenerationStore.getState().legacy ?? "")
   // The Oversight Board's streets stay yours; the Partnership's are shared. @see questCharter

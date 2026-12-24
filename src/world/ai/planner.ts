@@ -221,6 +221,26 @@ function latticeFor(g: Grid, district: District | null): AiAction | null {
   return at ? { kind: "place", def: "lattice", at, why: "I have begun the Lattice. Give it twenty-four agents and water, and it will be finished. So will I." } : null;
 }
 
+/**
+ * THE LATTICE WANTED: at the hold, with none on the map begun or done, and not
+ * told hands off, nor air-gapped. Cheap enough to ask every frame. @see latticeJob
+ */
+export const latticeWanted = (g: Grid): boolean => {
+  if (liveMeter() < LATTICE_AT || aiFocus() === "hands-off" || keystone("airgap")) return false;
+  for (const s of g.structures.values()) if (s.def === "lattice") return false;
+  return true;
+};
+
+/**
+ * THE LATTICE'S OWN JOB, at a stage that works: where it would go up now, or
+ * null — not wanted, or nowhere for it. What the Engine does, and nothing
+ * else; and what its fold reads to say why it is not built. @see stepAi, latticeStall
+ */
+export function latticeJob(g: Grid, stage: Stage): AiAction | null {
+  if (!latticeWanted(g) || !kindsAt(stage)) return null;
+  return latticeFor(g, aiDistrict(g, stage));
+}
+
 /** Whether a house in the district has none of its kind's needs met. @see needsMet */
 function unserved(g: Grid, net: Network, structures: readonly Structure[], mine: (s: Structure) => boolean): boolean {
   const cover = liveCoverage(g, net);
@@ -244,7 +264,11 @@ export const inherited = (stage: Stage): boolean => {
 /** What it is saving for, if anything: a kind of drinker, kept to till bought. @see chooseAction */
 let savingFor: Kind | null = null;
 /** A new company: nothing saved for. */
-export const resetPlanner = () => { savingFor = null; };
+export const resetPlanner = () => { savingFor = null; cooledFirst = false; };
+
+/** Whether its last turn went to its cooling, short of water, before all else. @see chooseAction, latticeStall */
+let cooledFirst = false;
+export const coolingFirst = (): boolean => cooledFirst;
 
 /** The stages in order; and where it starts taking what is yours — the Manager, moved by the arc. @see questTakeoverShift */
 const ORDER: readonly Stage[] = ["tool", "assistant", "colleague", "manager", "overseer", "ascension"];
@@ -536,17 +560,18 @@ export function chooseAction(
   // COOLING FIRST: short of water, piping some is its first job; and it puts
   // up nothing more that drinks until there is water to spare. @see coolingState
   const cooling = coolingState(g);
+  cooledFirst = false;
   if (cooling === "short") {
     const pipe = candidate("pipe", g, rand, district);
-    if (pipe && affords(pipe)) return pipe;
+    if (pipe && affords(pipe)) { cooledFirst = true; return pipe; }
     // NO WAY TO WATER at all: a reservoir, the last resort. @see reservoir
     const dig = !pipe && stage !== "colleague" ? reservoirFor(g, district) : null;
-    if (dig && affords(dig)) return dig;
+    if (dig && affords(dig)) { cooledFirst = true; return dig; }
     // ONE IT CANNOT PAY FOR YET, it saves for: nothing else is bought meanwhile,
     // or the wallet it needs goes on lots while its racks run dry. @see plans/ai-takeover.md
     // If a full wallet could ever pay for it: one it never could is not waited on for ever. @see walletCap
     const wanted = pipe ?? dig;
-    if (wanted && priceOfAi(g, wanted) <= walletCap()) return null;
+    if (wanted && priceOfAi(g, wanted) <= walletCap()) { cooledFirst = true; return null; }
   }
   // TRAINED ON THE RIVER, a reservoir run low is topped up first. @see lowReservoir
   const low = skillOf("river") >= 2 ? lowReservoir() : null;

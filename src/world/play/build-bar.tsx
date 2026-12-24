@@ -53,6 +53,7 @@ import { PilotBar } from "./pilot-bar";
 import { useAiDriving, useAiModeOpen } from "../../hooks/use-ai-driving";
 import { useTeamLeadersEmployeesStore } from "../../state/team-leaders.store";
 import { hasRiver } from "../boats/river";
+import { contractFor } from "../projects/contracts";
 import { LAB_SHARE } from "../projects/labs";
 import { AGENTS_A_RACK, dataCentreBuilt } from "../../game/agents";
 import { PUMP_HEAD } from "../../game/cooling";
@@ -291,6 +292,7 @@ export function BuildBar({ className }: { className?: string }) {
   const setBrush = useWorldStore((s) => s.setBrush);
   const setBrushRadius = useWorldStore((s) => s.setBrushRadius);
   const grid = useWorldStore((s) => s.grid);
+  const roadWorks = useWorldStore((s) => s.roadWorks);
   // (Drawn again at every edit of the map, as it was when its beds were counted here.)
   useWorldStore((s) => s.revision);
   const labels = useWorldStore((s) => s.labels);
@@ -458,7 +460,9 @@ export function BuildBar({ className }: { className?: string }) {
               title={<span className="flex items-center gap-1.5">{sec.colour !== undefined && <span className="size-2 shrink-0" style={{ background: hex(sec.colour) }} />}{sec.title}</span>}>
               <div className="flex flex-wrap gap-1.5 sm:flex-nowrap">
                 {sec.items.map(({ def, price }) => {
-                  const afford = money.gte(price);
+                  // PAID A LOAD AT A TIME, a contractor's site is never out of reach: its loads, in place of how near. @see contractBuild
+                  const loads = roadWorks ? contractFor(def.id)?.loads ?? 0 : 0;
+                  const afford = loads > 0 || money.gte(price);
                   const on = def.id === structureDefId;
                   const home = !!housedBy(def.id);
                   return (
@@ -474,6 +478,7 @@ export function BuildBar({ className }: { className?: string }) {
                           <span className={twMerge("font-mono text-[11px] tabular-nums", afford ? "text-money" : "text-bad")}>{formatCurrency(price)}</span>
                         </span>
                         <span className="truncate text-[10px] text-fg-muted">{tileNote(def)}</span>
+                        {loads > 0 && <span className="truncate text-[10px] text-fg-muted tabular-nums">{loads === 1 ? "1 load" : `${loads} loads · ${formatCurrency(price / loads)} each`}</span>}
                         {/* HOW NEAR: what there is of its price, while it is out of reach. */}
                         {!afford && (
                           <span aria-hidden className="mt-0.5 h-0.5 overflow-hidden bg-line-quiet">
@@ -535,7 +540,9 @@ export function BuildBar({ className }: { className?: string }) {
             </span>
           )}
           {canUndo && (
-            <DockTool name="Undo" label={`+${formatCurrency(lastBuild!.refund)}`} always hint="Take back the last build and get its money back"
+            // (Nothing to refund: a road or a pipe was deleted, and goes back. @see undoLastBuild)
+            <DockTool name="Undo" label={lastBuild!.refund > 0 ? `+${formatCurrency(lastBuild!.refund)}` : "Undo delete"} always
+              hint={lastBuild!.refund > 0 ? "Take back the last build and get its money back" : "Put back the road or pipe just deleted"}
               tone="var(--ui-warn)" on={false} onClick={undoLastBuild} className="text-warn"
               meter={<span key={lastBuild!.at} aria-hidden className="absolute inset-x-2 -bottom-px h-px origin-left bg-tone"
                 style={{ animation: `dock-drain ${Math.max(0, lastBuild!.at + UNDO_WINDOW_MS - Date.now())}ms linear forwards` }} />}>

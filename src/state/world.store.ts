@@ -31,7 +31,8 @@ import { closuresOn } from "../world/events/closures";
 import { farmsOn } from "../world/farms/ledger";
 import type { ServiceId } from "../world/agents/needs";
 import { ladderOf, startLadder } from "../world/agents/unlocks";
-import type { GameEvent } from "../world/events/events";
+import { keptAs, type GameEvent } from "../world/events/events";
+import { aiDriving } from "../hooks/use-ai-driving";
 import { housedBy } from "../game/housing";
 import { useGeneratorStore } from "./generators.store";
 import { SLOP_FROM } from "../game/slop";
@@ -45,7 +46,7 @@ import { create } from "zustand";
 import { waterMetaSaw } from "../world/debug/water-meta";
 import { pointerSaw, type PointerAt } from "../world/debug/pointer-at";
 import { terrainName } from "../world/terrain-names";
-import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, SEWER_GRATE, createGrid, edited, fillTerrain, idx, inBounds, type Grid, structureAt } from "../world/grid";
+import { MAIN_AI, MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, SEWER_GRATE, createGrid, edited, fillTerrain, idx, inBounds, type Grid, structureAt, structureOf } from "../world/grid";
 import type { Cell } from "../world/iso";
 import { derivedRamp, type SurfaceReader } from "../world/roads/ramp-derive";
 import { gradeStroke } from "../world/roads/grade";
@@ -325,7 +326,8 @@ let buildCmds: Command[] = [];
 let batching = false;
 function recordBuild(cmd: Command, refund: number) {
   const st = useWorldStore.getState();
-  if (!st.playing) return;
+  // (Never the AI's: it would be undone in place of the player's own.)
+  if (!st.playing || aiActing()) return;
   const now = Date.now();
   if (batching && st.lastBuild) {
     buildCmds.push(cmd);
@@ -334,6 +336,13 @@ function recordBuild(cmd: Command, refund: number) {
     buildCmds = [cmd];
     useWorldStore.setState({ lastBuild: { at: now, refund } });
   }
+}
+
+/** WHETHER A ROAD LIFTED CAN GO BACK: not once something stands, or is being built, where it ran — the town's own, which are off the history. @see undoLastBuild */
+function roadFits(g: Grid, cmd: Command): boolean {
+  const works = new Set(g.roadJobs.flatMap((j) => j.cells.slice(j.opened).map((c) => idx(g, c.x, c.y))));
+  return cmd.patches.every((p) => p.layer !== "paved" || p.idx.every((i, k) => p.before[k] === VOID_MATERIAL || p.after[k] !== VOID_MATERIAL
+    || (structureAt(g, i % g.w, (i / g.w) | 0) < 0 && !works.has(i))));
 }
 
 /** What clearing a derelict building costs: fifteen seconds of income. @see DERELICT */
@@ -355,7 +364,7 @@ const footprintCells = (s: { x: number; y: number; w: number; h: number }) =>
   Array.from({ length: s.w * s.h }, (_, k) => ({ x: s.x + (k % s.w), y: s.y + Math.floor(k / s.w) }));
 
 /** THE TREES ON THESE CELLS, to be felled — on the continuous surface, where trees are the fields'; null if none. */
-function fellingFor(g: Grid, palette: readonly (string | null)[], cells: { x: number; y: number }[]) {
+export function fellingFor(g: Grid, palette: readonly (string | null)[], cells: { x: number; y: number }[]) {
   if (groundMode() !== "smooth" || !cells.length) return null;
   const f = fellingOf(g, palette, cells);
   return f.trees ? { cells, ...f } : null;
@@ -619,8 +628,13 @@ type WorldState = {
    * cost, and when. @see undoLastBuild
    */
   lastBuild: { at: number; refund: number } | null;
-  /** Take back the last build, if it is recent and nothing has been done since, and refund it. */
+  /** Take back the last build, if it is recent and nothing has been done since, and refund it. A road or a pipe just lifted goes back. */
   undoLastBuild: () => void;
+  /**
+   * CALL OFF A DEMOLITION: the building ordered down on a tile is kept, what it cost to order is given back, and its
+   * digger, if it has set out, goes home. False if nothing there is ordered down. @see RazeJob
+   */
+  callOffRaze: (c: Cell) => boolean;
   /** What is happening to the town, and coming. @see world/events */
   events: GameEvent[];
   setEvents: (events: GameEvent[]) => void;
@@ -963,6 +977,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // ITS DIGGER: from the yard on a low-loader before a bite is taken, and home on one when the building is down. @see fleet/plant
       if (haul && there && !razeDoors.has(j.id)) { const door = placesOf(g, haul.net).find((pl) => pl.structure === there.id); if (door) razeDoors.set(j.id, door); }
       const plant = haul ? stepPlant(g, haul, j, { id: j.id, role: "plant" }, razeDoors.get(j.id) ?? null, RAZE_PLANT, j.t > 0, dt, false, 4) : "none";
+      // (Called off with its machines still on their way: they get there, and go home. @see callOffRaze)
+      if (j.down && plant === "wait") continue;
+      if (j.down && plant === "work" && j.plant && j.plant.leaving === undefined) { j.plant.leaving = 0; j.plant.t = 0; continue; }
       if (j.down) { if (plant !== "leaving") { g.razeJobs = g.razeJobs.filter((q) => q !== j); razeDoors.delete(j.id); changed = true; } continue; }
       if (plant === "wait") continue;
       j.t += dt;
@@ -1140,9 +1157,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const ev = st.events.find((e) => e.id === id);
     if (!ev || ev.phase === "over") return;
     // A CHOICE PAID FOR IS KEPT: nobody gets their money back by changing their mind.
-    if (ev.choices.find((c) => c.id === ev.chosen)?.price) return;
     // AND ONE THAT HAS BEEN DONE, free or not: what it did on the map stays done, so the other is not had as well. @see ChoiceDef.act
-    if (ev.acted !== undefined && ev.acted === ev.chosen) return;
+    if (keptAs(ev)) return;
     if (ev.choices.find((c) => c.id === choice)?.unavailable) return;
     const price = ev.choices.find((c) => c.id === choice)?.price;
     if (price) {
@@ -1152,7 +1168,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       }
       useMoneyStore.getState().spendMoney(price);
     }
-    set({ events: get().events.map((e) => (e.id === id ? { ...e, chosen: choice } : e)) });
+    set({ events: get().events.map((e) => (e.id === id ? { ...e, chosen: choice, by: aiDriving() ? "ai" : "you" } : e)) });
   },
   deleteWalls: (cells) => {
     // As the Demolish tool would take each down, under the same rules: a gang's job in the game. @see commitStructure
@@ -1205,7 +1221,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const st = get();
     if (!st.lastBuild || Date.now() - st.lastBuild.at > UNDO_WINDOW_MS) return;
     // Only if the top of the history is still that build, all of it.
-    if (!buildCmds.length || peekUndo(history) !== buildCmds[buildCmds.length - 1]) { set({ lastBuild: null }); return; }
+    if (!buildCmds.length || peekUndo(history) !== buildCmds[buildCmds.length - 1]) { set({ lastBuild: null, notice: { text: "The map has changed since", at: Date.now() } }); return; }
+    if (!buildCmds.every((cmd) => roadFits(st.grid, cmd))) { set({ lastBuild: null, notice: { text: "Something stands where the road was", at: Date.now() } }); return; }
     for (let k = buildCmds.length - 1; k >= 0; k--) {
       if (peekUndo(history) !== buildCmds[k]) break;
       get().doUndo();
@@ -1213,6 +1230,19 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     useMoneyStore.getState().increaseMoney(st.lastBuild.refund);
     buildCmds = [];
     set({ lastBuild: null });
+  },
+  callOffRaze: (c) => {
+    const st = get(), g = st.grid;
+    const s = inBounds(g, c.x, c.y) ? structureOf(g, c.x, c.y) : null;
+    const j = s && g.razeJobs.find((q) => q.structure === s.id && !q.down && !q.loop);
+    if (!s || !j) return false;
+    if (j.paid) useMoneyStore.getState().increaseMoney(j.paid);
+    // ITS MACHINES, those that have set out: they go home as from a job done. With none out, the job is simply gone.
+    const out = j.plant ? RAZE_PLANT.slice(0, RAZE_PLANT.length - j.plant.queue.length) : [];
+    if (j.plant && out.length) { j.plant.queue = []; j.plant.home = [...out]; j.plot = { x: s.x, y: s.y, w: s.w, h: s.h }; j.down = true; }
+    else { g.razeJobs = g.razeJobs.filter((q) => q !== j); razeDoors.delete(j.id); }
+    set({ lineRev: st.lineRev + 1 });
+    return true;
   },
   mapHidden: false,
   setMapHidden: (mapHidden) => set({ mapHidden }),
@@ -1626,6 +1656,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // the drag that will take one, each paid for, until the money runs out.
     // @see lotLine
     if (isStructureTool(s0.tool)) {
+      // DEMOLISH AGAIN ON ONE ORDERED DOWN calls it off: the player's own click, not a card's or the AI's. @see callOffRaze
+      if (s0.tool === "demolish" && st.playing && !aiActing() && !relaying && get().callOffRaze(s0.head)) { set({ stroke: null }); return; }
       const line = lotLine(st, s0);
       if (!line) { get().commitStructure(s0.head); return; }
       let placed = 0;
@@ -1828,12 +1860,12 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // ROAD COSTS MONEY in the game, a tile at a time — new tiles only, and
       // the whole stroke or none of it. Lifting road is free. @see roadCost
       // THE AI'S STREETS, from the Overseer on: its district's roads are its
-      // to lay and lift, and the player's road tools stop at its edge.
+      // to lay and lift, while it does, and the player's road tools stop at its edge.
       // Not on The Model's own runs, nor for the AI itself. @see aiDistrict
       if (st.playing && !aiActing() && aiHoldsRoads()) {
         const d = aiDistrict(st.grid, stageNow().stage);
         if (cells.some((c) => inDistrict(d, c.x, c.y))) {
-          set({ stroke: null, notice: { text: "The AI manages the streets in its district", at: Date.now() } });
+          set({ stroke: null, notice: { text: "The AI's streets", at: Date.now() } });
           return;
         }
       }
@@ -1941,6 +1973,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     for (const c of dredged) st.grid.pool[idx(st.grid, c.x, c.y)]++;
     if (dredged.length) edited(st.grid);
     if (roadPaid > 0) recordBuild(cmd, roadPaid);
+    // ROAD OR PIPE LIFTED BY THE PLAYER can be put back, as a build can be taken back: nothing to refund. @see undoLastBuild
+    else if (s0.tool === "eraseRoad" && !relaying) recordBuild(cmd, 0);
     // The columns stand on the terrain, so the terrain moving moves them. Done
     // after the commit, on the grid the command actually produced.
     if (water && touchesSurface(cmd)) syncGround(water, st.grid);
@@ -2050,17 +2084,18 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     }
     // A DERELICT costs to clear. @see DERELICT
     // (Once: ordered down already and the gang still at it, another click orders nothing, and pays nothing.)
-    const ordered = st.roadWorks && !aiActing() && st.grid.razeJobs.some((j) => j.structure === st.grid.structures.get(under)?.id);
+    const ordered = st.roadWorks && !aiActing() && st.grid.razeJobs.some((j) => !j.down && j.structure === st.grid.structures.get(under)?.id);
     if (st.playing && !relaying && demolishing && !ordered && st.grid.structures.get(under)?.def === "derelict") {
       const price = new Decimal(clearingPrice());
       if (!spendForBuild(price)) { refuse(`Not enough money to clear it: ${formatCurrency(price.toNumber())}`); return; }
+      paid = price.toNumber();
     }
     // PULLED DOWN, NOT GONE, in the game: what stands finished is ordered down — it stands, and works, until the gang
     // has had its time at it. A site not yet built is simply called off, at once. @see lines/jobs RazeJob
     if (st.playing && st.roadWorks && demolishing && !relaying && !aiActing()) {
       const victim = st.grid.structures.get(under);
       if (victim && !victim.build) {
-        if (!st.grid.razeJobs.some((j) => j.structure === victim.id)) st.grid.razeJobs.push({ id: st.grid.nextLineJob++, structure: victim.id, x: c.x, y: c.y, t: 0, need: razeSeconds(victim.w * victim.h), at: Date.now() });
+        if (!st.grid.razeJobs.some((j) => !j.down && j.structure === victim.id)) st.grid.razeJobs.push({ id: st.grid.nextLineJob++, structure: victim.id, x: c.x, y: c.y, t: 0, need: razeSeconds(victim.w * victim.h), at: Date.now(), ...(paid > 0 ? { paid } : {}) });
         set({ stroke: null, lineRev: get().lineRev + 1 });
         return;
       }
@@ -2114,7 +2149,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       for (const s of cmd.structures?.added ?? []) s.residents = 0;
     }
     const touched = commit(st.grid, history, cmd);
-    if (paid > 0) recordBuild(cmd, paid);
+    if (paid > 0 && !demolishing) recordBuild(cmd, paid);
     if (felling) payFelling(st.grid, st.palette, felling, cmd.structures?.added[0]?.id, true);
     // A FARM takes the open ground round it for its fields. @see claimFields
     if (!demolishing && groundMode() === "smooth") for (const s of cmd.structures?.added ?? []) if (s.def === FARM && !s.build) claimFields(st.grid, st.palette, s);

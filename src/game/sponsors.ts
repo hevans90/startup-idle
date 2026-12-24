@@ -23,7 +23,7 @@ export type Metric =
   | "mps" | "money" | "valuation" | "innovation" | "ips" | "upgrades" | "managerTiers" | "mandates"
   | "leaders" | "morale" | "singularity" | "routes" | "portIncome";
 
-/** A GOAL, by kind: at least so much, no more than so much, none at all, sell within a time, hold at least a time, or sell inside a window. */
+/** A GOAL, by kind: at least so much, no more than so much, none at all, sell within a time, hold at least a time, or sell inside a window — times of play, all. @see termNow */
 export type GoalSpec =
   | { kind: "more"; metric: Metric; base: number; unit: string; money?: boolean }
   | { kind: "fewer"; metric: Metric; base: number; unit: string }
@@ -75,7 +75,7 @@ export const SPONSORS: readonly Sponsor[] = [
   {
     id: "patient", name: "Glacier Holdings", partner: "Bram Tolle, Senior Partner", motto: "Ice wins in the end · Permafrost Exchange",
     pitch: "Reinvest every dividend. Time does the rest.",
-    cash: 600, stake: 0.1, goal: { kind: "after", seconds: 3 * H }, kicker: 0.5,
+    cash: 600, stake: 0.1, goal: { kind: "after", seconds: 3 * H }, kicker: 0.4,
     rule: {
       up: "Morale +4 for everyone · flood, sludge harm to homes −50%", down: "Build speed −25%",
       held: [{ effects: { morale: 4, hazards: 0.5, buildSpeed: 0.75 } }],

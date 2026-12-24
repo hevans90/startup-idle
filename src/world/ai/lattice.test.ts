@@ -5,6 +5,8 @@ import { setHousingReader } from "../../game/housing";
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
 import { LATTICE_AT, setLatticeReader, useAiSingularityStore } from "../../state/ai-singularity.store";
 import { useAgentsStore } from "../../state/agents.store";
+import { useGenerationStore } from "../../state/generation.store";
+import { useGeneratorStore } from "../../state/generators.store";
 import { useMoneyStore } from "../../state/money.store";
 import { useSessionStore } from "../../state/session.store";
 import { useTrainingStore } from "../../state/training.store";
@@ -14,6 +16,7 @@ import { createGrid, fillTerrain, idx } from "../grid";
 import { resetCooling, stepCooling, tankFor } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
+import { STALL_SAYS, createAiRunner, latticeStall, stepAi } from "./ai-runner";
 import { LATTICE_AGENTS, LATTICE_SECONDS, latticeDone, latticeOf, latticeWaits, stepLattice } from "./lattice";
 import { chooseAction, perform } from "./planner";
 
@@ -95,6 +98,53 @@ describe("the Lattice", () => {
       }
       expect(sites()).toBe(1);
     } finally { useWorldStore.setState({ roadWorks: false }); }
+  });
+
+  test("is begun under the Engine, which builds nothing else, before the hold or after it stands", () => {
+    const g = town();
+    useGeneratorStore.setState({ getMoneyPerSecond: () => 1e9 } as never);
+    useSessionStore.setState({ aiWallet: 1e12 });
+    useGenerationStore.setState({ nature: { id: "engine", level: 1 } });
+    const r = createAiRunner(), did: string[] = [];
+    let now = 0;
+    const work = (seconds: number) => {
+      for (let t = 0; t < seconds; t++) for (const a of stepAi(r, useWorldStore.getState().grid, { stage: "overseer", running: 4, agents: 4 }, 1, (now += 1000), rand)) did.push(a.kind === "place" ? a.def : a.kind);
+    };
+    useAiSingularityStore.setState({ value: 90 });
+    work(200);
+    expect(did).toEqual([]);
+    useAiSingularityStore.setState({ value: LATTICE_AT });
+    work(200);
+    expect(did).toEqual(["lattice"]);
+    expect(latticeOf(useWorldStore.getState().grid)).not.toBeNull();
+    expect(g).toBeDefined();
+  });
+
+  test("says why it is not built, a cause at a time, as its row has it", () => {
+    const g = town();
+    useAiSingularityStore.setState({ value: LATTICE_AT });
+    useGeneratorStore.setState({ getMoneyPerSecond: () => 1e9 } as never);
+    useSessionStore.setState({ aiWallet: 1e12 });
+    const r = createAiRunner(), ai = { stage: "overseer" as const, running: 4, agents: 4 };
+    const says = (now = ai) => { const s = latticeStall(r, useWorldStore.getState().grid, now); return s && STALL_SAYS[s]; };
+    expect(says()).toBe("Not built · its next job");
+    useSessionStore.getState().setAiFocus("hands-off");
+    expect(says()).toBe("Not built · focus: Hands off");
+    useSessionStore.getState().setAiFocus("grow");
+    expect(says({ ...ai, running: 0 })).toBe("Not built · no agents powered up");
+    // No allowance does not stop it: it costs nothing.
+    useSessionStore.setState({ aiShare: 0, aiWallet: 0 });
+    expect(says()).toBe("Not built · its next job");
+    // Nowhere for it: water on all that is open.
+    const pool = g.pool.slice();
+    g.pool.fill(1);
+    expect(says()).toBe("Not built · no room by the Data Centre");
+    g.pool.set(pool);
+    // Its drone out, and then its site; and nothing to say of one that stands.
+    for (let t = 0; t < 30 && !r.jobs.length; t++) stepAi(r, g, ai, 1, t * 1000, rand);
+    expect(says()).toBe("Not built · drone on its way");
+    commit(g, createHistory(), placeCommand(g, { ...structureDef("lattice")!, placement: undefined }, 24, 14)!);
+    expect(says()).toBeNull();
   });
 
   test("charges only with the Data Centre and itself cooled and enough agents running", () => {

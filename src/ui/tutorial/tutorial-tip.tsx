@@ -11,10 +11,11 @@ import { createPortal } from "react-dom";
 
 import { onFixture } from "../../fixture-sandbox";
 import type { Step } from "../../game/tutorial/demo";
-import { cardsFor, nextTip, targetsOf, waitsForMap, type Card, type Tip } from "../../game/tutorial/tips";
+import { cardsFor, nextTip, skipKey, targetsOf, waitsForMap, type Card, type Tip } from "../../game/tutorial/tips";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
+import { PAD, placeCard } from "./place-card";
 import { IconBook2 } from "@tabler/icons-react";
 import { openWiki } from "../../state/wiki.store";
 import { pageForHandle } from "../../wiki/registry";
@@ -51,6 +52,12 @@ function targetOf(tip: Pick<Card, "target">): Element | null {
   return null;
 }
 
+/** The map's dock, and whatever it has open over its bar, if it is up: what a card to do is kept off. @see placeCard, BuildBar */
+function dockNow(): DOMRect | null {
+  const el = document.querySelector("[data-dock-stack]");
+  return el && visible(el) ? el.getBoundingClientRect() : null;
+}
+
 /** A dialog open over the page that is not ours: a tip waits for it, unless what it points at is in it. */
 function modalOver(): Element | null {
   const all = [...document.querySelectorAll('[aria-modal="true"]')].filter((el) => !el.closest("[data-tutorial]"));
@@ -60,6 +67,8 @@ function modalOver(): Element | null {
 export function TutorialTip() {
   const off = useTutorialStore((s) => s.off);
   const seen = useTutorialStore((s) => s.seen);
+  const skipped = useTutorialStore((s) => s.skipped);
+  const left = useTutorialStore((s) => s.left);
   const see = useTutorialStore((s) => s.see);
   const driving = useAiDriving();
   const [tip, setTip] = useState<{ tip: Tip; cards: readonly Card[]; run: boolean } | null>(null);
@@ -85,7 +94,7 @@ export function TutorialTip() {
         if (over) return !!el && over.contains(el);
         return !first.target || !!el || !!first.tab || !!first.opens;
       };
-      const { show, settled } = nextTip(s, new Set(seen), can);
+      const { show, settled } = nextTip(s, new Set(seen), can, { skipped: new Set(skipped), left: new Set(left) });
       if (settled.length) see(settled);
       const now = performance.now();
       // Its moment held a little, so a tip never comes for a passing frame.
@@ -97,12 +106,15 @@ export function TutorialTip() {
     };
     const id = setInterval(look, LOOK_MS);
     return () => clearInterval(id);
-  }, [enabled, tip, seen, see, driving]);
+  }, [enabled, tip, seen, skipped, left, see, driving]);
 
-  const close = (skipAll: boolean) => {
+  // FINISHED, it is seen for good. One stage of it SKIPPED, or every tutorial turned OFF, it is not: it goes on after
+  // that stage once what it asked is done, or when tutorials are on again. @see waitsOnSkipped
+  const close = (how: Ending, card: Card) => {
     if (!tip) return;
-    see([tip.tip.id]);
-    if (skipAll) useTutorialStore.getState().setOff(true);
+    if (how === "finished") see([tip.tip.id]);
+    if (how === "skipped") useTutorialStore.getState().leave(tip.tip.id, skipKey(tip.tip, card));
+    if (how === "off") { useTutorialStore.getState().leave(tip.tip.id); useTutorialStore.getState().setOff(true); }
     quietUntil.current = performance.now() + BETWEEN_MS;
     setTip(null);
   };
@@ -114,8 +126,11 @@ export function TutorialTip() {
 
 const NO_STEPS: readonly Step[] = [];
 
+/** How a tutorial left the page: read or done to its end, its stage skipped, or tutorials turned off. */
+type Ending = "finished" | "skipped" | "off";
+
 /** A TUTORIAL, RUNNING: its stages one after another — read, or done — and the tab each is on put back after. */
-function TipCard({ cards, run, onClose }: { cards: readonly Card[]; run: boolean; onClose: (skipAll: boolean) => void }) {
+function TipCard({ cards, run, onClose }: { cards: readonly Card[]; run: boolean; onClose: (how: Ending, card: Card) => void }) {
   const [k, setK] = useState(0);
   const tip = cards[k];
   const last = k === cards.length - 1;
@@ -134,7 +149,7 @@ function TipCard({ cards, run, onClose }: { cards: readonly Card[]; run: boolean
     const until = tip.until;
     const look = () => {
       if (!until(tutorialSnapshot())) return;
-      if (last) finish.current(false); else setK((x) => x + 1);
+      if (last) finish.current("finished", tip); else setK((x) => x + 1);
     };
     look();
     const id = setInterval(look, 300);
@@ -152,15 +167,16 @@ function TipCard({ cards, run, onClose }: { cards: readonly Card[]; run: boolean
       window.dispatchEvent(new CustomEvent("startup:show-company"));
     }
   }, [tip]);
-  const next = (skipAll: boolean) => { if (!skipAll && !last) setK(k + 1); else onClose(skipAll); };
-  return <CardView key={k} tip={tip} doing={doing} step={cards.length > 1 ? `${k + 1}/${cards.length}` : null} last={last} onNext={next} onEnd={() => onClose(false)} />;
+  const next = () => { if (!last) setK(k + 1); else onClose("finished", tip); };
+  return <CardView key={k} tip={tip} doing={doing} step={cards.length > 1 ? `${k + 1}/${cards.length}` : null} last={last}
+    onNext={next} onSkip={() => onClose("skipped", tip)} onOff={() => onClose("off", tip)} />;
 }
 
 /**
  * ONE STAGE. To read: the page dimmed but for what it is about, and the words beside it. To do: nothing dimmed or
  * held — the thing glows, and the words sit beside it while the player does it.
  */
-function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing: boolean; step: string | null; last: boolean; onNext: (skipAll: boolean) => void; onEnd: () => void }) {
+function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card; doing: boolean; step: string | null; last: boolean; onNext: () => void; onSkip: () => void; onOff: () => void }) {
   // WHAT IT SHOWS: its own demo, if it has one; else the spotlight alone, no hand.
   // ITS PAGE IN THE WIKI: its own, or the page for what it points at.
   const wiki = useMemo(() => tip.wiki ?? targetsOf(tip).map(pageForHandle).find(Boolean), [tip]);
@@ -171,8 +187,6 @@ function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing:
   const ok = useRef<HTMLButtonElement>(null);
   const done = useRef(onNext);
   done.current = onNext;
-  const end = useRef(onEnd);
-  end.current = onEnd;
 
   // WHAT IT OPENS, open before the card is placed, so it sits in one place; shut again after if it was shut.
   useLayoutEffect(() => {
@@ -185,7 +199,6 @@ function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing:
   // Followed as it moves: the hole over the target, the card beside it where there is room.
   useEffect(() => {
     let raf = 0;
-    const PAD = 6, GAP = 14, EDGE = 12;
     let scrolled = false;
     const place = () => {
       raf = requestAnimationFrame(place);
@@ -196,38 +209,13 @@ function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing:
       }
       const el = targetOf(tip), h = hole.current, c = card.current;
       if (!c) return;
-      const cw = c.offsetWidth, ch = c.offsetHeight, W = innerWidth, H = innerHeight;
-      if (!el) {
-        if (h) h.style.display = "none";
-        // One to do with nothing to point at sits out of the way, bottom left; one to read, in the middle.
-        c.style.left = `${doing ? EDGE * 2 : (W - cw) / 2}px`;
-        c.style.top = `${doing ? H - ch - EDGE * 8 : (H - ch) / 2}px`;
-        return;
-      }
-      const lit = el.getBoundingClientRect();
-      if (h) Object.assign(h.style, { display: "block", left: `${lit.left - PAD}px`, top: `${lit.top - PAD}px`, width: `${lit.width + PAD * 2}px`, height: `${lit.height + PAD * 2}px` });
-      // The card beside what it opened, the same place whichever row is lit; else beside the target.
-      const by = tip.opens ? handleOf(tip.opens) : null;
-      const r = (by ?? el).getBoundingClientRect();
-      const x = r.left - PAD, y = r.top - PAD, w = r.width + PAD * 2, hh = r.height + PAD * 2;
-      // Below, above, right, left — the first it fits; else over the middle.
-      const spots: [number, number][] = [
-        [r.left + r.width / 2 - cw / 2, y + hh + GAP],
-        [r.left + r.width / 2 - cw / 2, y - GAP - ch],
-        [x + w + GAP, by ? r.top : r.top + r.height / 2 - ch / 2],
-        [x - GAP - cw, r.top + r.height / 2 - ch / 2],
-      ];
-      const fits = ([l, t]: [number, number]) => t >= EDGE && t + ch <= H - EDGE && l + cw >= EDGE && l <= W - EDGE;
-      const clampX = (l: number) => Math.max(EDGE, Math.min(W - cw - EDGE, l));
-      const clampY = (t: number) => Math.max(EDGE, Math.min(H - ch - EDGE, t));
-      const fitsAround = (k: number) => {
-        const [l, t] = spots[k];
-        const s: [number, number] = k < 2 ? [clampX(l), t] : [l, clampY(t)];
-        return fits(s) && (k < 2 || (s[0] >= EDGE && s[0] + cw <= W - EDGE)) ? s : null;
-      };
-      // Too big to sit beside — the map, a whole screen — it sits in its bottom left corner, out of the middle where the demo plays.
-      const inside: [number, number] = [clampX(r.left + EDGE * 2), clampY(r.bottom - ch - EDGE * 2)];
-      const at = (by ? [2, 3, 0, 1] : [0, 1, 2, 3]).map(fitsAround).find((s) => s) ?? (r.width * r.height > W * H * 0.3 ? inside : [clampX((W - cw) / 2), clampY((H - ch) / 2)]);
+      const lit = el?.getBoundingClientRect() ?? null;
+      if (h && !lit) h.style.display = "none";
+      if (h && lit) Object.assign(h.style, { display: "block", left: `${lit.left - PAD}px`, top: `${lit.top - PAD}px`, width: `${lit.width + PAD * 2}px`, height: `${lit.height + PAD * 2}px` });
+      const at = placeCard({
+        card: { w: c.offsetWidth, h: c.offsetHeight }, view: { w: innerWidth, h: innerHeight }, doing,
+        target: lit, panel: (tip.opens && handleOf(tip.opens)?.getBoundingClientRect()) || null, dock: doing ? dockNow() : null,
+      });
       c.style.left = `${at[0]}px`;
       c.style.top = `${at[1]}px`;
     };
@@ -259,9 +247,8 @@ function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing:
     const key = (e: KeyboardEvent) => {
       // Not while the wiki is open over it: its keys are its own.
       if (document.querySelector("[data-wiki-screen]")) return;
-      // Enter on to the next card; Esc ends the lesson.
-      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done.current(false); }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end.current(); }
+      // Enter and Esc alike on to the next card: neither ends the lesson.
+      if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done.current(); }
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -275,14 +262,14 @@ function CardView({ tip, doing, step, last, onNext, onEnd }: { tip: Card; doing:
             {tip.lines.map((l) => <p key={l} className="text-sm leading-snug"><KindWords text={l} /></p>)}
             <DemoKeys steps={steps} held={held} />
             <div className="mt-1 flex items-center justify-between gap-2">
-              <Button size="sm" variant="quiet" onClick={() => onNext(true)}>Skip tutorial</Button>
+              <Button size="sm" variant="quiet" confirm="All tutorials off?" title="Settings turns them on again" onClick={onOff}>Tutorials off</Button>
               <span className="flex-1" />
               {step && <span className="text-xs tabular-nums text-fg-muted">{step}</span>}
               {/* MORE ON IT, in the wiki: the tip stays up behind. @see WikiOverlay */}
               {wiki && <Button size="sm" variant="quiet" onClick={() => openWiki(wiki)}><IconBook2 size={14} aria-hidden /> Wiki</Button>}
               {doing
-                ? <Button size="sm" variant="quiet" onClick={onEnd}>Skip</Button>
-                : <Button ref={ok} size="sm" variant="primary" onClick={() => onNext(false)}>{last ? "Got it" : "Next"} <Kbd>↵</Kbd></Button>}
+                ? <Button size="sm" variant="quiet" onClick={onSkip}>Skip</Button>
+                : <Button ref={ok} size="sm" variant="primary" onClick={onNext}>{last ? "Got it" : "Next"} <Kbd>↵</Kbd></Button>}
             </div>
           </div>
         </Frame>

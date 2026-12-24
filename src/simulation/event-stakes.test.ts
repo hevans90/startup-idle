@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { GAP } from "../world/events/director";
 import { EVENT_DEFS } from "../world/events/defs";
 import type { EventKind } from "../world/events/events";
-import { EVENTS, company } from "./event-model";
+import { EVENTS, company, defaultFor } from "./event-model";
 
 /** Each event's choices, and the share of companies each is best for. */
 export function dominance(draws = 4000, seed = 7): Record<string, Record<string, number>> {
@@ -82,10 +82,9 @@ export function defaultWorst(draws = 4000, seed = 7): Record<string, number> {
   const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
   const out: Record<string, number> = {};
   for (const [event, choices] of Object.entries(EVENTS)) {
-    const d = EVENT_DEFS[event as EventKind].default;
     let worst = 0;
     for (let k = 0; k < draws; k++) {
-      const c = company(rand);
+      const c = company(rand), d = defaultFor(event, c);
       const costs = Object.entries(choices).map(([id, cost]) => [id, cost(c)] as const).filter(([, v]) => Number.isFinite(v));
       if (costs.reduce((a, b) => (b[1] > a[1] ? b : a))[0] === d) worst++;
     }

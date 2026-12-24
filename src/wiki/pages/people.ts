@@ -104,7 +104,7 @@ export const PEOPLE_PAGES: Page[] = [
       { list: [
         "**Beds**: nobody is hired without one. Zone [[housing|lots]] for interns and vibe coders; 10x devs live on the [[project-campus|Campus]].",
         `**Work**: too few [[desks]] or a long [[commute]] costs output. Pay comes every ${secs(GENERATOR_TYPES[0].interval / 1000)}, times every [[multipliers|multiplier]].`,
-        "**Prices**: changed by [[upgrades]], [[culture]] cards, the [[skill-tree]], HR fused into the founder, the term sheet's option pool, the [[vape-shop]] and the kind's [[leaders|leader]]. Price growth is bent by cards, [[founders]] and 10x devs' [[morale]].",
+        "**Prices**: changed by [[upgrades]], [[culture]] cards, the [[skill-tree]], HR fused into the founder, the term sheet's option pool, the [[vape-shop]] and the kind's [[leaders|leader]]. Price growth is bent by upgrades, cards, [[founders]] and 10x devs' [[morale]], and counts once for every one already hired: a small change moves the next price a long way. Upgrades and cards show it before you take them.",
       ] },
     ],
   },

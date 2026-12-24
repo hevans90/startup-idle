@@ -9,7 +9,7 @@ import { awaitingArrival, housedBy, housingResidents } from "../../game/housing"
 import { PROJECTS, featureGateOpen, projectForStructure } from "../../game/projects";
 import { mapReading, type TipState } from "../../game/tutorial/tips";
 import { useAiSingularityStore, stageOf, aiAwake } from "../../state/ai-singularity.store";
-import { useCalendarStore } from "../../state/calendar.store";
+import { seasonsOn, useCalendarStore } from "../../state/calendar.store";
 import { useFounderStore } from "../../state/founder.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useGeneratorStore } from "../../state/generators.store";
@@ -20,13 +20,16 @@ import { getNetwork, useWorldStore } from "../../state/world.store";
 import { liveCommutes, workplaceKind } from "../agents/commute";
 import { liveMoods } from "../agents/mood";
 import { serviceIn } from "../agents/services";
-import { seasonOf } from "../calendar";
+import { YEAR_SECONDS, seasonOf, yearOf } from "../calendar";
 import { isDaytime } from "../daylight";
 import { floodReachOf } from "../events/flood-reach";
+import { MAIN_SEWER, type Grid } from "../grid";
 import { hotAgents } from "../projects/cooling";
 import { builtProjects, ruledOut, sitesOf } from "../projects/works";
 import { structureDef } from "../structures/def";
+import { groundMode } from "../render/ground-mode";
 import { weatherAt } from "../weather";
+import { boilersOn, inHeat } from "../winter";
 import { loadLifted } from "../load-progress";
 import { gateUnlocksNow } from "./gates";
 import { lateralsOf } from "../sewers/flow";
@@ -46,6 +49,17 @@ function onScreen(): Set<string> {
   return on;
 }
 
+/** Tiles of water main laid. (A sewer's connections lie in the same layer, and cool nothing. @see MAIN_SEWER) */
+export const waterMainTiles = (g: Pick<Grid, "main">): number => g.main.reduce((n, p) => n + (p && !(p & MAIN_SEWER) ? 1 : 0), 0);
+
+/** How long before a frost it is told of, seconds of play: time to save for a boiler house and lay it. */
+const FROST_WARNING = 300;
+/** Whether it is freezing at `t` (years), or will be within the warning — never, but for now, with the year held where it is. */
+export function frostNear(t: number, running: boolean): boolean {
+  for (let s = 0; s <= (running ? FROST_WARNING : 0); s += 30) if (weatherAt(t + s / YEAR_SECONDS).temp < 0) return true;
+  return false;
+}
+
 export function tutorialSnapshot(): TipState {
   const run = useFounderStore.getState().selectedFounderId != null;
   const w = useWorldStore.getState(), grid = w.grid;
@@ -56,8 +70,10 @@ export function tutorialSnapshot(): TipState {
   const built = builtProjects(grid);
   const sites = new Set(sitesOf(grid).map((s) => projectForStructure(s.def)?.id).filter((id): id is NonNullable<typeof id> => !!id));
   const ready = new Set(PROJECTS.filter((p) => !built.has(p.id) && !sites.has(p.id) && !ruledOut(grid, p) && p.ready(owned, unlocked)).map((p) => p.id));
-  let lots = 0, services = 0, offices = 0, labs = 0, levees = 0, racks = 0, ports = 0;
+  let lots = 0, services = 0, offices = 0, labs = 0, levees = 0, racks = 0, ports = 0, heated = 0;
+  const boilers = boilersOn(grid) > 0;
   for (const s of grid.structures.values()) {
+    if (boilers && (housedBy(s.def) || workplaceKind(s.def)) && inHeat(grid, s)) heated++;
     if (s.def === "lab" && !s.build) labs++;
     if (s.def === "rack" && !s.build) racks++;
     if (s.def === "levee") levees++;
@@ -106,7 +122,11 @@ export function tutorialSnapshot(): TipState {
     wallsOpen: featureGateOpen("floodwalls"),
     deskless,
     hot: Math.round(hotAgents()),
-    pipes: grid.main.reduce((n, p) => n + (p ? 1 : 0), 0),
+    pipes: waterMainTiles(grid),
+    // (Only on the continuous surface is there weather on the town, and a boiler house to build. @see setWinter)
+    frostNear: groundMode() === "smooth" && frostNear(year, seasonsOn(useCalendarStore.getState())),
+    heated,
+    wintered: yearOf(year) > 1 && weather.temp >= 0,
     events: new Set(w.events.filter((e) => e.phase !== "over").map((e) => e.kind)),
     stage: aiAwake() ? stageOf(meter).stage : null,
     pending: session.aiPending.length,

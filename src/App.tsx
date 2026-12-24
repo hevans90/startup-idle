@@ -2,7 +2,7 @@ import { isPhone } from "./hooks/use-phone";
 import { useAiSingularityStore } from "./state/ai-singularity.store";
 import { Num, Segmented } from "./ui/console";
 import { FloatingTree } from "@floating-ui/react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { evaluateAchievements } from "./game/achievements.engine";
 import {
   computeOfflineProgress,
@@ -42,6 +42,9 @@ import { WikiButton } from "./ui/wiki/wiki-button";
 import { WikiRoot } from "./ui/wiki/wiki-root";
 import { installPauseClocks } from "./game/pause-clocks";
 
+/** What waits for an answer, under the phone's company tab. In a chunk of its own, as the map's cards are. @see CommsAsks */
+const CommsAsks = lazy(() => import("./ui/comms/comms-asks"));
+
 // What a pause must hold that runs by the wall clock. @see installPauseClocks
 installPauseClocks();
 
@@ -64,27 +67,35 @@ const useDynamicTitle = (interval = 1000) => {
 };
 
 /**
- * THE PHONE'S COUNTS: money (a tap earns), innovation, the AI. Their own component, as they change several times a
- * second: read in App, they had the whole game drawn again with them, the desktop's too.
+ * THE PHONE'S MONEY (a tap earns), in the room the header's buttons and switch leave it. Its own component, as is
+ * `PhoneMeters`: they change several times a second, and read in App had the whole game drawn again with them, the
+ * desktop's too.
  */
-function PhoneCounts() {
+function PhoneMoney() {
   const money = useMoneyStore((s) => s.money);
   const increaseMoney = useMoneyStore((s) => s.increaseMoney);
-  const innovation = useInnovationStore((s) => s.innovation);
-  const aiValue = useAiSingularityStore((s) => s.value);
   const getMoneyPerSecond = useGeneratorStore((s) => s.getMoneyPerSecond);
   const mps = getMoneyPerSecond();
   return (
-    <>
-      <button type="button" className="shrink-0 cursor-pointer text-left" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
-        <Num role="money" className="block font-display text-base leading-tight">{formatCurrency(money)}</Num>
-        <span className="block text-[11px] text-fg-muted">{formatCurrency(mps)}/s</span>
-      </button>
+    <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => increaseMoney(Math.max(mps / 10, 1))}>
+      <Num role="money" className="block truncate font-display text-base leading-tight">{formatCurrency(money)}</Num>
+      <span className="block truncate text-[11px] text-fg-muted">{formatCurrency(mps)}/s</span>
+    </button>
+  );
+}
+
+/** INNOVATION AND THE AI, on a line of their own under the phone's money: none until there is one of them. */
+function PhoneMeters() {
+  const innovation = useInnovationStore((s) => s.innovation);
+  const aiValue = useAiSingularityStore((s) => s.value);
+  if (innovation.lt(1) && aiValue <= 0) return null;
+  return (
+    <div className="flex items-center gap-4 px-2 pt-0.5 leading-tight">
       {innovation.gte(1) && (
-        <Num role="innovation" className="shrink-0 font-display text-sm">I {formatCurrency(innovation, { showDollarSign: false })}</Num>
+        <Num role="innovation" className="min-w-0 truncate font-display text-sm">I {formatCurrency(innovation, { showDollarSign: false })}</Num>
       )}
       {aiValue > 0 && <Num role="ai" className="shrink-0 font-display text-sm">AI {aiValue.toFixed(0)}%</Num>}
-    </>
+    </div>
   );
 }
 
@@ -101,11 +112,16 @@ function App() {
   const isMobile = isPhone();
   const [phoneTab, setPhoneTab] = useState<"map" | "company">("map");
   // SENT FROM THE MAP to show the company's side — a project's gate, say, whose
-  // upgrade is bought on the Employees tab. @see showUpgrades
+  // upgrade is bought on the Employees tab — and from there to the map, for
+  // "Show me". @see showUpgrades, showMe
   useEffect(() => {
-    const show = () => setPhoneTab("company");
-    window.addEventListener("startup:show-company", show);
-    return () => window.removeEventListener("startup:show-company", show);
+    const company = () => setPhoneTab("company"), map = () => setPhoneTab("map");
+    window.addEventListener("startup:show-company", company);
+    window.addEventListener("startup:show-map", map);
+    return () => {
+      window.removeEventListener("startup:show-company", company);
+      window.removeEventListener("startup:show-map", map);
+    };
   }, []);
 
   const theme = useThemeStore((s) => s.theme);
@@ -222,15 +238,23 @@ function App() {
           // mounted on the other tab, so its gates — beds, projects, the
           // commute — hold on a phone as on a desktop. @see useFoundWorld
           <div className="flex h-full w-full flex-col bg-surface-0 text-fg">
-            {/* THE HUD, ONE ROW: settings, money (a tap earns), innovation, the AI; then Map or Company. */}
-            <header className="relative flex items-center gap-2 border-b border-line-quiet bg-surface-1 px-2 py-1">
-              <SettingsPopover className="h-9 w-9 border-none p-1" />
-              <WikiButton className="h-9 w-9" />
-              <MusicPlayer className="h-9 w-9" />
-              <PhoneCounts />
-              <span className="flex-1" />
-              <Segmented label="Show" value={phoneTab} onChange={setPhoneTab}
-                options={[{ value: "map", label: "Map" }, { value: "company", label: "Company" }]} />
+            {/* THE HUD: settings, the wiki, music, money (a tap earns), then Map or Company, which never gives way;
+                under them, innovation and the AI. (On 360 px: 16 of padding, 108 of buttons, 16 of gaps and about 108
+                of switch leave the money 112, and "$9,999,999.9", its longest, is 104.) */}
+            <header className="relative border-b border-line-quiet bg-surface-1 py-1">
+              <div className="flex items-center gap-2 px-2">
+                <div className="flex shrink-0">
+                  <SettingsPopover className="h-9 w-9 border-none p-1" />
+                  <WikiButton className="h-9 w-9" />
+                  <MusicPlayer className="h-9 w-9" />
+                </div>
+                <PhoneMoney />
+                <div className="flex shrink-0">
+                  <Segmented label="Show" value={phoneTab} onChange={setPhoneTab}
+                    options={[{ value: "map", label: "Map" }, { value: "company", label: "Company" }]} />
+                </div>
+              </div>
+              <PhoneMeters />
             </header>
             <div className="relative min-h-0 flex-1">
               <div className={`absolute inset-0 ${phoneTab === "map" ? "" : "invisible"}`}>
@@ -239,7 +263,13 @@ function App() {
                 </Suspense>
               </div>
               {/* THE COMPANY: the sidebar, its panels the screen's width. @see Sidebar */}
-              {phoneTab === "company" && <Sidebar className="absolute inset-0" />}
+              {phoneTab === "company" && (
+                <div className="absolute inset-0 flex flex-col">
+                  <Sidebar className="min-h-0 flex-1" />
+                  {/* WHAT WAITS FOR AN ANSWER, here as on the map: under the lists, so none of them moves. @see CommsAsks */}
+                  <Suspense fallback={null}><CommsAsks /></Suspense>
+                </div>
+              )}
             </div>
             {/* THE ASCENSION, on a phone too: both whole-screen. @see AscensionCard, NegotiationScreen */}
             <AscensionCard />

@@ -68,7 +68,7 @@ export const NATURES: Record<NatureId, { name: string; corner?: { autonomy: 1 | 
   engine: {
     name: "The Engine", corner: { autonomy: -1, machine: 1 },
     gives: (l) => `Racks at full strength anywhere, +${ENGINE_RACK[l]} agents each`,
-    costs: () => "Builds nothing of its own; AI mode does only the job you pin",
+    costs: () => "Builds nothing of its own but the Lattice; AI mode does only the job you pin",
   },
   rogue: {
     name: "The Rogue",

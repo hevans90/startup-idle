@@ -22,7 +22,7 @@ import { structureAt, type Grid, type Structure } from "../grid";
 import { housedBy } from "../../game/housing";
 import { structureDef } from "../structures/def";
 import { HANGAR_SPEED, MAX_HANGARS } from "../../game/agents";
-import { aiBuildingSite, INTERVAL, chooseAction, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
+import { aiBuildingSite, INTERVAL, chooseAction, coolingFirst, coolingState, latticeJob, latticeWanted, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
 import { useSessionStore } from "../../state/session.store";
 import { ARRIVALS, VETO_REPLIES, nextMemoIn, pickMemo } from "./memos";
 import { COUNTER_SHARE, COUNTER_SHARE_MOST, useCounterStore } from "../../state/counter.store";
@@ -178,15 +178,18 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
   stepSwarm(r, g, ai, dt, now, rand);
   const interval = INTERVAL[ai.stage];
   if (!interval) { r.clock = 0; r.lastAt = now; return did; }
-  // THE ENGINE builds nothing of its own. @see game/natures
-  if (natureLevel("engine") > 0) { r.clock = 0; r.lastAt = now; return did; }
+  // THE ENGINE builds nothing of its own — but the Lattice, at the hold: without it the meter would stay there for good. @see game/natures, latticeWanted
+  const engine = natureLevel("engine") > 0;
+  if (engine && !latticeWanted(g)) { r.clock = 0; r.lastAt = now; return did; }
   r.clock += aiPace(g, ai, dt);
   r.lastAt = now;
   if (r.clock < interval || r.jobs.length >= MAX_DRONES) return did;
   r.clock = 0;
+  const affords = (x: AiAction) => walletCovers(g, x) && reserved(g, x) && !(isLattice(x) && r.jobs.some((j) => isLattice(j.action)));
+  const lattice = engine ? latticeJob(g, ai.stage) : null;
   // A building already marked, or with its drone on the way, is not marked again — nor saved for: the next kind is drawn. @see claimed
-  const a = chooseAction(g, ai.stage, rand, (x) => walletCovers(g, x) && reserved(g, x) && !(isLattice(x) && r.jobs.some((j) => isLattice(j.action))),
-    (x) => x.kind === "convert" && claimed(r, x.at));
+  const a = engine ? (lattice && affords(lattice) ? lattice : null)
+    : chooseAction(g, ai.stage, rand, affords, (x) => x.kind === "convert" && claimed(r, x.at));
   if (!a) return did;
   // A TAKEOVER is announced first, and done a minute later. @see WARN_MS
   if (a.kind === "convert") { announce(r, g, a, now); return did; }
@@ -294,6 +297,34 @@ const reserved = (g: Grid, a: AiAction) => !makesDrinker(a) || isLattice(a) || p
 
 /** A job putting up the Lattice: one in the air at a time. @see lattice */
 const isLattice = (a: AiAction) => a.kind === "place" && a.def === "lattice";
+
+/**
+ * WHY THE LATTICE IS NOT BUILT, at the hold: the first thing in its way, as
+ * its turn would meet it — or that it is on its way; null once it stands.
+ * Never its price: it costs nothing. @see stepAi, chooseAction, buildCost
+ */
+export type LatticeStall = "site" | "drone" | "hands-off" | "agents" | "water" | "datacentre" | "room" | "due";
+export function latticeStall(r: AiRunner, g: Grid, ai: AiNow): LatticeStall | null {
+  for (const s of g.structures.values()) if (s.def === "lattice") return s.build ? "site" : null;
+  if (r.jobs.some((j) => isLattice(j.action))) return "drone";
+  if (aiFocus() === "hands-off") return "hands-off";
+  if (aiPace(g, ai, 1) <= 0) return "agents";
+  if (![...g.structures.values()].some((s) => s.def === "datacentre" && !s.build)) return "datacentre";
+  // ITS WATER comes before it, short of any that it can get — not the Engine's, which lays none. @see chooseAction, coolingFirst
+  if (!natureLevel("engine") && coolingFirst() && coolingState(g) === "short") return "water";
+  return latticeJob(g, ai.stage) ? "due" : "room";
+}
+/** Each, as its row's label. @see datacentre-panel Lattice */
+export const STALL_SAYS: Record<LatticeStall, string> = {
+  site: "Being built",
+  drone: "Not built · drone on its way",
+  "hands-off": "Not built · focus: Hands off",
+  agents: "Not built · no agents powered up",
+  water: "Not built · cooling first",
+  datacentre: "Not built · no Data Centre",
+  room: "Not built · no room by the Data Centre",
+  due: "Not built · its next job",
+};
 
 /** Whether a takeover of this tile is already announced. */
 const pendingAt = (r: AiRunner, at: Cell) => r.pending.some((p) => p.action.at.x === at.x && p.action.at.y === at.y);

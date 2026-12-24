@@ -8,6 +8,7 @@ import {
   decimalReviver,
 } from "./_break_infinity.decimals";
 import type { FeatureId } from "../game/projects";
+import { percent } from "../game/wording";
 import { useFounderStore } from "./founder.store";
 import { usePrestigeStore } from "./prestige.store";
 
@@ -59,6 +60,30 @@ export type ManagerState = {
 
 export const baseManagerCost = new Decimal(1);
 export const managerCostGrowth = new Decimal(1.5);
+
+/**
+ * WHAT INNOVATION HELD MULTIPLIES everything by: 1 + log₁₀(held + 1), the log
+ * term steepened by the founder "Hacker". @see getMultiplier
+ */
+const boostOf = (held: Decimal): number =>
+  1 + useFounderStore.getState().innovationLogMult * Decimal.log10(Decimal.max(held, 0).add(1));
+
+/**
+ * WHAT A CHANGE TO WHAT IS HELD DOES TO INCOME, as a factor: a spend below
+ * nought, a refund above. Every price paid in innovation is told with it.
+ * @see agentTrade, IncomeTrade
+ */
+export const boostAfter = (change: Decimal | number): number => {
+  const held = coerceDecimal(useInnovationStore.getState().innovation);
+  return boostOf(held.add(change)) / boostOf(held);
+};
+
+/** The same of a spend (or, below nought, a refund), as said beside its price: "−42%" — or null, if it cannot be paid or is too little to say. */
+export const incomeAfter = (spend: Decimal | number): string | null => {
+  if (coerceDecimal(useInnovationStore.getState().innovation).lt(spend)) return null;
+  const p = (boostAfter(new Decimal(spend).neg()) - 1) * 100;
+  return Math.abs(p) < 0.05 ? null : percent(p);
+};
 
 /** What assigning one more manager costs, whatever the tab's amount is set to. */
 export const nextManagerCost = (key: ManagerKeys): Decimal =>
@@ -255,11 +280,7 @@ export const useInnovationStore = create<InnovationState>()(
         // Coerce defensively: a malformed persisted value would otherwise crash
         // `.add` here during render. merge() should already guarantee a Decimal,
         // but this site is hot and the crash was fatal, so guard it directly.
-        const innovation = coerceDecimal(get().innovation);
-        // Founder "Hacker": steepen the log term so innovation compounds harder
-        // (logMult 1 = unchanged: 1 + log10(innovation+1)).
-        const logMult = useFounderStore.getState().innovationLogMult;
-        return new Decimal(1 + logMult * Decimal.log10(innovation.add(1)));
+        return new Decimal(boostOf(coerceDecimal(get().innovation)));
       },
 
       increaseInnovation: (increment: number) => {

@@ -10,7 +10,7 @@ import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, typ
 import { twMerge } from "tailwind-merge";
 
 import { hushSwells, sfx } from "../audio/sound";
-import { ascensionEquity, ascensionWeights, contain, containOpen, shutDown, shutdownHeld } from "../game/ascension";
+import { ascensionEquity, ascensionWeights, contain, deckWeights, containOpen, shutDown, shutdownHeld } from "../game/ascension";
 import { CONTAIN } from "../game/quests/endings";
 import { traitForecast } from "../game/traits";
 import { useTicking } from "../hooks/use-ticking";
@@ -29,6 +29,7 @@ import { ascensionLine } from "../game/quests/ascension-lines";
 import { stanceNow } from "../game/negotiation-now";
 import { choiceCamera } from "../world/play/map-focus";
 import { formatCurrency } from "../utils/money-utils";
+import { times } from "../game/wording";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { FIRE_SALE, failShutdown } from "../game/acquisition";
 import { SHUTDOWN } from "../game/hold-line";
@@ -147,6 +148,8 @@ export function AscensionCard() {
           <Chamfer>
             <span className="text-[10px] uppercase tracking-[0.25em]" style={{ color: "var(--asc-hot)" }}>Weights</span>
             <span className="font-display text-2xl">{talks && "≈ "}<CountUp to={ascensionWeights()} format={(v) => `+${Math.round(v)}`} role="weights" /></span>
+            {/* (What the deck's cards have earned on them, if anything. @see deckWeights) */}
+            {deckWeights() > 1.004 && <span className="text-[10px] tabular-nums opacity-70">Culture {times(deckWeights())}</span>}
           </Chamfer>
           {/* AND ITS EQUITY, what selling it now would pay. @see ascensionEquity */}
           <Chamfer>

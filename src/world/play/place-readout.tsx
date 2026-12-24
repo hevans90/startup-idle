@@ -2,25 +2,29 @@
  * World v2 — WHAT THE CLICK WOULD DO, under the pointer with a building in
  * hand: its price, and if it cannot go there, why — one line, in the
  * glossary's words. Over a building with a next tier, the upgrade's. With
- * the road tool, only why a hill refuses the road being dragged.
- * @see validatePlacement, planUpgrade
+ * the road tool, only why a hill refuses the road being dragged; with
+ * Demolish, what will go.
+ * @see validatePlacement, planUpgrade, demolishTakes
  */
 import { useRef } from "react";
 import { twMerge } from "tailwind-merge";
 
-import { buildCost, canAfford, upgradeCost } from "../../game/build-cost";
+import { buildCost, upgradeCost } from "../../game/build-cost";
 import { useTicking } from "../../hooks/use-ticking";
 import Decimal from "break_infinity.js";
-import { lotLine, playRules, useWorldStore } from "../../state/world.store";
+import { fellingFor, lotLine, playRules, useWorldStore } from "../../state/world.store";
 import { formatCurrency } from "../../utils/money-utils";
 import { useCellAnchorFollow } from "../anchors/use-cell-anchor";
-import { structureAt, type Grid } from "../grid";
+import { footprintCells, structureAt, type Grid } from "../grid";
+import { contractFor } from "../projects/contracts";
 import { keptDryBy } from "../events/flood-reach";
 import { structureDef } from "../structures/def";
 import { gradeStroke } from "../roads/grade";
 import { plannedGrid } from "../roads/jobs";
 import { planUpgrade, validatePlacement } from "../structures/place";
 import { claimable } from "../vegetation/tend";
+import { demolishTakes } from "./demolish";
+import { demolishLine, shortAtClick, type Line } from "./readout-lines";
 
 /** Why a building cannot go here, as the player reads it. @see validatePlacement */
 const REFUSAL: Record<string, string> = {
@@ -60,7 +64,9 @@ export function PlaceReadout({ className }: { className?: string }) {
   useCellAnchorFollow(ref);
   const { tool, structureDefId, hover, grid, playing, placingProject, stroke, brushRadius, roadWorks } = useWorldStore.getState();
   const def = structureDef(structureDefId);
-  let line: { text: string; price: string | null; tone: "ok" | "bad" } | null = null;
+  let line: Line | null = null;
+  // The trees a building there would stand on, felled as it is put up and paid for then. @see fellingFor
+  const treesOn = (cells: { x: number; y: number }[]) => fellingFor(grid, useWorldStore.getState().palette, cells)?.trees ?? 0;
   if (tool === "placeStructure" && def && hover && playing && placingProject) {
     // A LANDMARK'S SITE: nothing paid to lay it out — its loads are paid as
     // they are sent — so no price, and never "not enough money". @see startSiteCommand
@@ -78,7 +84,10 @@ export function PlaceReadout({ className }: { className?: string }) {
       const price = (buildCost(def.id) ?? new Decimal(0)).times(ok.length);
       const safe = wallsKeepDry(grid, ok);
       const what = `${def.name} · ${ok.length}${safe ? ` · ${safe} home${safe === 1 ? "" : "s"} safe` : ""}`;
-      line = canAfford(price) ? { text: what, price: formatCurrency(price), tone: "ok" } : { text: `${what} · not enough money`, price: formatCurrency(price), tone: "bad" };
+      // (Each a load, paid as it is sent, in the game. @see contracts)
+      const short = shortAtClick(price, roadWorks, treesOn(ok));
+      line = short ? { text: `${what} · ${short.text}`, price: short.price, tone: "bad" }
+        : { text: roadWorks ? `${what} · ${ok.length} load${ok.length === 1 ? "" : "s"}` : what, price: formatCurrency(price), tone: "ok" };
     }
   } else if (tool === "placeStructure" && def && hover && playing) {
     const rules = { ...playRules(grid), near: true };
@@ -94,14 +103,22 @@ export function PlaceReadout({ className }: { className?: string }) {
     const what = plan ? `Upgrade to ${named(plan.to)}` : fields >= 0 ? `${named(def)} · ${fields} field${fields === 1 ? "" : "s"}` : named(def);
     // Every reason at once, for a seaport, which has several ways to be wrong.
     const why = (check.reasons.length ? check.reasons : [check.reason ?? "blocked"]).map((r) => REFUSAL[r] ?? REFUSAL.blocked);
+    // A CONTRACTOR'S SITE is paid as it is built, not at the click: its price in loads, and never refused for it. An
+    // upgrade is paid at once. @see contractBuild
+    const loads = roadWorks && !plan ? contractFor(def.id)?.loads ?? 0 : 0;
+    const at = plan ? null : check.at;
+    const short = check.ok ? shortAtClick(price, loads > 0, at ? treesOn(footprintCells(at.x, at.y, at.w, at.h)) : 0) : null;
     line = !check.ok ? { text: [...new Set(why)].join(" · "), price: price && formatCurrency(price), tone: "bad" }
-      : !canAfford(price) ? { text: `${what} · not enough money`, price: price && formatCurrency(price), tone: "bad" }
-      : { text: what, price: price && formatCurrency(price), tone: "ok" };
+      : short ? { text: `${what} · ${short.text}`, price: short.price, tone: "bad" }
+      : { text: loads ? `${what} · ${loads} load${loads === 1 ? "" : "s"}` : what, price: price && formatCurrency(price), tone: "ok" };
   } else if (tool === "paintRoad" && stroke && playing) {
     // A ROAD THE HILL REFUSES, said while it is dragged and not only once it is let go. @see gradeRoad
     // (In the game, on the map as it will be: against the roads still being built too. @see plannedGrid)
     const grade = gradeStroke(roadWorks ? plannedGrid(grid) : grid, stroke, brushRadius);
     if (grade?.blocked.length) line = { text: grade.brief, price: null, tone: "bad" };
+  } else if (tool === "demolish" && hover && playing) {
+    const takes = demolishTakes(grid, stroke ?? { tool, brush: "line", anchor: hover, head: hover }, brushRadius);
+    if (takes) line = demolishLine(takes);
   }
   return (
     <div ref={ref} className={twMerge(

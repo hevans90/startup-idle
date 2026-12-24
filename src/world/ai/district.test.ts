@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import Decimal from "break_infinity.js";
 
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
+import { useAgentsStore } from "../../state/agents.store";
 import { useAiSingularityStore } from "../../state/ai-singularity.store";
+import { useGenerationStore } from "../../state/generation.store";
+import { useSessionStore } from "../../state/session.store";
 import { useMoneyStore } from "../../state/money.store";
 import { useWorldStore } from "../../state/world.store";
 import { commit, createHistory } from "../edit/commands";
@@ -11,7 +14,7 @@ import { isPaved } from "../roads/mask";
 import { structureDef } from "../structures/def";
 import { placeCommand } from "../structures/place";
 import { paveRoad } from "../play/build-actions";
-import { DISTRICT_RADIUS, aiDistrict, inDistrict } from "./district";
+import { DISTRICT_RADIUS, aiDistrict, aiHoldsRoads, inDistrict } from "./district";
 import { chooseAction, targetOf } from "./planner";
 
 /** A long road along row 5, a finished Data Centre at its west end, loaded into the game. */
@@ -64,6 +67,7 @@ describe("the AI's district", () => {
     const g = town();
     useMoneyStore.setState({ money: new Decimal(1e12) });
     useAiSingularityStore.setState({ value: 85 });
+    useAgentsStore.setState({ agents: 4, running: null });
     const d = aiDistrict(g, "overseer")!;
     const inside = { x: Math.round(d.cx), y: 7 }, outside = { x: 60, y: 7 };
     expect(inDistrict(d, inside.x, inside.y)).toBe(true);
@@ -76,12 +80,37 @@ describe("the AI's district", () => {
     };
     playerLays(inside);
     expect(isPaved(useWorldStore.getState().grid, inside.x, inside.y)).toBe(false);
-    expect(useWorldStore.getState().notice?.text).toMatch(/AI manages/);
+    expect(useWorldStore.getState().notice?.text).toMatch(/^The AI's streets$/);
     playerLays(outside);
     expect(isPaved(useWorldStore.getState().grid, outside.x, outside.y)).toBe(true);
     // The AI lays its own.
     expect(paveRoad(inside, inside)).toBe(true);
     expect(isPaved(useWorldStore.getState().grid, inside.x, inside.y)).toBe(true);
     expect(g).toBeDefined();
+    // Told hands off, it lays none: the player's again, to lay and to lift.
+    const mine = { x: inside.x, y: 8 };
+    useSessionStore.getState().setAiFocus("hands-off");
+    playerLays(mine);
+    expect(isPaved(useWorldStore.getState().grid, mine.x, mine.y)).toBe(true);
+  });
+
+  test("holds its streets only while it lays them: a focus with road in it, an agent powered up, an allowance", () => {
+    useAiSingularityStore.setState({ value: 85 });
+    useAgentsStore.setState({ agents: 4, running: null });
+    expect(aiHoldsRoads()).toBe(true);
+    for (const focus of ["machine", "people"] as const) { useSessionStore.getState().setAiFocus(focus); expect(aiHoldsRoads()).toBe(true); }
+    useSessionStore.getState().setAiFocus("hands-off");
+    expect(aiHoldsRoads()).toBe(false);
+    useSessionStore.getState().setAiFocus("grow");
+    useAgentsStore.setState({ running: 0 });
+    expect(aiHoldsRoads()).toBe(false);
+    useAgentsStore.setState({ running: 1 });
+    useSessionStore.getState().setAiWallet({ aiShare: 0 });
+    expect(aiHoldsRoads()).toBe(false);
+    useSessionStore.getState().setAiWallet({ aiShare: 0.05 });
+    expect(aiHoldsRoads()).toBe(true);
+    // The Engine lays none, however it is set.
+    useGenerationStore.setState({ nature: { id: "engine", level: 1 } });
+    expect(aiHoldsRoads()).toBe(false);
   });
 });

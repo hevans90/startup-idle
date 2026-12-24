@@ -1,7 +1,7 @@
 /**
  * A BLACKOUT: the grid fails round the busiest junction, and every building
  * there shuts — dark, its people off work — until the power is back. Hire
- * generators (nothing shuts), shed the agents' load (none running while it
+ * generators (nothing shuts; what has shut opens), shed the agents' load (none running while it
  * lasts, and the district holds), or sit it out. @see BLACKOUT_RADIUS
  */
 import { minutes, type EventDef } from "../events";
@@ -35,7 +35,9 @@ export const BLACKOUT: EventDef = {
     },
     { id: "wait", label: "Sit it out", note: () => "its buildings shut till the power is back" },
   ],
-  default: "wait",
+  // Unanswered: nothing shuts, by the agents' load or by generators paid for; the district only where there is neither.
+  default: "shed",
+  orElse: ["generators", "wait"],
   ai: () => "generators",
   outcome: (e) => ({ text: e.chosen === "wait" ? "The power is back. So are its people." : "The grid is back." }),
 };

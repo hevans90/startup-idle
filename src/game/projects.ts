@@ -181,7 +181,8 @@ export const PROJECTS: readonly ProjectDef[] = [
     structure: "garage",
     builders: [],
     founderBuilds: true,
-    work: 30,
+    // (Short: nothing can be hired till it stands, so with the drive in it is the wait before the game begins.)
+    work: 20,
     // Free: salvaged, and a company with five dollars to its name can found.
     incomeSeconds: 0,
     floor: 0,

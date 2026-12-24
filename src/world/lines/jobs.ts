@@ -227,6 +227,8 @@ export type RazeJob = {
   plant?: false | Plant; down?: boolean; plot?: { x: number; y: number; w: number; h: number };
   /** To be watched, not done: its time up, it starts again and the building stands. @see debug/fixtures buildDemolition */
   loop?: boolean;
+  /** What ordering it cost, given back if it is called off: a derelict's clearing. (Called off, it is `down` too, its building standing, while its machines go home.) @see callOffRaze */
+  paid?: number;
 };
 /** What pulls a building down: a digger, come on a low-loader that does not wait for it; and a tipper, which comes empty and goes home with the rubble. */
 export const RAZE_PLANT: readonly PlantKind[] = ["loader", "spoil"];

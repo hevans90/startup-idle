@@ -11,7 +11,8 @@
  */
 import { MORALE_SECONDS } from "../game/morale";
 import { SATISFACTION_MAX, SATISFACTION_MIN } from "../game/satisfaction";
-import { CREW_SHARE } from "../world/events/events";
+import { EVENT_DEFS } from "../world/events/defs";
+import { CREW_SHARE, defaultsOf, type EventKind } from "../world/events/events";
 import { EVACUEE_MORALE } from "../world/events/defs/flood";
 import { HACKATHON_MORALE, HACKATHON_MS, HACKATHON_SNUB } from "../world/events/defs/hackathon";
 import { CONVOY_MS, ROUTE_BONUS } from "../world/events/defs/convoy";
@@ -149,6 +150,12 @@ const blackoutOf = (c: Company) => ({ district: 0.03 + 1.1 * hashed(c, 7) ** 2.2
 const quakeOf = (c: Company) => ({ each: 0.02 + 0.45 * hashed(c, 9) ** 1.5, ai: Math.floor(hashed(c, 10) * 3) });
 /** Seconds of income `n` buildings each making `each` lose, mended one at a time. */
 const mendedInTurn = (n: number, each: number) => each * REPAIR_SECONDS * n * (n + 1) / 2;
+
+/** THE DEFAULT an event comes to for a company, of those it has: the first that can be taken there. @see defaultOf */
+export const defaultFor = (event: string, c: Company): string => {
+  const all = defaultsOf(EVENT_DEFS[event as EventKind]);
+  return all.find((id) => Number.isFinite(EVENTS[event][id](c))) ?? all[all.length - 1];
+};
 
 /** Each choice's COST over the window, in seconds of total income (less is better). */
 export const EVENTS: Record<string, Record<string, (c: Company) => number>> = {

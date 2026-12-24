@@ -76,7 +76,7 @@ import {
 } from "pixi.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { demolishLifts, mainWet, drainDirty, playRules, startedOnFixture, startFixture, lotLine, getExports, getFleet, getNetwork, getTown, getTraffic, getWorks, useWorldStore } from "../state/world.store";
+import { mainWet, drainDirty, playRules, startedOnFixture, startFixture, lotLine, getExports, getFleet, getNetwork, getTown, getTraffic, getWorks, useWorldStore } from "../state/world.store";
 import { MEASURED, perfAdd, perfCount, perfFrame } from "./debug/perf";
 import { section } from "../hitches";
 import { setPartRenderer } from "./render/gpu-part";
@@ -219,7 +219,7 @@ const solverDue = () => heldDevice() !== null && deviceLost() === null && useWor
  * without their glows. @see damage, conditionsOf
  */
 const DAMAGED_TINT: Record<DamageCause, number> = { flood: 0x9a8466, heat: 0xe0a080, closed: 0xa4a8ae, fire: 0x6a5c55, power: 0x707888, quake: 0xb8a690, dayoff: 0xa4a8ae };
-import { createBuildCursor, type BuildCursor, type Tilt, type Validator } from "./edit/cursor";
+import { CURSOR_IDLE, CURSOR_OK, CURSOR_TAKES, createBuildCursor, type BuildCursor, type Tilt, type Validator } from "./edit/cursor";
 import { gradeStroke } from "./roads/grade";
 import { createBoatLayer, type BoatLayer } from "./boats/boats-render";
 import { createTownLayer, type LampsOver, type MoverWeather, type TownLayer } from "./agents/town-render";
@@ -244,14 +244,14 @@ import { FLOOD_MS } from "./events/defs/flood";
 import {
   droughtDrop, evacuatedAway, floodBaseline, floodedNow, floodMisery, floodPeak, riseAt, riverHead, setFloodState, soakAway, type FloodBase, type FloodShield,
 } from "./events/flood";
-import { burn, closeFor, damage, damageCause, damagedNow, firstOverheated, isDamaged, stepRepairs, type DamageCause } from "./events/damage";
+import { burn, closeFor, damage, damageCause, damagedNow, firstOverheated, isDamaged, openAgain, stepRepairs, type DamageCause } from "./events/damage";
 import { FIRE_MS, FIRE_SPREAD, HOSE_OUT_MS } from "./events/defs/fire";
 import { spreadTargets } from "./events/fire-spread";
 import { answerFor, setTownView, startEvent, stepEvents, type TownView } from "./events/events";
 import { busiestJunction, setClosed, tileOf } from "./events/closures";
 import { POACH_LEAST, POACH_SHARE, MATCH_SHARE } from "./events/defs/poaching";
 import { STRIKE_HOMES, STRIKE_MOOD } from "./events/defs/tenants";
-import { getGeneratorCost } from "../utils/generator-utils";
+import { getRehireCost } from "../utils/generator-utils";
 import { AI_TAGS, CARDS, card as cultureCard, rankNow } from "../game/culture";
 import { LEVEE_RUSH, leveeCells } from "./events/levee";
 import { buildCost, setRoadsFree } from "../game/build-cost";
@@ -300,6 +300,7 @@ import {
 } from "./render/falls-gpu";
 import { COLUMNS_PER_TILE } from "./water/field";
 import { pointerRead, type PointerAt } from "./debug/pointer-at";
+import { demolishTakes } from "./play/demolish";
 import { clickTakesOver, takesClick } from "./play/opens";
 import { drawOpenHighlight } from "./render/open-highlight";
 import { createJuice, type Juice } from "./render/juice";
@@ -2452,7 +2453,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const st = useWorldStore.getState();
       // Over a building that opens something, the building is what is lit, not the tile.
       // Not for a tool that points at water: its own cursor is on the water, and this would sit on the bed under it.
-      if (hoverGfx.current) drawHover(hoverGfx.current, grid, st.hoverOpen === null && !pointsAtWater(st) ? st.hover : null, scale);
+      // Nor for Demolish, whose own cursor is red: this is green. @see demolishTakes
+      if (hoverGfx.current) drawHover(hoverGfx.current, grid, st.hoverOpen === null && !pointsAtWater(st) && st.tool !== "demolish" ? st.hover : null, scale);
     };
     draw();
     return useWorldStore.subscribe((s, was) => { if (s.hover !== was.hover || s.hoverOpen !== was.hoverOpen || s.tool !== was.tool || s.structureDefId !== was.structureDefId) draw(); });
@@ -2940,14 +2942,18 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
 
       // A STRUCTURE tool previews its footprint, not a brush: the same function
       // the commit uses, so the rect you drag out is the rect you get.
-      // Demolish dragged from a pipe or a road previews the line it lifts. @see demolishLifts
-      const lifting = s0.tool === "demolish" && useWorldStore.getState().playing && demolishLifts(grid, s0.anchor) !== null;
-      let cells = isStructureTool(s0.tool) && !lifting
+      // DEMOLISH marks what will go and nothing else, in red: the building whole, the road or pipe along the drag. One
+      // ordered down already is marked green: the click keeps it. @see demolishTakes
+      const takes = s0.tool === "demolish" ? demolishTakes(grid, s0, brushRadius) : null;
+      const colour = s0.tool !== "demolish" ? undefined : !takes ? CURSOR_IDLE : takes.kind === "keep" ? CURSOR_OK : CURSOR_TAKES;
+      let cells = s0.tool === "demolish"
+        ? takes?.cells ?? [s0.head]
+        : isStructureTool(s0.tool)
         ? (() => {
             const fp = structureFootprint(structureDef(structureDefId), s0.anchor, s0.head);
             return footprintCells(fp.x, fp.y, fp.w, fp.h);
           })()
-        : strokeFootprint(grid, lifting ? { ...s0, brush: "line" } : s0, brushRadius);
+        : strokeFootprint(grid, s0, brushRadius);
       // A MAIN, in the game, shows its route — drawn by the mains layer — not the straight line it is dragged along. @see mainPreview
       if (s0.tool === "pipe") cells = [...(mainPreview()[0] ?? [])];
       // A SEWER, its route.
@@ -3082,6 +3088,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         wet: s0.tool === "dredge",
         level,
         tilt,
+        colour,
       });
       // A STRETCH OF MANY CELLS is shown from the ground's own readings of the surface, kept from when it was last
       // made (@see withCorners): each cell's four corners read afresh was three milliseconds of a stretch two dozen
@@ -3091,7 +3098,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     draw();
     return useWorldStore.subscribe((s, was) => {
       // And on an edit: an upgrade changes what is under a cursor that has not moved.
-      if (s.stroke !== was.stroke || s.hover !== was.hover || s.hoverOpen !== was.hoverOpen || s.revision !== was.revision) draw();
+      // (And on works ordered or called off, which Demolish marks. @see demolishTakes)
+      if (s.stroke !== was.stroke || s.hover !== was.hover || s.hoverOpen !== was.hoverOpen || s.revision !== was.revision
+        || (s.tool === "demolish" && (s.lineRev !== was.lineRev || s.roadRev !== was.roadRev))) draw();
     });
   }, [
     brushRadius, tool, material, palette, structureDefId, showHolos,
@@ -3805,6 +3814,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               now: Date.now(),
               soaked: weathered ? floodOdds(lyingNow) : 1,
               income: useGeneratorStore.getState().getMoneyPerSecond(),
+              money: useMoneyStore.getState().money.toNumber(),
               owned,
               river,
               flooded: floodedCount.current,
@@ -3839,7 +3849,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               poach: tenx >= POACH_LEAST && tenxWork ? {
                 x: tenxWork.x, y: tenxWork.y, n: poachN,
                 score: useGeneratorStore.getState().satisfactionScores["10x_dev"] ?? 0,
-                price: poachN * getGeneratorCost("10x_dev", 1).toNumber() * MATCH_SHARE,
+                price: getRehireCost("10x_dev", poachN).toNumber() * MATCH_SHARE,
                 lose: () => {
                   useGeneratorStore.getState().loseGenerator("10x_dev", poachN);
                   useWorldStore.getState().housingMoved(moveOut(st.grid, "10x_dev", poachN));
@@ -3909,6 +3919,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             for (const act of stepped.acts) act();
             // A CHOICE PAID FOR in an event called off: the money back. @see stepEvents
             if (stepped.refund) useMoneyStore.getState().increaseMoney(stepped.refund);
+            // AND A DEFAULT WITH A PRICE, taken for want of an answer: paid for. @see defaultOf
+            if (stepped.charge) useMoneyStore.getState().spendMoney(stepped.charge);
             // WHAT AN EVENT LEAVES BEHIND, once over. @see Outcome
             for (const { event, outcome } of stepped.ended) {
               if (outcome.money) useMoneyStore.getState().increaseMoney(outcome.money);
@@ -3992,7 +4004,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             }
             const left = Math.max(0, (blackout.endsAt - Date.now()) / 1000);
             for (const id of blackoutIds.current.ids) if (st.grid.structures.has(id)) closeFor(st.grid, id, left, "power");
-          } else if (!blackout) blackoutIds.current = null;
+          } else if (blackoutIds.current) {
+            // GENERATORS HIRED, or the load shed, with it dark already: the district opens again.
+            openAgain(st.grid, blackoutIds.current.ids, "power");
+            blackoutIds.current = null;
+          }
           // A BURST MAIN, A SEWER BACKED UP: the joint and the manhole broken while it is on. @see setBurst
           const burstEv = st.events.find((e) => e.kind === "burst-main" && e.phase === "active");
           setBurst(burstEv && inBounds(st.grid, burstEv.where.x, burstEv.where.y) ? idx(st.grid, burstEv.where.x, burstEv.where.y) : null);

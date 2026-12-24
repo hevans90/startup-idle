@@ -97,7 +97,7 @@ export type CardEffects = {
   meter?: number;
   /** × how fast a training run goes. */
   trainingSpeed?: number;
-  /** × the Weights an Ascension banks. @see ascensionWeights */
+  /** × the Weights an Ascension banks, by the share of the generation it was in force. @see weightsEarned */
   weights?: number;
   /** × how long the racks stay dark after a shutdown. @see DARK_MS */
   dark?: number;
@@ -493,6 +493,39 @@ export function cultureEffects(d: Deck, kind?: GeneratorId, base: readonly (Card
   e.remote = e.allHome ? 1 : Math.min(0.9, e.remote as number);
   return e as unknown as CultureEffects;
 }
+
+/** What multiplies the Weights: a card, or a tag's set. */
+export type WeightKey = CardId | `set:${Tag}`;
+/** WHAT IN FORCE MULTIPLIES THE WEIGHTS now, and by how much. Earned by the time each is held. @see weightsEarned */
+export function weightSources(d: Deck): { key: WeightKey; mult: number }[] {
+  const out: { key: WeightKey; mult: number }[] = [];
+  for (const id of inForce(d)) {
+    const mult = card(id).ranks[Math.min(rankNow(d, id), 2) - 1].weights;
+    if (mult) out.push({ key: id, mult });
+  }
+  const n = tagCounts(d);
+  for (const tag of Object.keys(n) as Tag[]) {
+    const mult = setSteps(tag, n[tag]).reduce((m, s) => m * (s.e.weights ?? 1), 1);
+    if (mult !== 1) out.push({ key: `set:${tag}`, mult });
+  }
+  return out;
+}
+
+/** For each, the seconds of play it was in force this generation, and those seconds × what it gave over ×1, at the rank it had. */
+export type WeightsHeld = Partial<Record<WeightKey, { seconds: number; gain: number }>>;
+/** One's part: the share of the generation's play it was in force, and the multiplier it has earned — all of it only if held throughout. */
+export function weightHeld(held: WeightsHeld, played: number, key: WeightKey): { share: number; mult: number } {
+  const h = held[key];
+  if (!h || played <= 0) return { share: 0, mult: 1 };
+  return { share: Math.min(1, h.seconds / played), mult: 1 + h.gain / Math.max(played, h.seconds) };
+}
+/**
+ * WHAT THE DECK HAS EARNED ON THE WEIGHTS: each card's and set's own, multiplied. By time held, not by what is slotted
+ * as the Ascension is made: swaps are free, and a card put in for the last second had its gain for none of its price.
+ * @see ascensionWeights, recordPlayed
+ */
+export const weightsEarned = (held: WeightsHeld, played: number): number =>
+  (Object.keys(held) as WeightKey[]).reduce((m, k) => m * weightHeld(held, played, k).mult, 1);
 
 /** A roll in [0, 1): the same for the same card, minute and throw. */
 function roll(id: string, minute: number, k: number): number {

@@ -11,7 +11,7 @@ import { seasonsOn, useCalendarStore } from "../state/calendar.store";
 import { useThemeStore } from "../state/theme.store";
 import { useTutorialStore } from "../state/tutorial.store";
 import { setHorrorOff, useHorrorOff } from "../home/breaches";
-import { Button, FOCUS, Field, Label, POPOVER_BARE, Segmented, Toggle } from "../ui/console";
+import { Button, FOCUS, Field, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Toggle } from "../ui/console";
 import { SoundControls } from "./sound-controls";
 import { WaterDiagnostic } from "./water-diagnostic";
 
@@ -70,10 +70,12 @@ export const SettingsPopover = ({
       </PopoverTrigger>
 
       <PopoverContent className={twMerge(POPOVER_BARE, "w-80 border border-line-strong border-t-2 border-t-console bg-surface-3 text-fg")}>
-        <header className="flex items-center gap-2 border-b border-line-quiet px-4 py-2">
+        <header className="flex shrink-0 items-center gap-2 border-b border-line-quiet px-4 py-2">
           <IconSettings className="h-3.5 w-3.5 text-console" stroke={1.6} />
           <h2 className="font-display text-[11px] uppercase tracking-widest">Settings</h2>
         </header>
+        {/* The groups scroll under the header, on a window too short for them all. @see POPOVER_BODY */}
+        <div data-settings-body className={POPOVER_BODY}>
         <Group title="Display">
           <Field label="Theme">
             <Segmented label="Theme" value={theme} onChange={setTheme}
@@ -105,7 +107,7 @@ export const SettingsPopover = ({
           <SoundControls />
         </Group>
         <Group title="Progress">
-          {/* The tutorial's tips, off with Skip, back on here: what was shown stays shown. @see TutorialTip */}
+          {/* The tutorial's tips, off from any of them, back on here: what was finished stays shown, what was skipped comes back. @see TutorialTip */}
           <Field label="Tutorial" hint="A short tutorial as you unlock each system">
             <Toggle label="Tutorials" on={!tutorialOff} onChange={(on) => setTutorialOff(!on)} />
           </Field>
@@ -124,6 +126,7 @@ export const SettingsPopover = ({
             Reset game
           </Button>
         </Group>
+        </div>
       </PopoverContent>
     </Popover>
   );

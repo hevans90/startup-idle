@@ -446,7 +446,7 @@ export function stepWorks(
       // WITH A CONVOY IN, off the boats at the port. @see CONVOY_LOADS
       // PAST A STRIKE, from where a road leaves the map. @see STRIKE
       const from = door && ((convoyIsIn() && portDepot(g, places, s, door.net))
-        || (strikeNow() === "edge" && pickGateway(places, door.net)) || depotFor(g, places, s, door.net, freight));
+        || (strikeNow() === "edge" && pickGateway(places, door.net, door)) || depotFor(g, places, s, door.net, freight));
       let sent = 0, paid = 0;
       // (From the yard, by the fleet: loaded under its crane, then sent. From anywhere else, sent as it was.)
       const byFleet = !!door && isYard(g, from) && !contract?.carried && (from.x !== door.x || from.y !== door.y);
@@ -459,7 +459,9 @@ export function stepWorks(
         // by means unseen — it still has to be paid for.
         // (Nor does what a gang carries with it come by lorry. @see Contract.carried)
         if (byFleet) { queueYardLoad(g, town, from as Place, door!, { site: s.id, role: "truck" }, "pallets"); lorries--; sent++; continue; }
-        const m = door && from && !contract?.carried ? sendOnJob(town, g, "truck", from, door, { site: s.id, role: "truck" }) : null;
+        // (Nor the founder's salvage, in the back of their own car: a lorry for it was slower than they are, and held
+        // them behind it on the one road in — the first build of a company stood at nothing till it came. @see ProjectDef.founderBuilds)
+        const m = door && from && !contract?.carried && !p?.founderBuilds ? sendOnJob(town, g, "truck", from, door, { site: s.id, role: "truck" }) : null;
         if (m) { if (freight) m.colour = AI_TRUCK_COLOUR; sent++; }
         else b.delivered++;
       }
@@ -482,10 +484,9 @@ export function stepWorks(
     else if (crew.walking + crew.working < want && crew.untilNext <= 0) {
       // THE FOUNDER DRIVES IN, from where the road leaves the map — a walk
       // across it before there is a single employee was a minute of nothing.
-      const homes = p.founderBuilds
-        ? places.filter((pl) => pl.kind === "gateway" && pl.net === door!.net)
-        : homesFor(places, g, p, door!.net);
-      const home = homes[(s.id * 7 + crew.working + crew.walking) % Math.max(1, homes.length)];
+      // (By the nearest way in: the far one was most of the map to cross before anything could be done. @see pickGateway)
+      const homes = p.founderBuilds ? [] : homesFor(places, g, p, door!.net);
+      const home = p.founderBuilds ? pickGateway(places, door!.net, door) : homes[(s.id * 7 + crew.working + crew.walking) % Math.max(1, homes.length)];
       const kind = p.founderBuilds ? "car" : "person";
       if (home && sendOnJob(town, g, kind, home, door!, { site: s.id, role: "builder" })) crew.walking++;
       else crew.working++;    // nowhere to walk from: they are simply there
@@ -525,9 +526,15 @@ export function stepWorks(
   }
 }
 
-/** A road out of the map on a network, for a load to come in by. */
-function pickGateway(places: readonly Place[], net: number): Place | null {
-  return places.find((pl) => pl.kind === "gateway" && pl.net === net) ?? null;
+/** A road out of the map on a network, for a load to come in by: the nearest to where it is going, of several. */
+function pickGateway(places: readonly Place[], net: number, to?: { x: number; y: number }): Place | null {
+  let best: Place | null = null, bestD = Infinity;
+  for (const pl of places) {
+    if (pl.kind !== "gateway" || pl.net !== net) continue;
+    const d = to ? Math.abs(pl.x - to.x) + Math.abs(pl.y - to.y) : 0;
+    if (d < bestD) { best = pl; bestD = d; }
+  }
+  return best;
 }
 
 /**
@@ -545,7 +552,7 @@ export function depotFor(g: Grid, places: readonly Place[], site: Structure, net
     if (yard) yards.push({ pl: yard, d: Math.abs(st.x - site.x) + Math.abs(st.y - site.y) });
   }
   if (yards.length) return yards.sort((a, b) => a.d - b.d)[0].pl;
-  return pickGateway(places, net);
+  return pickGateway(places, net, site);
 }
 
 /** The nearest port standing on a network, for loads come in on a convoy; null with none. */

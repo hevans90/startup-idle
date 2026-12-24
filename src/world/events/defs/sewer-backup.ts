@@ -29,7 +29,8 @@ export const SEWER_BACKUP: EventDef = {
     { id: "pump", label: "Have it pumped", price: (v) => v.income * PUMP_OUT_SECONDS, note: () => `clear in ${PUMP_OUT_MS / 1000} s` },
     { id: "leave", label: "Leave it", note: () => `slop in the street for ${minutes(BACKUP_MS)}` },
   ],
-  default: "leave",
+  default: "rod",
+  orElse: ["pump", "leave"],
   ai: () => "pump",
   outcome: () => ({ text: "The sewer runs again. What came up is still to be mopped." }),
 };

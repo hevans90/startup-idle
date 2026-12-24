@@ -82,7 +82,7 @@ export const INTERFACE_PAGES: Page[] = [
         ["A tile", `**${money(ROAD_FLOOR)}** or **${ROAD_INCOME_SECONDS}** s of income, whichever is more`],
         ["Ten tiles now", `**${safe(() => money(roadCost(10)), "—")}**`],
       ] },
-      { p: "Delete road by dragging along it with [[tool-demolish|Demolish]]. From the Overseer stage, the AI owns the streets in its district. See [[ai-stages]]." },
+      { p: "Delete road by dragging along it with [[tool-demolish|Demolish]]. From the Overseer stage, the AI owns the streets in its district while it can lay them. See [[ai-stages]]." },
     ],
   }),
   toolPage("pipe", {
@@ -119,7 +119,7 @@ export const INTERFACE_PAGES: Page[] = [
     see: ["buildings", "build-costs", "housing", "desks", "seaports", "building-sites"],
     opens: "From the start",
     body: () => [
-      { p: "Opens a picker above the dock: pick something, then click the map, or **drag along a street** for a row of lots. Red prices are out of reach; the bar shows how close you are. Prices follow your income: see [[build-costs]]. **Esc** shuts the picker." },
+      { p: "Opens a picker above the dock: pick something, then click the map, or **drag along a street** for a row of lots. Offices, labs, racks, processors, flood walls and new seaports are paid **a load at a time** as they go up, so you can start one with less than its price. Everything else is paid at the click: a red price is out of reach, and the bar shows how close you are. Prices follow your income: see [[build-costs]]. **Esc** shuts the picker." },
       { h: "What's on offer" },
       { list: [
         "**For each kind you can hire**: an office (see [[desks]]) and a housing [[housing|lot]]; for 10x devs an R&D [[labs|lab]] and no lot, as the [[project-campus|Campus]] houses them.",
@@ -159,7 +159,8 @@ export const INTERFACE_PAGES: Page[] = [
     opens: "From the start",
     body: () => [
       { list: [
-        "**Buildings** keep working until the demolition gang is done. Unbuilt sites are called off at once.",
+        "**Buildings** keep working until the demolition gang is done; click one again before then to call it off. Unbuilt sites are called off at once.",
+        `**Roads and pipes** go at once, for free. For **${time(UNDO_WINDOW_MS)}** the dock's Undo puts them back, so long as nothing else has changed.`,
         `**Trees**: felling ten costs **${safe(() => money(fellCost(10)), "—")}** now, and their timber is worth **${safe(() => money(timberValue(10)), "—")}**. See [[vegetation]].`,
         `**Derelicts** cost **${safe(() => money(clearingPrice()), "—")}** to clear now.`,
       ] },
@@ -213,7 +214,7 @@ export const INTERFACE_PAGES: Page[] = [
     aliases: ["messages", "notifications", "cards", "log", "reports", "alerts", "toasts"], hints: ["comms-log", "report"],
     see: ["events", "objectives", "requests", "town-problems", "memos"],
     body: () => [
-      { p: `Cards stack at the top right, most urgent first, **${DOCK_MOST}** at most (one on a phone); the rest fold into a "+n" button that opens the log.` },
+      { p: `Cards stack at the top right, most urgent first, **${DOCK_MOST}** at most (one on a phone); the rest fold into a "+n" button that opens the log. One that waits for your answer is never folded. On a phone it is under the **Company** tab too.` },
       { list: [
         "**Objectives** and the AI's [[requests]].",
         "**Events**: choose before the countdown ends, or the default is taken.",
@@ -226,7 +227,7 @@ export const INTERFACE_PAGES: Page[] = [
   {
     id: "tutorial", title: "Tutorial", section: "interface",
     summary: "When you unlock a system, the game pauses to show you it.",
-    aliases: ["tips", "hints", "help", "ghost hand", "skip tutorial"],
+    aliases: ["tips", "hints", "help", "ghost hand", "skip tutorial", "tutorials off"],
     see: ["start", "settings", "wiki"],
     body: () => {
       const seen = safe(() => { const ids = new Set(useTutorialStore.getState().seen); return TIPS.filter((t) => seenTip(t, ids)).length; }, 0);
@@ -234,8 +235,8 @@ export const INTERFACE_PAGES: Page[] = [
       return [
         { p: "When you unlock part of the game, its tutorial starts: a few stages in order. A stage to read pauses the game; press **Next** (or Enter). A stage to do leaves the game running, its target glowing, and moves on once you have done it." },
         { list: [
-          "Each tutorial shows **once, ever**; only a full reset brings them back.",
-          "**Skip** ends one tutorial. **Skip tutorial** turns them all off; [[settings|Settings]] turns them back on.",
+          "Each tutorial you finish shows **once, ever**; only a full reset brings it back.",
+          "**Skip** puts away one stage; the tutorial goes on once you have done what it asked. **Tutorials off** stops them all; [[settings|Settings]] turns them back on, and brings back the stages you skipped.",
         ] },
         { stats: [["Tutorials", `**${seen}** of **${TIPS.length}** seen`], ["Tutorial", off ? "**off**" : "**on**"]] },
         { h: "Every stage" },
@@ -286,6 +287,7 @@ export const INTERFACE_PAGES: Page[] = [
         `**Building** carries on: [[building-sites|sites]], roads and pipes on order are built for up to **${time(OFFLINE_CAP_MS)}**, each load paid for as it is sent. A job stops where the money runs out.`,
         "**New hires** who were on their way have moved in.",
         "**The AI's builder**, where it builds for itself, catches up on a few jobs. It takes over no building while you are away.",
+        "**A [[term-sheets|sponsor's]] clock** counts none of it, and no time counts toward a card's Weights at [[ascension]].",
         "**The rest of the map** waits for you: no boats sail and no [[events]] strike.",
       ] },
     ],

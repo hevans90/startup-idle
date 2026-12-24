@@ -165,7 +165,8 @@ export const WELLNESS_DAY: EventDef = {
     },
     { id: "usual", label: "Business as usual", note: () => `−${WELLNESS_SNUB} morale for everyone for a day` },
   ],
-  default: "usual",
+  // (Refused, everyone is put out for a day: not what nobody answering should come to.)
+  default: "close",
   ai: () => "close",
   goesAhead: (e) => e.chosen === "close",
   outcome: (e) => e.chosen === "close"

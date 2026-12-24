@@ -82,21 +82,21 @@ function goalOf(g: GoalSpec): { goalAt: (k: number) => string; progress: (n: Ter
       },
     };
     case "within": return {
-      goalAt: (k) => `Sell within ${clock(g.seconds / k)} of founding`,
+      goalAt: (k) => `Sell within ${clock(g.seconds / k)} of play`,
       progress: (n, k = 1) => {
         const by = g.seconds / k;
         return { have: n.secondsIn, need: by, met: n.secondsIn <= by, text: n.secondsIn <= by ? `${clock(by - n.secondsIn)} left` : "Too late" };
       },
     };
     case "after": return {
-      goalAt: (k) => `Hold the company ${clock(g.seconds * k)} before selling`,
+      goalAt: (k) => `Play the company for ${clock(g.seconds * k)} before selling`,
       progress: (n, k = 1) => {
         const from = g.seconds * k;
-        return { have: n.secondsIn, need: from, met: n.secondsIn >= from, text: n.secondsIn >= from ? "Free to sell" : `${clock(from - n.secondsIn)} to wait` };
+        return { have: n.secondsIn, need: from, met: n.secondsIn >= from, text: n.secondsIn >= from ? "Free to sell" : `${clock(from - n.secondsIn)} to play` };
       },
     };
     case "window": return {
-      goalAt: (k) => `Sell between ${clock(g.from)} and ${clock(g.from + (g.to - g.from) / k)} after founding`,
+      goalAt: (k) => `Sell between ${clock(g.from)} and ${clock(g.from + (g.to - g.from) / k)} of play`,
       progress: (n, k = 1) => {
         const to = g.from + (g.to - g.from) / k, t = n.secondsIn;
         return {
@@ -184,7 +184,7 @@ export function termNow(): TermNow {
   const morale = kinds.length ? kinds.reduce((sum, g) => sum + (gen.satisfactionScores[g.id as keyof typeof gen.satisfactionScores] ?? 0), 0) / kinds.length : 0;
   return {
     houses: map.houses, wonders: map.wonders, projects: map.projects ?? 0,
-    // (By the time played: what it has stood paused, and the pause it stands in now, are not counted. @see shiftClocks)
+    // (By the time played: what it has stood paused, the pause it stands in now, and time away are not counted. @see shiftClocks, noteAway)
     secondsIn: Math.max(0, (usePauseStore.getState().since ?? Date.now()) - s.incorporatedAt - (s.pausedMs ?? 0)) / 1000,
     agents: runningAgents(),
     interns: count("intern"), vibe: count("vibe_coder"), tenx: count("10x_dev"),

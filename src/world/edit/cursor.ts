@@ -19,6 +19,9 @@ import type { ToolId } from "./tools";
 /** Green when placeable, red when not. Per CELL, never per footprint. */
 export const CURSOR_OK = 0x7cfc9a;
 export const CURSOR_BLOCKED = 0xff6b6b;
+/** What Demolish will take, a stronger red than a cell refused; and a tile it has nothing to take on. @see demolishTakes */
+export const CURSOR_TAKES = 0xff3b30;
+export const CURSOR_IDLE = 0xaab4c2;
 
 export type CellVerdict = { ok: boolean; reason?: string };
 
@@ -149,6 +152,8 @@ export type CursorInput = {
   level?: (x: number, y: number) => number | undefined;
   /** And how it will tilt: a ramp of that road, by its corners. Must change only when `level` does. @see Tilt */
   tilt?: (x: number, y: number) => Tilt | undefined;
+  /** One colour for all of it, in place of green and red: a tool that takes away. @see CURSOR_TAKES */
+  colour?: number;
 };
 
 /**
@@ -182,7 +187,7 @@ export function cursorSignature(grid: Grid, input: CursorInput, valid: Validator
     mix(valid(grid, c.x, c.y).ok ? 1 : 0);
   }
   return [
-    input.tool, input.scale.toFixed(4),
+    input.tool, input.scale.toFixed(4), input.colour ?? "",
     input.cells.length, h1 >>> 0, h2 >>> 0,
   ].join("|");
 }
@@ -295,7 +300,7 @@ export function createBuildCursor(overlay: Container): BuildCursor {
       if (!ok) blocked++;
       // And say what it is standing on, or two surfaces one above the other
       // are one diamond and the picture is ambiguous. @see drawDeckPiers
-      drawDeckPiers(outline, grid, c.x, c.y, input.scale, ok ? CURSOR_OK : CURSOR_BLOCKED);
+      drawDeckPiers(outline, grid, c.x, c.y, input.scale, input.colour ?? (ok ? CURSOR_OK : CURSOR_BLOCKED));
     }
     // per-cell tint, so a partly blocked footprint says which cells
     for (const want of [1, 2] as const) {
@@ -316,14 +321,14 @@ export function createBuildCursor(overlay: Container): BuildCursor {
         corners[o + 6] = wx - hw; corners[o + 7] = wy - up(3);
         q++;
       }
-      setTint(want === 1 ? 0 : 1, corners, q, want === 1 ? CURSOR_OK : CURSOR_BLOCKED);
+      setTint(want === 1 ? 0 : 1, corners, q, input.colour ?? (want === 1 ? CURSOR_OK : CURSOR_BLOCKED));
     }
     // perimeter last and bolder, so the footprint reads as one shape
     for (const [x0, y0, x1, y1] of footprintPerimeter(grid, input.cells, input.scale, input.wet, input.level, input.tilt)) {
       outline.moveTo(x0, y0).lineTo(x1, y1);
     }
     outline.stroke({
-      color: blocked ? CURSOR_BLOCKED : CURSOR_OK,
+      color: input.colour ?? (blocked ? CURSOR_BLOCKED : CURSOR_OK),
       width: 2,
       alpha: 0.95,
       pixelLine: true,

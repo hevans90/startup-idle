@@ -6,6 +6,7 @@ import { useFounderStore } from "../state/founder.store";
 import { type GeneratorId, setOutputClock, useGeneratorStore } from "../state/generators.store";
 import { MANGER_TICK_INTERVAL, useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
+import { usePauseStore } from "../state/pause.store";
 import { useSessionStore } from "../state/session.store";
 import { useCalendarStore } from "../state/calendar.store";
 import { useValuationStore } from "../state/valuation.store";
@@ -81,13 +82,21 @@ export function computeOfflineProgress(
     return null;
   }
 
-  const lastSeen = useSessionStore.getState().lastSeenAt;
+  const { lastSeenAt: lastSeen, pausedSince } = useSessionStore.getState();
+  // SHUT IN A PAUSE: the pause ended with the page, so nothing took it off the founding's clocks. Taken off now, once. @see shiftClocks
+  if (pausedSince != null && usePauseStore.getState().since !== pausedSince) {
+    useSessionStore.getState().noteAway(lastSeen - pausedSince);
+    useSessionStore.setState({ pausedSince: null });
+  }
   const rawElapsed = nowMs - lastSeen;
   // Guard clock skew / first run / trivially short absences.
   if (!Number.isFinite(rawElapsed) || rawElapsed < MIN_OFFLINE_MS) {
     useSessionStore.getState().touch();
     return null;
   }
+
+  // THE SPONSOR'S CLOCK counts play: all of the time away, past the cap too, is off it. @see termNow
+  useSessionStore.getState().noteAway(rawElapsed);
 
   const wasCapped = rawElapsed > OFFLINE_CAP_MS;
   // Credit only up to the cap, but report the REAL time away for display.

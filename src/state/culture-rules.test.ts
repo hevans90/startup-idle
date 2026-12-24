@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 
 import { agentBonus, agentCost, agentsARack } from "../game/agents";
-import { ascensionWeights, inheritTrait, shutDown } from "../game/ascension";
-import { emptyDeck, FREEZE_HALVES, HAPPY_AT, SURGE_SECONDS, type CardId } from "../game/culture";
+import { ascensionWeights, deckWeights, inheritTrait, shutDown } from "../game/ascension";
+import { emptyDeck, FREEZE_HALVES, HAPPY_AT, SURGE_SECONDS, weightHeld, weightSources, type CardId } from "../game/culture";
 import { setSlopSpilling } from "../game/slop";
 import { resetRunStores } from "../simulation/reset-game-stores";
 import { DAY_SECONDS } from "../world/daylight";
@@ -92,8 +92,8 @@ describe("the culture deck's rules, in the economy", () => {
 });
 
 describe("the AI families, in their systems", () => {
-  beforeEach(() => resetRunStores());
-  afterEach(() => { setSystemTime(); resetRunStores(); });
+  beforeEach(() => { resetRunStores(); useGenerationStore.setState({ played: 0, weightsHeld: {} }); });
+  afterEach(() => { setSystemTime(); resetRunStores(); useGenerationStore.setState({ played: 0, weightsHeld: {} }); });
 
   test("Agentic: the agents' boost, a rack's agents, and the meter faster", () => {
     const boost = agentBonus(10) - 1, rack = agentsARack(), meter = singularityMult(), price = agentCost(3);
@@ -127,12 +127,43 @@ describe("the AI families, in their systems", () => {
     expect(useAgentsStore.getState().darkUntil).toBe(0);
   });
 
-  test("Constitution: no mutation at Ascension, and Weights the more", () => {
-    useGenerationStore.setState({ equity: 1e12, peakAgents: 50 });
+  test("Constitution: no mutation at Ascension, and Weights the more by the time it is held", () => {
+    useGenerationStore.setState({ equity: 1e12, peakAgents: 50, played: 0, weightsHeld: {} });
     const log = useGenerationStore.getState().log, weights = ascensionWeights();
     expect(inheritTrait(log, () => 0).mutated).toBe(true);
     slot({ constitution: 3 });
     expect(inheritTrait(log, () => 0).mutated).toBe(false);
+    // Slotted as the Ascension is made, it has earned nothing.
+    expect(ascensionWeights()).toBe(weights);
+    // Played, a second at a time: held throughout, all of its ×3; then as long out of its slot, half of what it adds.
+    const play = (n: number) => { for (let k = 0; k < n; k++) { useGeneratorStore.setState({ globalLastTick: Date.now() - 1000 }); g().tickGenerators(); } };
+    play(60);
     expect(ascensionWeights() / weights).toBeCloseTo(3, 1);
+    slot({});
+    play(60);
+    expect(ascensionWeights() / weights).toBeCloseTo(2, 1);
+    // A sale keeps it: it is the generation's. Time away counts neither way.
+    useGeneratorStore.setState({ globalLastTick: Date.now() - 3600_000 });
+    g().tickGenerators();
+    expect(useGenerationStore.getState().played).toBeCloseTo(120, 0);
+    resetRunStores();
+    expect(ascensionWeights() / weights).toBeCloseTo(2, 1);
+  });
+
+  test("the three Safety cards: each card's and the set's own time, and a rank by the time it had it", () => {
+    useGenerationStore.setState({ played: 0, weightsHeld: {} });
+    const s = useGenerationStore.getState();
+    slot({ redteam: 1, constitution: 1, killswitch: 1 });
+    const sources = weightSources(g().employeeManagement.deck);
+    expect(sources).toEqual([{ key: "constitution", mult: 2 }, { key: "set:safety", mult: 2 }]);
+    s.recordPlayed(100, sources);
+    expect(deckWeights()).toBeCloseTo(4, 9);
+    s.recordPlayed(300, []);
+    expect(deckWeights()).toBeCloseTo(1.25 * 1.25, 9);
+    // At rank 2 for as long again as all before it: ×2 for a quarter-of-half, ×3 for half.
+    slot({ constitution: 2 });
+    s.recordPlayed(400, weightSources(g().employeeManagement.deck));
+    const { weightsHeld, played } = useGenerationStore.getState();
+    expect(weightHeld(weightsHeld, played, "constitution")).toEqual({ share: 500 / 800, mult: 1 + (100 + 800) / 800 });
   });
 });

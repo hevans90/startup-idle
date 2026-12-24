@@ -50,6 +50,7 @@ import { useFounderStore } from "./founder.store";
 import { getManagementTierTotal, useInnovationStore } from "./innovation.store";
 import { useMoneyStore } from "./money.store";
 import { usePrestigeStore } from "./prestige.store";
+import { useSessionStore } from "./session.store";
 import { useLinkedOutStore } from "./linkedout.store";
 import { useTeamLeadersEmployeesStore } from "./team-leaders.store";
 import { syncAvailableUpgrades } from "./upgrades.store";
@@ -738,6 +739,11 @@ export const useGeneratorStore = create<GeneratorState>()(
           // tick: the meter stops at the next quest step, as it does for time away with the page shut. @see holdWhileAway
           const away = rawInterval >= AWAY_GAP_MS && !awayHeld();
           if (away) holdWhileAway(awayHoldFrom(useAiSingularityStore.getState().value));
+          // (And off the sponsor's clock, which counts play. @see termNow)
+          if (away) useSessionStore.getState().noteAway(rawInterval);
+          // THE DECK'S WEIGHTS ARE EARNED by the time played with them in force: a second of play, and what held through it.
+          // Time away is neither. @see weightsEarned
+          else if (!awayHeld()) useGenerationStore.getState().recordPlayed(seconds, culture.weightSources(get().employeeManagement.deck));
           try {
             useAiSingularityStore.getState().tick(seconds);
           } finally {

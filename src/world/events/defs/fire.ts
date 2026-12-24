@@ -43,7 +43,8 @@ export const FIRE: EventDef = {
     { id: "brigade", label: "Call the fire brigade", price: (v) => v.income * BRIGADE_SECONDS, note: () => `out in ${minutes(BRIGADE_OUT_MS)}` },
     { id: "burn", label: "Let it burn", note: () => `burnt out, and it spreads to what is next to it without water` },
   ],
-  default: "burn",
+  default: "hose",
+  orElse: ["brigade", "burn"],
   ai: (v) => (v.smoking?.hydrant ? "hose" : "brigade"),
   outcome: (e, v) => {
     if (e.chosen !== "burn") return { text: "The fire is out. It is still overheated until the crew has been." };

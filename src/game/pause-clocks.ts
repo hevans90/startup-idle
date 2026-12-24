@@ -42,6 +42,7 @@ export function shiftClocks(ms: number): void {
   for (const e of useWorldStore.getState().events) {
     if (e.strikesAt !== null) e.strikesAt += ms;
     if (e.endsAt !== undefined) e.endsAt += ms;
+    if (e.runsTo !== undefined) e.runsTo += ms;
   }
   for (const p of getAiRunner().pending) p.until += ms;
   shiftOfferPremium(ms);
@@ -51,7 +52,7 @@ export function shiftClocks(ms: number): void {
   if (darkUntil > 0) useAgentsStore.setState({ darkUntil: darkUntil + ms });
   useGeneratorStore.getState().shiftClocks(ms);
   // What a sponsor counts from the founding ("Sell within …"), and the while in which a build can be taken back.
-  useSessionStore.setState((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms }));
+  useSessionStore.setState((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms, pausedSince: null }));
   const { lastBuild } = useWorldStore.getState();
   if (lastBuild) useWorldStore.setState({ lastBuild: { ...lastBuild, at: lastBuild.at + ms } });
 }

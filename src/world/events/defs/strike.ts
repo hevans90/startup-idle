@@ -29,5 +29,7 @@ export const STRIKE: EventDef = {
   default: "edge",
   ai: () => "pay",
   goesAhead: (e) => e.chosen !== "pay",
+  // (Paid once it is on, it is over there and then.)
+  activeFor: (e) => (e.chosen === "pay" ? 0 : STRIKE_MS),
   outcome: (e) => ({ text: e.chosen === "pay" ? "Paid: the yard is sending loads again." : "The strike is over." }),
 };

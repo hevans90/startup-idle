@@ -25,8 +25,9 @@ import { FOUNDERS } from "../../game/founders.catalog";
 import { GENERATOR_TYPES, useGeneratorStore, VALUATION_EXP, VALUATION_SCALE, type GeneratorId } from "../../state/generators.store";
 import {
   ManagerKeyValues, MANGER_TICK_INTERVAL, PROGRESS_THRESHOLD, baseManagerCost, initialManagerState, managerCostGrowth, nextManagerCost,
-  useInnovationStore, type ManagerKeys,
+  boostAfter, useInnovationStore, type ManagerKeys,
 } from "../../state/innovation.store";
+import { percent } from "../../game/wording";
 import { MANDATES, useValuationStore, type MandateDef } from "../../state/valuation.store";
 import { useMoneyStore } from "../../state/money.store";
 import { workMorale } from "../../game/culture";
@@ -132,7 +133,7 @@ const TERMS = (): string[] => [
   "**Leader ranks**: each rank's output. **Leaders lead everyone**: a leader's full bonus to the whole kind. See [[leaders]].",
   "**Agent boost**: each agent's boost to income. **AI meter**: how fast the [[ai-meter]] rises. **Agents a rack**: how many each rack runs. See [[agents]].",
   "**Die**: rolls evenly between its limits once a minute. **Vanish**: the chance each minute that the minute's money is lost.",
-  "**Dark after a shutdown**: how long racks stay dark after a [[shutdown]]. **Weights at Ascension**: the Weights an [[ascension]] banks. **Training**: how fast a [[training]] run goes.",
+  "**Dark after a shutdown**: how long racks stay dark after a [[shutdown]]. **Weights at Ascension**: the Weights an [[ascension]] banks, by the share of the generation's play the card (or its set) was in force: ×2 held for half of it is ×1.5. **Training**: how fast a [[training]] run goes.",
 ];
 
 /** One stub a card, folded into the culture page so its id still opens there. */
@@ -250,7 +251,11 @@ export const ECONOMY_PAGES: Page[] = [
         { h: "The boost" },
         { p: "Innovation you hold multiplies **both** money and innovation by 1 + log₁₀(innovation + 1). The Hacker [[founders|founder]] steepens the curve." },
         { table: { head: ["Held", "Boost"], rows: [0, 9, 99, 999, 1e4, 1e6, 1e9, 1e12].map((n) => [round(n), times(1 + Math.log10(n + 1))]) } },
-        { note: "Spending innovation lowers the boost slightly. Unassigning managers refunds them in full.", tone: "tip" },
+        { p: `Spending innovation lowers the boost, and all income with it: slight from a full purse, heavy from a small one. The buttons that spend it show the change. ${inv >= 1 ? `Spending half of yours now would be **${percent((safe(() => boostAfter(-inv / 2), 1) - 1) * 100)}** income.` : ""}`.trim() },
+        { table: { head: ["Held", "Spend a tenth", "Spend half", "Spend it all"], rows: [15, 100, 1e4, 1e8].map((n) => [
+          round(n), ...[0.1, 0.5, 1].map((s) => percent(((1 + Math.log10(n * (1 - s) + 1)) / (1 + Math.log10(n + 1)) - 1) * 100)),
+        ]) } },
+        { note: "Unassigning managers refunds them in full, and the boost with it.", tone: "tip" },
         { h: "Spend it on" },
         { list: [
           "[[managers|Managers]], once the [[project-hq|Company HQ]] stands.",
@@ -312,7 +317,7 @@ export const ECONOMY_PAGES: Page[] = [
           ["Offers", `**${d.offers.length}**`],
         ] },
         { h: "Points" },
-        { p: `Each [[managers|manager]] tier is a **point** (the Company Handbook adds ${HANDBOOK_POINTS}), spent on a slot or a card's next rank, with no refunds. The first slot is free. Swap cards freely; they keep their rank, and [[morale]] follows.` },
+        { p: `Each [[managers|manager]] tier is a **point** (the Company Handbook adds ${HANDBOOK_POINTS}), spent on a slot or a card's next rank, with no refunds. The first slot is free. Swap cards freely; they keep their rank, and [[morale]] follows. Only Weights at Ascension are earned by the time a card is held.` },
         { table: { head: ["Buy", "Points"], rows: [
           ...[1, 2, 3, 4, 5].map((s) => [`Slot ${s + 1}`, String(slotPriceFor(s))]),
           ["Rank 2", String(RANK_PRICE[2])], ["Rank 3", String(RANK_PRICE[3])],

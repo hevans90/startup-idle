@@ -63,6 +63,12 @@ export function closeFor(g: Grid, id: number, seconds: number, cause: DamageCaus
   damaged.set(id, { left: seconds, cause, timed: true });
 }
 
+/** Buildings shut for a time by `cause`, opened again before it is up: a blackout met with generators. @see closeFor */
+export function openAgain(g: Grid, ids: Iterable<number>, cause: DamageCause) {
+  if (damagedOn !== g) return;
+  for (const id of ids) { const d = damaged.get(id); if (d?.timed && d.cause === cause) damaged.delete(id); }
+}
+
 /**
  * The crew's work for `dt` seconds, on the first damaged building still
  * standing; none while `held` (the cause still at it). Returns the ids repaired.

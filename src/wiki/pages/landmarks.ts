@@ -160,7 +160,7 @@ function nowBlocks(p: ProjectDef): Block[] {
 /** What else a project needs saying, by id. */
 const EXTRA: Partial<Record<string, () => Block[]>> = {
   garage: () => [
-    { p: `It is the company's yard: every later site's materials come from it and the tiers above it (${and(landmarkOf("garage").tiers.slice(1).map(projLink))}). Until it stands, loads come in from the map's edge.` },
+    { p: `It is the company's yard: every later site's materials come from it and the tiers above it (${and(landmarkOf("garage").tiers.slice(1).map(projLink))}). Until it stands, loads come in from the map's edge, by the nearest road; its own comes in the founder's car.` },
   ],
   studio: () => [
     { p: "[[kind-vibe_coder|Vibe coders]] earn far more than interns, but enough of them make [[slop]], which you must drain. Nothing is built on top of the studio." },

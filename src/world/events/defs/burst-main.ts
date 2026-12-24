@@ -30,7 +30,8 @@ export const BURST_MAIN: EventDef = {
     { id: "contractor", label: "Pay a contractor", price: (v) => v.income * CONTRACT_SECONDS, note: () => `mended in ${CONTRACT_MS / 1000} s` },
     { id: "pour", label: "Let it pour", note: () => `the water company comes in ${minutes(BURST_MS)}` },
   ],
-  default: "pour",
+  default: "mend",
+  orElse: ["contractor", "pour"],
   ai: () => "contractor",
   outcome: () => ({ text: "The main is mended. Its buildings are drinking again." }),
 };

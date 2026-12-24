@@ -13,7 +13,7 @@ export const DOCK_TOOLS: readonly { id: ToolId; label: string; hint: string; ton
   { id: "placeStructure", tone: "#e8a83e", label: "Build", hint: "Build beside a road, a park anywhere; drag along a street for a row of lots; click a seaport to upgrade it" },
   { id: "dredge", tone: "#4cc3c0", label: "Dredge", hint: "Drag along a river to deepen it, for bigger ships" },
   { id: "plant", tone: "#62b85f", label: "Plant", hint: "Drag to plant a wood, a row of trees, a hedge or flowers" },
-  { id: "demolish", tone: "#e0705a", label: "Demolish", hint: "Click a building to take it down; drag along a road or pipe to delete it, or over trees to fell them" },
+  { id: "demolish", tone: "#e0705a", label: "Demolish", hint: "Click a building to take it down, and again to call it off; drag along a road or pipe to delete it, or over trees to fell them" },
 ];
 
 /** What the Plant tool's row calls each planting. */

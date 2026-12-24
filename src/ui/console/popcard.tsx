@@ -11,8 +11,13 @@ import { twMerge } from "tailwind-merge";
 
 import { toneVar, type Tone } from "./frame";
 
-/** The floating box around a `PopCard`: nothing drawn, only its layer and no focus ring. */
-export const POPOVER_BARE = "z-[110] outline-none focus:ring-0";
+/**
+ * The floating box around a `PopCard`: nothing drawn, only its layer and no focus ring — and no taller than the
+ * window has room for, a column whose header stays put. What is long in it scrolls. @see POPOVER_BODY, Popover
+ */
+export const POPOVER_BARE = "z-[110] flex max-h-[var(--popover-room,calc(100dvh-10px))] flex-col outline-none focus:ring-0";
+/** The part of a popover under its header: it scrolls where the whole would not fit. */
+export const POPOVER_BODY = "min-h-0 overflow-y-auto overscroll-contain";
 
 export function PopCard({ title, value, icon, tone = "console", foot, className, children }: {
   title?: ReactNode;
@@ -25,15 +30,15 @@ export function PopCard({ title, value, icon, tone = "console", foot, className,
   children?: ReactNode;
 }) {
   return (
-    <div style={toneVar(tone)} className={twMerge("flex w-64 flex-col border border-line-strong border-t-2 border-t-tone bg-surface-3 text-xs text-fg", className)}>
+    <div style={toneVar(tone)} className={twMerge("flex min-h-0 w-64 flex-col border border-line-strong border-t-2 border-t-tone bg-surface-3 text-xs text-fg", className)}>
       {(title || value) && (
-        <header className="flex items-baseline justify-between gap-3 border-b border-line-quiet px-3 py-2">
+        <header className="flex shrink-0 items-baseline justify-between gap-3 border-b border-line-quiet px-3 py-2">
           <span className="flex min-w-0 items-center gap-2 font-display text-[11px] uppercase tracking-widest">{icon}<span className="truncate">{title}</span></span>
           {value != null && <span className="shrink-0 font-display text-base tabular-nums text-tone">{value}</span>}
         </header>
       )}
-      {children && <div className="flex flex-col gap-2.5 px-3 py-2.5">{children}</div>}
-      {foot && <footer className="border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[11px] leading-snug text-fg-muted">{foot}</footer>}
+      {children && <div className={twMerge("flex flex-col gap-2.5 px-3 py-2.5", POPOVER_BODY)}>{children}</div>}
+      {foot && <footer className="shrink-0 border-t border-line-quiet bg-surface-2/50 px-3 py-2 text-[11px] leading-snug text-fg-muted">{foot}</footer>}
     </div>
   );
 }

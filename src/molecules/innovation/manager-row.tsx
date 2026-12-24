@@ -14,6 +14,7 @@ import { ModifierTag } from "../../ui/ModifierTag";
 import { formatCurrency } from "../../utils/money-utils";
 import { percent, times } from "../../game/wording";
 import { Manual } from "../../ui/manual";
+import { IncomeTrade } from "./income-trade";
 
 interface ManagerRowProps {
   managerName: ManagerKeys;
@@ -64,13 +65,17 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
           </div>
         </div>
         <Manual>
+        <div className="flex flex-col items-center gap-1">
         <div className="flex gap-1">
-          <Tooltip content={<>Take back: +{formatCurrency(totalRefund, { showDollarSign: false })} innovation</>}>
+          <Tooltip content={<>Take back: +{formatCurrency(totalRefund, { showDollarSign: false })} innovation <IncomeTrade spend={totalRefund.neg()} className="block text-xs" /></>}>
             <span className="inline-flex"><IconButton label={`Take innovation back from ${managerName}`} onClick={onUnassign} disabled={assignment.equals(0)} className="h-8 w-8 border border-line">−</IconButton></span>
           </Tooltip>
-          <Tooltip content={<>Assign{numberToAssign > 1 && ` ${numberToAssign}`}: {formatCurrency(totalCost, { showDollarSign: false })} innovation</>}>
+          <Tooltip content={<>Assign{numberToAssign > 1 && ` ${numberToAssign}`}: {formatCurrency(totalCost, { showDollarSign: false })} innovation <IncomeTrade spend={totalCost} note="while assigned" className="block text-xs" /></>}>
             <span className="inline-flex"><IconButton label={`Assign innovation to ${managerName}`} onClick={onAssign} disabled={totalCost.gte(innovation)} className="h-8 w-8 border border-line">+</IconButton></span>
           </Tooltip>
+        </div>
+        {/* What assigning takes off all income, before it is pressed: held innovation is a multiplier. @see boostAfter */}
+        {!totalCost.gte(innovation) && <IncomeTrade spend={totalCost} />}
         </div>
         </Manual>
       </div>

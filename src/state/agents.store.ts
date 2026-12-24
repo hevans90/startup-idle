@@ -20,21 +20,18 @@ import { breachCount, horrorOff } from "../home/breaches";
 import { aftermathNow } from "../home/seals";
 import { sponsorAgents } from "../game/sponsors";
 import { useFounderStore } from "./founder.store";
-import { useInnovationStore } from "./innovation.store";
+import { boostAfter, useInnovationStore } from "./innovation.store";
 
 /**
  * WHAT THE NEXT AGENT IS WORTH, as factors on income: what it adds, and what
  * spending its price in innovation takes off — innovation is itself a
  * multiplier on everything, `1 + log10(innovation + 1)`, so an agent bought
  * with the last of it can cost more than it gives. Their product is the
- * trade: above one, the agent is worth it. @see getMultiplier
+ * trade: above one, the agent is worth it. @see boostAfter
  */
 export function agentTrade(agents: number): { gain: number; loss: number; net: number } {
   const gain = agentBonus(agents + 1) / agentBonus(agents);  // `agents` is the running count. @see runningAgents
-  const have = useInnovationStore.getState().innovation.toNumber();
-  const logMult = useFounderStore.getState().innovationLogMult;
-  const mult = (x: number) => 1 + logMult * Math.log10(Math.max(0, x) + 1);
-  const loss = mult(have - agentCost(agents)) / mult(have);
+  const loss = boostAfter(-agentCost(agents));
   return { gain, loss, net: gain * loss };
 }
 

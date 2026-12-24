@@ -57,9 +57,19 @@ describe("a fire", () => {
     expect(step(evs, v(FIRE_WARN_MS)).events[0].endsAt).toBe(FIRE_WARN_MS + BRIGADE_OUT_MS);
   });
 
-  test("unanswered it burns, the whole time, and is burnt out after", () => {
+  test("unanswered it is hosed where the mains reach it, the brigade called where they do not and it can be paid", () => {
+    const e = (hydrant: boolean, money: number) => {
+      const v = (now: number) => town(now, { smoking: smoking(hydrant), money });
+      return step([startEvent(EVENT_DEFS.fire, v(0), 1)!], v(FIRE_WARN_MS)).events[0].chosen;
+    };
+    expect(e(true, 0)).toBe("hose");
+    expect(e(false, 1e6)).toBe("brigade");
+    expect(e(false, 0)).toBe("burn");
+  });
+
+  test("with no hydrant and no money it burns, the whole time, and is burnt out after", () => {
     const calls: string[] = [];
-    const v = (now: number) => town(now, { smoking: smoking(true, calls) });
+    const v = (now: number) => town(now, { smoking: smoking(false, calls) });
     const evs = step([startEvent(EVENT_DEFS.fire, v(0), 1)!], v(FIRE_WARN_MS)).events;
     expect(evs[0]).toMatchObject({ chosen: "burn", endsAt: FIRE_WARN_MS + FIRE_MS });
     const over = step(evs, v(FIRE_WARN_MS + FIRE_MS));

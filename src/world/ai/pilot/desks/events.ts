@@ -10,7 +10,7 @@
 import { useMoneyStore } from "../../../../state/money.store";
 import { useWorldStore } from "../../../../state/world.store";
 import { EVENT_DEFS } from "../../../events/defs";
-import { answerFor, townView } from "../../../events/events";
+import { answerFor, defaultOf, townView } from "../../../events/events";
 import type { Job } from "../job";
 import type { Desk } from "../pilot";
 
@@ -20,8 +20,8 @@ export function eventsDesk(): Desk {
     const jobs: Job[] = [];
     for (const e of st.events) {
       if (e.phase !== "warning" || e.chosen !== undefined || !e.choices.length) continue;
-      const def = EVENT_DEFS[e.kind], view = townView();
-      const pick = view ? answerFor(def, e, view, useMoneyStore.getState().money.toNumber()) : def.default;
+      const def = EVENT_DEFS[e.kind], view = townView(), money = useMoneyStore.getState().money.toNumber();
+      const pick = view ? answerFor(def, e, view, money) : defaultOf(def, e, money);
       const choice = e.choices.find((c) => c.id === pick);
       jobs.push({
         id: `event:${e.id}`, desk: "events",

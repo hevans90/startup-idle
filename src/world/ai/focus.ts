@@ -12,7 +12,7 @@ export const FOCUSES: readonly { id: AiFocus; name: string; blurb: string; says:
   { id: "grow", name: "Grow the town", blurb: "Lots and streets in its district. Never takes a house.", says: "You asked me to grow the town." },
   { id: "machine", name: "Feed the machine", blurb: "Compute, cooling, spires and hangars. Never zones lots.", says: "You asked me to feed the machine." },
   { id: "people", name: "Serve the people", blurb: "Upgrades and homes first. Never takes a house or an office.", says: "You asked me to serve the people." },
-  { id: "hands-off", name: "Hands off", blurb: "Only keeps its own buildings cooled. Logged as holding it back: it leans Patient.", says: "You asked me to keep my hands off. This is maintenance." },
+  { id: "hands-off", name: "Hands off", blurb: "Only keeps its own buildings cooled; the streets are yours. Logged as holding it back: it leans Patient.", says: "You asked me to keep my hands off. This is maintenance." },
 ];
 
 /**

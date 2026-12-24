@@ -84,14 +84,13 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
       last = now;
       frame++;
       setT(s);
-      // SHAKEN, SPLIT, OVERDRIVEN.
+      // SHAKEN, SPLIT, OVERDRIVEN. (Its colour turned steadily, and never dimmed: jumped about, the whole screen would flash.)
       if (el) {
         const j = 2 + 22 * i + (s > SHAKE_AT ? 18 : 0);
         const split = 2 + 14 * i;
         el.style.transform = `translate(${rand(-j, j) * (Math.random() < 0.6 ? 0.25 : 1)}px, ${rand(-j, j) * 0.3}px) skewX(${rand(-4, 4) * i}deg)`;
-        el.style.filter = `hue-rotate(${rand(-90, 90) * i}deg) saturate(${1 + 2.5 * i}) contrast(${1 + 0.8 * i}) `
+        el.style.filter = `hue-rotate(${-60 * i}deg) saturate(${1 + 2.5 * i}) contrast(${1 + 0.8 * i}) `
           + `drop-shadow(${split}px 0 rgba(255,43,214,0.75)) drop-shadow(${-split}px 0 rgba(0,240,255,0.75))`;
-        el.style.opacity = Math.random() < 0.06 * i ? "0.35" : "1";
       }
       // ITS WORDS CORRUPTING.
       const c = ease(1.0, 3.8, s);
@@ -128,7 +127,7 @@ export function GlitchOut({ screen, target, kick, lines, onDone }: {
       cancelAnimationFrame(raf);
       // Taken down before its end: its words back as they were.
       for (const w of words) w.node.nodeValue = w.was;
-      if (el) { el.style.transform = ""; el.style.filter = ""; el.style.opacity = ""; }
+      if (el) { el.style.transform = ""; el.style.filter = ""; }
     };
   }, [target, kick, share]);
 

@@ -59,6 +59,13 @@ export type GameEvent = {
   choices: EventChoice[];
   /** What the player chose, if anything yet — or, unanswered, the event's default once it strikes. */
   chosen?: string;
+  /** Whose choice that is: the player's, the AI's in AI mode, or nobody's, the default taken. @see answerLine */
+  by?: "you" | "ai" | "default";
+  /** The choice `endsAt` was worked out for, and when it would be over with nothing done to shorten it. @see stepEvents */
+  timed?: string;
+  runsTo?: number;
+  /** What the choice cost, once it is over: what was given back taken off. */
+  paid?: number;
   /** When it ended, so it can be shown as over for a moment and then put away. */
   overAt?: number;
   /** What happened, once it is over. */
@@ -81,6 +88,8 @@ export type TownView = {
   now: number;
   /** Money a second. */
   income: number;
+  /** Money in hand: what a default with a price is paid from. None without. @see defaultOf */
+  money?: number;
   /** Everyone hired, by kind. */
   owned: Partial<Record<GeneratorId, number>>;
   /** Where the river comes on, on a map with one. */
@@ -186,6 +195,8 @@ export type ChoiceDef = {
   act?: (v: TownView) => void;
   /** Its act waits for the event to strike: for one that lasts as long as the event is on. */
   atStrike?: boolean;
+  /** GETTING READY: only while it is warned of. Once it has struck there is nothing it could do. @see lateFor */
+  before?: boolean;
 };
 
 /**
@@ -216,6 +227,8 @@ export type EventDef = {
   choices: ChoiceDef[];
   /** Taken for the player when the warning runs out unanswered. Never the worst of them. */
   default: string;
+  /** What is taken instead where that cannot be, or cannot be paid for: each in turn, the last always possible. @see defaultOf */
+  orElse?: readonly string[];
   /** Whether it goes ahead when it strikes, given what was chosen. */
   goesAhead?: (e: GameEvent) => boolean;
   /** What it keeps of the town while it is on. */
@@ -287,14 +300,55 @@ let lastView: TownView | null = null;
 export const setTownView = (v: TownView | null) => { lastView = v; };
 export const townView = () => lastView;
 
+/** Whether a choice is on the card, can be taken, and can be paid for with `money`. */
+const canTake = (e: Pick<GameEvent, "choices">, id: string, money: number) => {
+  const c = e.choices.find((x) => x.id === id);
+  return !!c && !c.unavailable && (c.price ?? 0) <= money;
+};
+/** An event's defaults, the first that can be taken the one that is. */
+export const defaultsOf = (d: Pick<EventDef, "default" | "orElse">): readonly string[] => [d.default, ...(d.orElse ?? [])];
+/** WHAT AN EVENT COMES TO UNANSWERED, as things stand: its default, or the next where that cannot be taken or paid for. */
+export function defaultOf(d: Pick<EventDef, "default" | "orElse">, e: Pick<GameEvent, "choices">, money: number): string {
+  const all = defaultsOf(d);
+  return all.find((id) => canTake(e, id, money)) ?? all[all.length - 1];
+}
+
 /**
  * WHAT THE AI ANSWERS, in AI mode: its pick if it is on the card and can be
  * taken and paid for, else the default. @see EventDef.ai
  */
 export function answerFor(d: EventDef, e: GameEvent, v: TownView, money: number): string {
   const pick = d.ai?.(v);
-  const c = pick !== undefined ? e.choices.find((x) => x.id === pick) : undefined;
-  return c && !c.unavailable && (c.price ?? 0) <= money ? c.id : d.default;
+  return pick !== undefined && canTake(e, pick, money) ? pick : defaultOf(d, e, money);
+}
+
+/** WHY AN ANSWER IS KEPT, if it is: paid for, or done on the map already. No other is taken after. @see respondToEvent */
+export function keptAs(e: Pick<GameEvent, "choices" | "chosen" | "acted">): string | undefined {
+  if (e.chosen === undefined) return undefined;
+  if (e.choices.find((c) => c.id === e.chosen)?.price) return "Another is paid for";
+  return e.acted === e.chosen ? "Another is done" : undefined;
+}
+
+/** WHAT WAS CHOSEN, AND BY WHOM, for the card and the log. Null with nothing chosen. */
+export function answerLine(e: Pick<GameEvent, "choices" | "chosen" | "by">): string | null {
+  const c = e.choices.find((x) => x.id === e.chosen);
+  if (!c) return null;
+  const label = c.label.toLowerCase();
+  return e.by === "default" ? `Unanswered, default taken: ${label}` : `${e.by === "ai" ? "The AI" : "You"} chose: ${label}`;
+}
+
+/** The least a choice taken with the event on must shorten it by, to be worth offering, ms. */
+export const LEAST_SAVED = 10_000;
+/**
+ * TOO LATE FOR A CHOICE, the event already on: one that only gets ready for it, or one that would have it over no
+ * sooner than it will be anyway. Nobody pays, or sends anyone, for nothing. @see ChoiceDef.before, EventDef.activeFor
+ */
+function lateFor(d: EventDef, c: ChoiceDef, e: GameEvent, now: number): string | undefined {
+  if (e.phase !== "active") return undefined;
+  if (c.before) return "Too late";
+  if (!d.activeFor || e.endsAt === undefined) return undefined;
+  const takes = d.activeFor({ ...e, chosen: c.id });
+  return takes < d.activeMs && now + takes > e.endsAt - LEAST_SAVED ? "Too late to be quicker" : undefined;
 }
 
 /** An event the director has just drawn, warned of. */
@@ -311,7 +365,8 @@ export function startEvent(d: EventDef, v: TownView, id: number): GameEvent | nu
  * One look at the town: every event moved on, and those long over put away.
  * Returns the list as it should now be, what each that ended came to — for
  * the scene to pay out — the acts of choices just taken, for it to do — and
- * the money to give back for choices paid for in events called off.
+ * the money to give back for choices paid for in events called off, and to
+ * charge for defaults taken that have a price.
  *
  * `off` is "Map events" switched off in settings: nothing new comes (the
  * scene's part), and what is live is wound up here as the game would wind it
@@ -321,8 +376,8 @@ export function startEvent(d: EventDef, v: TownView, id: number): GameEvent | nu
  */
 export function stepEvents(
   events: readonly GameEvent[], v: TownView, defs: Readonly<Partial<Record<EventKind, EventDef>>>, off = false,
-): { events: GameEvent[]; ended: { event: GameEvent; outcome: Outcome }[]; acts: (() => void)[]; refund: number } {
-  let refund = 0;
+): { events: GameEvent[]; ended: { event: GameEvent; outcome: Outcome }[]; acts: (() => void)[]; refund: number; charge: number } {
+  let refund = 0, charge = 0;
   const ended: { event: GameEvent; outcome: Outcome }[] = [];
   const acts: (() => void)[] = [];
   const out: GameEvent[] = [];
@@ -336,13 +391,21 @@ export function stepEvents(
     }
     const at = d.where(v);
     // Each choice priced as the town is now — but the one taken kept as it was taken.
+    // (And, once it is on, not offered if it would come to nothing. @see lateFor)
+    const offered = (c: ChoiceDef): EventChoice => {
+      const shown = choiceOf(c, v), late = shown.unavailable ? undefined : lateFor(d, c, ev, v.now);
+      return late ? { ...shown, unavailable: late } : shown;
+    };
     const e: GameEvent = {
       ...ev,
-      choices: at ? d.choices.map((c) => (c.id === ev.chosen ? ev.choices.find((x) => x.id === c.id) ?? choiceOf(c, v) : choiceOf(c, v))) : ev.choices,
+      choices: at ? d.choices.map((c) => (c.id === ev.chosen ? ev.choices.find((x) => x.id === c.id) ?? choiceOf(c, v) : offered(c))) : ev.choices,
     };
+    const price = () => e.choices.find((c) => c.id === e.chosen)?.price ?? 0;
     const end = () => {
       const o = d.outcome(e, v);
       Object.assign(e, { phase: "over", overAt: v.now, outcome: o.text });
+      // (Not said where it comes with money of its own: that is in the outcome.)
+      if (price() && !o.money) e.paid = price();
       ended.push({ event: e, outcome: o });
     };
     if (!at || (off && e.phase === "warning")) {
@@ -351,18 +414,29 @@ export function stepEvents(
       // (And one whose doing is the event's own time — water trucked, pumps hired, with no act of its own — is given
       // back for the time not had: all of it before the event struck, none of it at its end.)
       if (e.chosen !== undefined && e.acted !== e.chosen) {
-        const price = e.choices.find((c) => c.id === e.chosen)?.price ?? 0, span = d.activeFor?.(ev) ?? d.activeMs;
+        const span = d.activeFor?.(ev) ?? d.activeMs;
         const used = ev.phase === "active" && !d.choices.find((c) => c.id === e.chosen)?.act;
-        refund += used ? (ev.endsAt === undefined || span <= 0 ? 0 : price * Math.max(0, Math.min(1, (ev.endsAt - v.now) / span))) : price;
-      }
+        const back = used ? (ev.endsAt === undefined || span <= 0 ? 0 : price() * Math.max(0, Math.min(1, (ev.endsAt - v.now) / span))) : price();
+        refund += back;
+        if (price() > back) e.paid = price() - back;
+      } else if (price()) e.paid = price();
     } else if (off) {
       end();
     } else if (e.phase === "warning" && e.strikesAt !== null && v.now >= e.strikesAt) {
-      // UNANSWERED: the event's default, taken for the player.
-      e.chosen ??= d.default;
+      // UNANSWERED: the event's default, taken for the player — and paid for, if it has a price. @see defaultOf
+      if (e.chosen === undefined) {
+        Object.assign(e, { chosen: defaultOf(d, e, (v.money ?? 0) - charge), by: "default" });
+        charge += price();
+      }
       if (d.goesAhead && !d.goesAhead(e)) end();
-      else Object.assign(e, { phase: "active", strikesAt: null, endsAt: v.now + (d.activeFor?.(e) ?? d.activeMs), title: d.active.title, text: d.active.text });
+      else Object.assign(e, { phase: "active", strikesAt: null, endsAt: v.now + (d.activeFor?.(e) ?? d.activeMs), runsTo: v.now + d.activeMs, timed: e.chosen, title: d.active.title, text: d.active.text });
     } else if (e.phase === "active") {
+      // ANSWERED, OR ANSWERED AGAIN, WITH IT ON: over so long from now, if that is what the choice does — or left to
+      // run its course, if it is not. @see EventDef.activeFor
+      if (d.activeFor && e.timed !== undefined && e.timed !== e.chosen && e.runsTo !== undefined) {
+        const takes = d.activeFor(e);
+        Object.assign(e, { timed: e.chosen, endsAt: takes < d.activeMs ? Math.min(e.runsTo, v.now + takes) : e.runsTo });
+      }
       Object.assign(e, d.during?.(e, v));
       if (e.endsAt !== undefined && v.now >= e.endsAt) end();
     }
@@ -373,5 +447,5 @@ export function stepEvents(
     if (act) { e.acted = e.chosen; acts.push(() => act(v)); }
     out.push(e);
   }
-  return { events: out, ended, acts, refund };
+  return { events: out, ended, acts, refund, charge };
 }

@@ -246,6 +246,24 @@ describe("the Founder's Garage", () => {
     expect(worked).toBe(true);
   });
 
+  test("is reached by the nearest road in, its one load with the founder: no lorry waited for", () => {
+    const { g, history } = town();
+    commit(g, history, startSiteCommand(g, GARAGE, 22, 6, { needsRoad: true }, 0)!);
+    let lorry = false, from = -1;
+    const net = createNetwork(g), tw = createTown(), w = createWorks();
+    for (let k = 0; k < 30 * 40; k++) {
+      stepTown(tw, g, net, 0, 1 / 30);
+      stepWorks(w, g, net, tw, {}, () => true, 1 / 30, k * 33);
+      lorry ||= tw.movers.some((m) => m.job?.role === "truck");
+      const car = tw.movers.find((m) => m.job?.role === "builder" && m.kind === "car");
+      if (car && from < 0) from = car.x;
+    }
+    expect(lorry).toBe(false);
+    expect(from).toBeGreaterThan(g.w / 2);
+    // Driven in and built, in well under a minute.
+    expect(builtProjects(g).has("garage")).toBe(true);
+  });
+
   test("is given finished to a company that already has interns", () => {
     expect(alreadyEarned(GARAGE, { intern: 3 }, new Set())).toBe(true);
     expect(alreadyEarned(GARAGE, {}, new Set())).toBe(false);

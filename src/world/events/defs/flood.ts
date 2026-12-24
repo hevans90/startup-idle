@@ -33,7 +33,7 @@ export const FLOOD: EventDef = {
   choices: [
     { id: "sandbags", label: "Sandbag the riverside", crew: { who: "intern", share: CREW_SHARE.sandbags, during: "both" }, note: () => "keeps the water out" },
     {
-      id: "levee", label: "Raise a levee", price: (v) => v.levee?.price ?? 0,
+      id: "levee", label: "Raise a levee", before: true, price: (v) => v.levee?.price ?? 0,
       unavailable: (v) => (!v.levee ? "No river to wall" : v.levee.walls ? undefined : v.levee.walled ? "The bank is walled already" : "Nothing floods here"),
       note: (v) => `${v.levee?.walls ?? 0} flood walls along the bank the water would come over, there for good · past them, what it reaches is damaged`,
       act: (v) => v.levee?.build(),

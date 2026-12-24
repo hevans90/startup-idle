@@ -44,7 +44,8 @@ export const WILDFIRE: EventDef = {
     { id: "brigade", label: "Call the fire brigade", price: (v) => v.income * WILDFIRE_BRIGADE_SECONDS, note: () => `it spreads no further · out in ${minutes(WILDFIRE_BRIGADE_MS)}` },
     { id: "burn", label: "Let it burn", note: () => "it runs through the woods till they or the rain stop it" },
   ],
-  default: "burn",
+  default: "brigade",
+  orElse: ["burn"],
   ai: () => "brigade",
   // Out on its own, it is over.
   during: (e, v) => ({ hit: Math.max(e.hit ?? 0, v.wildfire?.buildings ?? 0), ...(v.wildfire && !v.wildfire.burning ? { endsAt: v.now } : {}) }),

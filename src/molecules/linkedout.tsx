@@ -20,6 +20,7 @@ import { Button, Dialog, Tabs } from "../ui/console";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
 import { EmployeeAvatar } from "./innovation/employee-avatar";
+import { IncomeTrade } from "./innovation/income-trade";
 import { KIND_PLURAL } from "./leaders-panel";
 import { Manual } from "../ui/manual";
 
@@ -36,6 +37,14 @@ function KindName({ id, plural }: { id: GeneratorId; plural?: boolean }) {
   if (id === "10x_dev") return <TenXDevText text={text} />;
   return <>{text}</>;
 }
+
+/** What a button here does and its price in innovation, over what paying it takes off income. @see IncomeTrade */
+const Priced = ({ label, cost, unit }: { label: string; cost: number; unit?: string }) => (
+  <span className="flex flex-col items-center leading-tight">
+    <span>{label} · <span className="text-innovation">{cost}{unit && ` ${unit}`}</span></span>
+    <IncomeTrade spend={cost} />
+  </span>
+);
 
 /** The wordmark: not anybody else's. */
 export function Wordmark({ className }: { className?: string }) {
@@ -81,11 +90,11 @@ function ApplicantCard({ a, now }: { a: Applicant; now: number }) {
         <div className="flex flex-wrap justify-end gap-1 pt-1">
           <Button size="sm" variant="quiet" onClick={() => pass(a.id)}>Pass</Button>
           {!a.flagKnown && (
-            <Button size="sm" disabled={innovation.lt(CHECK_COST)} onClick={() => check(a.id)}>Background check · <span className="text-innovation">{CHECK_COST}</span></Button>
+            <Button size="sm" disabled={innovation.lt(CHECK_COST)} onClick={() => check(a.id)}><Priced label="Background check" cost={CHECK_COST} /></Button>
           )}
           <Button size="sm" variant="primary" disabled={innovation.lt(cost)} confirm={current ? `${current.name.split(" ")[0]} leaves: sure?` : undefined}
             onClick={() => hire(a.id)}>
-            Hire · <span className="text-innovation">{cost}</span>
+            <Priced label="Hire" cost={cost} />
           </Button>
         </div>
         </Manual>
@@ -117,7 +126,7 @@ function Jobs() {
               <span className="font-display text-sm uppercase tracking-wider">Leader of <KindName id={k} plural /></span>
               {open
                 ? <span className="text-[11px] tabular-nums text-fg-muted">Posted · up to {open.left} more · closes in {clock(open.closesAt - now)}</span>
-                : <Manual><Button size="sm" disabled={innovation.lt(cost)} onClick={() => post(k)}>Post a job · <span className="text-innovation">{cost} innovation</span></Button></Manual>}
+                : <Manual><Button size="sm" disabled={innovation.lt(cost)} onClick={() => post(k)}><Priced label="Post a job" cost={cost} unit="innovation" /></Button></Manual>}
             </div>
             {theirs.length ? theirs.map((a) => <ApplicantCard key={a.id} a={a} now={now} />)
               : <p className="py-1 text-[11px] text-fg-muted">{open ? "No one yet." : "No post up: nobody is applying."}</p>}
@@ -181,7 +190,7 @@ function Connections() {
             <Manual>
             <Button size="sm" disabled={!kinds.has(c.role) || innovation.lt(REHIRE_COST)} confirm={current ? `${current.name.split(" ")[0]} leaves: sure?` : undefined}
               title={kinds.has(c.role) ? "Back at rank 1" : `No ${KIND_PLURAL[c.role]} here to lead`} onClick={() => rehire(c.id)}>
-              Rehire · <span className="text-innovation">{REHIRE_COST}</span>
+              <Priced label="Rehire" cost={REHIRE_COST} />
             </Button>
             </Manual>
           </div>

@@ -10,7 +10,7 @@ export { Button, IconButton, Toggle, Segmented, Slider, Tile, FOCUS, type Button
 export { Panel, Card, Section, Dialog, Field, Fold, Label } from "./layout";
 export { Num, CountUp, Stat, StatGrid, Meter, Badge, Chip, Kbd, Tooltip, Locked, Empty } from "./feedback";
 export { Tabs, type TabItem } from "./tabs";
-export { PopCard, PopGroup, PopRow, POPOVER_BARE } from "./popcard";
+export { PopCard, PopGroup, PopRow, POPOVER_BARE, POPOVER_BODY } from "./popcard";
 export { ErrorScreen } from "./error-screen";
 export { Glitch, takeoverGlitch, useGlitch, useTakeoverGlitch, type GlitchOptions, type Kick } from "./glitch";
 export { EntityGlitch, entityGlitch, useEntityGlitch, type EntityGlitchOptions } from "./entity-glitch";

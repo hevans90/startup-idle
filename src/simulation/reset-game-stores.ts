@@ -98,7 +98,7 @@ export function resetAllGameStores(): void {
   // The generations FIRST too: a true new game begins at the first, and the run reset below
   // must not read the old one's sales, Machine or legacy. @see useGenerationStore, afterSale
   useGenerationStore.setState({
-    generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, imprints: {}, past: [], announce: null, legacy: null, nature: null, ruin: false, contained: false,
+    generation: 1, book: 1, sales: 0, log: emptyLog(), equity: 0, peakAgents: 0, played: 0, weightsHeld: {}, weights: DEV_WEIGHTS, modules: {}, slotted: [], machine: [], fused: {}, imprints: {}, past: [], announce: null, legacy: null, nature: null, ruin: false, contained: false,
     // And the journal: no card has been seen in a game not yet begun. (An Ascension keeps it.) @see discovered
     discovered: [],
   });

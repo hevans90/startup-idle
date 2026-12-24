@@ -17,6 +17,7 @@ import { percent } from "../game/wording";
 import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
 import { Folds, TERM } from "./ai-parts";
+import { IncomeTrade } from "./innovation/income-trade";
 import { agentTrade, runningAgents, useAgentsStore, workingAgents } from "../state/agents.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
@@ -93,7 +94,10 @@ function Commission() {
                 title={!innovationOpen ? "Innovation comes with the HQ." : blocked === "innovation" ? "Not enough innovation yet." : "Start the pilot"}>
                 <span className="flex w-full items-center justify-between gap-2">
                   <span>Start the pilot</span>
-                  <span className="text-innovation">{PILOT_COST} innovation</span>
+                  <span className="flex flex-col items-end leading-tight">
+                    <span className="text-innovation">{PILOT_COST} innovation</span>
+                    <IncomeTrade spend={PILOT_COST} />
+                  </span>
                 </span>
               </Button>
             </Manual>

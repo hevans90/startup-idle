@@ -6,21 +6,23 @@
  * to come out, ranked up beneath itself. Waiting offers come first, dealt in
  * three at a time to pick from. Calm, nothing moves. @see game/culture, CultureCard
  */
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
 import { sfx } from "../../../audio/sound";
-import { CARDS, MAX_RANK, rankNow, SURGE_SECONDS, TAG_SETS, setAt, card, hallucination, isAiTag, inForce, rankPrice, rerollSeconds, slotPrice, tagCounts, type CardId, type Tag, type Track } from "../../../game/culture";
+import { CARDS, MAX_RANK, rankNow, weightHeld, type WeightKey, SURGE_SECONDS, TAG_SETS, setAt, card, hallucination, isAiTag, inForce, rankPrice, rerollSeconds, slotPrice, tagCounts, type CardId, type Tag, type Track } from "../../../game/culture";
 import { useTicking } from "../../../hooks/use-ticking";
 import { useGenerationStore } from "../../../state/generation.store";
 import { useGeneratorStore } from "../../../state/generators.store";
 import { useInnovationStore } from "../../../state/innovation.store";
-import { Backdrop, Button, Label } from "../../../ui/console";
+import { Backdrop, Button, Label, PopRow, Tooltip } from "../../../ui/console";
+import { times } from "../../../game/wording";
 import { FOCUS } from "../../../ui/console/controls";
 import { useConsoleMotion } from "../../../ui/motion";
 import { formatCurrency } from "../../../utils/money-utils";
 import { toneVar } from "../../../ui/console/frame";
+import { IncomeTrade } from "../income-trade";
 import { CARD_CLIP, CultureCard, TAG_NAME, TAG_TONE, TagMark } from "./culture-card";
 
 const TRACK_NAME: Record<Track, string> = { agile: "Agile", corpo: "Corpo", sales: "Sales" };
@@ -33,6 +35,21 @@ const dragged = (e: DragEvent) => e.dataTransfer.getData("text/plain") as CardId
 /** Beneath a card, a card's width: a word on it. */
 const Under = ({ children }: { children: string }) =>
   <span className="h-6 w-[9.5rem] text-center text-[10px] uppercase leading-6 tracking-wider text-fg-muted">{children}</span>;
+
+/** WHAT IT HAS EARNED ON THE WEIGHTS, on hover: how long it has been held, and what that comes to. @see weightsEarned */
+function Earned({ of, mult, children }: { of: WeightKey; mult: number; children: ReactElement<Record<string, unknown>> }) {
+  const held = useGenerationStore((s) => s.weightsHeld), played = useGenerationStore((s) => s.played);
+  const h = weightHeld(held, played, of);
+  return (
+    <Tooltip content={
+      <div className="flex w-48 flex-col divide-y divide-line-quiet">
+        <PopRow label="Held throughout" value={times(mult)} />
+        <PopRow label="Held so far" value={`${Math.floor(h.share * 100)}%`} />
+        <PopRow strong label="Weights earned" value={times(h.mult)} valueClass="text-weights" />
+      </div>
+    }>{children}</Tooltip>
+  );
+}
 
 const TAGS = Object.keys(TAG_SETS) as Tag[];
 
@@ -123,12 +140,13 @@ function Sets({ counts, ai }: { counts: Record<Tag, number>; ai: boolean }) {
             <ul className="flex flex-col gap-0.5">
               {TAG_SETS[tag].map((step, k) => {
                 const lit = n >= setAt(tag)[k];
-                return (
-                  <li key={step.text} className={twMerge("flex gap-1.5 text-[11px] leading-tight", lit ? "text-fg" : "text-fg-muted")}>
+                const line = (
+                  <li key={step.text} tabIndex={step.e.weights ? 0 : undefined} className={twMerge("flex gap-1.5 text-[11px] leading-tight", lit ? "text-fg" : "text-fg-muted")}>
                     <span className={twMerge("w-3 shrink-0 tabular-nums", lit ? "text-tone" : "opacity-70")}>{setAt(tag)[k]}</span>
                     <span className="min-w-0 flex-1">{step.text}</span>
                   </li>
                 );
+                return step.e.weights ? <Earned key={step.text} of={`set:${tag}`} mult={step.e.weights}>{line}</Earned> : line;
               })}
             </ul>
           </div>
@@ -156,7 +174,8 @@ function Held({ id, rank, shine, held, onTap, onDrag }: {
   id: CardId; rank: number; shine: boolean; held: boolean;
   onTap: () => void; onDrag: (id: CardId | null) => void;
 }) {
-  return (
+  const weights = card(id).ranks[Math.min(rank, 2) - 1].weights;
+  const face = (
     <button type="button" draggable aria-pressed={held}
       onClick={onTap}
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", id); e.dataTransfer.effectAllowed = "move"; onDrag(id); }}
@@ -168,6 +187,7 @@ function Held({ id, rank, shine, held, onTap, onDrag }: {
       </CultureCard>
     </button>
   );
+  return weights ? <Earned of={id} mult={weights}>{face}</Earned> : face;
 }
 
 /** THE OFFER, dealt: three cards to take one of, a reroll, and leaving it for later. */
@@ -210,7 +230,10 @@ function OfferStage({ onDone, onLater }: { onDone: () => void; onLater: () => vo
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <Button size="md" variant="secondary" disabled={!!picked || innovation.lt(price) || !g.canRerollOffer(0)} onClick={() => g.rerollOffer(0)}>
-          Reroll · {formatCurrency(price, { showDollarSign: false })} innovation
+          <span className="flex flex-col items-center leading-tight">
+            <span>Reroll · {formatCurrency(price, { showDollarSign: false })} innovation</span>
+            <IncomeTrade spend={price} note="after its price" />
+          </span>
         </Button>
         <Button size="md" variant="quiet" disabled={!!picked} onClick={onLater}>Decide later</Button>
       </div>

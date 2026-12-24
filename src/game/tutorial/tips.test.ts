@@ -3,14 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { projectDef } from "../projects";
 import { UPGRADES } from "../../state/upgrades.store";
 import { EVENT_DEFS } from "../../world/events/defs";
-import { TIPS, cardsFor, mapReading, nextTip, seenTip, waitsForMap, type TipState } from "./tips";
+import { useTutorialStore } from "../../state/tutorial.store";
+import { TIPS, cardsFor, mapReading, nextTip, seenTip, skipKey, waitsForMap, type TipState } from "./tips";
 
 const state = (over: Partial<TipState> = {}): TipState => ({
   on: new Set(), run: true, map: true, loaded: true, tool: "inspect",
   owned: { intern: 0, vibe_coder: 0, "10x_dev": 0 }, upgrades: 0,
   built: new Set(), sites: new Set(), ready: new Set(["garage"]),
   lots: 0, residents: 0, awaiting: 0, services: 0, offices: 0, worstCommute: 1, worstMood: 0, moodShown: false,
-  labs: 0, racks: 0, ports: 0, levees: 0, atRisk: 0, wallsOpen: true, deskless: 0, hot: 0, pipes: 0,
+  labs: 0, racks: 0, ports: 0, levees: 0, atRisk: 0, wallsOpen: true, deskless: 0, hot: 0, pipes: 0, frostNear: false, heated: 0, wintered: false,
   events: new Set(), stage: null, pending: 0, offer: null, objective: false,
   season: "spring", weather: "dry", freezing: false, night: false, overflowed: false, nature: null, canSell: false, trunks: 0, sewered: 0,
   ...over,
@@ -127,6 +128,55 @@ describe("the tutorials", () => {
     expect(tut("cooling").cards[0].until!(hot)).toBe(false);
     expect(tut("cooling").cards[0].until!(state({ pipes: 4 }))).toBe(true);
     expect(nextTip(state({ pipes: 4 }), new Set()).settled).toContain("cooling");
+  });
+
+  test("a stage skipped is that stage only: the rest comes once it is done, and other tutorials meanwhile", () => {
+    const map = tut("map"), building = map.cards.find((c) => c.title === "Building it")!;
+    const broken = { skipped: new Set([skipKey(map, building)]), left: new Set(["map"]) };
+    const next = (s: TipState) => nextTip(s, new Set(), () => true, broken);
+    const going = state({ ready: new Set(), sites: new Set(["garage"]) });
+    expect(next(going)).toEqual({ show: null, settled: [] });
+    expect(next(state({ ...going, upgrades: 1 })).show?.id).toBe("upgrades");
+    const open = state({ ready: new Set(), built: new Set(["garage"]) });
+    expect(next(open).show?.id).toBe("map");
+    expect(titles("map", open)[0]).toBe("Hiring");
+  });
+
+  test("a landmark's tutorial, broken off, goes on once it stands, though it is no longer ready to build", () => {
+    const hq = tut("project-hq"), broken = { skipped: new Set([skipKey(hq, hq.cards[1])]), left: new Set(["project-hq"]) };
+    const up = state({ ready: new Set(), sites: new Set(["hq"]) }), built = state({ ready: new Set(), built: new Set(["garage", "hq"]) });
+    expect(nextTip(up, new Set(["map"]), () => true, broken).show).toBeNull();
+    expect(nextTip(built, new Set(["map"]), () => true, broken).show?.id).toBe("project-hq");
+    expect(titles("project-hq", built)[0]).toBe("Managers");
+    // Never begun, it is put away as before; and in a new company it waits for its moment again.
+    expect(nextTip(built, new Set(["map"])).settled).toContain("project-hq");
+    expect(nextTip(state({ ready: new Set() }), new Set(["map"]), () => true, { skipped: new Set(), left: broken.left }).show).toBeNull();
+  });
+
+  test("tutorials turned on again bring back what was skipped, and not what was finished", () => {
+    const t = useTutorialStore.getState();
+    t.reset();
+    t.see(["upgrades"]);
+    t.leave("map", "map/Building it");
+    t.setOff(true);
+    expect(useTutorialStore.getState().skipped).toEqual(["map/Building it"]);
+    t.setOff(false);
+    const { seen, skipped, left } = useTutorialStore.getState();
+    expect({ seen, skipped, left }).toEqual({ seen: ["upgrades"], skipped: [], left: ["map"] });
+    const going = state({ ready: new Set(), sites: new Set(["garage"]) });
+    expect(nextTip(going, new Set(seen), () => true, { skipped: new Set(skipped), left: new Set(left) }).show?.id).toBe("map");
+    expect(titles("map", going)[0]).toBe("Building it");
+    t.reset();
+  });
+
+  test("the first frost is told of before it comes, once there is a building to heat, and done by heating one or by a winter over", () => {
+    const t = tut("first-frost"), near = state({ frostNear: true, lots: 3 });
+    expect(t.when(state({ lots: 3 }))).toBe(false);
+    expect(t.when(state({ frostNear: true }))).toBe(false);
+    expect(nextTip(near, new Set(["map"])).show?.id).toBe("first-frost");
+    expect(t.cards[0].until!(near)).toBe(false);
+    expect(t.cards[0].until!(state({ ...near, heated: 1 }))).toBe(true);
+    expect(nextTip(state({ wintered: true }), new Set()).settled).toContain("first-frost");
   });
 
   test("a landmark's building stage names every kind that leaves its desks for it", () => {

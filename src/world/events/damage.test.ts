@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGrid } from "../grid";
-import { closeFor, damage, damagedAs, damagedDesksAway, isDamaged, repairedIn, REPAIR_SECONDS, stepRepairs } from "./damage";
+import { closeFor, damage, damagedAs, damagedDesksAway, isDamaged, openAgain, repairedIn, REPAIR_SECONDS, stepRepairs } from "./damage";
 
 describe("a closure", () => {
   test("runs on its own clock, outside the crew's queue, and puts those at its desks off work", () => {
@@ -19,6 +19,16 @@ describe("a closure", () => {
     expect(isDamaged(1)).toBe(true);
     expect(repairedIn(2)).toBe(40);
     expect(stepRepairs(g, REPAIR_SECONDS, false).sort()).toEqual([1, 2]);
+  });
+
+  test("a blackout's is opened again before its time, and nothing else with it", () => {
+    const g = createGrid(8, 8);
+    for (const id of [1, 2, 3]) g.structures.set(id, { id, def: "office", x: id, y: 1, w: 1, h: 1 });
+    damage(g, [1], "flood");
+    closeFor(g, 2, 100);
+    for (const id of [1, 2, 3]) closeFor(g, id, 60, "power");
+    openAgain(g, [1, 2, 3], "power");
+    expect([1, 2, 3].map((id) => damagedAs(id))).toEqual(["Flood damaged", "Closed by the inspector", null]);
   });
 
   test("a wellness day's closure says what it is, and does not cut an inspector's short", () => {

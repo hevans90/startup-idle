@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { loadConditions, setConditionsSink, type Condition } from "../game/conditions";
 import type { Director } from "../world/events/director";
+import { usePauseStore } from "./pause.store";
 
 /** What the company's AI is told to work at. @see world/ai/focus */
 export type AiFocus = "grow" | "machine" | "people" | "hands-off";
@@ -17,8 +18,15 @@ type SessionState = {
   /** Wall-clock time the current company was founded (set when a founder is
    * chosen); persists across reloads so "incorporated X ago" is real elapsed time. */
   incorporatedAt: number;
-  /** How long this company has stood paused since it was founded, ms: no deadline counted from the founding runs through a pause. @see shiftClocks, termNow */
+  /**
+   * How long this company has NOT been played since it was founded, ms: stood paused, or away — the page shut, or open
+   * and asleep. No clock counted from the founding runs through either. @see shiftClocks, noteAway, termNow
+   */
   pausedMs: number;
+  /** When the pause standing at the last look began, wall clock; null while it runs: a page shut in a pause has it taken off when it is opened again. @see computeOfflineProgress */
+  pausedSince: number | null;
+  /** Time away, ms, taken off the clocks counted from the founding: a sponsor's hold is not met, nor its deadline spent, by not playing. */
+  noteAway: (ms: number) => void;
   /**
    * Beds this company has OFF the map — people who live elsewhere and work
    * here — per kind of employee, or null before its map is founded. Set once,
@@ -132,6 +140,7 @@ export const useSessionStore = create<SessionState>()(
       lastSeenAt: Date.now(),
       incorporatedAt: Date.now(),
       pausedMs: 0,
+      pausedSince: null,
       remoteBeds: null,
       setRemoteBeds: (remoteBeds) => set({ remoteBeds }),
       mapChoice: null,
@@ -183,10 +192,11 @@ export const useSessionStore = create<SessionState>()(
       setPortIncome: (portIncomePerSecond) => set({ portIncomePerSecond }),
       projectsOpen: true,
       setProjectsOpen: (projectsOpen) => set({ projectsOpen }),
-      touch: () => set({ lastSeenAt: Date.now() }),
-      incorporate: () => set({ incorporatedAt: Date.now(), pausedMs: 0 }),
+      touch: () => set({ lastSeenAt: Date.now(), pausedSince: usePauseStore.getState().since }),
+      incorporate: () => set({ incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null }),
+      noteAway: (ms) => { if (Number.isFinite(ms) && ms > 0) set((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms })); },
       reset: () => set({
-        lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, remoteBeds: null, mapChoice: null, seenProjects: [],
+        lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null, remoteBeds: null, mapChoice: null, seenProjects: [],
         portIncomePerSecond: 0, eventDirector: null, conditions: [], routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
@@ -197,6 +207,7 @@ export const useSessionStore = create<SessionState>()(
         lastSeenAt: s.lastSeenAt,
         incorporatedAt: s.incorporatedAt,
         pausedMs: s.pausedMs,
+        pausedSince: s.pausedSince,
         remoteBeds: s.remoteBeds,
         mapChoice: s.mapChoice,
         seenProjects: s.seenProjects,

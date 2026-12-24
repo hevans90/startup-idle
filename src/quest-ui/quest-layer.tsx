@@ -83,9 +83,34 @@ function latticeLine(): { label: string; ok: boolean }[] {
   ];
 }
 
-/** The ring on the map, where the objective under way has a place. */
+/**
+ * The ring on the map, where the objective under way has a place — and the picking of that place: here, as this is up
+ * once and as long as the objective is, while its tracker gives way in comms to what must be answered. @see dockItems
+ */
 export function QuestMarkers() {
   const objective = useQuestStore((s) => s.objective);
+  // PICKING ON THE MAP: the next look at a tile is the block, the building kept, or the site. @see useQuestStore.picking
+  useEffect(() => useWorldStore.subscribe((st, was) => {
+    if (!st.lookedAt || st.lookedAt === was.lookedAt) return;
+    const q = useQuestStore.getState(), c = st.lookedAt;
+    const say = (text: string) => useWorldStore.setState({ notice: { text, at: Date.now() } });
+    if (q.picking === "block") {
+      q.pickBlock({ x: c.x, y: c.y });
+      q.setPicking(q.objective?.spec.kind === "selectBlock" && q.objective.spec.keep ? "keep" : null);
+    } else if (q.picking === "keep") {
+      const id = structureAt(st.grid, c.x, c.y), b = q.block && boxAround(q.block, BLOCK), s = st.grid.structures.get(id);
+      if (!s || !b || s.x < b.x || s.y < b.y || s.x >= b.x + b.w || s.y >= b.y + b.h) { say("Pick a building in the block"); return; }
+      q.keepBuilding(id);
+      q.setPicking(null);
+    } else if (q.picking === "site") {
+      const b = boxAround({ x: c.x, y: c.y }, SITE);
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+        if (!inBounds(st.grid, x, y) || structureAt(st.grid, x, y) >= 0) { say("Give it open ground: three tiles by three, nothing built"); return; }
+      }
+      q.giveSite({ x: c.x, y: c.y });
+      q.setPicking(null);
+    }
+  }), []);
   const grid = useWorldStore((s) => s.grid);
   const target = objective ? targetOf(objective, grid) : null;
   return target ? <QuestMarker at={target} /> : null;
@@ -122,28 +147,6 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
   const picking = useQuestStore((s) => s.picking);
   const block = useQuestStore((s) => s.block);
   const keep = useQuestStore((s) => s.keep);
-  // PICKING ON THE MAP: the next look at a tile is the block, the building kept, or the site. @see useQuestStore.picking
-  useEffect(() => useWorldStore.subscribe((st, was) => {
-    if (!st.lookedAt || st.lookedAt === was.lookedAt) return;
-    const q = useQuestStore.getState(), c = st.lookedAt;
-    const say = (text: string) => useWorldStore.setState({ notice: { text, at: Date.now() } });
-    if (q.picking === "block") {
-      q.pickBlock({ x: c.x, y: c.y });
-      q.setPicking(q.objective?.spec.kind === "selectBlock" && q.objective.spec.keep ? "keep" : null);
-    } else if (q.picking === "keep") {
-      const id = structureAt(st.grid, c.x, c.y), b = q.block && boxAround(q.block, BLOCK), s = st.grid.structures.get(id);
-      if (!s || !b || s.x < b.x || s.y < b.y || s.x >= b.x + b.w || s.y >= b.y + b.h) { say("Pick a building in the block"); return; }
-      q.keepBuilding(id);
-      q.setPicking(null);
-    } else if (q.picking === "site") {
-      const b = boxAround({ x: c.x, y: c.y }, SITE);
-      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
-        if (!inBounds(st.grid, x, y) || structureAt(st.grid, x, y) >= 0) { say("Give it open ground: three tiles by three, nothing built"); return; }
-      }
-      q.giveSite({ x: c.x, y: c.y });
-      q.setPicking(null);
-    }
-  }), []);
   /** What the tracker's button does, for an objective that asks for a place. */
   const start = (what: "block" | "keep" | "site") => { useWorldStore.getState().setTool("inspect"); useQuestStore.getState().setPicking(what); };
   const spec = objective?.spec;
@@ -151,13 +154,6 @@ export function QuestLayer({ tracker = true, offer: showOffer = true }: { tracke
     : picking ? { label: picking === "block" ? "Click a block of your town" : picking === "keep" ? "Click the building to keep" : "Click open ground for it", onClick: () => useQuestStore.getState().setPicking(null), busy: true }
       : spec.kind === "selectBlock" ? (block && spec.keep && keep === null ? { label: "Pick the building to keep", onClick: () => start("keep") } : !block ? { label: "Pick the block", onClick: () => start("block") } : undefined)
         : spec.kind === "giveSite" ? { label: "Give it a site", onClick: () => start("site") } : undefined;
-  // A TRANSMISSION ARRIVING: its tone, once.
-  const heard = useRef<string | null>(null);
-  useEffect(() => {
-    if (offer?.kind !== "request" || heard.current === offer.id) return;
-    heard.current = offer.id;
-    sfx("transmission");
-  }, [offer]);
   const q = offer?.kind === "request" ? offered(offer) : null;
   const request = q && offer ? bookNow().requests.find((r) => r.id === offer.id) : null;
   const open = q ? openTo(q.options, offer?.voice) : [];

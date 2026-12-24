@@ -54,9 +54,9 @@ export const DILIGENCE: EventDef = {
   },
   active: { title: "Due diligence", text: "The investors are going over the town." },
   choices: [
-    { id: "tidy", label: "Tidy the town", crew: { who: "vibe_coder", share: CREW_SHARE.tidy, during: "warning" }, note: (v) => `homes' mood ${signed(v.diligence.mood)}, ${signed(v.diligence.mood + TIDY_MOOD)} to them (${DILIGENCE_MOOD} passes)` },
+    { id: "tidy", label: "Tidy the town", before: true, crew: { who: "vibe_coder", share: CREW_SHARE.tidy, during: "warning" }, note: (v) => `homes' mood ${signed(v.diligence.mood)}, ${signed(v.diligence.mood + TIDY_MOOD)} to them (${DILIGENCE_MOOD} passes)` },
     {
-      id: "mop", label: "Mop up every spill", crew: { who: "intern", share: CREW_SHARE.mop, during: "warning" },
+      id: "mop", label: "Mop up every spill", before: true, crew: { who: "intern", share: CREW_SHARE.mop, during: "warning" },
       unavailable: (v) => (v.diligence.spills ? undefined : "Nothing has spilled"),
       note: () => "the sludge on the streets cleared now, and the full tanks emptied",
       act: (v) => v.diligence.mop(),

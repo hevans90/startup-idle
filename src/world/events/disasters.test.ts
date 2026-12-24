@@ -20,6 +20,76 @@ const struck = (kind: EventKind, chosen: string | undefined, over: Partial<TownV
   return step([chosen ? { ...e, chosen } : e], town(warnMs, over)).events[0];
 };
 
+/** An event struck, unanswered, with a crew and money, as it comes to. */
+const unanswered = (kind: EventKind, over: Partial<TownView>, owned: TownView["owned"], money: number) => {
+  const d = EVENT_DEFS[kind], v = (now: number) => town(now, { ...over, owned, money });
+  return step([startEvent(d, v(0), 1)!], v(d.warnMs));
+};
+
+describe("unanswered, a disaster comes to the crew's answer, then the paid one, and nothing done only last", () => {
+  const spot = { x: 4, y: 5, cell: 104 };
+  const crew = { intern: 10, vibe_coder: 10 };
+  const cases: [EventKind, Partial<TownView>, string, string, string][] = [
+    ["burst-main", { joint: spot }, "mend", "contractor", "pour"],
+    ["sewer-backup", { manhole: spot }, "rod", "pump", "leave"],
+    ["blackout", { district: { x: 6, y: 6, ids: [1] }, datacentre: { x: 1, y: 1, policy: false } }, "shed", "generators", "wait"],
+    ["earthquake", { hq: { x: 3, y: 3 }, datacentre: { x: 1, y: 1, policy: false } }, "strap", "brace", "carry-on"],
+  ];
+  test.each(cases)("%s", (kind, over, first, paid, last) => {
+    const none = { ...over, datacentre: null };
+    expect(unanswered(kind, over, crew, 1e9).events[0]).toMatchObject({ chosen: first, by: "default" });
+    expect(unanswered(kind, over, crew, 1e9).charge).toBe(0);
+    const bought = unanswered(kind, none, {}, 1e9);
+    expect(bought.events[0]).toMatchObject({ chosen: paid, by: "default" });
+    expect(bought.charge).toBe(bought.events[0].choices.find((c) => c.id === paid)!.price!);
+    expect(unanswered(kind, none, {}, 0).events[0].chosen).toBe(last);
+    expect(unanswered(kind, none, {}, 0).charge).toBe(0);
+  });
+});
+
+describe("answered with it on already", () => {
+  const joint = { x: 4, y: 5, cell: 104 };
+  const v = (now: number) => town(now, { joint });
+  const pouring = () => step([{ ...startEvent(EVENT_DEFS["burst-main"], v(0), 1)!, chosen: "pour" }], v(BURST_WARN_MS)).events;
+
+  test("a contractor paid late has it mended so long from then, not at the end it had", () => {
+    const at = BURST_WARN_MS + 60_000;
+    const late = step(step(pouring(), v(at)).events.map((e) => ({ ...e, chosen: "contractor", by: "you" as const })), v(at)).events;
+    expect(late[0].endsAt).toBe(at + CONTRACT_MS);
+    const over = step(late, v(at + CONTRACT_MS)).events[0];
+    expect(over.phase).toBe("over");
+    expect(over.paid).toBe(late[0].choices.find((c) => c.id === "contractor")!.price);
+    // The crew called back off it: it runs its whole course again, no quicker for having been begun.
+    const dug = step(pouring().map((e) => ({ ...e, chosen: "mend" })), v(at)).events;
+    expect(dug[0].endsAt).toBe(at + MEND_MS);
+    expect(step(dug.map((e) => ({ ...e, chosen: "pour" })), v(at + 1000)).events[0].endsAt).toBe(BURST_WARN_MS + BURST_MS);
+  });
+
+  test("what would have it over no sooner is locked", () => {
+    const near = step(pouring(), v(BURST_WARN_MS + BURST_MS - CONTRACT_MS)).events[0];
+    expect(near.choices.find((c) => c.id === "contractor")?.unavailable).toBe("Too late to be quicker");
+    expect(step(pouring(), v(BURST_WARN_MS + 1000)).events[0].choices.find((c) => c.id === "contractor")?.unavailable).toBeUndefined();
+  });
+
+  test("a quake under way takes no bracing, nor strapping down; nor a flood a levee", () => {
+    const hq = { x: 3, y: 3 }, q = (now: number) => town(now, { hq, owned: { vibe_coder: 9 }, datacentre: { x: 1, y: 1, policy: false } });
+    const warn = EVENT_DEFS.earthquake.warnMs;
+    const on = step(step([{ ...startEvent(EVENT_DEFS.earthquake, q(0), 1)!, chosen: "carry-on" }], q(warn)).events, q(warn + 500)).events[0];
+    expect(on.phase).toBe("active");
+    expect(on.choices.filter((c) => c.unavailable === "Too late").map((c) => c.id)).toEqual(["brace", "strap"]);
+    const f = (now: number) => town(now, { river: { x: 0, y: 1 }, levee: { walls: 3, price: 10, build: () => {}, walled: false } });
+    const wet = step(step([startEvent(EVENT_DEFS["river-flood"], f(0), 1)!], f(60_000)).events, f(61_000)).events[0];
+    expect(wet.choices.find((c) => c.id === "levee")?.unavailable).toBe("Too late");
+  });
+
+  test("the strikers paid during a strike end it", () => {
+    const s = (now: number) => town(now, { site: { x: 1, y: 1, left: 100 } });
+    const on = step([startEvent(EVENT_DEFS.strike, s(0), 1)!], s(30_000)).events;
+    const paid = step(on.map((e) => ({ ...e, chosen: "pay" })), s(40_000)).events[0];
+    expect(paid).toMatchObject({ phase: "over", outcome: "Paid: the yard is sending loads again.", paid: 25 });
+  });
+});
+
 describe("the planned disasters", () => {
   test("come only where the map has what they break", () => {
     for (const kind of ["burst-main", "sewer-backup", "blackout", "earthquake"] as const) {

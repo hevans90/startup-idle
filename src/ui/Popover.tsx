@@ -6,6 +6,7 @@ import {
   offset,
   safePolygon,
   shift,
+  size,
   useClick,
   useDismiss,
   useFloating,
@@ -21,6 +22,10 @@ import {
 } from "@floating-ui/react";
 import * as React from "react";
 import { useAnyPopoverStore } from "../state/modifier-popover.store";
+
+/** Clear of the window's edge by this much, px; and never held shorter than the least, however little room there is. */
+const EDGE = 5;
+const LEAST_ROOM = 120;
 
 interface PopoverOptions {
   initialOpen?: boolean;
@@ -74,9 +79,15 @@ function usePopover({
       flip({
         crossAxis: placement.includes("-"),
         fallbackAxisSideDirection: "end",
-        padding: 5,
+        padding: EDGE,
       }),
-      shift({ padding: 5 }),
+      shift({ padding: EDGE }),
+      // NEVER TALLER THAN THE ROOM THERE IS: how much, for the content to be held to. @see POPOVER_BARE
+      size({
+        padding: EDGE,
+        apply: ({ availableHeight, elements }) =>
+          elements.floating.style.setProperty("--popover-room", `${Math.max(LEAST_ROOM, Math.floor(availableHeight))}px`),
+      }),
     ],
   });
 

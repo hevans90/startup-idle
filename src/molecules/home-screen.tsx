@@ -30,7 +30,7 @@ import { BreachBuild, WallAfter, WallBreach, WallStill } from "./home-breach";
 import { HomeLeak } from "./home-leak";
 import { useThemeStore } from "../state/theme.store";
 import { CURRENT_VERSION } from "../state/version.store";
-import { Backdrop, FOCUS, Field, Frame, Glitch, Kbd, Label, POPOVER_BARE, Segmented, Text, useGlitch } from "../ui/console";
+import { Backdrop, FOCUS, Field, Frame, Glitch, Kbd, Label, POPOVER_BARE, POPOVER_BODY, Segmented, Text, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { formatCurrency } from "../utils/money-utils";
 
@@ -402,6 +402,7 @@ function HomeSettings() {
           <IconSettings className="h-3.5 w-3.5 text-console" stroke={1.6} />
           <h2 className="font-display text-[11px] uppercase tracking-widest">Settings</h2>
         </header>
+        <div className={POPOVER_BODY}>
         <section aria-label="Sound" className="flex flex-col gap-1 px-4 py-3">
           <Label className="mb-1">Sound</Label>
           <SoundControls />
@@ -413,6 +414,7 @@ function HomeSettings() {
               options={[{ value: "full", label: "Full" }, { value: "calm", label: "Calm" }]} />
           </Field>
         </section>
+        </div>
       </PopoverContent>
     </Popover>
   );

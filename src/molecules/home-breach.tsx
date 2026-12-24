@@ -5,7 +5,7 @@
  *          across it, worse by the second;
  *   face   a cut to black, and what was behind it: something alive, in characters, adrift and looking elsewhere —
  *          which notices, turns, and looks straight out, torn as it is looked at;
- *   snap   a flash, and the menu as if nothing had happened.
+ *   snap   a click, and the menu as if nothing had happened. (No light: nothing flashes the whole screen.)
  *
  * IN THE GAME, as a seal goes, it does one thing more: before the scene ends it turns to whoever is there, the
  * clock of the breach stops, and it TALKS — of the run that broke the seal, to be answered. @see BreachTalk
@@ -295,8 +295,6 @@ export function WallBreach({ shake, keep, name = null, stage = STAGES, warns = n
           {`HOLD SPACE TO SKIP  ${"\u25b0".repeat(Math.round(skip * 6))}${"\u25b1".repeat(6 - Math.round(skip * 6))}`}
         </div>
       )}
-      {/* THE SNAP: the screen a little lighter for a moment, and gone. Not a flash. */}
-      {phase === "snap" && <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: 0.12 + 0.16 * force, animation: `ui-fade-in ${BREACH_SEQUENCE.snap}s ease-out reverse both` }} />}
     </div>,
     document.body,
   );
@@ -665,7 +663,6 @@ export function WallAfter({ line, name = null, onDone }: { /** What it says. */ 
           <span style={{ background: "rgba(0,0,0,0.72)", padding: "0.2vw 1vw" }}><Typed full={line} said={said} lit={tick % 8 < 4} /></span>
         </div>
       )}
-      {snap && <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: 0.22, animation: `ui-fade-in ${BREACH_SEQUENCE.snap}s ease-out reverse both` }} />}
     </div>,
     document.body,
   );

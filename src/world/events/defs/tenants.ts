@@ -34,7 +34,7 @@ export const TENANTS: EventDef = {
     { id: "freeze", label: "Freeze the rent", note: () => `their work ×${FREEZE_WORK} for three days · +${FREEZE_MORALE} morale for a day` },
     { id: "ignore", label: "Ignore it", note: () => `their work ×${IGNORE_WORK} for three days · −${IGNORE_MORALE} morale for a day` },
   ],
-  default: "ignore",
+  default: "freeze",
   ai: () => "cafe",
   outcome: (e, v) => {
     const u = v.unhappy;

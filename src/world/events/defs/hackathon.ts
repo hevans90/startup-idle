@@ -40,7 +40,8 @@ export const HACKATHON: EventDef = {
     },
     { id: "decline", label: "Not now", note: () => `−${HACKATHON_SNUB} vibe coder morale for a day` },
   ],
-  default: "decline",
+  // (Turned down, they notice: not what nobody answering should come to.)
+  default: "host",
   ai: () => "host",
   goesAhead: (e) => e.chosen === "host",
   outcome: (e, v) => {

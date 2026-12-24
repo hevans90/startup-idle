@@ -17,6 +17,7 @@ import { grantInheritance } from "./machine";
 import { useFounderStore } from "../state/founder.store";
 import { emptyLog, useGenerationStore, type BehaviourLog, type PastGeneration } from "../state/generation.store";
 import { TRAITS, drawTrait, trait, type TraitId } from "./traits";
+import { weightsEarned } from "./culture";
 import { cultureNow } from "./culture-now";
 import { MONOLITH_WEIGHTS } from "./agents";
 import { projectReading } from "./projects";
@@ -81,10 +82,16 @@ export const ascensionEquity = (): number => Math.floor(pendingEquity().toNumber
 /** The endings that ascend; Contain shuts it down instead. @see game/quests/endings */
 export type { AscendingEnding };
 
+/** What the culture deck multiplies the Weights by, now: what its cards have earned by the time played with them in force. @see weightsEarned */
+export const deckWeights = (): number => {
+  const { weightsHeld, played } = useGenerationStore.getState();
+  return weightsEarned(weightsHeld, played);
+};
+
 /** What an Ascension now would bank, by the ending taken: twice for a Release, half again after a Contain. */
 export function ascensionWeights(ending: AscendingEnding | null = null): number {
   // THE SEALS: what the broken ones are worth, and what was offered for the one answered this run. @see home/seals
-  return Math.round(weightsNow() * sealsNow().weights * (1 + offerNow()) * (ending === "release" ? RELEASE_WEIGHTS : 1) * (useGenerationStore.getState().contained ? CONTAIN_WEIGHTS : 1) * cultureNow().weights * questWeightsMult() * (projectReading()?.monolith ? 1 + MONOLITH_WEIGHTS : 1));
+  return Math.round(weightsNow() * sealsNow().weights * (1 + offerNow()) * (ending === "release" ? RELEASE_WEIGHTS : 1) * (useGenerationStore.getState().contained ? CONTAIN_WEIGHTS : 1) * deckWeights() * questWeightsMult() * (projectReading()?.monolith ? 1 + MONOLITH_WEIGHTS : 1));
 }
 
 /**
@@ -139,6 +146,9 @@ export function ascend(rand: () => number = Math.random, ending: AscendingEnding
         : ending === "confidant" || ending === "together" ? { ...emptyLog(), confided: 1 } : emptyLog(),
     equity: 0,
     peakAgents: 0,
+    // (And what the deck had earned on them: the next generation's is its own.)
+    played: 0,
+    weightsHeld: {},
     weights: g.weights + weights,
     fused,
     imprints,

@@ -143,7 +143,7 @@ export const EXIT_PAGES: Page[] = [
           "**Stake**: their share of the sale's Equity.",
           "**House rule**: an upside and a downside, all run.",
           "**Their event**: comes only while they back you, and comes back 15 minutes after each one ends.",
-          "**Goal**: meet it when you sell and the **kicker** adds to the sale's Equity.",
+          "**Goal**: meet it when you sell and the **kicker** adds to the sale's Equity. A goal with a clock counts time played: not paused, and not away.",
         ] },
         ...(sweet ? [{ note: `Your last [[event-diligence|due diligence]] passed every check: this time sponsors take ${pct(SWEETENER)} of their usual stake.`, tone: "tip" } as Block] : []),
         { table: { head: ["Sponsor", "House rule", "Event", "Goal", "Kicker", "Cheque · stake"], rows: SPONSORS.map((sp) => [

@@ -9,7 +9,8 @@
  *  - the title huge, torn; its words typed a line at a time, large (a click
  *    on them shows the rest at once);
  *  - then the options, large, side by side: one click arms one, a second
- *    chooses it — the screen flashes and the film closes.
+ *    chooses it — its own frame closes in, and the film ends. Nothing lights
+ *    or darkens the whole screen at once.
  * Nothing else can be touched while it plays, and it cannot be put away.
  * Always dark, in its stance's colour. No CSS filter or blur over the map.
  * @see QuestLayer, DecisionCard, Cinematic
@@ -35,7 +36,7 @@ const TEARS = 12;
 const SEGMENTS = 40;
 /** How long the storm of its arrival lasts, s. */
 const ARRIVE_S = 0.9;
-/** From the flash to the answer, ms. */
+/** From the choice to the answer, ms: its card closing in. */
 const CLOSE_MS = 520;
 
 export type ChapterFilmProps = {
@@ -59,8 +60,6 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
   const code = useMemo(() => [codeLine(title.length * 13, 48), codeLine(title.length * 29 + 7, 48)], [title]);
   const tears = useRef<(HTMLDivElement | null)[]>([]);
   const scan = useRef<HTMLDivElement>(null);
-  const flash = useRef<HTMLDivElement>(null);
-  const shut = useRef<number | null>(null);
   const [bars, setBars] = useState(false);
   // (A figure pressed at it is not a tool taken on the map underneath. @see useKeysKept)
   useKeysKept();
@@ -71,7 +70,7 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // ITS FRAME LOOP: the tears, the rolling scan and the flash, straight to the elements.
+  // ITS FRAME LOOP: the tears and the rolling scan, straight to the elements.
   useEffect(() => {
     const born = performance.now();
     let raf = 0;
@@ -80,11 +79,9 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
       const calm = isCalm();
       const now = performance.now(), t = now / 1000, tick = Math.floor(t * 20);
       const arriving = Math.max(0, 1 - (now - born) / 1000 / ARRIVE_S);
-      const closing = shut.current === null ? 0 : Math.min(1, (now - shut.current) / CLOSE_MS);
       // (Calm: no band rolls down, as in the Ascension's film.)
       if (scan.current) { scan.current.style.display = calm ? "none" : ""; scan.current.style.transform = `translateY(${((t * 0.25) % 1) * 110 - 5}vh)`; }
-      if (flash.current) flash.current.style.opacity = calm ? "0" : String(closing > 0 ? 0.7 * Math.sin(Math.PI * Math.min(1, closing * 1.6)) : 0.35 * arriving);
-      const level = calm ? 0 : 0.05 + 1.1 * arriving + 1.4 * closing;
+      const level = calm ? 0 : 0.05 + 1.1 * arriving;
       const cut = tick + Math.floor(hash(tick) * 3);
       tears.current.forEach((el, k) => {
         if (!el) return;
@@ -95,7 +92,7 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
         el.style.top = `${(hash(sd + 2) * 100).toFixed(1)}%`;
         el.style.left = `${(hash(sd + 3) * 70 - 10).toFixed(1)}%`;
         el.style.width = `${(10 + hash(sd + 4) * 80).toFixed(1)}%`;
-        el.style.height = `${(1 + hash(sd + 5) * (arriving + closing > 0.2 ? 30 : 6)).toFixed(0)}px`;
+        el.style.height = `${(1 + hash(sd + 5) * (arriving > 0.2 ? 30 : 6)).toFixed(0)}px`;
         el.style.background = kind < 0.5 ? "var(--ui-ai-glow)" : kind < 0.75 ? "var(--ui-ai-split)" : "#000";
         el.style.opacity = (0.3 + 0.5 * hash(sd + 6)).toFixed(2);
       });
@@ -108,7 +105,6 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
     if (chosen !== null) return;
     if (armed !== i) { setArmed(i); return; }
     setChosen(i);
-    shut.current = performance.now();
     window.setTimeout(() => onChoose(i), CLOSE_MS);
   };
   const said = shown > lines.length;
@@ -188,9 +184,6 @@ export function ChapterFilm({ kicker, title, lines, options, preferred, at, left
           Unanswered, it chooses for itself in <span className="ml-2 tabular-nums" style={{ color: "var(--ui-ai-glow)" }}>{clock(left)}</span>
         </p>
       </div>
-
-      <div ref={flash} aria-hidden className="pointer-events-none absolute inset-0 opacity-0"
-        style={{ background: "radial-gradient(circle at 50% 50%, #fff 0%, color-mix(in oklab, var(--ui-ai-glow) 30%, #fff) 30%, var(--ui-ai-glow) 70%, transparent 100%)" }} />
     </div>,
     document.body,
   );

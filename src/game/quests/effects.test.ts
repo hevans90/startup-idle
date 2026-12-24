@@ -107,6 +107,7 @@ describe("the arc's effects, each where the game reads it", () => {
 
   test("the charter: the Oversight Board's streets stay yours and its warnings are twice as long", () => {
     useAiSingularityStore.setState({ value: 90 });
+    useAgentsStore.setState({ agents: 4, running: null });
     expect(aiHoldsRoads()).toBe(true);
     expect(warnMs()).toBe(WARN_MS);
     arc([{ kind: "charter", charter: "oversight" }]);

@@ -57,7 +57,7 @@ describe("the Ascension", () => {
     useExitsStore.getState().recordExit("neet", 1000);
     useValuationStore.setState((v) => ({ mandateLevels: { ...v.mandateLevels, runway: 2 } }));
     useVapeAchievementsStore.setState({ juiceMpsMultBonus: 0.5 });
-    useGenerationStore.setState({ log: { ...emptyLog(), datasets: { money: 4 } }, equity: 100, weights: 3 });
+    useGenerationStore.setState({ log: { ...emptyLog(), datasets: { money: 4 } }, equity: 100, weights: 3, played: 100, weightsHeld: { constitution: { seconds: 50, gain: 50 } } });
     useAiSingularityStore.setState({ value: 100 });
     useMoneyStore.setState({ money: new Decimal(1e9) });
     const r = ascend(seq(0, 0.99))!;
@@ -67,6 +67,9 @@ describe("the Ascension", () => {
     expect(g.weights).toBe(3 + r.weights);
     expect(g.fused.neet).toEqual([r.trait]);
     expect(g.log).toEqual(emptyLog());
+    // What the deck had earned on the Weights is spent on these. @see deckWeights
+    expect(g).toMatchObject({ played: 0, weightsHeld: {} });
+    expect(r.weights).toBe(Math.round(weightsFor({ ...emptyLog(), datasets: { money: 4 } }, 100, 0) * 1.5));
     expect(g.announce?.trait).toBe(r.trait);
     expect(usePrestigeStore.getState().equity.toNumber()).toBe(500);
     expect(usePrestigeStore.getState().allocated).toEqual(["x"]);

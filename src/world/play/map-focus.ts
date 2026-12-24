@@ -14,9 +14,11 @@ export const FLY_MS = 550;
 
 /**
  * Fly the camera to a tile: eased there over `FLY_MS`, not cut, so the eye
- * can follow where it went. A drag or a wheel on the way stops it.
+ * can follow where it went. A drag or a wheel on the way stops it. On a
+ * phone, the map's tab comes up for it. @see App
  */
 export function showMe(where: { x: number; y: number }) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("startup:show-map"));
   const vp = useWorldStore.getState().viewport;
   if (!vp) return;
   vp.plugins.remove("animate");

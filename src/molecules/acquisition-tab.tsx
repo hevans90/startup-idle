@@ -74,10 +74,10 @@ export const ChipRow = ({ chips }: { chips: Chip[] }) => (
   </div>
 );
 
-const SummaryRow = ({ label, value }: { label: string; value: ReactNode }) => (
+const SummaryRow = ({ label, value, valueClass = "" }: { label: string; value: ReactNode; valueClass?: string }) => (
   <div className="flex items-baseline justify-between gap-4">
     <span className="text-fg-muted">{label}</span>
-    <span className="font-medium tabular-nums">{value}</span>
+    <span className={`text-right font-medium tabular-nums ${valueClass}`}>{value}</span>
   </div>
 );
 
@@ -85,7 +85,7 @@ const SummaryRow = ({ label, value }: { label: string; value: ReactNode }) => (
  * Confirmation modal — acquisition is destructive (resets the whole run). Shows
  * what this company achieved and what prestiging will bank.
  */
-const AcquireConfirm = ({
+export const AcquireConfirm = ({
   offer,
   onConfirm,
   onCancel,
@@ -102,6 +102,12 @@ const AcquireConfirm = ({
   );
   const mandateLevels = useValuationStore((s) => s.mandateLevels);
   const activeMandates = MANDATES.filter((m) => mandateLevels[m.id] > 0);
+  // WHAT GOES UNSPENT: valuation the board could still turn into a mandate, kept for good, is lost with the sale. @see canAffordMandate
+  const unspent = useValuationStore((s) => s.valuation);
+  const couldBuy = useValuationStore((s) => MANDATES.some((m) => s.canAffordMandate(m.id)));
+  // THE SPONSOR'S GOAL, met or about to be lost: the largest single thing on the sale. @see termStatus
+  const term = termStatus();
+  const kicker = term ? `+${Math.round(term.bonus * 100)}% Equity` : "";
 
   return (
     <Dialog title="Sell the company?" kicker="The sale" onClose={onCancel}
@@ -113,6 +119,8 @@ const AcquireConfirm = ({
         <div className="flex flex-col gap-1 text-xs">
           <SummaryRow label="Lifespan" value={`${formatDuration(Date.now() - incorporatedAt)}`} />
           <SummaryRow label="Valuation accrued" value={<CountUp to={accrued} format={plain} role="valuation" />} />
+          <SummaryRow label="Unspent valuation" valueClass={couldBuy ? "text-warn" : undefined}
+            value={<>{plain(unspent)}{couldBuy && " · buys a mandate"}</>} />
           <SummaryRow label="Cash on hand" value={<CountUp to={money} format={(v) => formatCurrency(v)} role="money" />} />
           <SummaryRow label="Employees" value={<CountUp to={employees} format={(v) => String(Math.round(v))} />} />
         </div>
@@ -121,6 +129,13 @@ const AcquireConfirm = ({
         <div className="flex flex-col gap-1 text-xs">
           <SummaryRow label="Exits" value="+1" />
           <SummaryRow label="Equity" value={<CountUp to={offer} format={(v) => `+${plain(v)}`} role="good" className="font-display text-base" />} />
+          {term && (
+            <>
+              <SummaryRow label={term.sheet.investor} valueClass={term.progress.met ? "text-good" : "text-warn"}
+                value={term.progress.met ? `Goal met · ${kicker}` : `Goal not met · ${kicker} lost`} />
+              <SummaryRow label={term.goal} valueClass={term.progress.met ? "text-good" : "text-warn"} value={term.progress.text} />
+            </>
+          )}
           {activeMandates.map((m) => (
             <SummaryRow key={m.id} label={m.name} value={`Lv ${mandateLevels[m.id]}`} />
           ))}

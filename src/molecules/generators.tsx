@@ -1,5 +1,6 @@
 import { useFounderStore } from "../state/founder.store";
 import { IconCode, IconHeadphones, IconSchool, IconUser } from "@tabler/icons-react";
+import { hasLots, liveCapacity, roomFor } from "../game/housing";
 import { KIND_COLOUR } from "../game/kind-colours";
 import { useTicking } from "../hooks/use-ticking";
 import { useGeneratorStore, type GeneratorId } from "../state/generators.store";
@@ -60,7 +61,8 @@ export const Generators = () => {
         </p>
       )}
       {generators.map((gen) => (
-        <Popover key={gen.id} openOnHover={true} placement="left">
+        // (Every bed taken, a tap opens it too: it says what the disabled button cannot.)
+        <Popover key={gen.id} openOnHover={true} openOnClick={roomFor(gen.id, gen.amount) < 1} placement="left">
           <PopoverTrigger asChild>
             <div
               key={gen.id}
@@ -97,6 +99,13 @@ export const Generators = () => {
           <PopoverContent className={POPOVER_BARE}>
             <PopCard title={gen.name} value={`${formatCurrency(genMps(gen.id, gen.amount))}/s`} tone="money" className="w-72"
               foot={<>Each earns {formatCurrency(genMps(gen.id, 1))}/s.</>}>
+              {/* WHY NOBODY CAN BE HIRED, and what cures it. @see GeneratorBuyButton */}
+              {roomFor(gen.id, gen.amount) < 1 && (
+                <PopGroup label="Beds">
+                  <PopRow label="Taken" value={`${gen.amount}/${liveCapacity()[gen.id]}`} valueClass="text-warn" />
+                  <PopRow label="For more" value={hasLots(gen.id) ? "Build a Lot" : "Build the Campus"} />
+                </PopGroup>
+              )}
               <PopGroup label="Money">
             <PopRow label="Base" value={formatCurrency(gen.baseProduction)} />
             <PopRow label="Upgrades" value={times(gen.multiplier)} />

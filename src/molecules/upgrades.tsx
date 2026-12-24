@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { PROJECTS } from "../game/projects";
 import { nextPerSet } from "../game/upgrade-sets";
 import { change, costExponent, helps, times } from "../game/wording";
-import { GENERATOR_TYPES } from "../state/generators.store";
+import { GENERATOR_TYPES, useGeneratorStore } from "../state/generators.store";
 import { useMoneyStore } from "../state/money.store";
 import {
   GeneratorEffect,
@@ -11,10 +11,11 @@ import {
   UPGRADES,
   useUpgradeStore,
 } from "../state/upgrades.store";
-import { kindName } from "../world/play/gates";
+import { KIND, kindName } from "../world/play/gates";
 import { twMerge } from "tailwind-merge";
-import { Empty, FOCUS, Label, Panel, PopCard, PopGroup, POPOVER_BARE, Tile } from "../ui/console";
+import { Empty, FOCUS, Label, Panel, PopCard, PopGroup, PopRow, POPOVER_BARE, Tile } from "../ui/console";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
+import { hiresAfterUpgrade, priceMove, type NextHire } from "../utils/generator-utils";
 import { formatCurrency } from "../utils/money-utils";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
@@ -64,6 +65,30 @@ const OpensLine = ({ upg }: { upg: Upgrade }) => {
   );
 };
 
+/** What it does to the price of the next hire of each kind, till it is bought. @see hiresAfterUpgrade */
+function useNextHires(upg: Upgrade): NextHire[] {
+  useGeneratorStore((s) => s.generators);
+  const bought = useUpgradeStore((s) => s.unlockedUpgradeIds.includes(upg.id));
+  return bought ? [] : hiresAfterUpgrade(upg);
+}
+
+/** The price moved, a row a kind: "Next intern $179 → $1.72e+8". */
+const NextHires = ({ upg }: { upg: Upgrade }) => {
+  const hires = useNextHires(upg);
+  if (!hires.length) return null;
+  return (
+    <PopGroup label="Hire price">
+      {hires.map((h) => <PopRow key={h.id} label={`Next ${KIND[h.id][0]}`} value={priceMove(h)} valueClass={h.after.gt(h.now) ? "text-bad" : "text-good"} />)}
+    </PopGroup>
+  );
+};
+
+/** And on the card itself where the price goes up, for a phone, which has no hover before the buying. */
+const RiseLine = ({ upg }: { upg: Upgrade }) => {
+  const rises = useNextHires(upg).filter((h) => h.after.gt(h.now));
+  return <>{rises.map((h) => <span key={h.id} className="text-[10px] tabular-nums text-bad">Next {KIND[h.id][0]} {formatCurrency(h.after)}</span>)}</>;
+};
+
 /** An upgrade's effect lines, first in every popover that shows it. */
 export const UpgradeSummary = ({ upg }: { upg: Upgrade }) => {
   // Each change in the game's words, stat first, coloured by whether it helps. @see game/wording
@@ -83,7 +108,7 @@ export const UpgradeSummary = ({ upg }: { upg: Upgrade }) => {
   };
 
   // A row a kind it changes: who, then what — each change on its own line.
-  return (
+  return (<>
     <PopGroup label="Effects">
       {upg.effects.map((effectBlock, i) => {
         const genName = GENERATOR_TYPES.find((gen) => gen.id === effectBlock.genId)?.name || effectBlock.genId;
@@ -97,7 +122,8 @@ export const UpgradeSummary = ({ upg }: { upg: Upgrade }) => {
         );
       })}
     </PopGroup>
-  );
+    <NextHires upg={upg} />
+  </>);
 };
 
 export const Upgrades = () => {
@@ -131,6 +157,7 @@ export const Upgrades = () => {
                     className="flex w-full flex-col items-start gap-0.5 p-2 text-xs">
                     <GenLabel id={upg.id} text={upg.name} />
                     <span className={twMerge("tabular-nums", can ? "text-money" : "text-fg-faint")}>{formatCurrency(upg.cost)}</span>
+                    <RiseLine upg={upg} />
                     <OpensMark upg={upg} />
                   </Tile>
                 </PopoverTrigger>

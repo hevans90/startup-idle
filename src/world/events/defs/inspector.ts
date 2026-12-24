@@ -33,7 +33,7 @@ export const INSPECTOR: EventDef = {
   active: { title: "The health inspector", text: "They are looking round." },
   choices: [
     {
-      id: "sprint", label: "Clean-up sprint", crew: { who: "vibe_coder", share: CREW_SHARE.sprint, during: "warning" },
+      id: "sprint", label: "Clean-up sprint", before: true, crew: { who: "vibe_coder", share: CREW_SHARE.sprint, during: "warning" },
       note: () => "every spill mopped now", act: (v) => v.diligence.mop(),
     },
     { id: "fine", label: "Pay the fine", price: (v) => v.income * FINE_SECONDS },

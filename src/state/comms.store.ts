@@ -48,7 +48,7 @@ type CommsState = {
   log: CommsEntry[];
   push: (e: { kind: CommsKind; text: string; from?: CommsFrom; title?: string; lines?: string[]; sticky?: boolean }, now?: number) => number;
   /** Log what another source shows — an event, a transmission — without putting it up. */
-  note: (e: { kind: CommsKind; text: string; from?: CommsFrom; title?: string }, now?: number) => void;
+  note: (e: { kind: CommsKind; text: string; from?: CommsFrom; title?: string; lines?: string[] }, now?: number) => void;
   dismiss: (id: number) => void;
   /** Take down what has run its time. */
   expire: (now?: number) => void;
@@ -70,8 +70,8 @@ export const useCommsStore = create<CommsState>()((set, get) => ({
     }));
     return id;
   },
-  note: ({ kind, text, from = "game", title }, now = Date.now()) => {
-    set((s) => ({ log: [...s.log, { id: next++, kind, from, title, text, at: now, until: null }].slice(-LOG_MOST) }));
+  note: ({ kind, text, from = "game", title, lines }, now = Date.now()) => {
+    set((s) => ({ log: [...s.log, { id: next++, kind, from, title, text, lines, at: now, until: null }].slice(-LOG_MOST) }));
   },
   dismiss: (id) => set((s) => ({ live: s.live.filter((e) => e.id !== id) })),
   expire: (now = Date.now()) => {

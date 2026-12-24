@@ -1,9 +1,9 @@
 /**
  * COMMS ON THE MAP: one stack at the map's top right, in order of what needs
- * you most — the objective under way and what the AI asks, then events, then
+ * you most — an event to be answered and what the AI asks, then events under way, the objective, then
  * reports, then what the whole town shares, then a hint — at most `DOCK_MOST` cards (one on a phone); the rest fold into a
- * "+n" that opens the log. A polite live region; an alert speaks up.
- * @see comms.store
+ * "+n" that opens the log. What waits for an answer is never folded: the log cannot answer it. A polite live
+ * region; an alert speaks up. @see comms.store, CommsAsks
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -16,7 +16,9 @@ import { EventCard, liveEvents } from "../../world/play/event-cards";
 import { NeedsYouCard } from "../../world/play/needs-you";
 import { Badge, Button, Card, useGlitch } from "../console";
 import { CommsLog } from "./comms-log";
+import { useAiDriving } from "../../hooks/use-ai-driving";
 import { useTicking } from "../../hooks/use-ticking";
+import type { GameEvent } from "../../world/events/events";
 import { KIND_PLURAL } from "../../molecules/leaders-panel";
 import { liveTownProblems, type TownProblem } from "../../world/play/town-problems";
 import { pipeFaults, type PipeRow } from "../../world/pipes/overview";
@@ -72,17 +74,34 @@ function PipeFaultCard({ r }: { r: PipeRow }) {
   );
 }
 
+/** An event that waits for an answer: not over, and none given yet. */
+export const eventAsks = (e: Pick<GameEvent, "phase" | "chosen">) => e.phase !== "over" && e.chosen === undefined;
+
+/** Whether the AI asks something in comms: a request, or its counter to a takeover refused when nothing else is. @see CounterTransmission */
+export function useAiAsks(): boolean {
+  const counter = useCounterStore((s) => !!s.open);
+  return useQuestStore((s) => s.offer?.kind === "request" || (counter && !s.offer));
+}
+
 /**
  * WHAT COMMS SHOWS, in order of what needs you most, and how many more there
- * are: the objective, what the AI asks, events, reports; `DOCK_MOST` at most.
+ * are: events to be answered, what the AI asks, events under way, the
+ * objective, events over, reports; `most` at most — but what waits for an
+ * answer is always shown, however many: folded away, it could not be given.
  */
-export function dockItems(has: { objective: boolean; offer: boolean; events: readonly number[]; reports: readonly number[]; problems?: readonly string[] }, most = DOCK_MOST): { shown: string[]; hidden: number } {
+export function dockItems(has: { objective: boolean; offer: boolean; events: readonly { id: number; phase: GameEvent["phase"]; asks: boolean }[]; reports: readonly number[]; problems?: readonly string[] }, most = DOCK_MOST): { shown: string[]; hidden: number } {
+  const key = (e: { id: number }) => `event:${e.id}`;
+  const asks = [...has.events.filter((e) => e.asks).map(key), ...(has.offer ? ["quest:offer"] : [])];
   const all = [
-    ...(has.objective ? ["quest:tracker"] : []), ...(has.offer ? ["quest:offer"] : []),
-    ...has.events.map((id) => `event:${id}`), ...has.reports.map((id) => `report:${id}`),
+    ...asks,
+    ...has.events.filter((e) => !e.asks && e.phase !== "over").map(key),
+    ...(has.objective ? ["quest:tracker"] : []),
+    ...has.events.filter((e) => e.phase === "over").map(key),
+    ...has.reports.map((id) => `report:${id}`),
     ...(has.problems ?? []).map((kind) => `problem:${kind}`),
   ];
-  return { shown: all.slice(0, most), hidden: Math.max(0, all.length - most) };
+  const shown = all.slice(0, Math.max(most, asks.length));
+  return { shown, hidden: all.length - shown.length };
 }
 
 /** A card's handle by its kind: `event`, `report`, `pipe-fault`, `problem`. */
@@ -99,9 +118,9 @@ function wikiOf(key: string): string | undefined {
 /** How many cards: `DOCK_MOST`, or on a phone one, its "+n" the rest. */
 export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
   const objective = useQuestStore((s) => !!s.objective);
-  // (Its counter to a takeover refused is asked in the same slot, when nothing else is. @see CounterTransmission)
-  const counter = useCounterStore((s) => !!s.open);
-  const offer = useQuestStore((s) => s.offer?.kind === "request" || (counter && !s.offer));
+  const offer = useAiAsks();
+  // Under AI mode an event's answer is the pilot's: it asks nothing of you. @see EventCard
+  const driving = useAiDriving();
   const events = liveEvents(useWorldStore((s) => s.events));
   const reports = useCommsStore((s) => s.live).filter((e) => e.kind === "report").reverse();
   const logged = useCommsStore((s) => s.log.length);
@@ -119,14 +138,14 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
 
   // IN ORDER of what needs you most. @see dockItems
   const nodes = new Map<string, ReactNode>([
+    ["quest:tracker", <QuestArc offer={false} />], ["quest:offer", <QuestArc tracker={false} />],
     ...events.map((e) => [`event:${e.id}`, <EventCard e={e} />] as const),
     ...reports.map((r) => [`report:${r.id}`, <ReportCard e={r} />] as const),
     ...problems.map((p) => [`problem:${p.kind}`, <ProblemCard p={p} />] as const),
     ...faults.map((r) => [`problem:pipe:${r.key}`, <PipeFaultCard r={r} />] as const),
   ]);
-  const { shown: keys, hidden } = dockItems({ objective, offer, events: events.map((e) => e.id), reports: reports.map((r) => r.id), problems: [...faults.map((r) => `pipe:${r.key}`), ...problems.map((p) => p.kind)] }, most);
+  const { shown: keys, hidden } = dockItems({ objective, offer, events: events.map((e) => ({ id: e.id, phase: e.phase, asks: !driving && eventAsks(e) })), reports: reports.map((r) => r.id), problems: [...faults.map((r) => `pipe:${r.key}`), ...problems.map((p) => p.kind)] }, most);
   const shown = keys.map((key) => ({ key, node: nodes.get(key) ?? null }));
-  const has = (key: string) => keys.includes(key);
 
   return (
     <div className="pointer-events-none flex flex-col items-end gap-2" aria-live="polite">
@@ -140,8 +159,6 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
       <div className="pointer-events-auto flex flex-col items-end gap-2">
         {/* UNDER AI MODE, what only you can answer, before all else. @see NeedsYouCard */}
         <NeedsYouCard />
-        {/* The arc: its tracker and its transmission, each if it has a slot. */}
-        {(has("quest:tracker") || has("quest:offer")) && <div data-hint="quest"><QuestArc tracker={has("quest:tracker")} offer={has("quest:offer")} /></div>}
         {/* Each card's kind its handle, for the tutorial to point at. @see TutorialTip */}
         {shown.filter((i) => i.node).map((i) => <div key={i.key} data-hint={cardHint(i.key)} data-wiki={wikiOf(i.key)}>{i.node}</div>)}
       </div>

@@ -25,7 +25,8 @@ export const ROAD_WORKS: EventDef = {
     { id: "bypass", label: "Build a bypass", note: () => "road free while the works are on" },
     { id: "put-up", label: "Put up with it" },
   ],
-  default: "put-up",
+  // (Free, and never less than putting up with it.)
+  default: "bypass",
   ai: () => "overtime",
   outcome: () => ({ text: "The junction is open again." }),
 };

@@ -10,7 +10,7 @@ import { useSessionStore } from "../../state/session.store";
 import { Empty, Fold, Label, Meter, Slider, Tile, Tooltip } from "../../ui/console";
 import { nextStage, stageChanges } from "../../game/ai-stages";
 import { formatCurrency } from "../../utils/money-utils";
-import { aiPace, getAiRunner } from "../ai/ai-runner";
+import { STALL_SAYS, aiPace, getAiRunner, latticeStall } from "../ai/ai-runner";
 import { FOCUSES } from "../ai/focus";
 import { LATTICE_AGENTS, latticeNeeds } from "../ai/lattice";
 import { INTERVAL } from "../ai/planner";
@@ -48,7 +48,8 @@ export function NextStage() {
 
 /**
  * THE LATTICE: at the hold, what the AI needs to finish it — each met or not —
- * and how far it is charged. @see world/ai/lattice
+ * why it is not built, while it is not, and how far it is charged.
+ * @see world/ai/lattice, latticeStall
  */
 export function Lattice() {
   const value = useAiSingularityStore((s) => s.value);
@@ -56,9 +57,11 @@ export function Lattice() {
   const charge = useSessionStore((s) => s.aiLattice);
   const grid = useWorldStore((s) => s.grid);
   // Air-gapped, nothing holds it: no Lattice to wait on. @see latticeHolds
+  const agents = useAgentsStore((s) => s.agents);
   if (founder === "model" || value < LATTICE_AT || charge >= 1 || keystone("airgap")) return null;
   const running = runningAgents();
   const n = latticeNeeds(grid, running);
+  const stall = n.built ? null : latticeStall(getAiRunner(), grid, { stage: stageOf(value).stage, running, agents });
   const need = (met: boolean, text: string) => (
     <li className={met ? "text-good" : "text-warn"}>
       {met ? "✓" : "✗"} {text}
@@ -68,14 +71,9 @@ export function Lattice() {
   return (
     <Fold label="The Lattice" value={`${met}/4 · ${Math.round(charge * 100)}% charged`} alert title={`Its last build: it holds at ${LATTICE_AT}% till all four are met and it is charged`}>
       <ul>
-        {need(
-          n.built,
-          n.built
-            ? "Built"
-            : "Not built yet",
-        )}
+        {need(n.built, stall ? STALL_SAYS[stall] : "Built")}
         {need(n.dc, "Data Centre cooled")}
-        {need(n.agents, `${LATTICE_AGENTS} agents (${running})`)}
+        {need(n.agents, `Agents running ${running}/${LATTICE_AGENTS}`)}
         {need(n.water, "Water piped")}
       </ul>
       <Meter

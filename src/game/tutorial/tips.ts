@@ -13,6 +13,7 @@ import { EVENT_DEFS } from "../../world/events/defs";
 import type { EventKind } from "../../world/events/events";
 import type { Season } from "../../world/calendar";
 import type { WeatherKind } from "../../world/weather";
+import { COLD_WORK, HEAT_REACH } from "../../world/winter";
 import type { Stage } from "../../state/ai-singularity.store";
 import { PROJECTS } from "../projects";
 import { clickOn, type Step } from "./demo";
@@ -55,9 +56,13 @@ export type TipState = {
   atRisk: number;
   wallsOpen: boolean;
   deskless: number;
-  /** Agents running hot for want of cooling; pipe tiles laid. */
+  /** Agents running hot for want of cooling; water main tiles laid — a sewer connection's are not counted. */
   hot: number;
   pipes: number;
+  /** Freezing now or minutes off it, on a map the winter comes to; homes and workplaces in a boiler house's reach; a winter over. */
+  frostNear: boolean;
+  heated: number;
+  wintered: boolean;
   /** Events on now, warned or struck. */
   events: ReadonlySet<EventKind>;
   /** The AI's stage, once it is awake. */
@@ -176,7 +181,7 @@ const BASE: readonly Tip[] = [
         lines: ["Every company starts in a garage. Open Landmarks and choose a site for the Founder's Garage, beside the road."],
         until: (s) => s.sites.has("garage") || s.built.has("garage"),
       },
-      { title: "Building it", lines: ["You drive in and build the garage yourself. It opens in a moment."], until: (s) => s.built.has("garage") },
+      { title: "Building it", target: ["landmark-garage", "projects"], lines: ["You drive in and build the garage yourself. Landmarks shows how far along it is."], until: (s) => s.built.has("garage") },
       { title: "Hiring", target: "hire-intern", tab: "employees", lines: ["The garage is open. Hire your first intern: each one earns you money every second."], until: (s) => s.owned.intern > 0 },
       { title: "Money", target: "counter-money", lines: ["Your people earn every second. Each hire costs more than the last; Max buys as many as you can afford."] },
       {
@@ -278,6 +283,15 @@ const BASE: readonly Tip[] = [
     }],
   },
 
+  // ——— WINTER: before the first frost ———
+  {
+    id: "first-frost", map: true, when: (s) => s.frostNear && (s.lots > 0 || s.offices > 0), done: (s) => s.heated > 0 || s.wintered,
+    cards: [{
+      title: "The first frost", target: "build", wiki: "heating", until: (s) => s.heated > 0 || s.wintered,
+      lines: [`In a frost, unheated homes are unhappier and unheated workplaces lose ${COLD_WORK * 100}% of their people. Build a Boiler house, under Winter in Build: it heats ${HEAT_REACH} tiles round.`],
+    }],
+  },
+
   // ——— LATER, ONE CARD EACH ———
   {
     id: "wonders", map: true, when: (s) => [...s.ready].some(wonder), done: (s) => [...s.sites, ...s.built].some(wonder),
@@ -343,12 +357,29 @@ export function cardsFor(t: Tip, s: TipState): readonly Card[] {
   return cards.slice(from);
 }
 
+/** A stage skipped, as it is remembered: its tutorial and itself. */
+export const skipKey = (t: Pick<Tip, "id">, c: Pick<Card, "title">): string => `${t.id}/${c.title}`;
+
+/**
+ * WHETHER A TUTORIAL WAITS on a stage that was skipped: the card is not shown again, and the stages after it — which
+ * take it as done — come once it is. The rest of the tutorial is never lost with it.
+ */
+export const waitsOnSkipped = (t: Tip, s: TipState, skipped: ReadonlySet<string>): boolean =>
+  skipped.size > 0 && cardsFor(t, s).some((c) => skipped.has(skipKey(t, c)));
+
+/** Tutorials broken off: the stages skipped, and which tutorials they (or turning tutorials off) left unfinished. */
+export type Unfinished = { skipped: ReadonlySet<string>; left: ReadonlySet<string> };
+const NONE: Unfinished = { skipped: new Set(), left: new Set() };
 /**
  * The tutorial to start now, if any — the first whose moment has come and that can
  * be shown — and the ones that can be put away unseen, all they teach done already.
+ * One broken off goes on past its moment, once a stage of it is done: a landmark is no longer `ready` when it stands.
  */
-export function nextTip(s: TipState, seen: ReadonlySet<string>, can: (t: Tip) => boolean = () => true): { show: Tip | null; settled: string[] } {
-  const settled = TIPS.filter((t) => !seenTip(t, seen) && (t.done?.(s) || !cardsFor(t, s).length)).map((t) => t.id);
-  const show = TIPS.find((t) => !seenTip(t, seen) && !settled.includes(t.id) && t.when(s) && can(t)) ?? null;
+export function nextTip(
+  s: TipState, seen: ReadonlySet<string>, can: (t: Tip) => boolean = () => true, { skipped, left }: Unfinished = NONE,
+): { show: Tip | null; settled: string[] } {
+  const settled = TIPS.filter((t) => !seenTip(t, seen) && ((!left.has(t.id) && t.done?.(s)) || !cardsFor(t, s).length)).map((t) => t.id);
+  const goesOn = (t: Tip) => s.run && left.has(t.id) && cardsFor(t, s).length < t.cards.length;
+  const show = TIPS.find((t) => !seenTip(t, seen) && !settled.includes(t.id) && !waitsOnSkipped(t, s, skipped) && (t.when(s) || goesOn(t)) && can(t)) ?? null;
   return { show, settled };
 }

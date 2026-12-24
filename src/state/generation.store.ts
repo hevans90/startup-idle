@@ -13,7 +13,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { Nature } from "../game/natures";
-import type { CardId } from "../game/culture";
+import type { CardId, WeightKey, WeightsHeld } from "../game/culture";
 import type { BookId } from "../game/quests/books";
 import type { ModuleId } from "../game/modules";
 import type { DatasetId } from "../game/training";
@@ -67,6 +67,9 @@ type GenerationState = {
   /** Equity earned by the companies sold this generation, and the most agents run at once. */
   equity: number;
   peakAgents: number;
+  /** SECONDS PLAYED this generation — not paused, not away — and what of the deck that multiplies the Weights was held through them. @see weightsEarned */
+  played: number;
+  weightsHeld: WeightsHeld;
   /** WEIGHTS: what Ascensions pay, spent on modules. */
   weights: number;
   /** Modules bought, by their level; and the ones in a slot. @see game/modules */
@@ -105,6 +108,8 @@ type GenerationState = {
   recordSale: (founder?: string | null, equity?: number) => void;
   recordTraining: (dataset: DatasetId) => void;
   recordRunning: (seconds: number, throttled: boolean, agents?: number) => void;
+  /** So many seconds played, with these multiplying the Weights. @see weightSources */
+  recordPlayed: (seconds: number, sources: readonly { key: WeightKey; mult: number }[]) => void;
   recordShutdown: () => void;
   recordVeto: () => void;
 };
@@ -118,6 +123,8 @@ export const useGenerationStore = create<GenerationState>()(
       log: emptyLog(),
       equity: 0,
       peakAgents: 0,
+      played: 0,
+      weightsHeld: {},
       weights: DEV_WEIGHTS,
       modules: {},
       slotted: [],
@@ -146,6 +153,15 @@ export const useGenerationStore = create<GenerationState>()(
         peakAgents: Math.max(s.peakAgents, agents),
         log: throttled ? { ...s.log, throttled: s.log.throttled + seconds } : { ...s.log, full: s.log.full + seconds },
       })),
+      recordPlayed: (seconds, sources) => set((s) => {
+        if (!sources.length) return { played: s.played + seconds };
+        const weightsHeld = { ...s.weightsHeld };
+        for (const { key, mult } of sources) {
+          const h = weightsHeld[key] ?? { seconds: 0, gain: 0 };
+          weightsHeld[key] = { seconds: h.seconds + seconds, gain: h.gain + (mult - 1) * seconds };
+        }
+        return { played: s.played + seconds, weightsHeld };
+      }),
       recordShutdown: () => set((s) => ({ log: { ...s.log, shutdowns: s.log.shutdowns + 1 } })),
       recordVeto: () => set((s) => ({ log: { ...s.log, vetoes: s.log.vetoes + 1 } })),
     }),
@@ -154,6 +170,7 @@ export const useGenerationStore = create<GenerationState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         generation: s.generation, book: s.book, sales: s.sales, log: s.log, equity: s.equity, peakAgents: s.peakAgents,
+        played: s.played, weightsHeld: s.weightsHeld,
         weights: Math.max(0, s.weights - DEV_WEIGHTS), modules: s.modules, slotted: s.slotted, machine: s.machine, fused: s.fused, imprints: s.imprints, past: s.past, announce: s.announce,
         legacy: s.legacy, nature: s.nature, ruin: s.ruin, contained: s.contained, discovered: s.discovered,
       }),

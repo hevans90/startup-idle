@@ -258,7 +258,7 @@ export function GoingFoot({ p }: { p: ProjectDef }) {
   const problem = b.priority === 0 ? null
     : stalledFor > 0 ? `Stalled: next load ${formatCurrency((b.cost / b.deliveries) * siteTrucks().price * loadPriceMult())}${stalledFor > STALL_GRACE ? ", crew gone home" : ""}`
       : caughtUp && truck ? "Waiting for a load"
-        : crew.working === 0 && crew.walking > 0 ? "Crew on the way" : null;
+        : crew.working === 0 && crew.walking > 0 ? (p.founderBuilds ? "Driving in" : "Crew on the way") : null;
   const who = p.builders.map((id) => KIND_PLURAL[id as GeneratorId] ?? id).join(" and ");
   const share = Math.min(1, b.done / b.need);
   return (

@@ -18,7 +18,7 @@ import { MOOD } from "../../world/agents/mood-rules";
 import { CONVOY_PAYS, NEAR_CONFERENCE_PAYS, CONFERENCE_REACH, CONVOY_LOADS, ROUTE_LOADS } from "../../world/events/convoy";
 import { DAMAGE_NAME, FIRE_REPAIR_SECONDS, REPAIR_SECONDS, type DamageCause } from "../../world/events/damage";
 import { AGAIN, EVENT_HEADCOUNT, FIRST_GAP, GAP, OPPORTUNITIES } from "../../world/events/director";
-import { CREW_SHARE, OVER_SHOWN_MS, type ChoiceDef, type EventDef, type EventKind, type TownView } from "../../world/events/events";
+import { CREW_SHARE, OVER_SHOWN_MS, defaultsOf, type ChoiceDef, type EventDef, type EventKind, type TownView } from "../../world/events/events";
 import { FLOOD_DOWN, FLOOD_HOLD, FLOOD_OVER, FLOOD_UP, FLOODED } from "../../world/events/flood";
 import { REACH_DECAY, REACH_MOST, REACH_SLACK } from "../../world/events/flood-reach";
 import { LEVEE_MAX, LEVEE_RUSH } from "../../world/events/levee";
@@ -182,8 +182,8 @@ const EXTRA: Record<EventKind, Extra> = {
     needs: `The [[project-studio|vibe coders' studio]] and at least **${HACKATHON_CODERS}** vibe coders.`,
     weight: `1; ${backedBy("research", "hackathon")} with Moonshot Labs as [[term-sheets|sponsor]].`,
     outcome: [
-      `**Host it**: every vibe coder off for ${time(HACKATHON_MS)}; the studio's slop tank fills ${pct(HACKATHON_SLOP)} after. They bring a [[culture]] card offer (one of three hustle or chaos cards); with none left, a rank up on one in play; before the deck opens, **${lean(HACKATHON_MORALE)}** vibe coder morale for a day.`,
-      `**Not now** (default): **${lean(-HACKATHON_SNUB)}** vibe coder morale for a day.`,
+      `**Host it** (default): every vibe coder off for ${time(HACKATHON_MS)}; the studio's slop tank fills ${pct(HACKATHON_SLOP)} after. They bring a [[culture]] card offer (one of three hustle or chaos cards); with none left, a rank up on one in play; before the deck opens, **${lean(HACKATHON_MORALE)}** vibe coder morale for a day.`,
+      `**Not now**: **${lean(-HACKATHON_SNUB)}** vibe coder morale for a day.`,
     ],
   },
   offer: {
@@ -245,7 +245,7 @@ const EXTRA: Record<EventKind, Extra> = {
     prices: { pay: `${pct(STRIKE_PAY)} of the site's remaining load costs` },
     outcome: [
       `For **${time(STRIKE_MS)}** the yard sends nothing.`,
-      "**Pay the strikers**: no strike. **Wait it out**: no loads; the site stalls when it runs out.",
+      "**Pay the strikers**: no strike, or the end of one already on. **Wait it out**: no loads; the site stalls when it runs out.",
       `**Truck from the map's edge** (default): loads cost ${times(EDGE_LOADS)} and take the long way.`,
     ],
   },
@@ -257,7 +257,7 @@ const EXTRA: Record<EventKind, Extra> = {
     outcome: [
       `The junction is closed for **${time(WORKS_MS)}**: commuters go round or can't reach work.`,
       `**Pay for overtime**: closed for only ${time(OVERTIME_MS)}.`,
-      "**Build a bypass**: roads are free while the works last, and they stay.",
+      "**Build a bypass** (default): roads are free while the works last, and they stay.",
     ],
   },
   poaching: {
@@ -267,14 +267,14 @@ const EXTRA: Record<EventKind, Extra> = {
     short: "0.3, more when 10x devs are unhappy",
     weight: "0.3 when 10x devs are content; 1 + their unhappiness ÷ 20 when they're not.",
     warning: `A rival has offered ${pct(POACH_SHARE)} of your 10x devs (rounded up) more to leave.`,
-    prices: { match: `${pct(MATCH_SHARE)} of a 10x dev's hiring cost, for each one` },
+    prices: { match: `${pct(MATCH_SHARE)} of what hiring them again would cost` },
     notes: {
       "let-go": `${pct(POACH_SHARE)} of your 10x devs leave`,
       counter: `the rival's people replace them · valuation ${times(COUNTER_VALUE)} until the next diligence`,
     },
     outcome: [
-      "**Match the offer**: they stay. **Let them go** (default): they leave, freeing their beds.",
-      `**Counter-poach**: the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
+      "**Match the offer** (default): they stay. **Let them go**: they leave, freeing their beds.",
+      `**Counter-poach** (default if you can't pay to match): the rival's people take their place, but your [[valuation]] is ${times(COUNTER_VALUE)} until the next [[event-diligence|due diligence]].`,
     ],
   },
   viral: {
@@ -298,8 +298,8 @@ const EXTRA: Record<EventKind, Extra> = {
     prices: { cafe: "a café's usual price" },
     outcome: [
       "**Build them a café**: one opens in a ground floor on their street at once and they're back; with none free, they work to rule as if ignored.",
-      `**Freeze the rent**: their work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but they're pleased: **${lean(FREEZE_MORALE)}** morale for a day.`,
-      `**Ignore it** (default): they work to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)} and get **${lean(-IGNORE_MORALE)}** morale for a day.`,
+      `**Freeze the rent** (default): their work drops to ${times(FREEZE_WORK)} for ${secs(TENANTS_SECONDS)}, but they're pleased: **${lean(FREEZE_MORALE)}** morale for a day.`,
+      `**Ignore it**: they work to rule (${times(IGNORE_WORK)}) for ${secs(TENANTS_SECONDS)} and get **${lean(-IGNORE_MORALE)}** morale for a day.`,
     ],
   },
   agents: {
@@ -322,9 +322,9 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { hose: "no water main reaches it" },
     ai: "Hose it if a main reaches it; otherwise the fire brigade",
     outcome: [
-      `**Hose it from the hydrants**: out in ${time(HOSE_OUT_MS)}, but every tank is emptied and none refilled until it's out.`,
+      `**Hose it from the hydrants** (default): out in ${time(HOSE_OUT_MS)}, but every tank is emptied and none refilled until it's out.`,
       `**Call the fire brigade**: out in ${time(BRIGADE_OUT_MS)}.`,
-      `**Let it burn** (default): it burns for ${time(FIRE_MS)}, is burnt out (${secs(FIRE_REPAIR_SECONDS)} for the [[damage|repair crew]]), and spreads to up to ${FIRE_SPREAD} neighbours without water.`,
+      `**Let it burn**: it burns for ${time(FIRE_MS)}, is burnt out (${secs(FIRE_REPAIR_SECONDS)} for the [[damage|repair crew]]), and spreads to up to ${FIRE_SPREAD} neighbours without water.`,
       "Once out, it stays overheated until the crew has been.",
     ],
   },
@@ -335,9 +335,9 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "1.",
     outcome: [
       "Nothing beyond the burst gets water until it's mended.",
-      `**Dig it up**: mended in ${time(MEND_MS)}.`,
+      `**Dig it up** (default): mended in ${time(MEND_MS)}.`,
       `**Pay a contractor**: mended in ${secs(CONTRACT_MS / 1000)}.`,
-      `**Let it pour** (default): the water company comes in ${time(BURST_MS)}.`,
+      `**Let it pour**: the water company comes in ${time(BURST_MS)}.`,
     ],
     more: () => [{ note: "Only that main breaks. A second main or a loop keeps buildings watered.", tone: "tip" }],
   },
@@ -348,9 +348,9 @@ const EXTRA: Record<EventKind, Extra> = {
     weight: "1.",
     outcome: [
       "Everything draining to the manhole comes up there, beside nearby homes.",
-      `**Rod it out**: clear in ${time(ROD_MS)}.`,
+      `**Rod it out** (default): clear in ${time(ROD_MS)}.`,
       `**Have it pumped**: clear in ${secs(PUMP_OUT_MS / 1000)}.`,
-      `**Leave it** (default): slop in the street for ${time(BACKUP_MS)}.`,
+      `**Leave it**: slop in the street for ${time(BACKUP_MS)}.`,
       "The slop still needs [[spills|mopping]] afterwards.",
     ],
     more: () => [{ note: "Only that sewer chokes: a second trunk keeps the drains running.", tone: "tip" }],
@@ -364,8 +364,8 @@ const EXTRA: Record<EventKind, Extra> = {
     unavailable: { shed: "no agents are running" },
     outcome: [
       `Every building in the area shuts and its people stop work for ${time(EVENT_DEFS.blackout.activeMs)}.`,
-      "**Hire generators**: nothing shuts. **Shed the agents' load**: no [[agents]] run while it lasts, and the area keeps power.",
-      "**Sit it out** (default): the buildings shut until the power returns.",
+      "**Hire generators**: nothing shuts, and what has shut opens. **Shed the agents' load** (default): no [[agents]] run while it lasts, and the area keeps power.",
+      "**Sit it out**: the buildings shut until the power returns.",
     ],
   },
   earthquake: {
@@ -373,10 +373,11 @@ const EXTRA: Record<EventKind, Extra> = {
     aliases: ["earthquake", "quake", "tremors", "brace"], see: ["damage", "project-hq", "racks"],
     needs: "The [[project-hq|HQ]] (or what replaced it).",
     weight: `${round(QUAKE_WEIGHT)}: rare.`,
+    unavailable: { strap: "no agents are running" },
     outcome: [
       "**Brace the buildings**: nothing damaged.",
-      `**Strap down the racks**: the AI's buildings are spared; the ${QUAKE_DAMAGED} nearest others are damaged instead.`,
-      `**Carry on** (default): the ${QUAKE_DAMAGED} buildings nearest the HQ (not the HQ itself) are [[damage|quake damaged]].`,
+      `**Strap down the racks** (default): the AI's buildings are spared; the ${QUAKE_DAMAGED} nearest others are damaged instead.`,
+      `**Carry on**: the ${QUAKE_DAMAGED} buildings nearest the HQ (not the HQ itself) are [[damage|quake damaged]].`,
     ],
   },
   wildfire: {
@@ -386,8 +387,8 @@ const EXTRA: Record<EventKind, Extra> = {
     short: "0.3 + 2 × dryness",
     weight: "0.3 + 2 × dryness.",
     outcome: [
-      `**Call the fire brigade**: it spreads no further and is out in ${time(WILDFIRE_BRIGADE_MS)}.`,
-      `**Let it burn** (default): it runs through the woods for up to ${time(WILDFIRE_MS)}, until fuel or rain ends it. Buildings beside it burn out (${secs(FIRE_REPAIR_SECONDS)} each for the [[damage|repair crew]]). Burnt ground grasses over in about a year.`,
+      `**Call the fire brigade** (default): it spreads no further and is out in ${time(WILDFIRE_BRIGADE_MS)}.`,
+      `**Let it burn**: it runs through the woods for up to ${time(WILDFIRE_MS)}, until fuel or rain ends it. Buildings beside it burn out (${secs(FIRE_REPAIR_SECONDS)} each for the [[damage|repair crew]]). Burnt ground grasses over in about a year.`,
       `It also follows a [[event-drought|drought]] or [[event-heatwave|heatwave]] ${pct(WILDFIRE_AFTER)} of the time, ${time(WILDFIRE_AFTER_MS)} later, if something can catch.`,
     ],
   },
@@ -432,8 +433,8 @@ const EXTRA: Record<EventKind, Extra> = {
     aliases: ["wellness", "day off", "wellbeing"], see: ["term-sheets", "morale"],
     needs: "Only while [[term-sheets|Wellbeing Ventures]] sponsor you, with an office.", short: "the sponsor's own", weight: `${SPONSOR_DRAW}; then each comes back ${time(SPONSOR_EVERY_MS)} after the last ends.`,
     outcome: [
-      `**Close the office**: shut for ${time(WELLNESS_MS)}, then **${lean(WELLNESS_MORALE)}** morale for everyone for a day.`,
-      `**Business as usual** (default): **${lean(-WELLNESS_SNUB)}** morale for everyone for a day.`,
+      `**Close the office** (default): shut for ${time(WELLNESS_MS)}, then **${lean(WELLNESS_MORALE)}** morale for everyone for a day.`,
+      `**Business as usual**: **${lean(-WELLNESS_SNUB)}** morale for everyone for a day.`,
     ],
   },
   "tall-ship": {
@@ -469,6 +470,8 @@ const EXTRA: Record<EventKind, Extra> = {
 const KINDS = Object.keys(EVENT_DEFS) as EventKind[];
 const link = (k: EventKind) => `[[event-${k}|${EXTRA[k].title}]]`;
 const labelOf = (d: EventDef, id: string) => d.choices.find((c) => c.id === id)?.label ?? id;
+/** An event's default, and what is taken where that cannot be. @see defaultOf */
+const defaultSaid = (d: EventDef) => defaultsOf(d).map((id) => labelOf(d, id)).join("; else ");
 const aiPick = (d: EventDef, x: Extra) => x.ai ?? (d.ai ? labelOf(d, safe(() => d.ai!(stubView(1)), d.default)) : `${labelOf(d, d.default)} (default)`);
 
 /** A choice's line on its page: what it costs, who it takes off work, and what else. */
@@ -500,7 +503,7 @@ function eventPage(kind: EventKind): Page {
           ["Strikes as", `"**${d.active.title}**"`],
           ["Warning time", `**${time(d.warnMs)}**`],
           ["Lasts", `**${time(d.activeMs)}**${d.activeFor ? ", less with some choices" : ""}`],
-          ["Default", `**${labelOf(d, d.default)}**`],
+          ["Default", `**${defaultSaid(d)}**`],
           ["AI picks", `**${aiPick(d, x)}**`],
           ["Needs", x.needs],
           ["Weight", OPPORTUNITIES.includes(kind) ? `${x.weight.replace(/\.$/, "")}; ${times(HUSTLER_EVENTS)} with the [[founder-hustler|Hustler]].` : x.weight],
@@ -562,9 +565,9 @@ export const EVENT_PAGES: Page[] = [
         { h: "Warning, on, over" },
         { list: [
           "**Warning**: a countdown and choices. You pay as you choose; some choices act at once (a levee goes up, spills are mopped).",
-          "**Unanswered**: the **default** is taken: never the worst choice, rarely the best. In [[ai-mode|AI mode]] the AI answers at once with its own pick if it can afford it, otherwise the default.",
-          "**On**: it strikes and runs its course, unless a choice stopped it (a hackathon not hosted, a strike paid off, a viral post banked).",
-          `**Over**: the result stays on the card for ${time(OVER_SHOWN_MS)}, then moves to the comms log.`,
+          "**Unanswered**: the **default** is taken: never the worst choice, rarely the best. One with a price is paid for, if you can afford it; if not, or if it can't be done, the next is taken. In [[ai-mode|AI mode]] the AI answers at once with its own pick if it can afford it, otherwise the default.",
+          "**On**: it strikes and runs its course, unless a choice stopped it (a hackathon not hosted, a strike paid off, a viral post banked). You can still answer: a quicker cure shortens it from then. What could only be done beforehand is locked.",
+          `**Over**: the result stays on the card for ${time(OVER_SHOWN_MS)}, and is kept in the comms log with what was chosen, by whom and what it cost.`,
         ] },
         { h: "People off work" },
         { list: [
@@ -575,7 +578,7 @@ export const EVENT_PAGES: Page[] = [
         { h: "Every event" },
         { table: { head: ["Event", "Warning", "Lasts", "Weight", "Default", "AI picks"], rows: KINDS.map((k) => {
           const d = EVENT_DEFS[k];
-          return [link(k), time(d.warnMs), time(d.activeMs), d.followUp ? "follow-up" : weightCell(k), labelOf(d, d.default), aiPick(d, EXTRA[k])];
+          return [link(k), time(d.warnMs), time(d.activeMs), d.followUp ? "follow-up" : weightCell(k), defaultSaid(d), aiPick(d, EXTRA[k])];
         }) } },
         { note: "The **Map events** switch in Settings stops new events and halts any under way.", tone: "tip" },
       ];

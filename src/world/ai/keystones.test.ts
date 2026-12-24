@@ -3,6 +3,7 @@ import Decimal from "break_infinity.js";
 
 import { resetAllGameStores } from "../../simulation/reset-game-stores";
 import { HARD_TAKEOFF_AT, singularityMult, stageOf, useAiSingularityStore } from "../../state/ai-singularity.store";
+import { useAgentsStore } from "../../state/agents.store";
 import { useGenerationStore } from "../../state/generation.store";
 import { useMoneyStore } from "../../state/money.store";
 import { useWorldStore } from "../../state/world.store";
@@ -40,6 +41,7 @@ describe("the Machine's keystones", () => {
   test("Alignment: it never turns — nothing taken, its streets never closed — and the meter rises half as fast", () => {
     const plain = singularityMult();
     useAiSingularityStore.setState({ value: 90 });
+    useAgentsStore.setState({ agents: 4, running: null });
     own();
     expect(inherited("overseer")).toBe(false);
     expect(aiHoldsRoads()).toBe(true);

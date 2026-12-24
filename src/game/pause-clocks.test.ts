@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useAgentsStore } from "../state/agents.store";
 import { seasonsOn, useCalendarStore } from "../state/calendar.store";
+import { useFounderStore } from "../state/founder.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useLinkedOutStore, type Post } from "../state/linkedout.store";
 import { usePauseStore } from "../state/pause.store";
@@ -12,6 +13,7 @@ import { YEAR_SECONDS } from "../world/calendar";
 import { WORLD_PAGES } from "../wiki/pages/world";
 import { SURGE_SECONDS } from "./culture";
 import { POST_OPEN, makeApplicant } from "./linkedout";
+import { computeOfflineProgress } from "./offline-progress";
 import { installPauseClocks, shiftClocks } from "./pause-clocks";
 import { termNow } from "./term-sheets";
 
@@ -151,6 +153,26 @@ describe("a pause, the sponsor's clock and the undo", () => {
     // A new company starts its own count.
     useSessionStore.getState().incorporate();
     expect(useSessionStore.getState().pausedMs).toBe(0);
+  });
+
+  test("time away is not counted: the page shut, open and asleep, or shut in a pause", () => {
+    const t = Date.now(), HOUR = 3600_000;
+    useFounderStore.setState({ selectedFounderId: "neet" });
+    // Founded an hour of play before the page was shut, and opened again eight hours on.
+    useSessionStore.setState({ incorporatedAt: t - 9 * HOUR, pausedMs: 0, lastSeenAt: t - 8 * HOUR });
+    computeOfflineProgress(t);
+    expect(termNow().secondsIn).toBeCloseTo(3600, 0);
+    // The lid shut for two hours of them, the tab still open: one live tick takes the gap.
+    useSessionStore.setState({ incorporatedAt: t - 3 * HOUR, pausedMs: 0 });
+    useGeneratorStore.setState({ globalLastTick: t - 2 * HOUR });
+    useGeneratorStore.getState().tickGenerators();
+    expect(termNow().secondsIn).toBeCloseTo(3600, 0);
+    // Paused two hours, and shut in the pause for one more: neither is play, and neither is taken off twice.
+    useSessionStore.setState({ incorporatedAt: t - 4 * HOUR, pausedMs: 0, lastSeenAt: t - HOUR, pausedSince: t - 3 * HOUR });
+    computeOfflineProgress(t);
+    expect(termNow().secondsIn).toBeCloseTo(3600, 0);
+    computeOfflineProgress(Date.now());
+    expect(termNow().secondsIn).toBeCloseTo(3600, 0);
   });
 
   test("the while in which a build can be taken back does not run down", () => {

@@ -12,7 +12,9 @@ import { clock, showMe } from "./map-focus";
 import { useWorldStore } from "../../state/world.store";
 import { cellToWorld } from "../iso";
 import { idx, inBounds } from "../grid";
-import type { GameEvent } from "../events/events";
+import { EVENT_DEFS } from "../events/defs";
+import { answerLine, defaultOf, keptAs, type GameEvent } from "../events/events";
+import { useMoneyStore } from "../../state/money.store";
 import { askSaleConfirm, clearOfferPremium, offerPremium, setOfferPremium } from "../../game/acquisition";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { Button, Card, Tile, WikiBook } from "../../ui/console";
@@ -45,6 +47,11 @@ export function EventCard({ e }: { e: GameEvent }) {
   const chosen = e.choices.find((c) => c.id === e.chosen);
   // Under AI mode the answer is the pilot's. @see eventsDesk
   const driving = useAiDriving();
+  // PAID FOR, OR DONE: no other can be had, and the tiles say so. @see respondToEvent
+  const kept = keptAs(e);
+  // WHAT NO ANSWER COMES TO, before it is too late to give one: it may have a price. @see defaultOf
+  const unanswered = e.phase === "warning" && !chosen && !driving
+    ? e.choices.find((c) => c.id === defaultOf(EVENT_DEFS[e.kind], e, useMoneyStore.getState().money.toNumber())) : undefined;
   return (
     <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("w-[min(24rem,calc(100vw-1rem))]", e.phase === "over" && "opacity-70")}
       title={<span className="flex items-baseline justify-between gap-2"><span>{e.title}</span>
@@ -57,17 +64,20 @@ export function EventCard({ e }: { e: GameEvent }) {
         <p className="text-fg-muted">{e.phase === "over" ? e.outcome : e.text}</p>
         {e.phase !== "over" && !(driving && chosen) && (
           <div className="grid grid-cols-2 gap-1.5">
-            {e.choices.map((c) => (
-              <Tile key={c.id} selected={e.chosen === c.id} disabled={!!c.unavailable || driving} title={c.unavailable}
-                onClick={() => { respond(e.id, c.id); answerOffer(e, c.id); }} className="flex flex-col items-start gap-0.5 px-2 py-1.5 pointer-coarse:min-h-11">
-                <span className="font-bold">{c.label}</span>
-                <span className="text-[10px] text-fg-muted">{c.unavailable ?? c.cost}</span>
-              </Tile>
-            ))}
+            {e.choices.map((c) => {
+              const not = e.chosen === c.id ? undefined : c.unavailable ?? kept;
+              return (
+                <Tile key={c.id} selected={e.chosen === c.id} disabled={!!not || driving} title={not}
+                  onClick={() => { respond(e.id, c.id); answerOffer(e, c.id); }} className="flex flex-col items-start gap-0.5 px-2 py-1.5 pointer-coarse:min-h-11">
+                  <span className="font-bold">{c.label}</span>
+                  <span className="text-[10px] text-fg-muted">{not ?? c.cost}</span>
+                </Tile>
+              );
+            })}
           </div>
         )}
         <div className="flex items-center justify-between text-[10px] text-fg-muted">
-          <span title={driving && chosen ? chosen.cost : undefined}>{chosen ? `${driving ? "The AI" : "You"} chose: ${chosen.label.toLowerCase()}` : ""}</span>
+          <span title={driving && chosen ? chosen.cost : undefined}>{answerLine(e) ?? (unanswered ? `If unanswered: ${unanswered.label.toLowerCase()}` : "")}</span>
           <span className="flex gap-1">
             <Button size="sm" variant="quiet" onClick={() => setOff(true)} title="No more floods or overflows. Back on in Settings.">No events</Button>
             <Button size="sm" variant="secondary" onClick={() => showMe(e.where)}>Show me</Button>

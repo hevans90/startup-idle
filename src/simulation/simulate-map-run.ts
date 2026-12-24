@@ -54,7 +54,7 @@ import { needOpen, startLadder, stepLadder, wantsAny } from "../world/agents/unl
 import { EVENT_HEADCOUNT, FIRST_GAP, GAP } from "../world/events/director";
 import { EVENT_DEFS } from "../world/events/defs";
 import type { EventKind } from "../world/events/events";
-import { EVENTS, company } from "./event-model";
+import { EVENTS, company, defaultFor } from "./event-model";
 
 /** Tiles of sewer the run lays from its studio to the water, once there is slop, and again for each sewer's worth more: a trunk underground, and a lateral down into it. */
 const SIM_SEWER_TILES = 20;
@@ -595,7 +595,8 @@ export function simulateMapRun(
     if (t < nextEvent) return;
     nextEvent = t + GAP[0] + Math.floor(rand() * (GAP[1] - GAP[0]));
     const kind = kinds[Math.floor(rand() * kinds.length)];
-    const cost = EVENTS[kind][EVENT_DEFS[kind as EventKind].default](company(rand)) * useGeneratorStore.getState().getMoneyPerSecond();
+    const drawn = company(rand);
+    const cost = EVENTS[kind][defaultFor(kind, drawn)](drawn) * useGeneratorStore.getState().getMoneyPerSecond();
     if (cost >= 0) spend(Math.min(money(), cost));
     else useMoneyStore.getState().increaseMoney(-cost);
     report.events.push({ kind, at: t, cost: Math.round(cost) });

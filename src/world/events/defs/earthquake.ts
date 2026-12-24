@@ -25,11 +25,15 @@ export const EARTHQUAKE: EventDef = {
   warning: { title: "Tremors", text: () => `The ground is shaking near the HQ. The ${QUAKE_DAMAGED} buildings nearest it will take the worst.` },
   active: { title: "Earthquake", text: "The ground is shaking." },
   choices: [
-    { id: "brace", label: "Brace the buildings", price: (v) => v.income * BRACE_SECONDS, note: () => "none damaged" },
-    { id: "strap", label: "Strap down the racks", crew: { who: "vibe_coder", share: CREW_SHARE.strap, during: "both" }, note: () => "the AI's buildings spared" },
-    { id: "carry-on", label: "Carry on", note: () => `the ${QUAKE_DAMAGED} nearest damaged` },
+    { id: "brace", label: "Brace the buildings", price: (v) => v.income * BRACE_SECONDS, note: () => "none damaged", before: true },
+    {
+      id: "strap", label: "Strap down the racks", crew: { who: "vibe_coder", share: CREW_SHARE.strap, during: "both" }, note: () => "the AI's buildings spared", before: true,
+      unavailable: (v) => (v.datacentre ? undefined : "No racks to strap down"),
+    },
+    { id: "carry-on", label: "Carry on", note: () => `the ${QUAKE_DAMAGED} nearest damaged`, before: true },
   ],
-  default: "carry-on",
+  default: "strap",
+  orElse: ["brace", "carry-on"],
   ai: () => "brace",
   outcome: (e) => ({ text: e.chosen === "brace" ? "It held." : `It is over. The crew will see to what it damaged.` }),
 };

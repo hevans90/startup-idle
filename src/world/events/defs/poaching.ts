@@ -10,7 +10,7 @@ import { people, type EventDef } from "../events";
 /** The share of the 10x devs a rival goes after; the least there must be. */
 export const POACH_SHARE = 0.2;
 export const POACH_LEAST = 10;
-/** What matching costs, a head, as a share of hiring one now. */
+/** What matching costs, as a share of what hiring those poached again would, once gone. @see getRehireCost */
 export const MATCH_SHARE = 0.75;
 /** What counter-poaching does to the company's valuation, until the next diligence. */
 export const COUNTER_VALUE = 0.87;
@@ -30,7 +30,8 @@ export const POACHING: EventDef = {
     { id: "let-go", label: "Let them go", note: (v) => `${people(v.poach?.n ?? 0, "10x_dev")} leave` },
     { id: "counter", label: "Counter-poach", note: (v) => `${people(v.poach?.n ?? 0, "10x_dev")} of theirs in their place · valuation ×${COUNTER_VALUE} until the next diligence` },
   ],
-  default: "let-go",
+  default: "match",
+  orElse: ["counter"],
   ai: () => "match",
   outcome: (e, v) => {
     const p = v.poach;
