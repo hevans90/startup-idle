@@ -47,7 +47,7 @@ export const SlopCard = memo(function SlopCard() {
   const condensed = rows.length > SLOP_ROWS;
   const shown = condensed ? [...rows].sort((a, b) => rank(b) - rank(a)).filter((r) => !r.sewered || r.t.spilling).slice(0, SLOP_WORST) : rows;
   return (
-    <div className={twMerge(SMALL, spilling ? "border-bad" : "")}>
+    <div data-hint="slop" className={twMerge(SMALL, spilling ? "border-bad" : "")}>
       <InfoPop placement="right" className="justify-between gap-2" title="Slop" trigger={<>
         <b>Slop</b>
         {near ? <span className="tabular-nums text-warn">{coders}/{SLOP_FROM} vibe coders</span>
@@ -79,7 +79,7 @@ export const SlopCard = memo(function SlopCard() {
             <span className={twMerge("block h-full", t.spilling ? "bg-bad" : full > 0.75 ? "bg-warn" : "bg-good")} style={{ width: `${Math.min(100, full * 100)}%` }} />
           </span>
           <span className={twMerge("w-14 text-right tabular-nums", t.spilling ? "text-bad" : taken ? "text-good" : "text-fg-muted")}>
-            {t.spilling ? "spilling" : taken ? "sewered" : `${Math.round(full * 100)}%`}
+            {t.spilling ? "spilling" : taken ? "sewered" : `${Math.min(100, Math.round(full * 100))}%`}
           </span>
         </button>
       ))}

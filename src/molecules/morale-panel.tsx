@@ -51,7 +51,7 @@ function Kind({ id }: { id: GeneratorId }) {
   return <>Interns</>;
 }
 
-const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(Math.round(n))}`;
+const signed = (v: number) => { const n = Math.round(v); return `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`; };
 
 /** A bar from −40 to +40, filled from the middle. */
 function MoraleBar({ score }: { score: number }) {

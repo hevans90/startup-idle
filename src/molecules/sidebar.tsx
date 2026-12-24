@@ -103,7 +103,7 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
   // UNDER AI MODE, no tabs: the sidebar is its, one view of what it is doing. @see AiAtWork
   if (driving) {
     return (
-      <div className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>
+      <div data-sidebar className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>
         <OverseerBackdrop />
         <div className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"><AiAtWork /></div>
       </div>
@@ -111,7 +111,7 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
   }
 
   return (
-    <div className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>
+    <div data-sidebar className={twMerge("relative flex h-full select-none flex-col overflow-hidden bg-surface-1 text-fg", className)}>
       <OverseerBackdrop />
       <Tabs label="The company" hint="tab" tabs={tabs} value={tab} onChange={setSidebarTab} fill className="relative min-h-12 shrink-0 bg-surface-1 px-1" />
       {/* (The bar's room kept whether it is there or not: nothing in it moves as a list grows past the window.) */}

@@ -40,8 +40,9 @@ export function AiDataCentre() {
   useWorldStore((s) => s.revision);
   const built = dataCentreBuilt();
   return (
-    <div data-hint="datacentre" className="flex flex-col gap-3 text-xs text-fg">
-      {!built && <Commission />}
+    <div data-hint={built ? "datacentre" : undefined} className="flex flex-col gap-3 text-xs text-fg">
+      {/* (The lessons before it stands are of its commissioning alone.) */}
+      {!built && <div data-hint="datacentre"><Commission /></div>}
       {agentsOpen() && <Agents />}
       {built && (
         <>

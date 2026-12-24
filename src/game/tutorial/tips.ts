@@ -17,6 +17,7 @@ import { COLD_WORK, HEAT_REACH } from "../../world/winter";
 import type { Stage } from "../../state/ai-singularity.store";
 import { PROJECTS } from "../projects";
 import { clickOn, type Step } from "./demo";
+import type { AiView } from "../../state/ai-tab.store";
 import type { SidebarTab } from "../../state/global-settings.store";
 
 /** What the tips can see. */
@@ -45,6 +46,8 @@ export type TipState = {
   bought: ReadonlySet<string>;
   /** A founder held to one kind: no studio, no campus, nobody else to hire. */
   oneKind: boolean;
+  /** Ordered and not finished: buildings going up, by what they are, and lines being laid — `main`, `drain` (a sewer's connection), `sewer` (a trunk). What a card asked for is done once it is ordered. */
+  works: ReadonlySet<string>;
   /** Projects standing, with a site going up, and ready to start NOW — none while another goes up. @see tutorialSnapshot */
   built: ReadonlySet<string>;
   sites: ReadonlySet<string>;
@@ -107,6 +110,8 @@ export type Card = {
   target?: string | readonly string[];
   /** The sidebar tab its target is on, opened for it (and put back after). */
   tab?: SidebarTab;
+  /** The AI tab's view its target is in, opened (and put back) with it. */
+  view?: AiView;
   /** What it opens while it is up, and closes after if it was shut: the landmarks log, its row lit. */
   opens?: "landmarks";
   /** What a read stage shows, played on a loop while it is up. @see Step */
@@ -117,6 +122,8 @@ export type Card = {
   only?: (s: TipState) => boolean;
   /** Up only while this holds: a landmark's site is asked for while it can be chosen. Till then the tutorial stands by, and others may come. */
   when?: (s: TipState) => boolean;
+  /** Nothing to do but wait: it is put away with "Got it", and the tutorial goes on once it is over. */
+  wait?: true;
   /** A stage TO DO: done when this holds. Without, a stage to read. */
   until?: (s: TipState) => boolean;
 };
@@ -173,13 +180,13 @@ export const NEW_KIND: Partial<Record<string, string>> = {
   campus: "Meet a new kind of employee: the 10x dev. Ten times the output, a hundred times the ego. Build them a campus and you can hire them.",
 };
 
-/** A landmark's two stages to do: its site chosen from Landmarks, and it built. */
-const landmark = (id: string, name: string, line: string, builders: string): Card[] => [
+/** A landmark's two stages to do: its site chosen from Landmarks — or, for one that rises where another stands, begun there — and it built. */
+const landmark = (id: string, name: string, line: string, builders: string, ask = "Choose its site in Landmarks, beside a road."): Card[] => [
   {
-    title: name, target: [`landmark-${id}`, "projects"], opens: "landmarks", lines: [line, "Choose its site in Landmarks, beside a road."],
+    title: name, target: [`landmark-${id}`, "projects"], opens: "landmarks", lines: [line, ask],
     when: (s) => s.ready.has(id), until: (s) => s.sites.has(id) || s.built.has(id),
   },
-  { title: "Building it", lines: [`${builders} build it, away from their desks. Raise its priority in Landmarks to go faster.`], target: [`landmark-${id}`, "projects"], until: (s) => s.built.has(id) },
+  { title: "Building it", lines: [`${builders} build it, away from their desks. Raise its priority in Landmarks to go faster.`], target: [`landmark-${id}`, "projects"], opens: "landmarks", wait: true, until: (s) => s.built.has(id) },
 ];
 
 /** The map: dragged, the wheel in and out, the arrows, and with a tool in hand the right button. */
@@ -219,14 +226,19 @@ const BASE: readonly Tip[] = [
         lines: ["Every company starts in a garage. Choose a site for the Founder's Garage in Landmarks, beside the road."],
         until: (s) => s.sites.has("garage") || s.built.has("garage"),
       },
-      { title: "Building it", target: ["landmark-garage", "projects"], lines: ["You drive in and build the garage yourself. Landmarks shows how far along it is."], until: (s) => s.built.has("garage") },
+      { title: "Building it", target: ["landmark-garage", "projects"], opens: "landmarks", wait: true, lines: ["You drive in and build the garage yourself. Landmarks shows how far along it is."], until: (s) => s.built.has("garage") },
       { title: "Hiring", target: "hire-intern", tab: "employees", lines: ["The garage is open. Hire your first intern: each one earns you money every second."], until: (s) => s.owned.intern > 0 },
       { title: "Money", target: "counter-money", lines: ["Your people earn every second. Each hire costs more than the last; Max buys as many as you can afford."] },
       {
         title: "Homes", target: "build", lines: ["Every hire needs a bed. Open Build, pick a Lot and drag it along a road for a row."],
         until: (s) => s.lots > 0,
       },
-      { title: "Moving in", lines: ["New hires come in from the map's edge, and start work once they have moved in."], until: (s) => s.residents > 0 },
+      {
+        // (The garage sleeps the first two: with no more hired, nobody would ever move in to the Lot. @see foundingRemoteBeds)
+        title: "Filling the Lot", target: "hire-intern", tab: "employees", lines: ["The garage sleeps your first interns. The Lot has beds for more: hire another."],
+        until: (s) => s.lots > 0 && (s.awaiting > 0 || s.residents > 0),
+      },
+      { title: "Moving in", lines: ["New hires come in from the map's edge, and start work once they have moved in."], wait: true, until: (s) => s.residents > 0 },
       {
         title: "Morale", target: "morale", tab: "employees", demo: [...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 2200 }],
         lines: ["Each kind's morale runs from −40 to +40: at the bottom they earn half, at the top double. The Morale view shows who is unhappy at home."],
@@ -242,7 +254,7 @@ const BASE: readonly Tip[] = [
       { title: "Upgrades", target: "upgrades", tab: "employees", lines: ["One-off buys that multiply a kind's output or cut its costs. A new one comes as you hire."] },
       {
         title: "Micromanagement", target: [`upgrade-${STUDIO_GATE}`, "upgrades"], tab: "employees",
-        lines: ["The Vibe Coder Studio waits on this upgrade. Hire up to it, then buy it."],
+        lines: ["The Vibe Coder Studio waits on this upgrade. Buy it to choose a site."],
         // (Bought, not `ready`: that waits on whatever else is going up, and this would go on asking for what was bought.)
         until: (s) => s.bought.has(STUDIO_GATE) || s.sites.has("studio") || s.built.has("studio"),
       },
@@ -267,14 +279,15 @@ const BASE: readonly Tip[] = [
   {
     id: "tool-sewer", was: ["spill"], map: true, urgent: 1, when: has("tool-sewer"), done: (s) => s.sewered > 0,
     cards: [
-      { title: "Slop", lines: ["Past 50 vibe coders, workplaces fill tanks with slop. A full tank spills into the street and the water downstream."] },
+      { title: "Slop", target: "slop", lines: ["Past 50 vibe coders, workplaces fill tanks with slop. A full tank spills into the street and the water downstream."] },
       {
         title: "A sewer trunk", target: "tool-sewer", lines: ["Pick Sewer and drag a trunk from a river towards your offices. It runs under roads."],
-        until: (s) => s.trunks > 0,
+        until: (s) => s.trunks > 0 || s.works.has("sewer"),
       },
       {
         title: "Connections", target: "tool-sewer", lines: ["Drag from a workplace's slop port to a manhole on the trunk. Boxed in by roads? Drag to a manhole in the road."],
-        until: (s) => s.sewered > 0,
+        // (Once there is a trunk to join, and not while a connection drawn is being laid.)
+        when: (s) => s.trunks > 0 && !s.works.has("drain"), until: (s) => s.sewered > 0,
       },
     ],
   },
@@ -283,7 +296,7 @@ const BASE: readonly Tip[] = [
   {
     id: "project-hq", was: ["valuation"], map: true, when: (s) => s.ready.has("hq"), done: (s) => s.built.has("hq"),
     cards: [
-      ...landmark("hq", "Company HQ", pitch("hq"), "Your people"),
+      ...landmark("hq", "Company HQ", pitch("hq"), "Your people", "Press Build in Landmarks: it rises where the garage stands."),
       { title: "Valuation", target: ["counter-valuation", "tab-valuation"], lines: ["Valuation grows with your revenue. The more a company builds up, the more a sale pays."] },
     ],
   },
@@ -302,7 +315,7 @@ const BASE: readonly Tip[] = [
   {
     id: "pilot", when: (s) => s.canPilot, done: (s) => s.piloted || s.built.has("datacentre"),
     cards: [{
-      title: "The AI's pilot", target: ["datacentre", "tab-ai"], tab: "ai", until: (s) => s.piloted || s.built.has("datacentre"),
+      title: "The AI's pilot", target: ["datacentre", "tab-ai"], tab: "ai", view: "datacentre", until: (s) => s.piloted || s.built.has("datacentre"),
       lines: ["You have the innovation for the pilot: two AI agents on the office's own machines, each adding to all income. The Data Centre does not wait for it."],
     }],
   },
@@ -314,7 +327,7 @@ const BASE: readonly Tip[] = [
       ...landmark("campus", "The Campus", NEW_KIND.campus!, "Your interns and vibe coders"),
       { title: "10x devs", target: "hire-10x_dev", tab: "employees", lines: ["A hundred interns' worth of output in one hoodie. Hire one."], until: (s) => s.owned["10x_dev"] > 0 },
       { title: "Innovation", target: "counter-innovation", lines: ["10x devs make nearly all of a company's innovation. It pays for managers, AI agents and leaders, and raises all income while you hold it."] },
-      { title: "Labs", target: "build", lines: ["A Lab, in the 10x devs' row of Build, raises innovation, twice as much beside the campus."], until: (s) => s.labs > 0 },
+      { title: "Labs", target: "build", lines: ["A Lab, in the 10x devs' row of Build, raises innovation, twice as much beside the campus."], until: (s) => s.labs > 0 || s.works.has("lab") },
     ],
   },
 
@@ -325,14 +338,14 @@ const BASE: readonly Tip[] = [
     when: (s) => s.ready.has("datacentre") && s.built.has("hq"), done: (s) => s.built.has("datacentre") && s.racks > 0,
     cards: [
       {
-        title: "The Data Centre", target: ["site-datacentre", "datacentre", "tab-ai"], tab: "ai", lines: [pitch("datacentre"), "It is commissioned in the AI tab: choose a site beside a road."],
+        title: "The Data Centre", target: ["site-datacentre", "datacentre", "tab-ai"], tab: "ai", view: "datacentre", lines: [pitch("datacentre"), "It is commissioned in the AI tab: choose a site beside a road."],
         when: (s) => s.ready.has("datacentre") && s.built.has("hq"), until: (s) => s.sites.has("datacentre") || s.built.has("datacentre"),
       },
-      { title: "Building it", target: ["datacentre", "tab-ai"], tab: "ai", lines: ["Your vibe coders and 10x devs build it, away from their desks. Raise its priority in the AI tab to go faster."], until: (s) => s.built.has("datacentre") },
-      { title: "The AI", target: "tab-ai", lines: ["The Data Centre woke the company's AI. Agents at work and training fill its meter; at 100% it asks to go."] },
-      { title: "A rack", target: ["add-rack", "racks", "tab-ai"], tab: "ai", lines: ["Past the pilot's two, agents run in racks. Add one from the AI tab, within 10 tiles of the Data Centre."], until: (s) => s.racks > 0 },
-      { title: "What the agents do", target: ["split", "tab-ai"], tab: "ai", lines: ["In The Model, split the agents: at work for income, training for skills, on oversight to contain it. Each agent costs innovation."] },
-      { title: "Training", target: ["training", "tab-ai"], tab: "ai", lines: ["Choose a dataset. The agents on training work through its levels: each teaches the model a skill it keeps through a sale, and jumps the meter."] },
+      { title: "Building it", target: ["datacentre", "tab-ai"], tab: "ai", view: "datacentre", wait: true, lines: ["Your vibe coders and 10x devs build it, away from their desks. Raise its priority in the AI tab to go faster."], until: (s) => s.built.has("datacentre") },
+      { title: "The AI", target: ["ai-meter", "tab-ai"], lines: ["The Data Centre woke the company's AI. Agents at work and training fill its meter; at 100% it asks to go."] },
+      { title: "A rack", target: ["add-rack", "racks", "tab-ai"], tab: "ai", view: "datacentre", lines: ["Past the pilot's two, agents run in racks. Add one from the AI tab, within 10 tiles of the Data Centre."], until: (s) => s.racks > 0 || s.works.has("rack") },
+      { title: "What the agents do", target: ["split", "tab-ai"], tab: "ai", view: "model", lines: ["In The Model, split the agents: at work for income, training for skills, on oversight to contain it. Each agent costs innovation."] },
+      { title: "Training", target: ["training", "tab-ai"], tab: "ai", view: "model", lines: ["Choose a dataset. The agents on training work through its levels: each teaches the model a skill it keeps through a sale, and jumps the meter."] },
     ],
   },
   {
@@ -340,7 +353,7 @@ const BASE: readonly Tip[] = [
     cards: [{
       // (Not `hot === 0` alone: that holds from the start of every game, and the tutorial would be put away before any agent ran hot. @see cardsFor)
       // (And the first water delivered will do: a main laid as asked in a winter can freeze shut before every agent is cool. @see onMains)
-      title: "Cooling", target: "tool-pipe", until: (s) => s.pipes > 0 && (s.piped || s.hot === 0),
+      title: "Cooling", target: "tool-pipe", when: (s) => !s.works.has("main"), until: (s) => s.pipes > 0 && (s.piped || s.hot === 0),
       lines: ["Past two agents, the Data Centre needs cooling water, or the rest run at half. Lay a Pipe to it from a river or lake."],
     }],
   },
@@ -349,7 +362,7 @@ const BASE: readonly Tip[] = [
   {
     id: "first-frost", map: true, urgent: 2, when: (s) => s.frostNear && (s.lots > 0 || s.offices > 0), done: (s) => s.heated > 0 || s.wintered,
     cards: [{
-      title: "The first frost", target: "build", wiki: "heating", until: (s) => s.heated > 0 || s.wintered,
+      title: "The first frost", target: "build", wiki: "heating", when: (s) => !s.works.has("boiler"), until: (s) => s.heated > 0 || s.wintered,
       lines: [`In a frost, unheated homes are unhappier and unheated workplaces lose ${COLD_WORK * 100}% of their people. Build a Boiler house, under Winter in Build: it heats ${HEAT_REACH} tiles round.`],
     }],
   },
@@ -359,7 +372,7 @@ const BASE: readonly Tip[] = [
     id: "wonders", map: true, when: (s) => [...s.ready].some(wonder), done: (s) => [...s.sites, ...s.built].some(wonder),
     cards: [{
       title: "Wonders", target: ["landmark-conference", "landmark-hackerspace", "landmark-ipo", "projects"], opens: "landmarks",
-      lines: ["A wonder can be built: a bonus for good while it stands. Choose a site from Landmarks."],
+      lines: ["A wonder can be built: a bonus for good while it stands. Begin one in Landmarks."],
       when: (s) => [...s.ready].some(wonder), until: (s) => [...s.sites, ...s.built].some(wonder),
     }],
   },
@@ -369,13 +382,13 @@ const BASE: readonly Tip[] = [
   note("sell", "Ready to sell", "You can sell for Equity and start again on new land. Money, staff and the map reset; Equity, the tree and mandates stay.",
     (s) => s.canSell && s.on.has("tab-acquisition"), { was: ["tab-acquisition"], target: ["sell", "tab-acquisition"], tab: "acquisition" }),
   note("stage-colleague", "Colleague", "The AI spends an allowance of your income on builds of its own now, and asks things of you. Ignore a request and it picks for itself.",
-    (s) => s.stage === "colleague", { was: ["chapter", "request", "objective"], target: "ai-meter" }),
+    (s) => s.stage === "colleague", { was: ["chapter", "request", "objective"], target: ["ai-meter", "tab-ai"] }),
   note("stage-manager", "Manager", "It may take idle buildings now: each marked in red a minute before, click it to refuse. At 95% it waits on its Lattice.",
-    (s) => s.stage === "manager", { was: ["takeover", "stage-overseer"], target: "ai-meter" }),
+    (s) => s.stage === "manager", { was: ["takeover", "stage-overseer"], target: ["ai-meter", "tab-ai"] }),
   note("ascension", "The Ascension", "It has reached 100%. Talk it through and it ascends, banking Weights; shut it down at a risk; or make it wait.", has("ascension"), { target: "ascension" }),
-  note("negotiation", "The talk", "Answer with arguments from your hand, standing by or regretting each. Where its stance and trust land picks the ending.", has("negotiation"), { target: "negotiation" }),
+  note("negotiation", "The talk", "Answer with arguments from your hand, standing by or regretting each. Where its stance and trust land picks the ending.", has("negotiation-hand"), { target: ["negotiation-hand", "negotiation"] }),
   note("shutdown", "Shut it down", "Its packets come down the lanes toward your line. Pick a sentry, a firewall or a purge, and click a cell to place it. Hold until the clock runs out, or it sells the company.", has("shutdown"), {
-    target: "shutdown",
+    target: ["shutdown-tools", "shutdown"],
     demo: [
       { do: "move", to: { sel: '[data-tool="sentry"]' } }, { do: "click" },
       { do: "move", to: { sel: "[data-board]" } }, { do: "click" },

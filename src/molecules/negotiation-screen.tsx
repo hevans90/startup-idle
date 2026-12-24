@@ -376,7 +376,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
         </div>
 
         {/* YOUR HAND, or the verdict. */}
-        <div className="shrink-0 pb-2">
+        <div data-hint={ready && !done ? "negotiation-hand" : undefined} className="shrink-0 pb-2">
           {done ? (
             ready && <Verdict talk={talk} s={s} onAscend={finish} leaving={burning} />
           ) : (

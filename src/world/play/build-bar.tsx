@@ -482,7 +482,7 @@ export function BuildBar({ className }: { className?: string }) {
   );
 
   return (
-    <div className={twMerge("flex flex-col items-center gap-2 text-fg", className)}>
+    <div data-dock-foot className={twMerge("flex flex-col items-center gap-2 text-fg", className)}>
       <MainCard />
       <SewerCard />
       <RunButtons />

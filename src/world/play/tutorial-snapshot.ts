@@ -83,9 +83,11 @@ export function tutorialSnapshot(): TipState {
   // (As Landmarks offers them: ONE AT A TIME, and to a founder held to one kind, none that opens another. @see LandmarksPanel)
   const ready = new Set(PROJECTS.filter((p) => !sites.size && !(oneKind && p.unlocks) && !built.has(p.id) && !ruledOut(grid, p) && p.ready(owned, unlocked)).map((p) => p.id));
   let lots = 0, services = 0, offices = 0, labs = 0, levees = 0, racks = 0, ports = 0, heated = 0;
+  const works = new Set<string>(grid.lineJobs.filter((j) => !j.finished).map((j) => j.kind));
   const boilers = boilersOn(grid) > 0;
   for (const s of grid.structures.values()) {
     if (boilers && (housedBy(s.def) || workplaceKind(s.def)) && inHeat(grid, s)) heated++;
+    if (s.build) works.add(s.def);
     if (s.def === "lab" && !s.build) labs++;
     if (s.def === "rack" && !s.build) racks++;
     if (s.def === "levee") levees++;
@@ -126,7 +128,7 @@ export function tutorialSnapshot(): TipState {
       camera: !!w.viewport && !w.viewport.destroyed, still: !!document.querySelector("[data-map-still]"),
     }),
     tool: w.tool,
-    owned, built, sites, ready, lots, services, offices, worstCommute,
+    owned, works, built, sites, ready, lots, services, offices, worstCommute,
     // (What innovation buys, asked for once it is there to spend: the first point comes long after the HQ. @see nextManagerCost)
     canManage: managersOpen && !usePrestigeStore.getState().modifiers.disableManagers && ManagerKeyValues.some((k) => inn.innovation.gte(nextManagerCost(k))),
     managed: ManagerKeyValues.reduce((n, k) => n + inn.managers[k].assignment.toNumber(), 0),

@@ -9,7 +9,7 @@ import { TIPS, cardsFor, isGone, mapReading, nextTip, seenTip, sideOf, skipKey, 
 const state = (over: Partial<TipState> = {}): TipState => ({
   on: new Set(), run: true, map: true, loaded: true, tool: "inspect",
   owned: { intern: 0, vibe_coder: 0, "10x_dev": 0 }, upgrades: 0,
-  built: new Set(), sites: new Set(), ready: new Set(["garage"]),
+  works: new Set(), built: new Set(), sites: new Set(), ready: new Set(["garage"]),
   lots: 0, residents: 0, awaiting: 0, services: 0, offices: 0, worstCommute: 1, worstMood: 0, moodShown: false,
   labs: 0, racks: 0, ports: 0, levees: 0, atRisk: 0, wallsOpen: true, deskless: 0, hot: 0, pipes: 0, frostNear: false, heated: 0, wintered: false,
   events: new Set(), stage: null, pending: 0, offer: null, objective: false,
@@ -37,15 +37,16 @@ describe("the tutorials", () => {
 
   test("the first company is one tutorial, from the map to people moved in, each stage done before the next", () => {
     expect(nextTip(state(), new Set()).show?.id).toBe("map");
-    expect(titles("map", state())).toEqual(["The map", "Your first project", "Building it", "Hiring", "Money", "Homes", "Moving in", "Morale"]);
+    expect(titles("map", state())).toEqual(["The map", "Your first project", "Building it", "Hiring", "Money", "Homes", "Filling the Lot", "Moving in", "Morale"]);
     const t = tut("map").cards;
     expect(t.find((c) => c.title === "Your first project")!.until!(state({ sites: new Set(["garage"]) }))).toBe(true);
     expect(t.find((c) => c.title === "Hiring")!.until!(state({ owned: hired() }))).toBe(true);
   });
 
   test("begun again, it starts after the last stage already done", () => {
-    expect(titles("map", state({ ready: new Set(), built: new Set(["garage"]) }))).toEqual(["Hiring", "Money", "Homes", "Moving in", "Morale"]);
-    expect(titles("map", state({ ready: new Set(), built: new Set(["garage"]), owned: hired(), lots: 2 }))).toEqual(["Moving in", "Morale"]);
+    expect(titles("map", state({ ready: new Set(), built: new Set(["garage"]) }))).toEqual(["Hiring", "Money", "Homes", "Filling the Lot", "Moving in", "Morale"]);
+    expect(titles("map", state({ ready: new Set(), built: new Set(["garage"]), owned: hired(), lots: 2 }))).toEqual(["Filling the Lot", "Moving in", "Morale"]);
+    expect(titles("map", state({ ready: new Set(), built: new Set(["garage"]), owned: hired(), lots: 2, awaiting: 1 }))).toEqual(["Moving in", "Morale"]);
   });
 
   test("the studio's tutorial runs from the first upgrade to a vibe coder hired", () => {
@@ -61,6 +62,28 @@ describe("the tutorials", () => {
     expect(titles("tool-sewer", state({ on: new Set(["tool-sewer"]) }))).toEqual(["Slop", "A sewer trunk", "Connections"]);
     expect(titles("tool-sewer", state({ trunks: 5 }))).toEqual(["Connections"]);
     expect(t.done!(state({ sewered: 1 }))).toBe(true);
+  });
+
+  test("what a stage asks for is done once ordered: it does not go on asking while the crews are at it", () => {
+    const card = (tip: string, title: string) => tut(tip).cards.find((c) => c.title === title)!;
+    const at = (...defs: string[]) => state({ works: new Set(defs) });
+    expect(card("tool-sewer", "A sewer trunk").until!(at("sewer"))).toBe(true);
+    expect(card("project-campus", "Labs").until!(at("lab"))).toBe(true);
+    expect(card("project-datacentre", "A rack").until!(at("rack"))).toBe(true);
+    // One that may not have done it stands by till it is laid, and comes back if it did not.
+    const joins = card("tool-sewer", "Connections");
+    expect(standsBy(joins, state({ trunks: 0 }))).toBe(true);
+    expect(standsBy(joins, state({ trunks: 5, works: new Set(["drain"]) }))).toBe(true);
+    expect(standsBy(joins, state({ trunks: 5 }))).toBe(false);
+    expect(standsBy(card("cooling", "Cooling"), state({ hot: 4, works: new Set(["main"]) }))).toBe(true);
+    expect(standsBy(card("cooling", "Cooling"), state({ hot: 4, pipes: 6 }))).toBe(false);
+    expect(standsBy(card("first-frost", "The first frost"), at("boiler"))).toBe(true);
+  });
+
+  test("the HQ has no site to choose: it rises on the garage's", () => {
+    const said = (tip: string) => tut(tip).cards[tip === "project-hq" ? 0 : 1].lines.join(" ");
+    expect(said("project-hq")).toContain("Press Build");
+    expect(said("project-hq")).not.toContain("Choose its site");
   });
 
   test("a stage on a sidebar tab opens it", () => {

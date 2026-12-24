@@ -58,7 +58,7 @@ function TenXDevTextAnimated({ text, className = "" }: { text: string; className
     };
   }, [text]);
   return (
-    <span ref={root} className={className} style={{ ...TENX_GLOW_STYLE, position: "relative" }}>
+    <span ref={root} className={className} style={{ ...TENX_GLOW_STYLE, position: "relative", whiteSpace: "nowrap" }}>
       {/* Hidden until the first decipher brings it in: no flash of the plain word. */}
       <span ref={content} style={{ position: "relative", visibility: "hidden" }}>{text}</span>
     </span>

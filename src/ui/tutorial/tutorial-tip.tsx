@@ -12,10 +12,11 @@ import { createPortal } from "react-dom";
 import { onFixture } from "../../fixture-sandbox";
 import type { Step } from "../../game/tutorial/demo";
 import { cardsFor, isGone, nextTip, sideOf, skipKey, stageOpen, standsBy, takenUp, targetsOf, urgentOver, waitsForMap, type Card, type Tip, type TipState } from "../../game/tutorial/tips";
+import { useAiTabStore } from "../../state/ai-tab.store";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { DemoHand, DemoKeys } from "./demo-hud";
 import { KindWords } from "./kind-words";
-import { PAD, placeCard } from "./place-card";
+import { PAD, grownInto, placeCard, type Placed } from "./place-card";
 import { tabKeeper } from "./tab-keeper";
 import { IconBook2 } from "@tabler/icons-react";
 import { openWiki } from "../../state/wiki.store";
@@ -37,14 +38,28 @@ const LOOK_MS = 250;
 /** And how often something urgent is looked for over a card to do: twice in the time it must hold. */
 const OVER_MS = 500;
 
+/** How long a card waits where it is once what it points at has gone. */
+const LOST_MS = 900;
+/** How long a card to do holds its place once what it is about has moved: longer than it takes to be found done (300), so it never hops off as it closes. */
+const FOLLOW_MS = 400;
+
 /** On a fixture, tips only when asked for: `?tutorial`. */
 const ASKED = typeof location !== "undefined" && new URLSearchParams(location.search).has("tutorial");
+
+/** Whether it is cut away whole by a box that hides what does not fit it: the AI's meter, with no room left for it in the header. */
+function cutAway(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const b = p.getBoundingClientRect();
+    if ((r.bottom <= b.top + 1 || r.top >= b.bottom - 1 || r.right <= b.left + 1 || r.left >= b.right - 1) && /hidden|clip/.test(getComputedStyle(p).overflow)) return true;
+  }
+  return false;
+}
 
 /** Where one handle is on the page, if it can be seen. */
 function handleOf(hint: string): Element | null {
   // By its handle; a dock tool by its tool, as `tool-<id>` (its button may carry a handle of its own too).
-  const sel = hint.startsWith("tool-") ? `[data-tool="${hint.slice(5)}"]` : `[data-hint="${hint}"]`;
-  for (const el of document.querySelectorAll(sel)) if (visible(el)) return el;
+  for (const el of document.querySelectorAll(selectorOf(hint))) if (visible(el) && !cutAway(el)) return el;
   return null;
 }
 
@@ -57,10 +72,31 @@ function targetOf(tip: Pick<Card, "target">): Element | null {
   return null;
 }
 
-/** The map's dock, and whatever it has open over its bar, if it is up: what a card to do is kept off. @see placeCard, BuildBar */
+/** The map's dock, whatever it has open over its bar and what a stroke in hand reads, if it is up: what a card to do is kept off. @see placeCard, BuildBar */
 function dockNow(): DOMRect | null {
-  const el = document.querySelector("[data-dock-stack]");
+  const el = document.querySelector("[data-dock-foot]");
   return el && visible(el) ? el.getBoundingClientRect() : null;
+}
+
+/** The panel an element is in, which a card to do stands beside and not over: the work at the map's left, or Landmarks alone on a phone; the sidebar. */
+const panelOf = (el: Element | null): Element | null => el?.closest("[data-map-work]") ?? el?.closest('[data-hint="landmarks"], [data-sidebar]') ?? null;
+/** Comms' cards on the map: a card to do is kept off them where there is room. */
+function commsNow(): DOMRect[] {
+  return [...document.querySelectorAll("[data-comms]")].filter(visible).map((el) => el.getBoundingClientRect());
+}
+
+/** Where a handle is on the page: a `data-hint`, or a dock tool as `tool-<id>`. */
+const selectorOf = (hint: string) => (hint.startsWith("tool-") ? `[data-tool="${hint.slice(5)}"]` : `[data-hint="${hint}"]`);
+
+/** Whether a small thing is cut off by a scroller it is in: a tool past the end of a phone's dock, a button under the fold. */
+function cutOff(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(p), b = p.getBoundingClientRect();
+    if (/auto|scroll/.test(overflowX) && r.width < b.width && (r.left < b.left - 1 || r.right > b.right + 1)) return true;
+    if (/auto|scroll/.test(overflowY) && r.height < b.height && (r.top < b.top - 1 || r.bottom > b.bottom + 1)) return true;
+  }
+  return false;
 }
 
 /** A dialog open over the page that is not ours: a tip waits for it, unless what it points at is in it. */
@@ -69,9 +105,15 @@ function modalOver(): Element | null {
   return all[all.length - 1] ?? null;
 }
 
+/**
+ * A FILM BEING WATCHED. Its screen stays up behind what comes at its end — the Ascension's choice, the talk, the
+ * shutdown — which are there to be answered, and have lessons of their own. @see AscensionCinematic
+ */
+const filming = (): boolean => !!document.querySelector('[data-film="screen"]') && !modalOver();
+
 /** Whether something is over the page that a card is not to be seen on, or come up on: a film, the main menu, or a dialog it points at nothing in. */
 function covered(card: Pick<Card, "target">): boolean {
-  if (document.querySelector('[data-film="screen"]') || usePauseStore.getState().holds.includes("home")) return true;
+  if (filming() || usePauseStore.getState().holds.includes("home")) return true;
   const over = modalOver();
   if (!over) return false;
   const el = targetOf(card);
@@ -145,7 +187,7 @@ export function TutorialTip() {
     };
     const look = () => {
       // Never over a cinematic: it is being watched. Nor under the main menu, a press, or a popover being read. @see AscensionCinematic
-      if (document.querySelector('[data-film="screen"]') || usePauseStore.getState().holds.includes("home") || pressed.current || inPopover()) { since.current.clear(); return; }
+      if (filming() || usePauseStore.getState().holds.includes("home") || pressed.current || inPopover()) { since.current.clear(); return; }
       // Nor with nobody there to read it: it comes when they are back. @see nobodyReads
       if (nobodyReads()) { since.current.clear(); return; }
       if (tip && !cardUp.current?.until) return;
@@ -252,20 +294,41 @@ export function TipCard({ cards, all = cards, run, up, onClose, onCard }: { card
   }, [tip, last]);
   // THE TAB IT WAS ON, put back once the lesson is over — unless the player has chosen one since. @see tabKeeper
   const [tabs] = useState(() => tabKeeper(() => useGlobalSettingsStore.getState().sidebarTab, (t) => useGlobalSettingsStore.getState().setSidebarTab(t)));
+  const [views] = useState(() => tabKeeper(() => useAiTabStore.getState().view, (v) => useAiTabStore.getState().setView(v)));
   useLayoutEffect(() => {
-    const pressed = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.('[data-hint^="tab-"]')) tabs.chose(); };
+    const pressed = (e: MouseEvent) => {
+      const on = e.target as Element | null;
+      if (on?.closest?.('[data-hint^="tab-"]')) tabs.chose();
+      if (on?.closest?.('[data-hint="ai-tab"] [role="tab"]')) views.chose();
+    };
     window.addEventListener("click", pressed, true);
-    return () => { window.removeEventListener("click", pressed, true); tabs.giveBack(); };
-  }, [tabs]);
+    return () => { window.removeEventListener("click", pressed, true); tabs.giveBack(); views.giveBack(); };
+  }, [tabs, views]);
   // EACH CARD'S TAB, opened for it, and on a phone the side of the screen it is on: its target is never out of sight. @see sideOf
   useLayoutEffect(() => {
     if (tip.tab) tabs.open(tip.tab);
+    if (tip.view) views.open(tip.view);
     const side = run ? sideOf(tip) : null;
     if (side) window.dispatchEvent(new CustomEvent(side === "map" ? "startup:show-map" : "startup:show-company"));
-  }, [tip, tabs, run]);
+  }, [tip, tabs, views, run]);
   const next = () => { if (!last) setK(k + 1); else onClose("finished", tip); };
   return <CardView key={k} tip={tip} doing={doing} step={all.length > 1 ? `${all.indexOf(tip) + 1}/${all.length}` : null} last={last}
     onNext={next} onSkip={() => onClose("skipped", tip)} onOff={() => onClose("off", tip)} />;
+}
+
+/** How long Landmarks, opened for a card, is left open after it: the next is often about it too, and it is not shut and opened between them. */
+const FOLD_MS = 2500;
+let openedForCard = false, fold: ReturnType<typeof setTimeout> | undefined;
+/** Landmarks opened for a card; what is given back shuts it, if it was shut. */
+function openLandmarks(): () => void {
+  clearTimeout(fold);
+  const { projectsOpen, setProjectsOpen } = useSessionStore.getState();
+  if (!projectsOpen) { openedForCard = true; setProjectsOpen(true); }
+  return () => {
+    if (!openedForCard) return;
+    clearTimeout(fold);
+    fold = setTimeout(() => { openedForCard = false; useSessionStore.getState().setProjectsOpen(false); }, FOLD_MS);
+  };
 }
 
 /**
@@ -288,33 +351,48 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
   // WHAT IT OPENS, open before the card is placed, so it sits in one place; shut again after if it was shut.
   useLayoutEffect(() => {
     if (tip.opens !== "landmarks") return;
-    const was = useSessionStore.getState().projectsOpen;
-    useSessionStore.getState().setProjectsOpen(true);
-    return () => { if (!was) useSessionStore.getState().setProjectsOpen(false); };
+    return openLandmarks();
   }, [tip]);
 
   // Followed as it moves: the hole over the target, the card beside it where there is room.
   useEffect(() => {
     let raf = 0;
-    let scrolled = false;
+    let shown: Element | null = null;
+    let was: Placed | null = null, lostAt = 0, movedAt = 0;
+    const from = performance.now();
     const place = () => {
       raf = requestAnimationFrame(place);
-      // Down a list out of sight — its tab only just opened, say: scrolled to, once.
-      if (!scrolled && !targetOf(tip)) {
-        const hidden = targetsOf(tip).map((hint) => document.querySelector(hint.startsWith("tool-") ? `[data-tool="${hint.slice(5)}"]` : `[data-hint="${hint}"]`)).find(Boolean);
-        if (hidden) { hidden.scrollIntoView({ block: "center" }); scrolled = true; }
+      // Down a list out of sight, or past the end of a phone's dock: scrolled to, once — the most particular of its targets there is.
+      const want = targetsOf(tip).flatMap((hint) => [...document.querySelectorAll(selectorOf(hint))]).find((x) => x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility !== "hidden");
+      if (want && want !== shown) {
+        shown = want;
+        if (!visible(want) || cutOff(want)) want.scrollIntoView({ block: visible(want) ? "nearest" : "center", inline: "center" });
       }
       const el = targetOf(tip), h = hole.current, c = card.current;
       if (!c) return;
+      // ITS TARGET JUST GONE — a landmark's row, as it opens — the card stays where it was: it is on its way out.
+      if (el) lostAt = 0; else if (doing && was?.target) { lostAt ||= performance.now(); if (performance.now() - lostAt < LOST_MS) return; }
+      // NOT THERE YET — a row fading in, a tab only just opened — it is waited for: the card comes up beside it, not in a corner first.
+      if (!el && !was && targetsOf(tip).length && performance.now() - from < LOST_MS) return;
       // TO DO, with a film or a dialog over what it is about: out of sight till that is gone.
       if (doing && page.current) page.current.style.visibility = covered(tip) ? "hidden" : "";
       const lit = el?.getBoundingClientRect() ?? null;
       if (h && !lit) h.style.display = "none";
       if (h && lit) Object.assign(h.style, { display: "block", left: `${lit.left - PAD}px`, top: `${lit.top - PAD}px`, width: `${lit.width + PAD * 2}px`, height: `${lit.height + PAD * 2}px` });
+      const size = { w: c.offsetWidth, h: c.offsetHeight }, view = { w: innerWidth, h: innerHeight };
+      const dock = doing ? dockNow() : null;
+      const panel = (doing && panelOf(el)?.getBoundingClientRect()) || null;
       const at = placeCard({
-        card: { w: c.offsetWidth, h: c.offsetHeight }, view: { w: innerWidth, h: innerHeight }, doing,
-        target: lit, panel: (tip.opens && handleOf(tip.opens)?.getBoundingClientRect()) || null, dock: doing ? dockNow() : null,
+        card: size, view, doing, was, target: lit,
+        panel, dock, avoid: doing ? commsNow() : [],
       });
+      // (What the dock has opened over its bar, or a panel grown under it, is cleared at once: the card would be on it.)
+      if (doing && was && was.at !== at && !grownInto(was, panel) && Math.abs((was.dock?.top ?? 0) - (dock?.top ?? 0)) <= 2) {
+        movedAt ||= performance.now();
+        if (performance.now() - movedAt < FOLLOW_MS) return;
+      }
+      movedAt = 0;
+      if (!was || was.at !== at) was = { at, card: size, view, target: lit, dock, panel };
       c.style.left = `${at[0]}px`;
       c.style.top = `${at[1]}px`;
     };
@@ -328,7 +406,8 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
     let lit: Element | null = null;
     const look = () => {
       const el = targetOf(tip);
-      if (el === lit) return;
+      // (Put back if it was wiped: a tool taken in hand is drawn again, in classes of its own.)
+      if (el === lit) { el?.classList.add("hint-glow"); return; }
       lit?.classList.remove("hint-glow");
       el?.classList.add("hint-glow");
       lit = el;
@@ -361,7 +440,7 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
         <Frame kind="octagon" tone="good" className="text-fg">
           <div className="relative flex flex-col gap-2 p-4">
             <h2 className="font-display text-base uppercase tracking-[0.12em] text-tone"><KindWords text={tip.title} /></h2>
-            {tip.lines.map((l) => <p key={l} className="text-sm leading-snug"><KindWords text={l} /></p>)}
+            {tip.lines.map((l) => <p key={l} className="text-sm leading-snug"><KindWords text={l} still /></p>)}
             <DemoKeys steps={steps} held={held} />
             <div className="mt-1 flex items-center justify-between gap-2">
               <Button size="sm" variant="quiet" confirm="All tutorials off?" title="Settings turns them on again" onClick={onOff}>Tutorials off</Button>
@@ -370,7 +449,7 @@ function CardView({ tip, doing, step, last, onNext, onSkip, onOff }: { tip: Card
               {/* MORE ON IT, in the wiki: the tip stays up behind. @see WikiOverlay */}
               {wiki && <Button size="sm" variant="quiet" onClick={() => openWiki(wiki)}><IconBook2 size="0.875rem" aria-hidden /> Wiki</Button>}
               {doing
-                ? <Button size="sm" variant="quiet" onClick={onSkip}>Skip</Button>
+                ? <Button size="sm" variant="quiet" onClick={onSkip}>{tip.wait ? "Got it" : "Skip"}</Button>
                 : <Button ref={ok} size="sm" variant="primary" onClick={onNext}>{last ? "Got it" : "Next"} <Kbd>↵</Kbd></Button>}
             </div>
           </div>

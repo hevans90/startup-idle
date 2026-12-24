@@ -165,7 +165,7 @@ export function CommsDock({ most = DOCK_MOST }: { most?: number }) {
           </Button>
         </div>
       )}
-      <div className="pointer-events-auto flex flex-col items-end gap-2">
+      <div data-comms className="pointer-events-auto flex flex-col items-end gap-2">
         {/* UNDER AI MODE, what only you can answer, before all else. @see NeedsYouCard */}
         <NeedsYouCard />
         {/* Each card's kind its handle, for the tutorial to point at. @see TutorialTip */}

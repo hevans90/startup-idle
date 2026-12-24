@@ -432,7 +432,7 @@ export function HoldLine({ onDone, fight = null, reseal = false, forfeit = false
               <h2 className="text-[0.625rem] uppercase tracking-[0.3em] text-fg-muted">Charge{billed && " · billed"}</h2>
               <b data-charge className="font-display text-2xl tabular-nums text-white">{Math.floor(s.charge)}</b>
             </section>
-            <div className="grid grid-cols-3 gap-1.5 max-md:-order-1 md:grid-cols-1" role="radiogroup" aria-label="What a click places">
+            <div className="grid grid-cols-3 gap-1.5 max-md:-order-1 md:grid-cols-1" data-hint={seal ? undefined : "shutdown-tools"} role="radiogroup" aria-label="What a click places">
               {TOOLS.map((t) => {
                 const picked = pick === t.kind, none = t.kind === "wall" ? s.firewalls <= 0 : s.charge < COST[t.kind];
                 return (
