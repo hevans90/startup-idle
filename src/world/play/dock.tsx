@@ -19,6 +19,8 @@ import { Frame } from "../../ui/console";
 export const DOCK = "border border-line bg-surface-0";
 /** A tray's body, where it is not a frame's. */
 export const DOCK_TRAY = "pointer-events-auto flex max-w-full";
+/** A button of the bar: the bar's whole height, its picture as far from one side as the other, nothing between it and the next. */
+const BAR_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tone";
 export const DOCK_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-tone";
 /** A shape cut at two corners, as the octagon frame is: what its fill and its light are clipped to. */
 const CUT = (n: number) => `polygon(${n}px 0, 100% 0, 100% calc(100% - ${n}px), calc(100% - ${n}px) 100%, 0 100%, 0 ${n}px)`;
@@ -126,7 +128,7 @@ export function DockTip() {
 }
 
 /** A hair between parts of the bar. */
-export const Rule = () => <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line-quiet" />;
+export const Rule = () => <span aria-hidden className="h-11 w-px shrink-0 bg-line-quiet" />;
 
 /** A heading over a part of a tray, and a hair's rule between parts. */
 export const Part = ({ title, note, children, className }: { title: ReactNode; note?: ReactNode; children: ReactNode; className?: string }) => (
@@ -155,11 +157,11 @@ export function DockTool({ on, onClick, name, label, hint, k, tone, children, de
   const said = label ?? name;
   return (
     <button type="button" aria-label={name} aria-pressed={on} disabled={dead} onClick={onClick} style={toned(tone)} data-slide="" {...rest}
-      className={twMerge("group/tip relative z-[1] flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 px-2 text-[0.625rem] whitespace-nowrap transition-colors duration-200", FACE, DOCK_FOCUS,
+      className={twMerge("group/tip relative z-[1] flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 px-[0.6875rem] text-[0.625rem] whitespace-nowrap transition-colors duration-200", FACE, BAR_FOCUS,
         dead ? "text-fg-faint opacity-40" : "cursor-pointer", !dead && !on && HOVER, !dead && (on ? "text-fg" : "text-fg-muted hover:text-fg"), className)}>
       <span className={twMerge("grid place-items-center transition-[color,transform] duration-200 group-active/tip:scale-90", on ? "text-tone" : "group-hover/tip:text-tone")}>{children}</span>
       {/* (On a phone, the one in hand's only: there is no hover there to name it.) */}
-      {(on || always) && <span className={twMerge("max-w-28 truncate pr-0.5", !on && "max-md:hidden")}>{said}</span>}
+      {(on || always) && <span className={twMerge("max-w-28 truncate", !on && "max-md:hidden")}>{said}</span>}
       {meter}
       <Tip name={name} hint={hint} k={k} />
     </button>
@@ -198,8 +200,8 @@ export function Slide({ children, className }: { children: ReactNode; className?
     <div ref={box} className={twMerge("relative flex items-center", className)}>
       {at && (
         <span aria-hidden style={{ ...toned(at.tone), width: at.w, transform: `translateX(${at.x}px)` } as CSSProperties}
-          className={twMerge("pointer-events-none absolute top-1/2 left-0 h-9 -translate-y-1/2 bg-tone-soft", moved && "transition-[transform,width] duration-200 ease-out")}>
-          <span className="absolute inset-x-2 bottom-0 h-0.5 bg-tone" />
+          className={twMerge("pointer-events-none absolute inset-y-0 left-0 bg-tone-soft", moved && "transition-[transform,width] duration-200 ease-out")}>
+          <span className="absolute inset-x-0 bottom-0 h-0.5 bg-tone" />
         </span>
       )}
       {children}
@@ -220,7 +222,8 @@ export function usePresence(open: boolean, ms = 140): { shown: boolean; leaving:
 }
 
 /**
- * THE BAR: one slim row in a cut frame, its body cut to the frame's shape. `ai`: the frame in the AI's violet.
+ * THE BAR: one slim row in a cut frame, its body cut to the frame's shape, and what is in it: its buttons are square
+ * and lie flush, and one at an end is cut by the bar's own corner. The frame's line is drawn over them. `ai`: the frame in the AI's violet.
  */
 export function DockBar({ ai = false, className, children, ...rest }: { ai?: boolean; className?: string; children: ReactNode } & Record<`aria-${string}`, string>) {
   const tone = ai ? "var(--ui-ai)" : "var(--ui-console)";
@@ -228,8 +231,8 @@ export function DockBar({ ai = false, className, children, ...rest }: { ai?: boo
     <div role="toolbar" {...rest} data-dock-bar="" style={{ "--tone": tone, "--frame-tone": tone } as CSSProperties}
       className="pointer-events-auto relative max-w-full select-none">
       <div aria-hidden className="absolute inset-0 bg-surface-0" style={{ clipPath: CUT(7) }} />
-      <Frame kind="cut" assemble={false} className="pointer-events-none absolute inset-0" style={{ "--frame-tone": tone, "--arwes-frames-bg-color": "transparent" } as CSSProperties} />
-      <div className={twMerge("relative flex items-center px-1.5 py-1", className)}>{children}</div>
+      <div className={twMerge("relative flex items-center", className)} style={{ clipPath: CUT(7) }}>{children}</div>
+      <Frame kind="cut" assemble={false} className="pointer-events-none absolute inset-0 z-[2]" style={{ "--frame-tone": tone, "--arwes-frames-bg-color": "transparent" } as CSSProperties} />
     </div>
   );
 }
@@ -254,7 +257,7 @@ export function DockRows({ first, children }: { first?: ReactNode; children: Rea
   }, [has]);
   return (
     <div ref={box} className="flex min-w-0 items-center justify-center md:flex-wrap">
-      {has && <div ref={over} className="flex h-9 shrink-0 items-center">{first}</div>}
+      {has && <div ref={over} className="flex h-11 shrink-0 items-center">{first}</div>}
       <div ref={rest} className="flex min-w-0 items-center">
         {/* (Kept in its place, unseen: were it gone, there might be room for both again.) */}
         {has && <span className={twMerge("flex shrink-0", split && "invisible")}><Rule /></span>}
@@ -321,8 +324,8 @@ export function DockButton({ on, dead, onClick, name, k, hint, tone, children, .
 } & Record<`data-${string}` | `aria-${string}`, string | boolean | undefined>) {
   return (
     <button type="button" aria-label={name} aria-pressed={on} disabled={dead} onClick={onClick} style={toned(tone ?? "var(--ui-console)")} {...rest}
-      className={twMerge("group/tip relative grid size-9 shrink-0 place-items-center transition-colors", DOCK_FOCUS,
-        dead ? "text-fg-faint opacity-40" : "cursor-pointer active:scale-90",
+      className={twMerge("group/tip relative grid h-11 w-10 shrink-0 place-items-center transition-colors", BAR_FOCUS,
+        dead ? "text-fg-faint opacity-40" : "cursor-pointer [&>svg]:transition-transform active:[&>svg]:scale-90",
         !dead && (on ? "bg-tone-soft text-tone" : twMerge("text-fg-muted hover:text-fg", HOVER)))}>
       {children}
       <Tip name={name} k={k} hint={hint} />

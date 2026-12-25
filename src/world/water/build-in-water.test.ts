@@ -8,6 +8,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { groundMode, setGroundMode } from "../render/ground-mode";
 import { commit, createHistory } from "../edit/commands";
 import { createGrid, fillTerrain, idx } from "../grid";
 import { placeCommand } from "../structures/place";
@@ -120,5 +121,46 @@ describe("building in water", () => {
     pourAt(f, mx, my, 1, 1, g);
     expect(totalWater(c)).toBeCloseTo(had + COLUMNS_PER_TILE * COLUMNS_PER_TILE, 3);
     expect(onTop()).toBe(0);
+  });
+});
+
+describe("building on a river's bank", () => {
+  // A river deep in a cutting, the bank a tile's step up from it: a building levelled into the bank pulls the bed beside it up.
+  const cutting = () => {
+    setGroundMode("smooth");
+    const g = createGrid(24, 24);
+    fillTerrain(g, 1);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+      const i = idx(g, x, y);
+      if (x < 12) { g.height[i] = -18; g.pool[i] = 4; } else g.height[i] = x === 12 ? -12 : x === 13 ? -6 : 0;
+    }
+    const f = createWaterField(g);
+    setWaterEdge(f, false);
+    for (let n = 0; n < 60; n++) stepWater(f, 1 / 60);
+    return { g, f };
+  };
+  const highest = (c: ReturnType<typeof cutting>["f"]["columns"]) => {
+    let top = -Infinity;
+    for (let k = 0; k < c.nx * c.ny; k++) if (c.depth[k] > 0.01) top = Math.max(top, c.ground[k] + c.depth[k]);
+    return top;
+  };
+
+  test("the river stays at its level: none of it goes up with the ground, nor onto the bank, and none is lost", () => {
+    const was = groundMode();
+    try {
+      for (const x of [10, 11, 12]) {
+        const { g, f } = cutting(), c = f.columns;
+        const river = highest(c), had = totalWater(c);
+        commit(g, createHistory(), placeCommand(g, structureDef("studio")!, x, 10)!);
+        syncGround(f, g);
+        expect(totalWater(c)).toBeCloseTo(had, 2);
+        expect(highest(c)).toBeLessThan(river + 0.6);
+        for (let n = 0; n < 120; n++) {
+          stepWater(f, 1 / 60);
+          // (A wave off the new wall, running up the bank: not the river on top of it.)
+          expect(highest(c)).toBeLessThan(river + 2.5);
+        }
+      }
+    } finally { setGroundMode(was); }
   });
 });

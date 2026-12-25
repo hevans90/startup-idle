@@ -19,7 +19,7 @@ export function PilotBar({ className }: { className?: string }) {
   const paused = usePilotView((s) => s.kind) === "paused";
   const act = usePilotView((s) => s.act);
   return (
-    <div style={toned("var(--ui-ai)")} className={twMerge("flex h-9 items-center gap-2 pl-1 text-xs", className)}>
+    <div style={toned("var(--ui-ai)")} className={twMerge("flex h-11 items-center gap-2 pl-2 text-xs", className)}>
       <span className="relative flex h-7 shrink-0 items-center gap-1.5 bg-tone-soft px-2 font-display text-[0.625rem] tracking-[0.2em] text-ai uppercase">
         <span aria-hidden className={twMerge("size-1.5 rounded-full bg-ai", !paused && "animate-pulse")} />AI
       </span>

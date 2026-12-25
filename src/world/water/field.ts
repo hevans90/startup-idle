@@ -446,7 +446,7 @@ function slotsOf(field: WaterField, grid: Grid) {
   const { nx, ny, cells, layers, ground, roof } = columns;
   // The water a building has just gone down on, to be put back beside it.
   const displaced: number[] = [];
-  let volume = 0;
+  let volume = 0, levels = 0;
   const byMaterial = new Map<number, number>();
   const smooth = fieldWater(), continuous = groundMode() === "smooth";
   const fans = smooth ? new Float32Array(grid.w * grid.h * 6) : EMPTY, shaped = smooth ? new Uint8Array(grid.w * grid.h) : NONE;
@@ -525,10 +525,26 @@ function slotsOf(field: WaterField, grid: Grid) {
         if (held > 0) {
           displaced.push(i);
           volume += held;
+          levels += held * (ground[i] + held);
           const m = columns.material[i] || 1;
           byMaterial.set(m, (byMaterial.get(m) ?? 0) + held);
         }
         emptyColumn(columns, i);
+      }
+      // GROUND RAISED UNDER STANDING WATER goes up through it: the water keeps its LEVEL, not its depth, and what
+      // the ground takes the room of is pushed aside. A building levelled into a river's bank draws the bed beside
+      // it up to meet it, and the river on that bed went up with it, to come down again as a waterfall.
+      else if (sid < 0 && floor > ground[i]) {
+        const wet = columns.depth[i] + columns.under[i], held = wet + columns.ice[i];
+        const gone = floor - ground[i] >= held ? held : Math.min(wet, floor - ground[i]);
+        if (gone > 0) {
+          displaced.push(i);
+          volume += gone;
+          levels += gone * (ground[i] + held);
+          const m = columns.material[i] || 1;
+          byMaterial.set(m, (byMaterial.get(m) ?? 0) + gone);
+          if (gone === held) emptyColumn(columns, i); else addWater(columns, cx, cy, -gone);
+        }
       }
       ground[i] = floor;
       const decked = layers > 1 && grid.deck[t] !== 0;
@@ -547,13 +563,15 @@ function slotsOf(field: WaterField, grid: Grid) {
       }
     }
   }
-  if (volume > 0) displace(field, grid, displaced, volume, byMaterial);
+  if (volume > 0) displace(field, grid, displaced, volume, byMaterial, levels / volume);
 }
 
 /** The most the water a building pushes aside raises any one column by, half steps. */
-const DISPLACE_RISE = 0.5;
+const DISPLACE_RISE = 0.25;
 /** And the most columns it is spread over, so a building in a sea costs a bounded walk. */
 const DISPLACE_REACH = 8192;
+/** And the most it looks over for ground low enough past a rise, where there is none beside it. */
+const DISPLACE_LOOK = 2048;
 
 /**
  * THE WATER A BUILDING DISPLACED, put back round it: spread outward from its
@@ -567,14 +585,19 @@ const DISPLACE_REACH = 8192;
  * columns to the open ones past its walls: the walk crosses the buildings the
  * water was under, and puts water only where it is open.
  *
+ * NEVER UP A BANK: only onto ground lower than `level`, where the water stood,
+ * and by way of such ground. The nearest columns whatever their height were the
+ * tops of a river's banks as often as the river, and it was lifted onto them
+ * and poured back down. Where nothing beside it is that low, past what is
+ * higher to the nearest that is; and failing that too, the nearest there is.
+ *
  * Nothing open beside it at all — a building filling a basin wall to wall —
  * and the water has nowhere to go and is lost, which is the only way that
  * can end.
  */
-function displace(field: WaterField, grid: Grid, cols: readonly number[], volume: number, byMaterial: Map<number, number>) {
+function displace(field: WaterField, grid: Grid, cols: readonly number[], volume: number, byMaterial: Map<number, number>, level: number) {
   const { columns } = field;
   const { nx, ny } = columns;
-  const seen = new Set(cols);
   /** The building over a column, −1 for open ground or a pit; null off the map. */
   const over = (cx: number, cy: number) => {
     if (cx < 0 || cy < 0 || cx >= nx || cy >= ny) return null;
@@ -588,24 +611,32 @@ function displace(field: WaterField, grid: Grid, cols: readonly number[], volume
   for (const i of cols) { const sid = over(i % nx, (i / nx) | 0); if (sid !== null && sid >= 0) own.add(sid); }
   // Outward from the building a ring at a time, until there is room enough.
   const want = Math.min(DISPLACE_REACH, Math.ceil(volume / DISPLACE_RISE));
-  const into: number[] = [];
-  let ring = [...cols];
-  while (ring.length && into.length < want) {
-    const next: number[] = [];
-    for (const i of ring) {
-      const cx = i % nx, cy = (i / nx) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const j = (cy + dy) * nx + cx + dx;
-        if (seen.has(j)) continue;
-        const sid = over(cx + dx, cy + dy);
-        if (sid === null || (sid >= 0 && !own.has(sid))) continue;
-        seen.add(j);
-        next.push(j);
-        if (sid < 0) into.push(j);
+  /** The open columns lower than `under`, by way of any lower than `past`, looking over `look` at most. */
+  const spread = (under: number, past: number, look: number): number[] => {
+    const seen = new Set(cols), into: number[] = [];
+    let ring = [...cols];
+    while (ring.length && into.length < want && seen.size < look) {
+      const next: number[] = [];
+      for (const i of ring) {
+        const cx = i % nx, cy = (i / nx) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const j = (cy + dy) * nx + cx + dx;
+          if (seen.has(j)) continue;
+          const sid = over(cx + dx, cy + dy);
+          if (sid === null || (sid >= 0 && !own.has(sid))) continue;
+          if (sid < 0 && columns.ground[j] >= past) continue;
+          seen.add(j);
+          next.push(j);
+          if (sid < 0 && columns.ground[j] < under) into.push(j);
+        }
       }
+      ring = next;
     }
-    ring = next;
-  }
+    return into;
+  };
+  let into = spread(level, level, Infinity);
+  if (!into.length) into = spread(level, Infinity, cols.length + DISPLACE_LOOK);
+  if (!into.length) into = spread(Infinity, Infinity, Infinity);
   if (into.length === 0) return;
   let material = 1, most = -1;
   for (const [m, v] of byMaterial) if (v > most && m) { most = v; material = m; }
@@ -927,7 +958,7 @@ export function pourAt(
     if (sid >= 0 && basinOf(grid, sid) === 0) {
       const cols: number[] = [];
       for (let dy = 0; dy < COLUMNS_PER_TILE; dy++) for (let dx = 0; dx < COLUMNS_PER_TILE; dx++) cols.push((cy0 + dy) * columns.nx + cx0 + dx);
-      displace(field, grid, cols, amount * cols.length, new Map([[material, 1]]));
+      displace(field, grid, cols, amount * cols.length, new Map([[material, 1]]), grid.height[idx(grid, x, y)] + 1);
       return;
     }
   }

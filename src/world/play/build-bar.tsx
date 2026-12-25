@@ -241,7 +241,7 @@ function PeopleStats() {
   }
 
   return (
-          <div className="flex shrink-0 items-center gap-3 px-1.5 font-mono text-[0.6875rem] tabular-nums">
+          <div className="flex shrink-0 items-center gap-3 px-[0.6875rem] font-mono text-[0.6875rem] tabular-nums">
           {KINDS.filter((id) => hireable.has(id)).map((id) => {
             const g = generators.find((x) => x.id === id)!;
             const have = beds[id] ?? 0;
@@ -496,7 +496,7 @@ export function BuildBar({ className }: { className?: string }) {
         <DockTray from='[data-tool="placeStructure"]' tone={BUILD_TONE} leaving={picker.leaving}
           className="dock-scroll flex-col gap-2 max-sm:max-h-[50vh] max-sm:overflow-y-auto">
           {(() => { let i = 0; return sale.map((sec) => (
-            <Part key={sec.title} className="border-l-0 px-1"
+            <Part key={sec.title} className="px-0 not-first:border-l-0 first:pl-0 last:pr-0"
               title={<span className="flex items-center gap-1.5">{sec.colour !== undefined && <span className="size-2 shrink-0" style={{ background: hex(sec.colour) }} />}{sec.title}</span>}>
               <div className="flex flex-wrap gap-1.5 sm:flex-nowrap">
                 {sec.items.map(({ def, price }) => {
@@ -575,7 +575,7 @@ export function BuildBar({ className }: { className?: string }) {
           </Slide>
           {/* THE AI IS BUILDING: its latest memo on hover. @see stepAi */}
           {aiBuilding && (
-            <span role="img" aria-label="The AI is building" style={{ "--tone": "var(--ui-ai)" } as CSSProperties} className="relative grid size-9 shrink-0 place-items-center text-ai">
+            <span role="img" aria-label="The AI is building" style={{ "--tone": "var(--ui-ai)" } as CSSProperties} className="relative grid h-11 w-10 shrink-0 place-items-center text-ai">
               <IconRobot size="1.125rem" stroke={1.7} className="animate-pulse" aria-hidden />
               <Tip name="The AI is building" hint={aiMemo ? <span style={{ fontFamily: TYPED }} className="text-sm leading-tight">{aiMemo}</span> : undefined} />
             </span>
@@ -585,7 +585,7 @@ export function BuildBar({ className }: { className?: string }) {
             <DockTool name="Undo" label={lastBuild!.refund > 0 ? `+${formatCurrency(lastBuild!.refund)}` : "Undo"} always k="Ctrl Z"
               hint={lastBuild!.what === "delete" ? "Put back the road or pipe just demolished" : "Take back the last build and get its money back"}
               tone="var(--ui-warn)" on={false} onClick={undoLastBuild} className="text-warn"
-              meter={<span key={lastBuild!.at} aria-hidden className="absolute inset-x-2 -bottom-px h-px origin-left bg-tone"
+              meter={<span key={lastBuild!.at} aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-tone"
                 style={{ animation: `dock-drain ${Math.max(0, lastBuild!.at + UNDO_WINDOW_MS - Date.now())}ms linear forwards` }} />}>
               <IconArrowBackUp size="1.125rem" stroke={1.7} />
             </DockTool>

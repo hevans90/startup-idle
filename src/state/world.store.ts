@@ -1357,11 +1357,12 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const spot = def && nearestSpot(st.grid, def, playRules(st.grid), near);
     const cmd = spot && placeCommand(st.grid, def!, spot.x, spot.y, playRules(st.grid));
     if (!cmd) return false;
-    commit(st.grid, history, cmd);
+    const touched = commit(st.grid, history, cmd);
     if (water && touchesSurface(cmd)) syncGround(water, st.grid);
     if (network && touchesNetwork(cmd)) rebuildNet(network, st.grid);
     history = createHistory();
-    set({ revision: get().revision + 1, ...historyMeta(), ...netMeta() });
+    // (The ground told, as of any building: untold, the water beside it was drawn up its walls. @see markDirty)
+    set({ revision: get().revision + 1, lastTouched: markDirty(st.grid, touched, true), ...historyMeta(), ...netMeta() });
     return true;
   },
   settleHousing: (owned, remote) => {
@@ -1399,7 +1400,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const spot = def && (nearestSpot(st.grid, def, rules) ?? (st.playing ? nearestSpot(st.grid, def, { needsRoad: true }) : null));
       const cmd = spot && placeCommand(st.grid, def!, spot.x, spot.y, rules);
       if (!cmd) continue;
-      commit(st.grid, history, cmd);
+      markDirty(st.grid, commit(st.grid, history, cmd), true);
       if (water && touchesSurface(cmd)) syncGround(water, st.grid);
       if (network && touchesNetwork(cmd)) rebuildNet(network, st.grid);
       changed = true;
