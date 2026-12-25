@@ -59,7 +59,9 @@ function mostlyWater(field: WaterField, x: number, y: number): number {
     const cx = x * COLUMNS_PER_TILE + dx, cy = y * COLUMNS_PER_TILE + dy;
     if (cx >= c.nx || cy >= c.ny) continue;
     const i = cy * c.nx + cx;
-    if (c.foul[i] < 0.5 && c.depth[i] > most) most = c.depth[i];
+    // (Ice and what lies under it with it: a river frozen over is a river.)
+    const d = c.depth[i] + (c.iced ? c.ice[i] + c.under[i] : 0);
+    if (c.foul[i] < 0.5 && d > most) most = d;
   }
   return most;
 }
@@ -84,13 +86,13 @@ export function release(g: Grid, field: WaterField, x: number, y: number, amount
   if (!(amount > 0)) return;
   if (strength < 1) {
     const at = waterBy(g, field, x, y) ?? { x, y };
-    pourAt(field, at.x, at.y, amount * SPILL_DEPTH * (1 - Math.max(0, strength)), fluidIndexOf("water"), g);
+    pourAt(field, at.x, at.y, amount * SPILL_DEPTH * (1 - Math.max(0, strength)), fluidIndexOf("water"), g, 0);
     amount *= Math.max(0, strength);
     if (!(amount > 0)) return;
   }
   // ONE THING, wherever it goes: slop, poured. In water it mixes and the water carries it. @see ColumnField.foul
   const at = waterBy(g, field, x, y) ?? { x, y };
-  pourAt(field, at.x, at.y, amount * SPILL_DEPTH, fluidIndexOf("slop"), g);
+  pourAt(field, at.x, at.y, amount * SPILL_DEPTH, fluidIndexOf("slop"), g, 0);
 }
 
 /** How high the water's surface stands on a tile, in the ground's half steps: its highest wet column's; −∞ where it is dry. */
@@ -102,7 +104,8 @@ function surfaceOn(field: WaterField, x: number, y: number): number {
     if (cx >= c.nx || cy >= c.ny) continue;
     const i = cy * c.nx + cx;
     wantDepth(c, i);
-    if (c.depth[i] > c.params.dryDepth) top = Math.max(top, c.ground[i] + c.depth[i]);
+    const d = c.depth[i] + (c.iced ? c.ice[i] + c.under[i] : 0);
+    if (d > c.params.dryDepth) top = Math.max(top, c.ground[i] + d);
   }
   return top;
 }
@@ -121,7 +124,7 @@ function drainTile(field: WaterField, x: number, y: number, depth: number): { de
     return { d, m };
   };
   const was = sum();
-  drainAt(field, x, y, depth);
+  drainAt(field, x, y, depth, 0);
   const now = sum();
   return { depth: (was.d - now.d) / (COLUMNS_PER_TILE * COLUMNS_PER_TILE), strength: was.d > 0 ? was.m / was.d : 0 };
 }
@@ -151,7 +154,8 @@ export function stepSlop(
     const t = tanks.get(s.id) ?? { level: 0, capacity: 0, rate: 0, spilling: false };
     t.rate = perCoder * (desks?.get(s.id)?.used ?? 0);
     making += t.rate;
-    t.capacity = tankFor(t.rate);
+    // (LESS MADE is no spill: a tank over what it is to hold now shrinks only as it empties. @see tankFor)
+    t.capacity = Math.max(tankFor(t.rate), t.capacity > 0 ? Math.min(t.level, t.capacity) : t.level);
     t.level += t.rate * dt;
     tanks.set(s.id, t);
   }

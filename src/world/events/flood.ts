@@ -160,7 +160,7 @@ export function soakAway(field: WaterField, g: Grid, dry: Uint8Array, dt: number
     for (let x = 0; x < g.w; x++) {
       const deep = dry[idx(g, x, y)] ? fluidAt(field, x, y, water) : 0;
       if (deep <= 0) continue;
-      drainAt(field, x, y, SOAK_RATE * dt);
+      drainAt(field, x, y, SOAK_RATE * dt, 0);
       // A FILM this look takes whole is not counted: a river laps at its edge for ever.
       if (deep > SOAK_RATE * dt) wet++;
     }

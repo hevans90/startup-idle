@@ -15,6 +15,7 @@ import { useAgentsStore } from "../state/agents.store";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useCalendarStore } from "../state/calendar.store";
+import { useCommsStore } from "../state/comms.store";
 import { useCounterStore } from "../state/counter.store";
 import { useExitsStore } from "../state/exits.store";
 import { useFounderStore } from "../state/founder.store";
@@ -40,6 +41,8 @@ import { forgetRerolls } from "../game/term-sheets";
  * new one is chosen.
  */
 export function resetRunStores(): void {
+  // What was said and not yet dismissed was about the last company. (Its log stays, for a sale.)
+  useCommsStore.setState({ live: [] });
   // The leaders become connections before they go. @see useLinkedOutStore.newCompany
   useLinkedOutStore.getState().newCompany();
   useMoneyStore.getState().reset();
@@ -93,6 +96,7 @@ export function resetRunStores(): void {
  * (handled in `src/test/setup.ts`).
  */
 export function resetAllGameStores(): void {
+  useCommsStore.getState().reset();
   // Prestige FIRST, so the run reset below sees neutral modifiers (no free
   // Acqui-hire levels granted on a total wipe).
   usePrestigeStore.getState().reset();

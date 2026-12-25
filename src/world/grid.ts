@@ -146,6 +146,8 @@ export type Grid = {
    * {@link deckPool}'s.
    */
   pool: Uint8Array;
+  /** THE WATER AS IT NORMALLY STANDS, of a map saved in a flood or a drought: it takes `pool`'s place once the water has been filled from that. @see createWaterField */
+  poolRest?: Uint8Array;
   /**
    * Water standing ON THE DECK over a cell when the map starts, in half steps
    * above the deck. 0 = dry, and always 0 where there is no {@link deck}.

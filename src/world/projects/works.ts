@@ -26,7 +26,7 @@ import { DRONE_SITE_SECONDS } from "../drones/build-drones";
 import { contractFor } from "./contracts";
 import { housedBy } from "../../game/housing";
 import {
-  BUILDERS_PER_TILE, buildersFor, projectCost, projectDef, projectForStructure, tierBelow, tiersIn, type ProjectDef, type ProjectId,
+  BUILDERS_PER_TILE, buildersFor, notForFounder, projectCost, projectDef, projectForStructure, tierBelow, tiersIn, type ProjectDef, type ProjectId,
 } from "../../game/projects";
 import type { GeneratorId } from "../../state/generators.store";
 import { footprintCells, idx, inBounds, type Build, type Grid, type Structure } from "../grid";
@@ -193,6 +193,8 @@ export function stepDownCommand(g: Grid, id: number): Command | null {
   const s = g.structures.get(id), p = s?.build ? projectForStructure(s.def) : null, below = p && tierBelow(p.id);
   if (!s?.build || !below) return null;
   let was = s.build.from;
+  // (A first building, for a founder who never builds the tier under it: there is nothing to go back to. @see notForFounder)
+  if (!was && notForFounder(below)) return null;
   if (!was) {
     // (A site from before what it rose from was kept: the tier under it, on whichever part of the plot has a road beside it.)
     const plot = yardPlot(structureDef(below.structure)!.footprint, s.facing), w = Math.min(plot.w, s.w), h = Math.min(plot.h, s.h);

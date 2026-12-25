@@ -405,7 +405,9 @@ export const AcquisitionTab = () => {
           onConfirm={() => {
             // SOLD: the dialog goes with the word — no Cancel left to press while the page dissolves. @see triggerSell
             setConfirming(false);
-            triggerSell(() => performAcquisition());
+            // (At the price it was sold for: the offer may lapse while it does.)
+            const mult = offerPremiumNow();
+            triggerSell(() => performAcquisition(mult));
           }}
         />
       )}

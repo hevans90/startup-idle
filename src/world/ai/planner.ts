@@ -39,7 +39,8 @@ import { desireAt, liveDesireMaps } from "../agents/desirability";
 import { liveMoods } from "../agents/mood";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { connects, isPaved } from "../roads/mask";
-import { plannedGrid } from "../roads/jobs";
+import { onRoadJob, plannedGrid } from "../roads/jobs";
+import { depthAt } from "../water/field";
 import { RACK_RANGE } from "../../game/agents";
 import { isAiBuilding, structureDef } from "../structures/def";
 import { validatePlacement } from "../structures/place";
@@ -331,6 +332,17 @@ function deadEnds(g: Grid): { at: Cell; dx: number; dy: number }[] {
   return out;
 }
 
+/** Whether a tile is on the map's edge: a road there is where the town's traffic comes and goes. */
+const atRim = (g: Grid, c: Cell) => c.x === 0 || c.y === 0 || c.x === g.w - 1 || c.y === g.h - 1;
+
+/** Ground whose height may be changed with nothing on it to break: no road or one ordered, no pipe, no building, no water. */
+function openGround(g: Grid, x: number, y: number): boolean {
+  if (!inBounds(g, x, y)) return false;
+  const i = idx(g, x, y), field = useWorldStore.getState().getWaterField();
+  if (g.pool[i] || g.main[i] || g.mainEnd[i] || g.sewer[i] || structureAt(g, x, y) >= 0 || isPaved(g, x, y) || onRoadJob(g, x, y)) return false;
+  return !field || (depthAt(field, x, y) <= 0 && field.columns.under[i] <= 0);
+}
+
 /** Whether a tile has any building beside it. */
 const fronted = (g: Grid, x: number, y: number) =>
   (["N", "E", "S", "W"] as const).some((d) => { const [dx, dy] = NEIGHBOUR[d]; return inBounds(g, x + dx, y + dy) && structureAt(g, x + dx, y + dy) >= 0; });
@@ -348,6 +360,21 @@ function sparesFor(def: string): boolean {
   if (!h) return false;
   const owned = useGeneratorStore.getState().generators.find((x) => x.id === h.id)?.amount ?? 0;
   return roomFor(h.id, owned) >= h.slots;
+}
+
+/** What it says of a house taken. */
+export const houseMemo = (h: { residents?: number }): string => ((h.residents ?? 0) > 0 ? "The house is a node now. Its people have moved to spare beds." : "The house is a node now. Nobody was home. I checked.");
+
+/**
+ * WHETHER A HOUSE MAY BE TAKEN with who lives in it now: asked as it is chosen, and again when its warning is over.
+ * Empty, or with a single soul in it; trained on the people, none anyone lives in, nor for a SHEPHERD at any stage.
+ * BOLDER FROM THE OVERSEER: a house lived in too — but only with beds to spare for its people elsewhere in the
+ * town, so nobody loses one. @see sparesFor
+ */
+export function takesLivedIn(s: Pick<Structure, "def" | "residents">, stage: Stage): boolean {
+  if (!housedBy(s.def)) return true;
+  const shepherd = aiTraitNow().family === "shepherd", most = shepherd || skillOf("people") >= 1 ? 0 : 1;
+  return (s.residents ?? 0) <= most || ((stage === "overseer" || stage === "ascension") && most > 0 && sparesFor(s.def));
 }
 
 /**
@@ -442,23 +469,17 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
       const net2 = getNetwork();
       if (!net2) return null;
       const moods = liveMoods(g, net2);
-      // An EMPTY house first, then one with a single soul in it, the unhappiest of those.
-      // Trained on the people, it takes none anyone lives in.
-      const most = skillOf("people") >= 1 ? 0 : 1;
-      // BOLDER FROM THE OVERSEER: a house lived in too — but only with beds to spare for its
-      // people elsewhere in the town, so nobody loses one. Never trained on the people. @see sparesFor
-      // A SHEPHERD never takes a house anyone lives in, at any stage. @see byFamily
       const fam = aiTraitNow().family;
-      const bold = (choosing === "overseer" || choosing === "ascension") && most > 0 && fam !== "shepherd";
+      // An EMPTY house first, then one with a single soul in it, the unhappiest of those.
       const homes = structures.filter((s) => mine(s) && !refusedAt(s) && housedBy(s.def) && !s.build && s.w === 1 && s.h === 1
-        && ((s.residents ?? 0) <= (fam === "shepherd" ? 0 : most) || (bold && sparesFor(s.def))) && inletOpen(g, "ai-node", s.x, s.y, 1, 1));
+        && takesLivedIn(s, choosing) && inletOpen(g, "ai-node", s.x, s.y, 1, 1));
       homes.sort((a, b) => (a.residents ?? 0) - (b.residents ?? 0) || (moods.get(a.id)?.total ?? 0) - (moods.get(b.id)?.total ?? 0));
       const houses = byFamily(g, homes, structures);
       if (!houses.length) return null;
       // AN OPTIMISER takes an office before any house. @see byFamily
       if (fam === "optimiser" && candidate("repurpose", g, rand, district)) return null;
       const h = houses[0];
-      return { kind: "convert", at: { x: h.x, y: h.y }, into: "ai-node", why: (h.residents ?? 0) > 0 ? "The house is a node now. Its people have moved to spare beds." : "The house is a node now. Nobody was home. I checked." };
+      return { kind: "convert", at: { x: h.x, y: h.y }, into: "ai-node", why: houseMemo(h) };
     }
     case "repurpose": {
       // An office: a GPU farm now, for good. The town's services are its own.
@@ -493,8 +514,9 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
       return { kind: "road", from: { x: e.at.x + e.dx, y: e.at.y + e.dy }, to, why: zoner ? "I have extended the street eight tiles, exactly. The grid requires it." : "I have extended the street. It was going nowhere." };
     }
     case "lift": {
+      // (Never where a road leaves the map: that is the town's way in, not a stub. @see atRim)
       // THE STREETS AS THEY WILL BE, here too: the open end of a road still being built is no stub. @see plannedGrid
-      const stubs = deadEnds(plannedGrid(g)).filter((e) => isPaved(g, e.at.x, e.at.y) && mine(e.at) && !fronted(g, e.at.x, e.at.y));
+      const stubs = deadEnds(plannedGrid(g)).filter((e) => isPaved(g, e.at.x, e.at.y) && mine(e.at) && !fronted(g, e.at.x, e.at.y) && !atRim(g, e.at));
       if (!stubs.length) return null;
       return { kind: "lift", at: pick(stubs).at, why: "I have removed a road nobody was using. You are welcome." };
     }
@@ -512,6 +534,8 @@ function candidate(kind: Kind, g: Grid, rand: () => number, district: District |
         if (!east && !south) continue;
         // ACROSS THE STEP: along the row for one to the east, down the column for one to the south — a row beside a step between rows is level already.
         const [dx, dy] = east ? [1, 0] : [0, 1];
+        // THE TILES EACH SIDE ARE WRITTEN TOO, and each must be as open as the middle one. @see openGround
+        if (![-1, 0, 1].every((k) => openGround(g, x + dx * k, y + dy * k) && mine({ x: x + dx * k, y: y + dy * k }))) continue;
         return { kind: "flatten", from: { x: x - dx, y: y - dy }, to: { x: x + dx, y: y + dy }, why: "The ground here was inefficient. I have corrected it." };
       }
       return null;
@@ -681,6 +705,14 @@ function convert(a: Extract<AiAction, { kind: "convert" }>): boolean {
   const before = useWorldStore.getState().grid, was = before.structures.get(structureAt(before, a.at.x, a.at.y));
   const cells: Cell[] = [a.at];
   if (was) for (let y = was.y; y < was.y + was.h; y++) for (let x = was.x; x < was.x + was.w; x++) if (x !== a.at.x || y !== a.at.y) cells.push({ x, y });
+  // (Tried first on the map as it will be without it: nothing would go up — its road lifted since — and it stays.)
+  if (was) {
+    const bare: Grid = { ...before, structures: new Map(before.structures), structureAt: before.structureAt.slice() };
+    bare.structures.delete(was.id);
+    for (const c of cells) bare.structureAt[c.y * before.w + c.x] = -1;
+    const fits = [a.into, "ai-node"].some((id) => { const def = structureDef(id); return !!def && cells.some((c) => validatePlacement(bare, def, c.x, c.y, playRules(bare)).ok); });
+    if (!fits) return false;
+  }
   if (!demolishAt(a.at)) return false;
   const g = useWorldStore.getState().grid;
   for (const id of [a.into, "ai-node"]) {

@@ -7,7 +7,7 @@
  * just under the rim. It holds water but makes none: its next job pipes from it, and
  * once it is drunk dry, a proper source. @see plans/ai-takeover.md
  */
-import { POUR_AMOUNT, depthAt } from "../water/field";
+import { POUR_AMOUNT, depthAt, waterOn } from "../water/field";
 import { idx, inBounds, structureAt, type Grid, type Structure } from "../grid";
 import { isPaved } from "../roads/mask";
 import { useWorldStore } from "../../state/world.store";
@@ -35,7 +35,7 @@ const REACH = 8;
 export const reservoirs = (): readonly Cell[] => useSessionStore.getState().aiReservoirs ?? [];
 
 /**
- * WHERE TO DIG for a building: a 3×3 in its district, with a ring round it,
+ * WHERE TO DIG for a building: a 3×3 in its district (anywhere, given none), with a ring round it,
  * all of it level (within a half step), dry, and clear of road, pipe
  * and building — so the water stays in and nothing stands in it; the nearest
  * the building, for the shortest pipe. Null with nowhere fit.
@@ -50,7 +50,7 @@ export function siteFor(g: Grid, s: Structure, d: District | null): Cell | null 
   let best: Cell | null = null, nearest = Infinity;
   for (let y = s.y - REACH; y <= s.y + s.h + REACH; y++) {
     for (let x = s.x - REACH; x <= s.x + s.w + REACH; x++) {
-      if (![[0, 0], [RESERVOIR - 1, 0], [0, RESERVOIR - 1], [RESERVOIR - 1, RESERVOIR - 1]].every(([dx, dy]) => inDistrict(d, x + dx, y + dy))) continue;
+      if (d && ![[0, 0], [RESERVOIR - 1, 0], [0, RESERVOIR - 1], [RESERVOIR - 1, RESERVOIR - 1]].every(([dx, dy]) => inDistrict(d, x + dx, y + dy))) continue;
       let lo = Infinity, hi = -Infinity, ok = true;
       for (let v = y - 1; ok && v <= y + RESERVOIR; v++) {
         for (let u = x - 1; ok && u <= x + RESERVOIR; u++) {
@@ -78,7 +78,7 @@ export function lowReservoir(): Cell | null {
   if (!field) return null;
   for (const r of reservoirs()) {
     let sum = 0;
-    for (let dy = 0; dy < RESERVOIR; dy++) for (let dx = 0; dx < RESERVOIR; dx++) sum += depthAt(field, r.x + dx, r.y + dy);
+    for (let dy = 0; dy < RESERVOIR; dy++) for (let dx = 0; dx < RESERVOIR; dx++) sum += waterOn(field, r.x + dx, r.y + dy);
     if (sum / (RESERVOIR * RESERVOIR) < DEPTH - POUR_AMOUNT) return r;
   }
   return null;

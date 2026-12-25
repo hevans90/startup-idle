@@ -46,7 +46,7 @@ describe("AI mode driving", () => {
   test("paused, it does nothing and says so", () => {
     const r = playCompany(jest.advanceTimersByTime.bind(jest), {
       seed: 2, size: 64, minutes: 1,
-      begin: () => gamePilot().pause(true),
+      begin: () => usePilotView.getState().act({ pause: true }),
       drive: (g, dt) => stepGamePilot(g, dt),
       steps: gamePilot().done, said: gamePilot().last,
     });

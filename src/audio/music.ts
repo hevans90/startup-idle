@@ -40,6 +40,14 @@ export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s
 const url = (t: Track) => `${import.meta.env.BASE_URL}music/${t.file}`;
 
 let el: HTMLAudioElement | null = null;
+/** Where the element's own volume cannot be set, the gain it goes through. Made once, on a gesture. */
+let ownGain: GainNode | null = null;
+function gainFor(a: HTMLAudioElement): GainNode | null {
+  if (typeof AudioContext === "undefined") return null;
+  const ctx = new AudioContext(), g = ctx.createGain();
+  ctx.createMediaElementSource(a).connect(g).connect(ctx.destination);
+  return g;
+}
 let unlocked = false;
 let installed = false;
 /** It has sounded once: a play was let through. */
@@ -76,7 +84,12 @@ function sync(start = false): void {
   const g = useGlobalSettingsStore.getState();
   if (!unlocked || (!g.musicOn && !el)) return;
   const a = element();
-  a.volume = musicGain(g.volume, g.muted, g.music);
+  const gain = musicGain(g.volume, g.muted, g.music);
+  a.volume = gain;
+  a.muted = gain === 0;
+  // (An iPhone keeps an element's volume at full, whatever it is set to: its level is a gain of our own there.)
+  if (gain > 0 && Math.abs(a.volume - gain) > 0.01) { ownGain ??= gainFor(a); }
+  if (ownGain) { ownGain.gain.value = gain; void (ownGain.context as AudioContext).resume(); }
   if (!g.musicOn) { if (!a.paused) a.pause(); return; }
   if (start && a.paused) void a.play().then(() => { started = true; }, () => {});
 }

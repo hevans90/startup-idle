@@ -23,7 +23,7 @@ import {
   WorldFileError, deserializeWorld, serializeWorld, serializeWorldBinary, toJSON,
   type LayerArray, type WorldFile,
 } from "./serialize";
-import { SAVE_KEYS, forget, hasKept, inStore, keep, kept } from "./save-store";
+import { SAVE_KEYS, forget, hasKept, inStore, keep, kept, mapUnread, setAside } from "./save-store";
 import type { Grid } from "../grid";
 import type { Fleet } from "../boats/fleet";
 import type { WaterField } from "../water/field";
@@ -114,7 +114,8 @@ export function saveNow(): void {
  * many edits arrived in between.
  */
 export function saveSoon(make: () => AnyFile): void {
-  if (suspended) return;
+  // (A saved map out of reach is not written over. @see mapUnread)
+  if (suspended || mapUnread()) return;
   pending = make;
   if (timer !== null) clearTimeout(timer);
   timer = setTimeout(saveNow, DEBOUNCE_MS);
@@ -146,6 +147,7 @@ export const scheduleSave = (get: () => SaveInput): void =>
  * loader already refuses an unknown version by throwing `WorldFileError`.
  */
 export function loadSaved(): ReturnType<typeof deserializeWorld> | null {
+  unreadable = false;
   let raw: string | null = null;
   if (!inStore()) {
     try {
@@ -158,13 +160,19 @@ export function loadSaved(): ReturnType<typeof deserializeWorld> | null {
   try {
     return deserializeWorld(raw === null ? kept(KEY) : JSON.parse(raw));
   } catch (e) {
+    setAside(KEY);
+    unreadable = true;
     console.warn(
-      "WORLD: the saved map could not be read and has been left alone —",
+      "WORLD: the saved map could not be read, and a copy of it has been kept —",
       e instanceof WorldFileError ? e.message : e,
     );
     return null;
   }
 }
+
+let unreadable = false;
+/** Whether the last {@link loadSaved} found a map and could not read it. */
+export const savedUnreadable = (): boolean => unreadable;
 
 /** Whether a map has been saved at all. Cheap: no parse. */
 export function hasSaved(): boolean {

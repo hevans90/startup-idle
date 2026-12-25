@@ -9,7 +9,7 @@ import type { Facts, TalkContext } from "./negotiation";
 import { traitForecast } from "./traits";
 import { useAgentsStore } from "../state/agents.store";
 import { useGenerationStore } from "../state/generation.store";
-import { useGeneratorStore } from "../state/generators.store";
+import { deckNow, useGeneratorStore } from "../state/generators.store";
 import { useQuestStore } from "../state/quest.store";
 import { AXIS_MOST } from "./quests/types";
 import { bookNow } from "./quests/books";
@@ -36,7 +36,9 @@ export const HAPPY_FACT = 10;
 
 /** What is true of the town now. */
 export function factsNow(): Facts {
-  const scores = Object.values(useGeneratorStore.getState().satisfactionScores);
+  // (Of the kinds employed, as a sponsor counts it: nobody is no mood. @see termNow)
+  const gen = useGeneratorStore.getState();
+  const scores = gen.generators.filter((g) => g.amount > 0).map((g) => gen.satisfactionScores[g.id]);
   const morale = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
   const { agents } = useAgentsStore.getState();
   return {
@@ -63,7 +65,7 @@ export function talkContextNow(): TalkContext {
   return {
     disposition: stanceNow(),
     flags: q.flags,
-    tags: tagCounts(useGeneratorStore.getState().employeeManagement.deck),
+    tags: tagCounts(deckNow()),
     facts: factsNow(),
     trait: traitForecast(g.log, 1)[0].trait.id,
     shutdowns: g.log.shutdowns,

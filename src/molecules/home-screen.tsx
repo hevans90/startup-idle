@@ -544,9 +544,9 @@ function Choice({ id, hotkey, name, children, primary = false, warn = false, gho
 export function HomeScreen({ save, onContinue, onNew }: {
   /** The game there is; null when there is none, and Continue cannot be pressed. @see savedGame */
   save: SavedGame | null;
-  onContinue: () => void;
+  onContinue: () => void | Promise<void>;
   /** A new game: everything wiped first, by whoever mounts this. */
-  onNew: () => void;
+  onNew: () => void | Promise<void>;
 }) {
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
@@ -687,7 +687,15 @@ export function HomeScreen({ save, onContinue, onNew }: {
   const going = useRef(false);
   // (And which it was, shown as loading till then.)
   const [gone, setGone] = useState<ChoiceId | null>(null);
-  const once = (go: () => void, id?: ChoiceId) => { if (going.current) return; going.current = true; if (id) setGone(id); go(); };
+  // (It would not load — the connection, most likely: said, and to be pressed again.)
+  const [failed, setFailed] = useState(false);
+  const once = (go: () => void | Promise<void>, id?: ChoiceId) => {
+    if (going.current) return;
+    going.current = true;
+    setFailed(false);
+    if (id) setGone(id);
+    void Promise.resolve(go()).catch(() => { going.current = false; setGone(null); setArmed(false); setFailed(true); });
+  };
   // (Not while the wall is coming down over them, or what is behind it is speaking: that is not to be left by a key, nor a game wiped under it.)
   const over = wall != null || again != null;
   const choose = {
@@ -783,6 +791,7 @@ export function HomeScreen({ save, onContinue, onNew }: {
             {/* THE FOURTH, which is not there. @see pickHaunt */}
             {haunt?.kind === "ghost" && <Choice id="ghost" hotkey="4" name={haunt.name} ghost>{haunt.note}</Choice>}
           </nav>
+          {failed && <p role="alert" className="mt-3 text-xs text-bad">The game could not be loaded. Check your connection and press again.</p>}
           {out && <Revert onDone={() => { say(EGG_LINES.rebuilt); claim(); }} />}
         </div>
       </main>

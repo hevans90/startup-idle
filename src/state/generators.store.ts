@@ -404,8 +404,15 @@ function buildAmountsMap(generators: OwnedGenerator[]): Record<GeneratorId, numb
   return amounts;
 }
 
+const NO_DECK = emptyDeck();
+/** THE DECK IN FORCE: the player's, or none at all under Bootstrapped, which keeps it to come back to. @see disableManagers */
+export const deckNow = (): Deck =>
+  (usePrestigeStore.getState().modifiers.disableManagers ? NO_DECK : useGeneratorStore.getState().employeeManagement.deck);
+
 /** Manager tiers for the deck, points to spend: none until employee management is open. */
 function deckTiers(): number {
+  // (None with the managers gone, and the deck with them. @see deckNow)
+  if (usePrestigeStore.getState().modifiers.disableManagers) return 0;
   // And Company Handbook's points, on top of the managers'. @see HANDBOOK_POINTS
   return useInnovationStore.getState().unlocks.employeeManagement?.unlocked ? getManagementTierTotal() + usePrestigeStore.getState().modifiers.culturePoints : 0;
 }
@@ -498,22 +505,20 @@ export const useGeneratorStore = create<GeneratorState>()(
       let heldFrom: number | null = null;
       /** Seconds Pivot Weekly has been slotted since its last swap. Not saved. */
       let pivotFor = 0;
-      /** When Hire Freeze's rule came into force, while it holds. Not saved. @see FREEZE_HALVES */
-      let frozeAt: number | null = null;
       /** Hire to Fire's rule: the share of a free vibe coder owed. Not saved. */
       let vibeOwed = 0;
       /** What a kind's hire price is down to under Hire Freeze's rule: halved each so long it holds. */
       const thaw = (on: boolean) => {
-        if (!on) { frozeAt = null; return 1; }
-        frozeAt ??= Date.now();
-        return Math.max(culture.FREEZE_LEAST, 0.5 ** ((Date.now() - frozeAt) / 1000 / culture.FREEZE_HALVES));
+        const since = get().employeeManagement.deck.freezeSince;
+        return on && since ? Math.max(culture.FREEZE_LEAST, 0.5 ** (Math.max(0, Date.now() - since) / 1000 / culture.FREEZE_HALVES)) : 1;
       };
       /** Mentorship's rule: what a vibe coder earns a second, before anything, over what an intern does. */
       const payAsVibe = () => {
         const per = (id: GeneratorId) => { const g = GENERATOR_TYPES.find((x) => x.id === id); return g ? g.baseProduction / g.interval : 0; };
         return per("intern") > 0 ? Math.max(1, per("vibe_coder") / per("intern")) : 1;
       };
-      const setDeck = (deck: Deck) => {
+      const setDeck = (next: Deck) => {
+        const deck = culture.freezeClock(next, Date.now());
         if (deck !== get().employeeManagement.deck) set((state) => ({ employeeManagement: { ...state.employeeManagement, deck } }));
       };
       /** Whether a first Ascension is made: the AI families are dealt from then. */
@@ -522,7 +527,7 @@ export const useGeneratorStore = create<GeneratorState>()(
       const partFactors = (id: GeneratorId, coin: "money" | "innovation") => {
         const { cards, map, agents, story } = get().getOutputParts(id);
         const of = coin === "money" ? "output" : "innovation";
-        const without = sponsorEffects(id).length ? cultureEffects(get().employeeManagement.deck, id, conditionEffects(id))[of] : 0;
+        const without = sponsorEffects(id).length ? cultureEffects(deckNow(), id, conditionEffects(id))[of] : 0;
         const sponsor = without > 0 ? get().getCultureEffects(id)[of] / without : 1;
         return [
           { label: "culture and events", mult: sponsor > 0 ? cards[coin] / sponsor : cards[coin] },
@@ -543,12 +548,13 @@ export const useGeneratorStore = create<GeneratorState>()(
         satisfactionScores: defaultSatisfactionScores(),
 
         // The cards, and under them what events left and the sponsor's house rule. @see conditionEffects, sponsorEffects
-        getCultureEffects: (id) => cultureEffects(get().employeeManagement.deck, id, [...conditionEffects(id), ...sponsorEffects(id)]),
+        getCultureEffects: (id) => cultureEffects(deckNow(), id, [...conditionEffects(id), ...sponsorEffects(id)]),
 
-        getDeckPoints: () => culture.pointsLeft(get().employeeManagement.deck, deckTiers()),
+        getDeckPoints: () => culture.pointsLeft(deckNow(), deckTiers()),
 
         takeCard: (offer, id) => setDeck(culture.take(get().employeeManagement.deck, offer, id)),
         dealHackathon: () => {
+          if (usePrestigeStore.getState().modifiers.disableManagers) return null;
           if (!useInnovationStore.getState().unlocks.employeeManagement?.unlocked) return null;
           const { deck, gain } = culture.hackathonDeal(get().employeeManagement.deck, employs());
           setDeck(deck);
@@ -556,6 +562,7 @@ export const useGeneratorStore = create<GeneratorState>()(
         },
 
         dealPolicy: () => {
+          if (usePrestigeStore.getState().modifiers.disableManagers) return false;
           if (!useInnovationStore.getState().unlocks.employeeManagement?.unlocked) return false;
           const deck = culture.policyDeal(get().employeeManagement.deck, employs());
           if (deck) setDeck(deck);
@@ -591,9 +598,8 @@ export const useGeneratorStore = create<GeneratorState>()(
         surgeDeck: (now = Date.now()) => setDeck({ ...get().employeeManagement.deck, surgeUntil: now + culture.SURGE_SECONDS * 1000 }),
 
         shiftClocks: (ms) => {
-          if (frozeAt !== null) frozeAt += ms;
           const d = get().employeeManagement.deck;
-          if (d.surgeUntil) setDeck({ ...d, surgeUntil: d.surgeUntil + ms });
+          if (d.surgeUntil || d.freezeSince) setDeck({ ...d, ...(d.surgeUntil ? { surgeUntil: d.surgeUntil + ms } : {}), ...(d.freezeSince ? { freezeSince: d.freezeSince + ms } : {}) });
         },
 
         buySlot: () => setDeck(culture.buySlot(get().employeeManagement.deck, deckTiers())),
@@ -720,6 +726,8 @@ export const useGeneratorStore = create<GeneratorState>()(
         tickGenerators: () => {
           const now = Date.now();
           const rawInterval = now - get().globalLastTick;
+          // (The computer's clock put back: counted from now, or nothing would be earned till it caught up. @see wakeMapClocks)
+          if (rawInterval < 0) { set({ globalLastTick: now }); return; }
           const globalTickInterval = Math.min(rawInterval, MAX_CATCH_UP_MS);
           if (globalTickInterval < 1000) return;
 
@@ -751,7 +759,7 @@ export const useGeneratorStore = create<GeneratorState>()(
           }
           const satisfactionScores = tickSatisfaction(
             get().satisfactionScores,
-            workMorale(get().employeeManagement.deck),
+            workMorale(deckNow()),
             seconds,
             prestige,
             led,
@@ -808,7 +816,7 @@ export const useGeneratorStore = create<GeneratorState>()(
           // before we read generators for the lastTick stamp below.
           const em = runAutoBuy(get().employeeManagement, seconds);
           // ── 6. Offers: each track whose tiers have reached its next card deals one. @see deal
-          let employeeManagement = emUnlocked ? { ...em, deck: culture.deal(em.deck, trackTiers(), employs(), Math.random, ascended()) } : em;
+          let employeeManagement = emUnlocked && !prestige.disableManagers ? { ...em, deck: culture.deal(em.deck, trackTiers(), employs(), Math.random, ascended()) } : em;
           // Self-Improving's surge, over. @see surgeDeck
           if (employeeManagement.deck.surgeUntil && now >= employeeManagement.deck.surgeUntil) {
             employeeManagement = { ...employeeManagement, deck: { ...employeeManagement.deck, surgeUntil: null } };
@@ -821,6 +829,9 @@ export const useGeneratorStore = create<GeneratorState>()(
               employeeManagement = { ...employeeManagement, deck: culture.pivot(employeeManagement.deck) };
             }
           } else pivotFor = 0;
+          // Hire Freeze's clock, started and stopped as its card comes and goes. @see freezeClock
+          const clocked = culture.freezeClock(employeeManagement.deck, now);
+          if (clocked !== employeeManagement.deck) employeeManagement = { ...employeeManagement, deck: clocked };
 
           // ── Commit all four mutations in a single set() call ─────────────────
           // Read generators NOW (after auto-buy) so purchased units are preserved.
@@ -999,7 +1010,7 @@ export const useGeneratorStore = create<GeneratorState>()(
                 factors: [
                   { label: "upgrades", mult: gen.innovationMultiplier },
                   ...partFactors(gen.id, "innovation"),
-                  { label: "leader", mult: (m.teamLeaderEmpRoleIps[gen.id] ?? 1) * (m.teamLeaderLegacyIps[gen.id] ?? 1), modKey: `leader.${gen.id}` },
+                  { label: "leader", mult: (m.teamLeaderEmpRoleIps[gen.id] ?? 1) * (m.teamLeaderLegacyIps[gen.id] ?? 1), modKey: `leader.innovation.${gen.id}` },
                   {
                     label: "founder",
                     mult: m.founderInnovation[gen.id] ?? 1,
@@ -1130,7 +1141,7 @@ useFounderStore.subscribe((s, prev) => {
 });
 
 // The map's systems read the deck from here. @see cultureNow
-setDeckReader(() => useGeneratorStore.getState().employeeManagement.deck);
+setDeckReader(deckNow);
 
 // THE JOURNAL: every card offered or owned, the moment it is. @see GenerationState.discovered
 const discoverFrom = (d: Deck) => useGenerationStore.getState().discover([...(Object.keys(d.ranks) as CardId[]), ...d.offers.flatMap((o) => o.cards)]);

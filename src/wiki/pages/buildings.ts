@@ -14,7 +14,7 @@ import {
   BED_SHARE, BORE_PER_PIPE, buildCost, callsAMinute, CALL_FLOOR, CALL_SECONDS, DREDGE_FLOOR, DREDGE_INCOME_SECONDS, dredgeCost,
   FARM_FLOOR, FARM_SECONDS, FARM_STEP, LAB_FLOOR, LAB_SECONDS, LAB_STEP, LEVEE_FLOOR, LEVEE_SECONDS, LOT_FLOOR, OFFICE_FOR,
   OFFICE_HIRES, PIPE_PER_ROAD, PORT_INCOME_SECONDS_PER_CALL, PORT_PER_CALL_A_MINUTE, portCallFee, PROCESSOR_PRICE, PROCESSOR_STEP,
-  PUMP_FLOOR, PUMP_SECONDS, RACK_FLOOR, RACK_SECONDS, RACK_STEP, ROAD_FLOOR, ROAD_INCOME_SECONDS, roadCost, safeIncome, upgradeCost,
+  PUMP_FLOOR, PUMP_SECONDS, RACK_FLOOR, RACK_SECONDS, RACK_STEP, ROAD_FLOOR, ROAD_INCOME_SECONDS, roadCost, safeIncome, upgradeCost, WINTER_PRICE,
 } from "../../game/build-cost";
 import { bedsOf, CAMPUS_BEDS, hasLots, housedBy } from "../../game/housing";
 import { labBonus, projectCost, projectDef, projectForStructure, projectReading, PROJECTS, type FeatureId, type ProjectDef } from "../../game/projects";
@@ -36,6 +36,7 @@ import {
   allStructureDefs, DERELICT, isAiBuilding, LATTICE_RUIN, LEVEE, OFFICES, PROCESSOR_DEFS,
   RACK, PUMP, SEAPORTS, SERVICES, type StructureDef,
 } from "../../world/structures/def";
+import { BOILER, DEPOT, HEAT_REACH, PLOUGH_REACH } from "../../world/winter";
 import { HOUSE_FLOORS } from "../../world/houses/kits";
 import { DERELICT_REACH, MOOD, WONDER_REACH } from "../../world/agents/mood-rules";
 import { DESKS, WORKPLACES, workplaceKind } from "../../world/agents/commute";
@@ -51,7 +52,7 @@ import { and, cap, money, pct, round, safe, secs, time, times } from "../fmt";
 const KINDS = GENERATOR_TYPES.map((g) => g.id as GeneratorId);
 
 /** What a structure is, for the wiki: which way to describe it. */
-type Family = "lot" | "office" | "project" | "lab" | "processor" | "service" | "seaport" | "levee" | "farm" | "derelict" | "rack" | "pump" | "ai" | "ruin" | "other";
+type Family = "lot" | "office" | "project" | "lab" | "processor" | "service" | "seaport" | "levee" | "farm" | "winter" | "derelict" | "rack" | "pump" | "ai" | "ruin" | "other";
 
 function familyOf(def: StructureDef): Family {
   if (housedBy(def.id) && def.id.startsWith("kit:")) return "lot";
@@ -63,6 +64,7 @@ function familyOf(def: StructureDef): Family {
   if (def.port) return "seaport";
   if (def.id === LEVEE.id) return "levee";
   if (def.id === "farm") return "farm";
+  if (def.id === BOILER || def.id === DEPOT) return "winter";
   if (def.id === DERELICT.id) return "derelict";
   if (def.id === RACK.id) return "rack";
   if (def.id === PUMP.id) return "pump";
@@ -76,7 +78,7 @@ export const CATEGORIES = ["Housing", "Workplaces", "Projects", "Services", "Inf
 type Category = (typeof CATEGORIES)[number];
 const CATEGORY: Record<Family, Category> = {
   lot: "Housing", office: "Workplaces", lab: "Workplaces", project: "Projects", service: "Services",
-  seaport: "Infrastructure", processor: "Infrastructure", farm: "Infrastructure", levee: "Infrastructure", pump: "Infrastructure",
+  seaport: "Infrastructure", processor: "Infrastructure", farm: "Infrastructure", winter: "Infrastructure", levee: "Infrastructure", pump: "Infrastructure",
   rack: "The AI", ai: "The AI", ruin: "The AI", derelict: "Other", other: "Other",
 };
 const categoryOf = (def: StructureDef): Category => CATEGORY[familyOf(def)];
@@ -229,6 +231,12 @@ function doesBlocks(def: StructureDef): Block[] {
       if ((DRINKERS as readonly string[]).includes(def.id)) out.push({ p: "Needs water to keep cool: pipe a [[water-mains|main]] to its inlets. See [[cooling]]." });
       break;
     }
+    case "winter": {
+      out.push({ p: def.id === BOILER
+        ? `In the cold it heats every home and workplace within **${HEAT_REACH}** tiles, for money a second while it burns. See [[heating|heating and gritting]].`
+        : `Its lorries keep the roads clear of snow and ice within **${PLOUGH_REACH}** tiles. See [[heating|heating and gritting]].` });
+      break;
+    }
     case "ruin": {
       out.push({ p: "What's left of the last generation's [[lattice|Lattice]] after an [[ascension]]. It stands in a field off the map's middle, with no road, and does nothing." });
       break;
@@ -293,6 +301,7 @@ function buildingPage(def: StructureDef): Page {
       case "lab": return "Each lab adds innovation, twice as much near the Campus or Data Centre.";
       case "levee": return "A tile of flood wall, dragged along a bank.";
       case "farm": return "Fields, a harvest each season and oat milk.";
+      case "winter": return def.id === BOILER ? `Heats what is within ${HEAT_REACH} tiles through the winter.` : `Keeps the roads clear of snow within ${PLOUGH_REACH} tiles.`;
       case "derelict": return "An old building that sours nearby homes and costs to clear.";
       case "rack": return "Where AI agents run, a few to a rack.";
       case "pump": return "An old pump house, from before mains had their own.";
@@ -425,6 +434,7 @@ function formulaRows(): string[][] {
     incomeRow("rack", RACK_SECONDS, RACK_FLOOR, RACK_STEP),
     ...PROCESSOR_DEFS.map((d) => incomeRow(d.id, PROCESSOR_PRICE[d.id].seconds, PROCESSOR_PRICE[d.id].floor, PROCESSOR_STEP, "of its kind")),
     incomeRow("farm", FARM_SECONDS, FARM_FLOOR, FARM_STEP),
+    ...[BOILER, DEPOT].map((id) => incomeRow(id, WINTER_PRICE[id].seconds, WINTER_PRICE[id].floor)),
     incomeRow("levee", LEVEE_SECONDS, LEVEE_FLOOR),
     incomeRow("pump", PUMP_SECONDS, PUMP_FLOOR),
     ...SEAPORTS.map((d) => [buildingLink(d), `**${PORT_INCOME_SECONDS_PER_CALL} s** of income × ${round(callsAMinute(d.port!), 1)} boats a minute, at least **${money(Math.round(PORT_PER_CALL_A_MINUTE * callsAMinute(d.port!)))}**`, money(priceNow(d.id) ?? 0)]),

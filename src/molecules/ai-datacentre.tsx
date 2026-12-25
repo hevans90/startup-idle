@@ -225,6 +225,8 @@ function Racks() {
     st.setBrush("point");
     st.setBrushRadius(0);
     st.setTool(placing ? "inspect" : "placeStructure");
+    // (On a phone the map is behind this tab.)
+    if (!placing) window.dispatchEvent(new CustomEvent("startup:show-map"));
   };
   const pilot = pilotOn();
   return (

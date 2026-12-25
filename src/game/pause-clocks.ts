@@ -14,7 +14,6 @@ import { useSessionStore } from "../state/session.store";
 import { useWorldStore } from "../state/world.store";
 import { getAiRunner } from "../world/ai/ai-runner";
 import { shiftStrikes } from "../world/events/closures";
-import { shiftOfferPremium } from "./acquisition";
 import { shiftConditions } from "./conditions";
 import { MIN_OFFLINE_MS, OPEN_GAP_MS } from "./offline-progress";
 import { awayBuilder } from "./world-ready";
@@ -103,6 +102,7 @@ export function mapPutBack(now: number = Date.now()): void { settleMapAway(now);
 export function wakeMapClocks(now: number = Date.now()): void {
   if (isPaused() || pageHidden()) return;
   const gap = now - Math.max(movedTo, useGeneratorStore.getState().globalLastTick);
+  if (gap < -CLOCK_SLACK) { clockPutBack(-gap, now); return; }
   if (gap < AWAY_GAP_MS) return;
   movedTo = now;
   movedMs += gap;
@@ -130,14 +130,29 @@ export function seenAgain(hidAt: number, ms: number, now: number = Date.now(), w
   works?.done();
 }
 
+/** The least the computer's clock is put back by, ms, that is not a tick's own unevenness. */
+const CLOCK_SLACK = 1000;
+/**
+ * THE COMPUTER'S CLOCK PUT BACK by `ms`, corrected or set by hand: every deadline and the calendar go back with it, or
+ * nothing would be earned, struck or grown till it had caught up.
+ */
+function clockPutBack(ms: number, now: number): void {
+  movedTo = now;
+  useGeneratorStore.setState({ globalLastTick: now });
+  const c = useCalendarStore.getState();
+  if (c.at !== null) c.setYear(c.real(now + ms), now);
+  moveClocks(-ms);
+}
+
 /** Every wall-clock deadline moved on by `ms`. */
 export function shiftClocks(ms: number): void {
-  if (ms <= 0) return;
+  if (ms > 0) moveClocks(ms);
+}
+function moveClocks(ms: number): void {
   shiftMapClocks(ms);
   // What an event left on the company, a boost or a penalty, and the homes on strike. @see game/conditions, events/closures
   shiftConditions(ms);
   shiftStrikes(ms);
-  shiftOfferPremium(ms);
   // LinkedOut's posts and who answered them; the racks' dark time after a shutdown; the deck's surge and Hire Freeze's fall.
   useLinkedOutStore.getState().shiftClocks(ms);
   const { darkUntil } = useAgentsStore.getState();

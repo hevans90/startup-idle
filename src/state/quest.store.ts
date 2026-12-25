@@ -122,6 +122,8 @@ type QuestState = {
   /** The founder marks this generation's choices have left, by founder id: bound at the Ascension. @see game/imprints */
   marks: Record<string, Marks>;
   record: ArcRecord[];
+  /** THE MACHINE NODES a book revealed, kept past its Ascension: there may be no buying one before. @see questMachineReveal */
+  revealed: { id: string; discount: number }[];
   /** Whether the Data Centre is fully cooled, as last measured: what an agent cap may wait on. Not saved. */
   dcCooled: boolean;
 
@@ -178,13 +180,17 @@ const nextRequestIn = (roll: number) => (REQUEST_EVERY[0] + roll * (REQUEST_EVER
 
 /** A request to ask, leant by the families the AI is becoming: one not asked this generation. */
 function pickRequest(requests: readonly Request[], done: Record<string, number>, lean: Partial<Record<Family, number>>, rand: () => number): Request | null {
-  const open = requests.filter((r) => !(r.id in done));
+  const open = requests.filter((r) => !(r.id in done) && canAsk(r));
   if (!open.length) return null;
   const w = open.map((r) => 1 + 3 * (lean[r.family] ?? 0));
   let k = rand() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < open.length; i++) { k -= w[i]; if (k < 0) return open[i]; }
   return open[open.length - 1];
 }
+
+/** Whether a request makes sense in this company: a reader the AI registers, as below. */
+let canAsk: (r: Request) => boolean = () => true;
+export const setCanAsk = (read: (r: Request) => boolean) => { canAsk = read; };
 
 /** Where the family odds come from: a reader the AI registers, so this store does not reach into the trait model. */
 let familyLean: () => Partial<Record<Family, number>> = () => ({});
@@ -243,6 +249,7 @@ export const useQuestStore = create<QuestState>()(
       return {
         ...fresh(),
         record: [],
+        revealed: [],
         dcCooled: false,
 
         choose: (option, chapters = bookNow().chapters, requests = bookNow().requests) => { const o = get().offer; if (o) answer(o, option, chapters, requests); },
@@ -326,9 +333,10 @@ export const useQuestStore = create<QuestState>()(
         closeArc: (ending = null) => {
           const s = get();
           const done: ArcRecord = { generation: useGenerationStore.getState().generation, book: useGenerationStore.getState().book, chapters: s.chapters, disposition: s.disposition, flags: s.flags, ending };
-          set({ ...fresh(), record: Object.keys(s.chapters).length ? [...s.record, done] : s.record });
+          set({ ...fresh(), record: Object.keys(s.chapters).length ? [...s.record, done] : s.record,
+            revealed: [...(s.revealed ?? []), ...s.effects.flatMap((e) => (e.kind === "revealMachineNode" ? [{ id: e.id, discount: e.discount }] : []))] });
         },
-        reset: () => set({ ...fresh(), record: [], dcCooled: false }),
+        reset: () => set({ ...fresh(), record: [], revealed: [], dcCooled: false }),
       };
     },
     {

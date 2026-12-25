@@ -29,9 +29,8 @@ export const InnovationManagers = () => {
     <div data-hint="managers" className="w-full flex flex-col gap-6 select-none mt-2">
       {disableManagers && (
         <div className="border border-bad-line bg-bad-soft px-3 py-2 text-xs text-bad">
-          <span className="font-semibold">Bootstrapped</span> — managers are
-          disabled. Manager tiers have no effect while this keystone is
-          allocated.
+          <span className="font-semibold">Bootstrapped</span>: no managers and no
+          culture deck while this keystone is allocated.
         </div>
       )}
       {/* LOCKED until the HQ stands. @see grantFeatures */}
@@ -65,7 +64,7 @@ export const InnovationManagers = () => {
       )}
 
       {/* THE CULTURE DECK, its points from the managers' tiers. @see game/culture */}
-      {employeeManagementState?.unlocked && <CultureDeckPanel />}
+      {employeeManagementState?.unlocked && !disableManagers && <CultureDeckPanel />}
 
     </div>
   );

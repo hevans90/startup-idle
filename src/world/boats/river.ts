@@ -95,14 +95,14 @@ export function poolBox(g: Grid): { x0: number; y0: number; x1: number; y1: numb
   return x1 < 0 ? null : { x0, y0, x1, y1 };
 }
 
-/** The mean depth over a tile's columns, storey nought. */
+/** The mean depth over a tile's columns, storey nought, with what lies under a sheet of ice: a river frozen over is as deep as it was. */
 export function tileDepthOf(c: ColumnField): (i: number, x: number, y: number) => number {
   const n = COLUMNS_PER_TILE;
   return (_i, x, y) => {
     let s = 0;
     for (let j = 0; j < n; j++) {
       const row = (y * n + j) * c.nx + x * n;
-      for (let k = 0; k < n; k++) s += c.depth[row + k];
+      for (let k = 0; k < n; k++) s += c.depth[row + k] + (c.iced ? c.under[row + k] : 0);
     }
     return s / (n * n);
   };
@@ -217,9 +217,18 @@ export function mapRiver(
       }
     }
     head = 0; tail = 0;
+    const outs = exits.length;
     for (const i of members) {
       const x = i % g.w, y = (i / g.w) | 0;
       if (isSource(i) || !onRim(g, x, y) || !((fromSource.get(i) ?? Infinity) >= EXIT_FROM_SOURCE)) continue;
+      exits.push({ x, y, river: label });
+      toExit[i] = 0;
+      queue[tail++] = i;
+    }
+    // NO WAY OUT, its last reach too shallow or a lake at its end: out by the way it comes in, or its boats gather there for ever.
+    if (exits.length === outs) for (const i of members) {
+      const x = i % g.w, y = (i / g.w) | 0;
+      if (!isSource(i) || !onRim(g, x, y)) continue;
       exits.push({ x, y, river: label });
       toExit[i] = 0;
       queue[tail++] = i;

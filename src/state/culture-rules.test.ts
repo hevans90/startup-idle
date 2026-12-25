@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 
 import { agentBonus, agentCost, agentsARack } from "../game/agents";
 import { ascensionWeights, deckWeights, inheritTrait, shutDown } from "../game/ascension";
-import { emptyDeck, FREEZE_HALVES, HAPPY_AT, SURGE_SECONDS, weightHeld, weightSources, type CardId } from "../game/culture";
+import { emptyDeck, freezeClock, readDeck, FREEZE_HALVES, HAPPY_AT, SURGE_SECONDS, weightHeld, weightSources, type CardId } from "../game/culture";
 import { computeOfflineProgress } from "../game/offline-progress";
 import { setSlopSpilling } from "../game/slop";
 import { resetRunStores } from "../simulation/reset-game-stores";
@@ -18,7 +18,7 @@ import { useTrainingStore } from "./training.store";
 /** These cards slotted, at these ranks. */
 const slot = (cards: Partial<Record<CardId, number>>) =>
   useGeneratorStore.setState((s) => ({
-    employeeManagement: { ...s.employeeManagement, deck: { ...emptyDeck(), slots: 9, ranks: cards, slotted: Object.keys(cards) as CardId[] } },
+    employeeManagement: { ...s.employeeManagement, deck: freezeClock({ ...emptyDeck(), slots: 9, ranks: cards, slotted: Object.keys(cards) as CardId[] }, Date.now()) },
   }));
 const g = () => useGeneratorStore.getState();
 /** `amount` of a kind on the payroll, hired or not before. */
@@ -72,6 +72,8 @@ describe("the culture deck's rules, in the economy", () => {
     expect(g().getEmployeeCostMult("intern")).toBeCloseTo(0.25, 9);
     setSystemTime(1_000_000 + FREEZE_HALVES * 2000);
     expect(g().getEmployeeCostMult("intern")).toBeCloseTo(0.25 / 4, 9);
+    // Kept over a reload.
+    expect(readDeck(JSON.parse(JSON.stringify(g().employeeManagement.deck))).freezeSince).toBe(1_000_000);
     // Out of force, and back: from the start again.
     slot({ freeze: 2 });
     expect(g().getEmployeeCostMult("intern")).toBeCloseTo(0.25, 9);

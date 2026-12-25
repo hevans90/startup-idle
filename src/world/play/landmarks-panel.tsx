@@ -13,7 +13,7 @@ import { memo, useEffect, useMemo, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 
 import {
-  LANDMARKS, PRIORITY_NAMES, PROJECTS, buildersFor, isAiProject, projectCost, projectDef, type Priority, type ProjectDef,
+  PRIORITY_NAMES, PROJECTS, buildersFor, isAiProject, notForFounder, projectCost, projectDef, type Priority, type ProjectDef,
 } from "../../game/projects";
 import { SEWER_FROM } from "../../game/slop";
 import { useTicking } from "../../hooks/use-ticking";
@@ -30,7 +30,7 @@ import { builtProjects, materialCap, ruledOut, siteOf, sitesNow, STALL_GRACE, up
 import { structureDef } from "../structures/def";
 import { opensText } from "./building-info";
 import { GateChips } from "./gate-chips";
-import { nextWaiting } from "./landmarks-order";
+import { nextUp, nextWaiting } from "./landmarks-order";
 import { useGateUnlocks } from "./gates";
 import { useLandmarkPicture } from "./landmark-picture";
 import { SlopCard } from "./slop-card";
@@ -42,27 +42,13 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
 /** "45 seconds", "2 minutes". */
 const formatDuration = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
 
-/** Each landmark's next tier, and each wing not built: what this company could build, now or later. */
-function nextUp(built: ReadonlySet<string>, offered: (p: ProjectDef) => boolean): ProjectDef[] {
-  const out: ProjectDef[] = [];
-  for (const l of LANDMARKS) {
-    const tier = l.tiers.map((id) => projectDef(id)!).find((p) => !built.has(p.id));
-    if (tier && offered(tier)) out.push(tier);
-    for (const id of l.wings ?? []) {
-      const w = projectDef(id)!;
-      if (!built.has(id) && offered(w)) out.push(w);
-    }
-  }
-  return out;
-}
-
 export function LandmarksPanel({ className }: { className?: string }) {
   // (Looked at again at every edit of the map, every hire and every upgrade as each happens; and once a second for the rest.)
   useTicking(1000);
   useWorldStore((s) => s.revision);
   const grid = useWorldStore((s) => s.grid);
   const generators = useGeneratorStore((s) => s.generators);
-  const only = useFounderStore((s) => s.onlyGenerator);
+  useFounderStore((s) => s.onlyGenerator);
   const unlocked = useGateUnlocks();
   const isOpen = useSessionStore((s) => s.projectsOpen);
   const driving = useAiDriving();
@@ -76,7 +62,7 @@ export function LandmarksPanel({ className }: { className?: string }) {
   const river = useMemo(() => hasRiver(grid), [grid, grid.rev]);
   // Not for a founder held to one kind, what opens another; not a harbour
   // with no river; not a fork taken the other way. @see ruledOut
-  const next = nextUp(built, (p) => !(only && p.unlocks) && !(p.needsMap === "river" && !river) && !ruledOut(grid, p));
+  const next = nextUp(built, (p) => !notForFounder(p) && !(p.needsMap === "river" && !river) && !ruledOut(grid, p));
   // ONE AT A TIME: while one goes up, nothing else is ready. @see projectUnderWay
   const sites = sitesNow(grid);
   const going = PROJECTS.filter((p) => sites.has(p.structure));
@@ -222,7 +208,7 @@ export function ReadyFoot({ p }: { p: ProjectDef }) {
         </span>
       )}
       <Manual>
-      <Button size="sm" variant="primary" className="shrink-0 font-bold" data-hint={`site-${p.id}`} onClick={() => placeProject(p.id)}
+      <Button size="sm" variant="primary" className="shrink-0 font-bold" data-hint={`site-${p.id}`} onClick={() => { placeProject(p.id); window.dispatchEvent(new CustomEvent("startup:show-map")); }}
         title={here ? `Built over the ${structureDef(here.def)?.name ?? "building"}, where it stands` : "Then click a spot beside a road"}>
         {here ? "Build" : "Choose site"}
       </Button>

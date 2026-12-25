@@ -23,7 +23,7 @@ import { structureAt, type Grid, type Structure } from "../grid";
 import { housedBy } from "../../game/housing";
 import { structureDef } from "../structures/def";
 import { HANGAR_SPEED, MAX_HANGARS } from "../../game/agents";
-import { aiBuildingSite, INTERVAL, chooseAction, coolingFirst, coolingState, latticeJob, latticeWanted, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, targetOf, type AiAction } from "./planner";
+import { aiBuildingSite, INTERVAL, chooseAction, coolingFirst, coolingState, houseMemo, latticeJob, latticeWanted, mainReserve, makesDrinker, mayTake, perform, takeoverCandidate, takesLivedIn, targetOf, type AiAction } from "./planner";
 import { useSessionStore } from "../../state/session.store";
 import { ARRIVALS, VETO_REPLIES, nextMemoIn, pickMemo } from "./memos";
 import { COUNTER_SHARE, COUNTER_SHARE_MOST, useCounterStore } from "../../state/counter.store";
@@ -129,6 +129,7 @@ function done(r: AiRunner, a: AiAction, at: number, g: Grid | null = null): bool
   if (g && !walletCovers(g, a)) return false;
   const ok = perform(a);
   if (ok) spendWallet(price, ledgerLine(a));
+  else if (a.kind === "convert") r.said.push("I have put that one aside.");
   // (TAKEN: noted where it went up, as it is put up. @see planner convert)
   // (AI mode's drones, flown for the look of it, have nothing to say. @see stepGamePilot)
   if (ok && a.why) {
@@ -170,6 +171,10 @@ export function stepAi(r: AiRunner, g: Grid, ai: AiNow, dt: number, now: number,
     r.pending = r.pending.filter((x) => x !== p);
     const id = structureAt(g, p.action.at.x, p.action.at.y);
     if (id < 0 || g.structures.get(id)?.def !== p.def) continue;
+    // MOVED INTO SINCE: more live in it than it may put out. @see takesLivedIn
+    const there = g.structures.get(id)!;
+    if (!takesLivedIn(there, ai.stage)) { r.said.push("I have put that one aside."); continue; }
+    if (p.action.why && housedBy(there.def) && p.action.into === "ai-node") p.action = { ...p.action, why: houseMemo(there) };
     const dc = [...g.structures.values()].find((s) => s.def === "datacentre" && !s.build);
     if (!dc) continue;
     const from = centreOf(dc), to = p.action.at;

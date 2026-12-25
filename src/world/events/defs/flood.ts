@@ -31,7 +31,7 @@ export const FLOOD: EventDef = {
   },
   active: { title: "The river is in flood", text: "The water is over the banks. It goes down on its own." },
   choices: [
-    { id: "sandbags", label: "Sandbag the riverside", crew: { who: "intern", share: CREW_SHARE.sandbags, during: "both" }, note: () => "keeps the water out" },
+    { id: "sandbags", label: "Sandbag the riverside", crew: { who: "intern", share: CREW_SHARE.sandbags, during: "both" }, unavailable: (v) => (v.flooded > 0 ? "The water is in already" : undefined), note: () => "keeps the water out" },
     {
       id: "levee", label: "Raise a levee", before: true, price: (v) => v.levee?.price ?? 0,
       unavailable: (v) => (!v.levee ? "No river to wall" : v.levee.walls ? undefined : v.levee.walled ? "The bank is walled already" : "Nothing floods here"),
@@ -48,12 +48,13 @@ export const FLOOD: EventDef = {
   outcome: (e, v) => {
     const n = e.hit ?? 0;
     const evacuated = [...v.evacuated];
-    const then = e.chosen === "evacuate" ? () => { for (const who of evacuated) addMorale(who, -EVACUEE_MORALE); } : undefined;
+    // (Whoever was put out, whatever was chosen after.)
+    const then = e.chosen === "evacuate" || evacuated.length ? () => { for (const who of evacuated) addMorale(who, -EVACUEE_MORALE); } : undefined;
     if (!n) return { text: e.chosen === "levee" ? "The levee held: the river stayed in its banks." : "The river stayed in its banks.", then };
     const what = `${n} building${n === 1 ? "" : "s"}`;
-    if (e.chosen === "sandbags") return { text: `The sandbags held: ${what} kept dry.` };
-    if (e.chosen === "levee") return { text: `The water got past the levee to ${what}. They are idle until the repair crew has been round each.` };
+    if (e.chosen === "sandbags") return { text: `The sandbags held: ${what} kept dry.`, then };
+    if (e.chosen === "levee") return { text: `The water got past the levee to ${what}. They are idle until the repair crew has been round each.`, then };
     if (e.chosen === "evacuate") return { text: `${what} cleared in time; everyone is back.`, then };
-    return { text: `The water reached ${what}. They are idle until the repair crew has been round each.` };
+    return { text: `The water reached ${what}. They are idle until the repair crew has been round each.`, then };
   },
 };

@@ -15,7 +15,7 @@ import {
 } from "../game/linkedout";
 import type { GeneratorId } from "./generators.store";
 import { useInnovationStore } from "./innovation.store";
-import { useTeamLeadersEmployeesStore } from "./team-leaders.store";
+import { BACK, useTeamLeadersEmployeesStore } from "./team-leaders.store";
 
 export type Post = { id: string; role: GeneratorId; closesAt: number; nextAt: number; left: number };
 
@@ -160,7 +160,7 @@ export const useLinkedOutStore = create<LinkedOutState>()(
       rehire: (id) => {
         const c = get().connections.find((x) => x.id === id);
         if (!c || !pay(REHIRE_COST)) return false;
-        const leader: Leader = { id: `${c.id}_back_${Date.now()}`, role: c.role, name: c.name, avatarId: c.avatarId, personality: c.personality, rank: 1, xp: XP_AT[1], perks: [], placedAt: null, flag: c.flag ?? null };
+        const leader: Leader = { id: `${c.id}${BACK}${Date.now()}`, role: c.role, name: c.name, avatarId: c.avatarId, personality: c.personality, rank: 1, xp: XP_AT[1], perks: [], placedAt: null, flag: c.flag ?? null };
         const was = useTeamLeadersEmployeesStore.getState().hire(leader);
         set((s) => ({
           connections: [...s.connections.filter((x) => x.id !== id), ...(was ? [asConnection(was)] : [])],

@@ -15,7 +15,10 @@ import { CHAPTER_WAIT, REQUEST_WAIT, holdForFilm, offered, useQuestStore, type R
 import { aiAwake } from "../state/ai-singularity.store";
 import { GENERATOR_TYPES } from "../state/generators.store";
 import { useAiDriving } from "../hooks/use-ai-driving";
-import { getNetwork, useWorldStore } from "../state/world.store";
+import { getNetwork, playRules, useWorldStore } from "../state/world.store";
+import { refusalText } from "../world/play/refusals";
+import { structureDef } from "../world/structures/def";
+import { validatePlacement } from "../world/structures/place";
 import { PopGroup, PopRow } from "../ui/console";
 import { NEED_KIND, serviceDef, type NeedId, type ServiceId } from "../world/agents/needs";
 import { liveCoverage } from "../world/agents/services";
@@ -138,6 +141,9 @@ export function QuestMarkers() {
       for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
         if (!inBounds(st.grid, x, y) || structureAt(st.grid, x, y) >= 0) { say("Give it open ground: three tiles by three, nothing built"); return; }
       }
+      // AS THE LATTICE WILL BE PLACED: ground it cannot stand on is no site to give. @see latticeFor
+      const fits = validatePlacement(st.grid, structureDef("lattice")!, b.x, b.y, playRules(st.grid));
+      if (!fits.ok) { say(refusalText(fits, "lattice")); return; }
       q.giveSite({ x: c.x, y: c.y });
       q.setPicking(null);
     }

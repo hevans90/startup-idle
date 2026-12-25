@@ -102,6 +102,8 @@ export function computeOfflineProgress(
   const rawElapsed = nowMs - lastSeen;
   // Guard clock skew / first run / trivially short absences.
   if (!Number.isFinite(rawElapsed) || rawElapsed < MIN_OFFLINE_MS) {
+    // (The computer's clock put back since: the year goes on from where it was left.)
+    if (rawElapsed < 0) useCalendarStore.getState().catchUp(lastSeen, 0, nowMs);
     useSessionStore.getState().touch();
     return null;
   }

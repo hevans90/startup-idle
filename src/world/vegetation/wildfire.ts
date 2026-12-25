@@ -60,6 +60,20 @@ export function startWildfire(g: Grid, x: number, y: number): Wildfire {
   return { burning: new Map([[idx(g, x, y), burnTime(fuelOf(g, idx(g, x, y)))]]), burnt: 0, k: 0 };
 }
 
+/** A fire as it is kept with the company: what burns and for how long, what has burnt, and the buildings it has reached. */
+export type SavedWildfire = { event: number; burning: [number, number][]; burnt: number; k: number; built: number[] };
+type Kept = { event: number; fire: Wildfire; built: Set<number> };
+let kept: (Kept & { g: Grid }) | null = null;
+/** THE FIRE BURNING, given to be kept with its event, or null with none: started over, it would find only char round it. */
+export const keepWildfire = (g: Grid, k: Kept | null) => { kept = k && { g, ...k }; };
+export const keptWildfire = (g: Grid, event: number): Kept | null => (kept?.g === g && kept.event === event ? kept : null);
+export const savedWildfire = (g: Grid): SavedWildfire | null =>
+  (kept?.g === g ? { event: kept.event, burning: [...kept.fire.burning], burnt: kept.fire.burnt, k: kept.fire.k, built: [...kept.built] } : null);
+export function restoreWildfire(g: Grid, was: SavedWildfire | null | undefined): void {
+  const cells = Array.isArray(was?.burning) ? was.burning.filter((c) => Array.isArray(c) && c[0] >= 0 && c[0] < g.w * g.h && c[1] > 0) : [];
+  kept = was && cells.length ? { g, event: was.event, fire: { burning: new Map(cells), burnt: Number(was.burnt) || 0, k: Number(was.k) || 0 }, built: new Set(was.built ?? []) } : null;
+}
+
 /** Seconds a cell burns, by its fuel. */
 export const burnTime = (fuel: number) => 6 + 12 * fuel;
 /** Cells caught a second, at the most: by the fuel and dryness of where it goes, and the wind behind it. */

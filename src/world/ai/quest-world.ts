@@ -9,13 +9,17 @@ import { TRAITS, traitForecast, type Family } from "../../game/traits";
 import { runningAgents, useAgentsStore } from "../../state/agents.store";
 import { aiAwake, liveMeter, stagesNow, type Stage } from "../../state/ai-singularity.store";
 import { useGenerationStore } from "../../state/generation.store";
-import { setFamilyLean, setVoice, useQuestStore } from "../../state/quest.store";
+import { useFounderStore } from "../../state/founder.store";
+import { useWorldStore } from "../../state/world.store";
+import { hasRiver } from "../boats/river";
+import { needOpen, serviceOpen } from "../agents/unlocks";
+import { setCanAsk, setFamilyLean, setVoice, useQuestStore } from "../../state/quest.store";
 import { aiTraitNow } from "../../game/ai-trait";
 import type { Grid } from "../grid";
 import { tankFor } from "../projects/cooling";
 import { SHORT } from "./cooling-ai";
 import { latticeCharge } from "./lattice";
-import { serviceDef, serviceIn } from "../agents/needs";
+import { SERVICE_IDS, serviceDef, serviceIn, type NeedId, type ServiceId } from "../agents/needs";
 
 export function questWorld(g: Grid): QuestWorld {
   const counts: Record<string, number> = {};
@@ -56,6 +60,18 @@ export function questWorld(g: Grid): QuestWorld {
 }
 
 // THE REQUESTS' LEAN: each family's odds of being what the AI becomes.
+// A REQUEST FOR WHAT CAN BE: about people the founder hires, for a place the town has opened, floods only by a river.
+setCanAsk((r) => {
+  const only = useFounderStore.getState().onlyGenerator, g = useWorldStore.getState().grid;
+  if (r.who && only && r.who !== only) return false;
+  if (r.river && !hasRiver(g)) return false;
+  return r.options.every((o) => {
+    const def = o.objective?.kind === "buildBy" ? o.objective.def : undefined;
+    if (!def) return true;
+    if (def.startsWith("need:")) return needOpen(g, def.slice(5) as NeedId);
+    return !SERVICE_IDS.some((s) => s === def) || serviceOpen(g, def as ServiceId);
+  });
+});
 setFamilyLean(() => {
   const out: Partial<Record<Family, number>> = {};
   for (const { trait, odds } of traitForecast(useGenerationStore.getState().log, TRAITS.length)) out[trait.family] = (out[trait.family] ?? 0) + odds;

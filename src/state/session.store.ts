@@ -111,7 +111,9 @@ type SessionState = {
    */
   aiGoal: "grow" | "landmark";
   aiReserve: number;
-  steerAi: (patch: Partial<{ aiGoal: "grow" | "landmark"; aiReserve: number }>) => void;
+  /** Stopped where it is, till it is let go on: over a reload too. */
+  aiPaused: boolean;
+  steerAi: (patch: Partial<{ aiGoal: "grow" | "landmark"; aiReserve: number; aiPaused: boolean }>) => void;
   /**
    * THE COMPANY'S AI'S ALLOWANCE: the share of income it may spend (`aiShare`),
    * and what it has to spend now (`aiWallet`), in money. @see world/ai/wallet
@@ -176,6 +178,7 @@ export const useSessionStore = create<SessionState>()(
       aiMode: false,
       aiGoal: "grow",
       aiReserve: 0,
+      aiPaused: false,
       steerAi: (patch) => set(patch),
       aiShare: 0.2,
       aiWallet: 0,
@@ -204,7 +207,7 @@ export const useSessionStore = create<SessionState>()(
       noteAway: (ms) => { if (Number.isFinite(ms) && ms > 0) set((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms })); },
       reset: () => set({
         lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null, remoteBeds: null, internsOwed: 0, mapChoice: null, seenProjects: [],
-        portIncomePerSecond: 0, eventDirector: null, conditions: [], town: null, routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
+        aiPaused: false, portIncomePerSecond: 0, eventDirector: null, conditions: [], town: null, routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
       }),
     }),
     {
@@ -240,6 +243,7 @@ export const useSessionStore = create<SessionState>()(
         aiMode: s.aiMode,
         aiGoal: s.aiGoal,
         aiReserve: s.aiReserve,
+        aiPaused: s.aiPaused,
         aiShare: s.aiShare,
         aiWallet: s.aiWallet,
         aiFocus: s.aiFocus,

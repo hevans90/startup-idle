@@ -199,15 +199,16 @@ export function projectReader() {
     // AND THE SLOP PROCESSORS standing, by kind, for their prices. @see game/processors
     const processors: Partial<Record<ProcessorKind, number>> = {};
     for (const s of st.grid.structures.values()) {
-      if (s.build) continue;
-      // (The racks themselves, for the next one's price: a node or a GPU farm is not one. @see racksBuilt)
-      if (s.def === "rack") rackCount++;
-      if (s.def === "compute-spire") spires++;
-      if (s.def === "gpu-farm") farms++;
-      if (s.def === "farm") landFarms++;
-      if (s.def === "monolith") monolith = true;
+      // THOSE THE NEXT ONE'S PRICE GOES BY, one ordered and still going up with them: ten ordered at once are not all the first's price.
       const k = processorKind(s.def);
       if (k) processors[k] = (processors[k] ?? 0) + 1;
+      // (The racks themselves, for the next one's price: a node or a GPU farm is not one. @see racksBuilt)
+      if (s.def === "rack") rackCount++;
+      if (s.def === "farm") landFarms++;
+      if (s.build) continue;
+      if (s.def === "compute-spire") spires++;
+      if (s.def === "gpu-farm") farms++;
+      if (s.def === "monolith") monolith = true;
     }
     // AT HOME: the share of each kind with every need met. @see needsBonus
     const needs = net ? needsShare(st.grid, liveMoods(st.grid, net)) : undefined;

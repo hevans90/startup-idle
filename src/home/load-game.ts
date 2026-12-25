@@ -4,4 +4,8 @@
  * and waited for by whatever enters it. @see Home, main.tsx
  */
 let game: Promise<typeof import("../App")> | null = null;
-export const loadGame = () => (game ??= import("../App"));
+export const loadGame = () => (game ??= import("../App").catch((e) => {
+  // (The connection dropped: asked for again the next time, and not this answer for ever.)
+  game = null;
+  throw e;
+}));

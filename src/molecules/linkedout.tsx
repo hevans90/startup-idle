@@ -92,7 +92,7 @@ function ApplicantCard({ a, now }: { a: Applicant; now: number }) {
           {!a.flagKnown && (
             <Button size="sm" disabled={innovation.lt(CHECK_COST)} onClick={() => check(a.id)}><Priced label="Background check" cost={CHECK_COST} /></Button>
           )}
-          <Button size="sm" variant="primary" disabled={innovation.lt(cost)} confirm={current ? `${current.name.split(" ")[0]} leaves: sure?` : undefined}
+          <Button size="sm" variant="primary" disabled={innovation.lt(cost)} confirm={current ? `${current.name.split(" ")[0]} leaves${current.flag === "litigious" ? " and sues" : ""}: sure?` : undefined}
             onClick={() => hire(a.id)}>
             <Priced label="Hire" cost={cost} />
           </Button>
@@ -195,7 +195,7 @@ function Connections() {
               <p className={twMerge("text-[0.625rem]", flag?.bad ? "text-bad" : flag ? "text-good" : "text-fg-faint")}>{flag ? flag.name : "Background: clean"}</p>
             </div>
             <Manual>
-            <Button size="sm" disabled={!kinds.has(c.role) || innovation.lt(REHIRE_COST)} confirm={current ? `${current.name.split(" ")[0]} leaves: sure?` : undefined}
+            <Button size="sm" disabled={!kinds.has(c.role) || innovation.lt(REHIRE_COST)} confirm={current ? `${current.name.split(" ")[0]} leaves${current.flag === "litigious" ? " and sues" : ""}: sure?` : undefined}
               title={kinds.has(c.role) ? "Back at rank 1" : `No ${KIND_PLURAL[c.role]} here to lead`} onClick={() => rehire(c.id)}>
               <Priced label="Rehire" cost={REHIRE_COST} />
             </Button>

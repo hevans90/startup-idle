@@ -6,6 +6,7 @@
  * Seed's model drops, Wellbeing's days off, the Harbour's tall ships,
  * Moonshot's grant deadlines and Main Street's fairs. @see game/sponsors
  */
+import { roomFor } from "../../../game/housing";
 import { addCondition, conditionsNow } from "../../../game/conditions";
 import type { CardEffects } from "../../../game/culture";
 import { addMorale } from "../../../game/morale";
@@ -87,7 +88,8 @@ export const AGM: EventDef = {
 export const JOB_FAIR_MS = 120_000;
 export const JOB_FAIR_SHARE = 0.1;
 export const JOB_FAIR_MIN = 5;
-const recruits = (interns: number) => Math.max(JOB_FAIR_MIN, Math.round(interns * JOB_FAIR_SHARE));
+/** As many as there are free beds for. @see roomFor */
+const recruits = (interns: number) => Math.min(roomFor("intern", interns), Math.max(JOB_FAIR_MIN, Math.round(interns * JOB_FAIR_SHARE)));
 export const JOB_FAIR: EventDef = {
   kind: "job-fair",
   where: (v) => (sponsorIs("headcount") ? v.door : null),
@@ -99,6 +101,7 @@ export const JOB_FAIR: EventDef = {
   choices: [
     {
       id: "stand", label: "Staff the stand", crew: { who: "intern", share: 0.5, during: "active" },
+      unavailable: (v) => (recruits(v.owned.intern ?? 0) > 0 ? undefined : "No free beds for interns"),
       note: (v) => `then ${recruits(v.owned.intern ?? 0)} interns join, free`,
     },
     { id: "skip", label: "Skip it" },
@@ -109,7 +112,8 @@ export const JOB_FAIR: EventDef = {
   outcome: (e, v) => {
     if (e.chosen !== "stand") return { text: "No stand this time.", next: again("job-fair") };
     const n = recruits(v.owned.intern ?? 0);
-    return { text: `${n} interns signed up on the spot.`, then: () => useGeneratorStore.getState().increaseGenerator("intern", n), next: again("job-fair") };
+    if (!n) return { text: "Plenty of interest, and no free beds: nobody signed up.", next: again("job-fair") };
+    return { text: `${n} ${n === 1 ? "intern" : "interns"} signed up on the spot.`, then: () => useGeneratorStore.getState().increaseGenerator("intern", n), next: again("job-fair") };
   },
 };
 

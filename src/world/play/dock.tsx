@@ -239,7 +239,7 @@ export function DockBar({ ai = false, className, children, ...rest }: { ai?: boo
 
 /**
  * THE BAR'S TWO PARTS, on one row with a hair between — or, on a map too narrow for both, the first on a row over the
- * second, and no hair. (On a phone always one row: what does not fit scrolls.)
+ * second, and no hair. (A phone's too: beside the headcounts the tools would have no room at all. What does not fit in its own row scrolls.)
  */
 export function DockRows({ first, children }: { first?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null);
@@ -256,9 +256,9 @@ export function DockRows({ first, children }: { first?: ReactNode; children: Rea
     return () => sized.disconnect();
   }, [has]);
   return (
-    <div ref={box} className="flex min-w-0 items-center justify-center md:flex-wrap">
+    <div ref={box} className="flex min-w-0 flex-wrap items-center justify-center">
       {has && <div ref={over} className="flex h-11 shrink-0 items-center">{first}</div>}
-      <div ref={rest} className="flex min-w-0 items-center">
+      <div ref={rest} className="flex max-w-full min-w-0 items-center">
         {/* (Kept in its place, unseen: were it gone, there might be room for both again.) */}
         {has && <span className={twMerge("flex shrink-0", split && "invisible")}><Rule /></span>}
         {children}

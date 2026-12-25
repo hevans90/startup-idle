@@ -99,8 +99,17 @@ const RELOADED_AT = "gpu-lost-reloaded-at";
 /** Whether a loss now is to be answered with a reload, given when the last one was (ms; null, never). */
 export const mayReload = (now: number, last: number | null) => last === null || now - last >= RELOAD_GAP;
 
-/** Whether a lost device reloads the page. Off for now, so the loss and the errors before it stay in the console to be read. */
-const RELOAD_ON_LOSS = false;
+/** Whether a lost device reloads the page: in the game as it is played. In development the errors before it stay in the console to be read. */
+const RELOAD_ON_LOSS = !import.meta.env?.DEV;
+
+/** What the player is told while the map is blank and the page is not to reload itself. */
+let blank: (() => void) | null = null, isBlank = false;
+export function onBlankMap(fn: () => void): () => void {
+  if (isBlank) fn();
+  blank = fn;
+  return () => { if (blank === fn) blank = null; };
+}
+const sayBlank = () => { isBlank = true; blank?.(); };
 
 /**
  * THE PAGE LOADED AGAIN, since nothing less brings the canvas back: the game is saved as the page goes (the stores
@@ -110,10 +119,10 @@ const RELOAD_ON_LOSS = false;
  */
 function reloadForLoss(): void {
   if (typeof window === "undefined" || typeof location === "undefined" || typeof document === "undefined") return;
-  if (/[?&]noreload\b/.test(location.search)) return;
+  if (/[?&]noreload\b/.test(location.search)) { sayBlank(); return; }
   let last: number | null = null;
   try { const v = sessionStorage.getItem(RELOADED_AT); last = v === null ? null : Number(v); } catch { /* no storage: reload all the same */ }
-  if (!mayReload(Date.now(), last)) return;
+  if (!mayReload(Date.now(), last)) { sayBlank(); return; }
   const go = () => {
     try { sessionStorage.setItem(RELOADED_AT, String(Date.now())); } catch { /* as above */ }
     location.reload();
@@ -143,7 +152,7 @@ function mourn(why: string) {
     try { fn(why); } catch { /* a listener that throws is not the device's problem */ }
   }
   mourners.clear();
-  if (RELOAD_ON_LOSS) reloadForLoss();
+  if (RELOAD_ON_LOSS) reloadForLoss(); else sayBlank();
 }
 
 /**

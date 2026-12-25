@@ -1,3 +1,4 @@
+import { offerUntil } from "./offer-reader";
 import Decimal from "break_infinity.js";
 import { FOUNDERS, founderOf } from "./founders.catalog";
 import { useMoneyStore } from "../state/money.store";
@@ -169,23 +170,18 @@ export function failShutdown(): Decimal {
 /**
  * AN ACQUIRER AT THE DOOR: a premium on top of the offer for a sale agreed
  * while the offer is on the table — the run's climax as a decision, take it
- * now or hold out for a bigger company. Live state, set by the offer event and
- * gone when it lapses. @see world/events "offer"
+ * now or hold out for a bigger company. Read off the offer event, and gone
+ * when it lapses. @see world/events "offer"
  */
 export const OFFER_PREMIUM = 1.25;
 /** The premium the next acquirer offers. */
 export const offerPremium = () => OFFER_PREMIUM;
-let premium: { mult: number; until: number } | null = null;
-export function setOfferPremium(mult: number, until: number): void { premium = { mult, until }; }
-export function clearOfferPremium(): void { premium = null; }
-/** The premium's deadline moved on by a pause. @see shiftClocks */
-export function shiftOfferPremium(ms: number): void { if (premium) premium = { ...premium, until: premium.until + ms }; }
 /** The premium a sale agreed now would carry: 1 for none. */
 export function offerPremiumNow(now = Date.now()): number {
-  return premium && now < premium.until ? premium.mult : 1;
+  return offerPremiumUntil(now) !== null ? OFFER_PREMIUM : 1;
 }
 /** When the premium on the table lapses, ms since the epoch, or null for none. */
-export const offerPremiumUntil = (now = Date.now()) => (premium && now < premium.until ? premium.until : null);
+export const offerPremiumUntil = (now = Date.now()) => { const until = offerUntil(); return until !== null && now < until ? until : null; };
 
 /**
  * THE SALE'S CONFIRMATION ASKED FOR from the map, kept a moment for an
@@ -208,9 +204,7 @@ export function takeSaleAsk(now = Date.now()): boolean {
  * with an acquirer's premium, if one is on the table. No-op if not eligible.
  * Returns the Equity banked (0 if it didn't fire).
  */
-export function performAcquisition(): Decimal {
-  const mult = offerPremiumNow();
-  premium = null;
+export function performAcquisition(mult = offerPremiumNow()): Decimal {
   return executeAcquisition(mult);
 }
 

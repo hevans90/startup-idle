@@ -9,7 +9,8 @@ import { twMerge } from "tailwind-merge";
 
 import { founderOf } from "../game/founders.catalog";
 import { anyMarks, imprintRows } from "../game/imprints";
-import { landing, TRUST_START } from "../game/negotiation";
+import { landing, startTalk } from "../game/negotiation";
+import { talkContextNow } from "../game/negotiation-now";
 import { bookNow } from "../game/quests/books";
 import { aiBuildsHere, axisRows, effectRows } from "../game/quests/describe";
 import { ONCE, type Chapter, type Disposition } from "../game/quests/types";
@@ -104,7 +105,7 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
           <ul className="mt-1 flex flex-wrap gap-x-3">
             {/* THE ENDING IT LEANS TO, as the talk would begin now. @see landing */}
             {bookNow().endings.map((e) => {
-              const talk = bookNow().talk, leans = talk && landing(talk, { stance: at, trust: TRUST_START }).id === e.id;
+              const talk = bookNow().talk, leans = talk && landing(talk, startTalk(talk, talkContextNow())).id === e.id;
               return (
                 <li key={e.id} title={e.does} className={leans ? "text-ai" : "text-fg-muted"}>
                   {leans ? "→ " : ""}<b>{e.name}</b>

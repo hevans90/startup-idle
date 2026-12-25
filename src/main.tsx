@@ -45,7 +45,16 @@ const mount = (node: ReactNode) =>
  * open. (Its code is fetched meanwhile; the maps are not read, for the first read may move an old save.) @see claimSave
  */
 const mountGame = (node: () => ReactNode, first: () => Promise<unknown>) => {
-  const ready = first()
+  // (Asked for again while the connection is down, a few seconds apart; then the error is shown.)
+  const fetched = async () => {
+    for (let k = 1; ; k++) {
+      try { return await first() } catch (e) {
+        if (k >= 8) { console.error('The game could not be loaded:', e); const Failed = (): never => { throw e }; mount(<Failed />); return await new Promise<never>(() => {}) }
+        await new Promise((r) => setTimeout(r, 2000))
+      }
+    }
+  }
+  const ready = fetched()
   void claimSave().then((mine) => (mine
     ? Promise.all([ready, primeSaves()]).then(() => mount(node()))
     : import('./molecules/elsewhere-screen.tsx').then(({ ElsewhereScreen }) => mount(<ElsewhereScreen />))))

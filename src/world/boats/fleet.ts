@@ -153,7 +153,8 @@ export function sampleWater(c: ColumnField, x: number, y: number): Sample {
       const cy = Math.min(c.ny - 1, Math.max(0, y0 + j));
       const w = (k ? tx : 1 - tx) * (j ? ty : 1 - ty);
       const i = cy * c.nx + cx;
-      const d = c.depth[i], g = c.ground[i], ice = iced ? c.ice[i] : 0;
+      // (With what lies under a sheet, out of `depth` while it is locked. @see ColumnField.under)
+      const d = c.depth[i] + (iced ? c.under[i] : 0), g = c.ground[i], ice = iced ? c.ice[i] : 0;
       gw += w; gs += w * g;
       if (d + ice > dry) { sw += w; ss += w * (g + d + ice); sd += w * d; si += w * ice; }
     }
@@ -243,7 +244,7 @@ export function stepFleet(f: Fleet, c: ColumnField, dt: number, steer?: Steer): 
 
     // BOB: a spring to the surface, and a little of its own on still water.
     const target = b.afloat
-      ? s.surface + IDLE_BOB * Math.sin(f.t * IDLE_RATE * Math.PI * 2 + b.phase)
+      ? s.surface + (s.ice > ICE_SHIP ? 0 : IDLE_BOB) * Math.sin(f.t * IDLE_RATE * Math.PI * 2 + b.phase)
       : s.ground;
     b.vz += (BOB_STIFF * (target - b.z) - BOB_DAMP * b.vz) * h;
     b.z += b.vz * h;

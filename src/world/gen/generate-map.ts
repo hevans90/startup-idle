@@ -358,7 +358,7 @@ export function plantTrees(
 }
 
 /**
- * Cells a house could go on: bare, unpaved, and orthogonally touching a road.
+ * Cells a house could go on: dry, unpaved, and orthogonally touching a road.
  *
  * The same question `touchesRoad` asks at placement time, counted over the
  * whole map — so the number this reports is the number of openings a player
@@ -370,7 +370,7 @@ export function frontageOf(g: Grid): number {
     for (let x = 0; x < g.w; x++) {
       const i = idx(g, x, y);
       if (g.paved[i] !== 0) continue;
-      if (g.terrain[i] === 0) continue;
+      if (g.terrain[i] === 0 || g.pool[i] > 0) continue;
       if (touchesPaved(g, x, y)) n++;
     }
   }
@@ -383,8 +383,8 @@ export function frontageOf(g: Grid): number {
  * Carving guarantees frontage, so this is insurance rather than a search — but
  * "should always" is exactly the kind of claim that stops being true after
  * someone drags a slider somewhere new, and an unplayable opening is a much
- * worse failure than a slightly different map. Falls back to the last attempt
- * rather than looping: a dull map beats no map.
+ * worse failure than a slightly different map. Falls back to the seed asked for
+ * rather than looping: a dull map beats no map, and the same seed gives the same.
  */
 export function generatePlayableMap(
   g: Grid, opts: GenOptions, tries = 8,
@@ -393,5 +393,6 @@ export function generatePlayableMap(
   for (let n = 1; n < tries && report.frontage < MIN_FRONTAGE; n++) {
     report = generateMap(g, { ...opts, seed: (opts.seed + n * 0x9e3779b9) | 0 });
   }
+  if (report.frontage < MIN_FRONTAGE && report.seed !== opts.seed) report = generateMap(g, opts);
   return report;
 }

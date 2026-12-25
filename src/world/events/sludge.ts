@@ -86,7 +86,7 @@ export function nearAny(g: Grid, around: readonly Structure[]): { x: number; y: 
 /** Sludge near the vibe workplaces drying up a little, for `dt` seconds. */
 export function dryUp(field: WaterField, g: Grid, around: readonly Structure[], dt: number) {
   for (const t of nearAny(g, around)) {
-    if (!inPit(g, t.x, t.y) && sludgeAt(field, t.x, t.y) > 0) drainAt(field, t.x, t.y, DRY_RATE * dt);
+    if (!inPit(g, t.x, t.y) && sludgeAt(field, t.x, t.y) > 0) drainAt(field, t.x, t.y, DRY_RATE * dt, 0);
   }
 }
 
@@ -95,7 +95,7 @@ export function mopAll(field: WaterField, g: Grid): void {
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
       const d = sludgeAt(field, x, y);
-      if (d > 0 && !inPit(g, x, y)) drainAt(field, x, y, d);
+      if (d > 0 && !inPit(g, x, y)) drainAt(field, x, y, d, 0);
     }
   }
 }

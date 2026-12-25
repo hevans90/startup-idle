@@ -109,7 +109,7 @@ export function stepCleanup(
   for (const m of standing) {
     const t = tileOf(g, m.job!.site);
     if (sludgeAt(field, t.x, t.y) > CLEAN_MIN) {
-      drainAt(field, t.x, t.y, CLEAN_RATE * share * dt);
+      drainAt(field, t.x, t.y, CLEAN_RATE * share * dt, 0);
       continue;
     }
     taken.delete(m.job!.site);
@@ -153,7 +153,7 @@ export function stepCleanup(
   // mopped up anyway by whoever is out: the sludge must not stay for ever.
   // (Every frame until somebody can be sent, not only the frame one was tried.)
   if (!crew.length && c.away > 0 && c.stuck) {
-    for (const t of wet) drainAt(field, t.x, t.y, (CLEAN_RATE * c.away * dt) / wet.length);
+    for (const t of wet) drainAt(field, t.x, t.y, (CLEAN_RATE * c.away * dt) / wet.length, 0);
   }
   return c.away;
 }

@@ -24,6 +24,7 @@ const REFUSAL: Record<string, string> = {
   "too high above the water": "Too high above the water",
   "no road at the gate": "Needs a road behind it",
   "No manhole in reach": "No manhole in reach",
+  "still being built": "Still being built",
   blocked: "Can't build here",
 };
 

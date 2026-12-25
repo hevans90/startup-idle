@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { XP_AT, perkOffer } from "../game/leaders";
-import { useTeamLeadersEmployeesStore } from "./team-leaders.store";
+import { BACK, useTeamLeadersEmployeesStore } from "./team-leaders.store";
 
 const store = () => useTeamLeadersEmployeesStore.getState();
 
@@ -37,6 +37,20 @@ describe("the leaders on the payroll", () => {
     expect(store().fireEmployee(c.id)).toBe(true);
     expect(store().employees).toEqual([]);
     expect(store().legacies[0]).toMatchObject({ role: "intern", revenueMult: 0.04 });
+  });
+
+  test("let go, brought back and let go again, they leave nothing twice; hired over, they leave as if let go", () => {
+    const of = (id: string, rank: number) => ({ id, role: "intern" as const, name: id, personality: "overachiever" as const, rank, xp: XP_AT[rank], perks: [], placedAt: null });
+    store().hire(of("a", 2));
+    store().fireEmployee("a");
+    const left = store().legacies[0].revenueMult;
+    for (let k = 0; k < 5; k++) { store().hire(of(`a${BACK}${k}`, 1)); store().fireEmployee(`a${BACK}${k}`); }
+    expect(store().legacies[0].revenueMult).toBe(left);
+    // Ranks won since they came back are theirs to leave.
+    store().hire(of(`a${BACK}9`, 3));
+    store().hire(of("b", 1));
+    expect(store().employees.map((e) => e.id)).toEqual(["b"]);
+    expect(store().legacies[0].revenueMult).toBeCloseTo(left + 0.04);
   });
 
   test("an old save's stat-and-skills leaders come back as leaders: their trait their personality, their rank kept, the best of each kind, unplaced", async () => {

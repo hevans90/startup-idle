@@ -26,7 +26,7 @@ import {
 } from "../../fluid/columns";
 import { OPEN_SKY } from "../../fluid/slots";
 import { waterInDrips } from "../../fluid/drips";
-import { idx, inBounds, structureAt, type Grid } from "../grid";
+import { edited, idx, inBounds, structureAt, type Grid } from "../grid";
 import { fluidChoices } from "./materials";
 import { structureDef } from "../structures/def";
 
@@ -150,6 +150,11 @@ export type WaterField = {
    * the map: a flood, while one is on. Live state, never saved. @see syncInflow
    */
   inflowRise?: number;
+  /**
+   * Seconds till the rivers can be taken to stand where they normally do, after a flood or a drought; while there are
+   * any, a save keeps the normal water beside the water of the moment. @see Grid.poolRest
+   */
+  unsettled?: number;
   /** Map size in TILES, so a resize can be detected. */
   w: number;
   h: number;
@@ -200,6 +205,9 @@ export function anyDeck(grid: Grid): boolean {
   return false;
 }
 
+/** Seconds a river takes, at the most, to come back to its level after a flood or a drought. */
+export const UNSETTLED = 180;
+
 export function createWaterField(
   grid: Grid,
   params: FlowParams = FLOW_DEFAULTS,
@@ -227,6 +235,8 @@ export function createWaterField(
   setOpenEdge(field.columns, OPEN_EDGE_DEFAULT);
   // (The pools are filled to their level over the ground the columns were just given: the same readings. @see withCorners)
   withCorners(grid, FLOOR_FINE, () => { syncGround(field, grid); fillPools(field, grid); });
+  // (SAVED IN A FLOOD OR A DROUGHT: filled as it was saved, and the rules go by the water as it normally stands.)
+  if (grid.poolRest) { grid.pool.set(grid.poolRest); grid.poolRest = undefined; field.unsettled = UNSETTLED; edited(grid); }
   return field;
 }
 
@@ -389,6 +399,9 @@ function frozenOver(field: WaterField, x: number, y: number): { held: number; le
   }
   return { held: n ? held / n : 0, level: wet ? top / wet : null };
 }
+
+/** ALL THE WATER ON A TILE, mean over its columns: what is liquid, its ice, and what lies under a sheet. A full lake frozen over reads nought by {@link depthAt}. */
+export const waterOn = (field: WaterField, x: number, y: number): number => depthAt(field, x, y) + (field.columns.iced ? frozenOver(field, x, y).held : 0);
 
 export function syncGround(field: WaterField, grid: Grid) {
   // A DECK ON A MAP THAT HAD NONE NEEDS A BIGGER FIELD, and a field's slot
@@ -942,6 +955,8 @@ export function pourAt(
   amount: number,
   material: number,
   grid?: Grid,
+  /** The storey, for a caller that chose its tile by the water on one: 0, the ground. Else the surface seen, a deck where there is one. */
+  storey?: 0 | 1,
 ) {
   // ON THE DECK WHERE THERE IS ONE, which is the answer to "I clicked the
   // bridge and the water went somewhere else". The pick resolves to the
@@ -950,7 +965,7 @@ export function pourAt(
   // terrain, so a pour aimed at a bridge landed on the riverbed twenty half
   // steps below it, out of sight under its own span. @see deckedAt
   const { columns } = field;
-  const slot = deckedAt(field, x, y) ? 1 : 0;
+  const slot = storey ?? (deckedAt(field, x, y) ? 1 : 0);
   const cx0 = columnOf(x),
     cy0 = columnOf(y);
   if (grid && slot === 0 && inBounds(grid, x, y)) {
@@ -983,9 +998,11 @@ export function drainAt(
   x: number,
   y: number,
   amount: number,
+  /** As {@link pourAt}'s. */
+  storey?: 0 | 1,
 ) {
   const { columns } = field;
-  const slot = deckedAt(field, x, y) ? 1 : 0;
+  const slot = storey ?? (deckedAt(field, x, y) ? 1 : 0);
   const cx0 = columnOf(x),
     cy0 = columnOf(y);
   for (let dy = 0; dy < COLUMNS_PER_TILE; dy++) {

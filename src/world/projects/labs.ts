@@ -31,13 +31,15 @@ export function hubNear(g: Grid, lab: Structure): Structure | null {
 /** Whether a lab stands near a hub. */
 export const nearHub = (g: Grid, lab: Structure) => hubNear(g, lab) !== null;
 
-/** The labs standing, and what they multiply innovation by. */
-export function labReading(g: Grid): { count: number; mult: number } {
-  let count = 0, share = 0;
+/** The labs standing, and what they multiply innovation by; and with them those going up, for the next one's price. */
+export function labReading(g: Grid): { count: number; mult: number; ordered: number } {
+  let count = 0, share = 0, ordered = 0;
   for (const s of g.structures.values()) {
-    if (s.def !== "lab" || s.build) continue;
+    if (s.def !== "lab") continue;
+    ordered++;
+    if (s.build) continue;
     count++;
     share += nearHub(g, s) ? 2 * LAB_SHARE : LAB_SHARE;
   }
-  return { count, mult: 1 + share };
+  return { count, mult: 1 + share, ordered };
 }

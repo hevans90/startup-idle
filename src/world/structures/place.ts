@@ -270,9 +270,9 @@ function validateAt(grid: Grid, def: StructureDef, ox: number, oy: number, rules
   // A SEWER IN REACH, for what makes slop. @see sewerInReach
   if (rules.needsSewer && !sewerInReach(grid, def, ox, oy, at)) return whole("No manhole in reach");
 
-  // NEAR A RIVER, likewise: some river tile within reach of the footprint.
+  // NEAR A RIVER, likewise: some river tile within reach of the footprint — as it runs now, or as it normally stands, in a drought.
   const near = placementOf(def).nearRiver;
-  if (near !== undefined && !(rules.rivers && riverWithin(rules.rivers, ox, oy, w, h, near))) return whole("too far from a river");
+  if (near !== undefined && !(rules.rivers && (riverWithin(rules.rivers, ox, oy, w, h, near) || riverWithin(steadyRivers(grid), ox, oy, w, h, near)))) return whole("too far from a river");
 
   // BESIDE STANDING WATER, likewise: a footprint cell's neighbour is pool.
   if (placementOf(def).waterside && !waterBeside(grid, ox, oy, w, h)) return whole("not beside water");
@@ -522,6 +522,11 @@ export function planUpgrade(
   // GROWN, a building keeps its place: it needs no sewer it didn't. @see needsSewer
   rules = { ...rules, needsSewer: false, keepsGate: true };
   if (!from || !to) return null;
+  // A BUILDING SITE is finished first: grown, it would carry its loads and what was paid for them with it.
+  if (from.build) {
+    const reason = "still being built";
+    return { ok: false, at: { x: from.x, y: from.y, w: from.w, h: from.h }, cells: [{ ok: false, reason }], reason, reasons: [reason], from, to, x: from.x, y: from.y } as UpgradePlan;
+  }
   // (A yard turned to a road up its side grows as it stands: turned.)
   const faces = yardDef(to) ? from.facing : undefined, plot = yardPlot(to.footprint, faces);
   const grow = Math.max(0, plot.w - from.w), growV = Math.max(0, plot.h - from.h);

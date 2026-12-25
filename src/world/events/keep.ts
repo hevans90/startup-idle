@@ -16,6 +16,7 @@ import { restoreStrikes, savedStrikes, type SavedStrike } from "./closures";
 import { restoreDamage, savedDamage, stepRepairs, type SavedDamage } from "./damage";
 import type { GameEvent } from "./events";
 import { restoreFloodBase, savedFloodBase, type SavedFloodBase } from "./flood";
+import { restoreWildfire, savedWildfire, type SavedWildfire } from "../vegetation/wildfire";
 
 export type SavedTown = {
   /** Whose: the company's founding. Another company's is not this one's. */
@@ -27,6 +28,8 @@ export type SavedTown = {
   strikes: SavedStrike[];
   /** A flood on: the water as it stood before it. @see keepFloodBase */
   flood?: SavedFloodBase | null;
+  /** A wildfire on: where it burns. @see keepWildfire */
+  wildfire?: SavedWildfire | null;
 };
 
 /** The map it has been put back on: once a map, and nothing is kept of a map before that. */
@@ -43,11 +46,11 @@ export const hadStruck = (id: number): boolean => struck.has(id);
 export function keepTown(now: number = heldNow()): void {
   const st = useWorldStore.getState(), g = st.grid;
   if (!st.playing || on !== g) return;
-  const events = st.events.filter((e) => e.phase !== "over"), damaged = savedDamage(g), strikes = savedStrikes(now), flood = savedFloodBase(g);
+  const events = st.events.filter((e) => e.phase !== "over"), damaged = savedDamage(g), strikes = savedStrikes(now), flood = savedFloodBase(g), wildfire = events.some((e) => e.kind === "wildfire") ? savedWildfire(g) : null;
   const none = !events.length && !damaged.length && !strikes.length && !flood;
   if (none && empty) return;
   empty = none;
-  useSessionStore.setState({ town: none ? null : { of: useSessionStore.getState().incorporatedAt, at: now - mapClocksBehind(now), events, damaged, strikes, ...(flood ? { flood } : {}) } });
+  useSessionStore.setState({ town: none ? null : { of: useSessionStore.getState().incorporatedAt, at: now - mapClocksBehind(now), events, damaged, strikes, ...(flood ? { flood } : {}), ...(wildfire ? { wildfire } : {}) } });
 }
 
 /** An event with its clocks moved on by `ms`. */
@@ -73,6 +76,7 @@ export function restoreTown(now: number = heldNow()): void {
     return;
   }
   restoreFloodBase(g, kept.flood);
+  restoreWildfire(g, kept.wildfire);
   const gone = Math.max(0, now - (Number.isFinite(kept.at) ? kept.at : now));
   const events = (Array.isArray(kept.events) ? kept.events : []).map((e) => later(e, gone));
   for (const e of events) if (e.phase === "active") struck.add(e.id);

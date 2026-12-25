@@ -51,7 +51,7 @@ function LeaderCard({ l, owned }: { l: Leader; owned: number }) {
   const top = l.rank >= leaderCap(l.role);
   const from = xpFor(l.rank), to = xpFor(l.rank + 1);
   const pct = top ? 100 : Math.min(100, ((l.xp - from) / (to - from)) * 100);
-  const place = () => { useWorldStore.getState().setTool("inspect"); setPlacing(l.role); };
+  const place = () => { useWorldStore.getState().setTool("inspect"); setPlacing(l.role); window.dispatchEvent(new CustomEvent("startup:show-map")); };
   return (
     <div className="flex flex-col gap-2 border border-line-quiet bg-surface-1 p-2.5">
       <div className="flex gap-2.5">

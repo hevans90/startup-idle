@@ -163,6 +163,23 @@ describe("the AI's streets", () => {
     }
   });
 
+  test("a road that leaves the map is not lifted: it is the way in", () => {
+    const g = town();
+    for (let k = 0; k < 50; k++) expect(chooseAction(g, "manager", () => k / 50, only("lift"))).toBeNull();
+  });
+
+  test("levelling leaves alone a step with a road, a pipe or water on either side", () => {
+    const g = suburb(6, [], (m) => { for (let y = 8; y < m.h; y++) for (let x = 0; x < m.w; x++) m.height[idx(m, x, y)] += (y % 2) * 2; });
+    for (let y = 9; y < g.h; y += 3) for (let x = 0; x < g.w; x++) { const i = idx(g, x, y); if (x % 3 === 0) g.pool[i] = 2; else if (x % 3 === 1) g.main[i] = 4; else g.paved[i] = 1; }
+    let seed = 7;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let k = 0; k < 60; k++) {
+      const a = chooseAction(g, "overseer", rand, only("flatten"));
+      if (a?.kind !== "flatten") continue;
+      for (let y = a.from.y; y <= a.to.y; y++) for (let x = a.from.x; x <= a.to.x; x++) { const i = idx(g, x, y); expect([g.pool[i], g.main[i], g.paved[i]]).toEqual([0, 0, 0]); }
+    }
+  });
+
   test("a street that ends at a building's wall is not an end to extend", () => {
     const g = suburb(7, [[11, 8]]);
     expect(chooseAction(g, "manager", () => 0, only("road"))).toBeNull();

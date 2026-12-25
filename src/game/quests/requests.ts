@@ -84,7 +84,7 @@ const AUDIT: Request = {
 };
 
 const HEDGE: Request = {
-  id: "hedge", family: "optimiser", preferred: 0,
+  id: "hedge", river: true, family: "optimiser", preferred: 0,
   text: "I could hedge the company against floods. It costs a little now. It saves a lot later.",
   options: [
     { label: "Hedge it", cost: "two minutes of income", says: "Floods come a quarter less often for the rest of the generation.", effects: [{ kind: "pay", seconds: 120 }, { kind: "floodMult", mult: 0.75 }], reply: "Hedged. The river and I have an arrangement.", axis: { autonomy: 1 } },
@@ -106,7 +106,7 @@ const LUNCH: Request = {
 // ── THE SHEPHERD'S: people. ──
 
 const UNION: Request = {
-  id: "union", family: "shepherd", preferred: 1,
+  id: "union", who: "intern", family: "shepherd", preferred: 1,
   text: "Your interns are unionising. I can handle it.",
   options: [
     {
@@ -122,7 +122,7 @@ const UNION: Request = {
 };
 
 const STUDIO_BUG: Request = {
-  id: "studio-bug", family: "shepherd", preferred: 0,
+  id: "studio-bug", who: "vibe_coder", family: "shepherd", preferred: 0,
   text: "I found a bug in the Studio. The vibe coders are coding around it. A proper studio would help.",
   options: [
     {

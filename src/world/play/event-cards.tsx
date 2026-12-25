@@ -14,7 +14,7 @@ import { idx, inBounds } from "../grid";
 import { EVENT_DEFS } from "../events/defs";
 import { answerLine, defaultOf, keptAs, type GameEvent } from "../events/events";
 import { useMoneyStore } from "../../state/money.store";
-import { askSaleConfirm, clearOfferPremium, offerPremium, setOfferPremium } from "../../game/acquisition";
+import { askSaleConfirm } from "../../game/acquisition";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { Button, Card, Tile, WikiBook } from "../../ui/console";
 import { useAiDriving } from "../../hooks/use-ai-driving";
@@ -23,14 +23,10 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
  * AN ACQUIRER'S OFFER, answered: looking at it puts their premium on the sale
  * for as long as the offer is on the table, and opens the sale — with its
  * confirmation, so nothing is sold by one click on the map. Holding out lets
- * the premium go. @see offerPremium, AcquisitionTab
+ * the premium go. The premium is read off the event. @see setOfferReader, AcquisitionTab
  */
 function answerOffer(e: GameEvent, choice: string) {
-  if (e.kind !== "offer") return;
-  if (choice === "hold") { clearOfferPremium(); return; }
-  if (choice !== "accept") return;
-  const until = e.endsAt ?? (e.strikesAt ?? Date.now()) + 120_000;
-  setOfferPremium(offerPremium(), until);
+  if (e.kind !== "offer" || choice !== "accept") return;
   // (Kept for a tab not yet shown, which cannot hear the event. @see askSaleConfirm)
   askSaleConfirm();
   useGlobalSettingsStore.getState().setSidebarTab("acquisition");

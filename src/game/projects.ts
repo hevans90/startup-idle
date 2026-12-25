@@ -432,6 +432,9 @@ export const LANDMARKS: readonly Landmark[] = [
 export const landmarkOf = (id: ProjectId): Landmark =>
   LANDMARKS.find((l) => l.tiers.includes(id) || l.wings?.includes(id))!;
 
+/** Whether a landmark only opens a kind of people this founder never hires: not offered, and the tier over it is a first building. */
+export const notForFounder = (p: ProjectDef): boolean => !!p.unlocks && useFounderStore.getState().onlyGenerator != null;
+
 /** The tier a project is built over, where it stands: null for a first tier or a wing. */
 export function tierBelow(id: ProjectId): ProjectDef | null {
   const t = landmarkOf(id).tiers, k = t.indexOf(id);
@@ -486,14 +489,14 @@ export const needsBonus = (id: GeneratorId) => 1 + NEEDS_SPEED * (reader ? reade
 /** The people a kind's leader leads in their building; nought with no map. @see leaderEffects */
 export const leaderTeam = (id: GeneratorId) => (reader ? reader().teams?.[id] ?? 0 : 0);
 
-/** How many slop processors of a kind stand on the map. */
+/** How many slop processors of a kind the map has, those going up with them. */
 export const processorsBuilt = (kind: string) => (reader ? reader().processors?.[kind] ?? 0 : 0);
 
 /** How many farms stand on the map. */
 export const landFarmsBuilt = () => (reader ? reader().landFarms ?? 0 : 0);
 
-/** How many R&D labs stand on the map. */
-export const labsBuilt = () => (reader ? reader().labs?.count ?? 0 : 0);
+/** How many R&D labs the map has, those going up with them. */
+export const labsBuilt = () => { const l = reader?.().labs; return l ? l.ordered ?? l.count : 0; };
 
 /**
  * WHAT A PROJECT COSTS, given the company's income a second: so many seconds
@@ -558,7 +561,7 @@ export type ProjectReading = {
    */
   commute?: Partial<Record<GeneratorId, number>>;
   /** The R&D labs standing, and what they multiply innovation by. @see world/projects/labs */
-  labs?: { count: number; mult: number };
+  labs?: { count: number; mult: number; ordered?: number };
   /**
    * AI agents' racks standing: how many agents can run at full power — near
    * the Data Centre — and how many at half, further off. @see game/agents

@@ -68,6 +68,8 @@ export type WorldFile<L = string> = {
    * refuses to open a map over a layer whose absence has an obvious answer.
    */
   pool?: L;
+  /** The water as it normally stands, where `pool` was saved in a flood or a drought. @see Grid.poolRest */
+  poolRest?: L;
   /**
    * Standing water ON THE DECKS, in half steps per cell. @see Grid.deckPool
    *
@@ -348,6 +350,7 @@ function fileOf<L>(
     paved: enc(grid.paved),
     fluid: enc(grid.fluid),
     pool: enc(water ? poolSnapshot(water, grid) : grid.pool),
+    ...(grid.poolRest ? { poolRest: enc(grid.poolRest) } : water?.unsettled ? { poolRest: enc(grid.pool) } : {}),
     deckPool: enc(water ? poolSnapshot(water, grid, DECK_SLOT) : grid.deckPool),
     source: enc(grid.source),
     deck: enc(grid.deck),
@@ -481,6 +484,7 @@ export function deserializeWorld(
   if (isLayer(f.ramp)) grid.ramp.set(decodeU8(f.ramp, n));
   if (isLayer(f.fluid)) grid.fluid.set(decodeU16(f.fluid, n));
   if (isLayer(f.pool)) grid.pool.set(decodeU8(f.pool, n));
+  if (isLayer(f.poolRest)) grid.poolRest = decodeU8(f.poolRest, n);
   if (isLayer(f.deckPool)) grid.deckPool.set(decodeU8(f.deckPool, n));
   if (isLayer(f.source)) grid.source.set(decodeI8(f.source, n));
   if (isLayer(f.deck)) grid.deck.set(decodeU8(f.deck, n));

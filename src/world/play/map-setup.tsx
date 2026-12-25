@@ -16,6 +16,7 @@
  * from six seals, the seed the last company was founded on, offered back.
  * @see spreadOf, lastLand
  */
+import { hasRiver } from "../boats/river";
 import { IconBus, IconDice5 } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -231,8 +232,8 @@ export default function MapSetup({ founder, meta, onBack, onFound }: MapSetupPro
     if (!map) return null;
     let water = 0;
     for (let i = 0; i < map.grid.pool.length; i++) if (map.grid.pool[i] > 0) water++;
-    let river = false;
-    for (let i = 0; i < map.grid.inflow.length && !river; i++) river = map.grid.inflow[i] > 0;
+    // (As the game asks it: one too shallow or broken for ships is no river to it.)
+    const river = hasRiver(map.grid);
     return { plots: map.report.frontage, road: map.report.road, water, river, hills: ruggedness(map.grid) > HILLY };
   }, [map]);
 

@@ -69,6 +69,7 @@ function pump(): Promise<void> {
         if (value === GONE) await backend.delete(key);
         else {
           await backend.put(key, value);
+          note(HOLDS, "1");
           // The copy from before the move, if moving it had failed: it would come back over a deleted save.
           dropOld(key);
         }
@@ -98,6 +99,8 @@ export function keep(key: string, file: unknown): void {
 export function forget(key: string): void {
   mem.delete(key);
   if (!live) cleared.add(key);
+  // (Out of reach: remembered, or the old map would be back once it can be read. What is made next is a new map, and may be saved.)
+  if (unread) { note(FORGOTTEN, [...new Set([...(noted(FORGOTTEN) ?? "").split(",").filter(Boolean), key])].join(",")); if (key === SAVE_KEYS.run) unread = false; }
   dropOld(key);
   want.set(key, GONE);
   void pump();
@@ -108,6 +111,14 @@ export function backUpSaves(): void {
   for (const key of Object.values(SAVE_KEYS)) if (mem.has(key)) want.set(`${BACKUP}${key}`, mem.get(key));
   void pump();
 }
+/** A map that would not load is kept beside its slot, before the next save is written there: a build that can read it still has it. @see loadSaved */
+export function setAside(key: string): void {
+  if (noSave()) return;
+  if (live) { want.set(`${UNREADABLE}${key}`, mem.get(key)); void pump(); return; }
+  const raw = noted(key);
+  if (raw !== null) note(`${UNREADABLE}${key}`, raw);
+}
+const UNREADABLE = "unreadable:";
 /** Put before a slot's name for its copy. */
 const BACKUP = "backup:";
 
@@ -123,8 +134,27 @@ export const savesSettled = (): Promise<void> => pump();
 const noSave = (): boolean =>
   typeof location !== "undefined" && new URLSearchParams(location.search).has("nosave");
 
-/** How long the store may take to open before the page goes on without it. A blocked open never answers at all. */
+/** How long one try at opening the store may take. A blocked open never answers at all. */
 const OPEN_MS = 4000;
+
+/**
+ * THE STORE IS KNOWN TO HOLD A MAP: noted in localStorage once it does, so a store that will not answer is told apart
+ * from one with nothing in it. @see mapUnread
+ */
+const HOLDS = "map-in-store";
+/** The maps forgotten while the store could not be reached: not to come back when it can. */
+const FORGOTTEN = "map-forgotten";
+const note = (key: string, value: string | null): void => {
+  try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* blocked */ }
+};
+const noted = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+
+/** With a map known to be in it, how long the store is tried for, and how often, ms. (Changed by its tests.) */
+export const patience = { wait: 20_000, every: 500 };
+
+let unread = false;
+/** There is a saved map and it could not be reached: what is on the map now is not it, and is not to be saved over it. @see saveSoon */
+export const mapUnread = (): boolean => unread;
 
 let primed: Promise<void> | null = null;
 let given: SaveBackend | null | undefined;
@@ -144,13 +174,26 @@ export function primeSaves(): Promise<void> {
 async function prime(): Promise<void> {
   // A FIXTURE TAB's storage is a copy in memory, and its map is never saved: the real store is not its to touch.
   if (onFixture()) return;
-  const store = given !== undefined ? given : await openIndexedDb();
-  if (!store) return;
-  backend = store;
-  await pump();                                   // anything forgotten before now
   const keys = Object.values(SAVE_KEYS);
-  // All read before any is moved: a store that cannot be read is left out whole, with localStorage as it was.
-  const found = await Promise.all(keys.map((k) => store.get(k)));
+  const read = async () => {
+    const store = given !== undefined ? given : await openIndexedDb();
+    if (!store) return null;
+    backend = store;
+    for (const key of (noted(FORGOTTEN) ?? "").split(",")) if ((keys as string[]).includes(key)) want.set(key, GONE);
+    await pump();                                 // anything forgotten before now
+    note(FORGOTTEN, null);
+    // All read before any is moved: a store that cannot be read is left out whole, with localStorage as it was.
+    return { store, found: await Promise.all(keys.map((k) => store.get(k))) };
+  };
+  // TRIED AGAIN, while it is known to hold a map: going on without it would put a new town where the player's was.
+  const until = Date.now() + (noted(HOLDS) ? patience.wait : 0);
+  let got = await read().catch(() => null);
+  while (!got && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, patience.every));
+    got = await read().catch(() => null);
+  }
+  if (!got) { unread = !!noted(HOLDS); return; }
+  const { store, found } = got;
   const readOnly = noSave();
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
@@ -176,6 +219,7 @@ async function prime(): Promise<void> {
     if (file !== undefined && !cleared.has(key)) mem.set(key, file);
   }
   live = true;
+  if (mem.size) note(HOLDS, "1");
 }
 
 /**
@@ -188,6 +232,7 @@ export function resetSaveStore(store?: SaveBackend | null): void {
   live = false;
   primed = null;
   pumping = null;
+  unread = false;
   mem.clear();
   want.clear();
   cleared.clear();

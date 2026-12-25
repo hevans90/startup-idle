@@ -101,7 +101,8 @@ export const questJobLean = (kind: string): number => {
 
 /** A Machine node out of the fog early, and the share off its price. @see fogged, machineCost */
 export const questMachineReveal = (id: string): { revealed: boolean; discount: number } => {
-  const es = of("revealMachineNode").filter((e) => e.id === id);
+  // (This book's, and those of the books before.)
+  const es = [...of("revealMachineNode"), ...(state().revealed ?? [])].filter((e) => e.id === id);
   return { revealed: es.length > 0, discount: Math.max(0, ...es.map((e) => e.discount)) };
 };
 

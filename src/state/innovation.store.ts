@@ -407,6 +407,8 @@ export const useInnovationStore = create<InnovationState>()(
       tickManagers: () => {
         const now = Date.now();
         const globalTickInterval = now - get().globalLastTick;
+        // (The computer's clock put back: counted from now. @see tickGenerators)
+        if (globalTickInterval < 0) { set({ globalLastTick: now }); return; }
         if (globalTickInterval < MANGER_TICK_INTERVAL) return;
 
         // Skill-tree "Bootstrapped": managers are disabled — no progression.

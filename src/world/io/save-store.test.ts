@@ -4,10 +4,10 @@
  * A fake store stands in for the browser's, with writes that land when the
  * test says — the order they land in is the whole of what can go wrong.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
 import {
-  forgetAllSaves, inStore, primeSaves, resetSaveStore, savesSettled, type SaveBackend,
+  forgetAllSaves, inStore, mapUnread, patience, primeSaves, resetSaveStore, savesSettled, type SaveBackend,
 } from "./save-store";
 import {
   clearSaved, hasSaved, loadSaved, retireRunSave, saveNow, saveSoon, scheduleSave, setSaveSlot, suspendSaving,
@@ -318,5 +318,70 @@ describe("a save from before the move", () => {
     expect(localStorage.getItem("world-run")).toBe("{ broken");
     expect(f.data.has("world-run")).toBe(false);
     expect(loadSaved()).toBeNull();
+  });
+});
+
+describe("a map that cannot be reached, or read", () => {
+  const asItIs = { ...patience };
+  beforeEach(() => { jest.useRealTimers(); patience.wait = 40; patience.every = 5; });
+  afterEach(() => { Object.assign(patience, asItIs); });
+  /** The store as it was, known to hold a map, and one that will not be read `times` times. */
+  const flaky = async (times: number) => {
+    const f = fakeStore({ "world-run": fileOf(5) });
+    resetSaveStore(f.store);
+    await primeSaves();
+    let left = times;
+    resetSaveStore({ ...f.store, get: async (k) => { if (left-- > 0) throw new Error("busy"); return f.data.get(k); } });
+    return f;
+  };
+
+  test("is tried again until the store answers", async () => {
+    patience.wait = 5000;
+    await flaky(6);
+    await primeSaves();
+    expect(mapUnread()).toBe(false);
+    expect(heightIn(serializeWorld(loadSaved()!.grid, PALETTE))).toBe(5);
+  });
+
+  test("and if it never does, what is built meanwhile is not saved, and the map is there at the next load", async () => {
+    const f = await flaky(1e9);
+    await primeSaves();
+    expect(mapUnread()).toBe(true);
+    expect(loadSaved()).toBeNull();
+    put(() => fileOf(9));
+    expect(localStorage.getItem("world-run")).toBeNull();
+    resetSaveStore(f.store);
+    await primeSaves();
+    expect(heightIn(f.data.get("world-run"))).toBe(5);
+  });
+
+  test("sold while out of reach, the old map does not come back, and the next company's is kept", async () => {
+    const f = await flaky(1e9);
+    await primeSaves();
+    retireRunSave();
+    suspendSaving(false);
+    put(() => fileOf(9));
+    resetSaveStore(f.store);
+    await primeSaves();
+    await savesSettled();
+    expect(heightIn(f.data.get("world-run"))).toBe(9);
+  });
+
+  test("with no map known of, an empty or missing store is not waited for", async () => {
+    resetSaveStore(null);
+    await primeSaves();
+    expect(mapUnread()).toBe(false);
+  });
+
+  test("one that will not load is copied before the slot is written again", async () => {
+    const odd = { version: 99, note: "from a newer build" };
+    const f = fakeStore({ "world-run": odd });
+    resetSaveStore(f.store);
+    await primeSaves();
+    expect(loadSaved()).toBeNull();
+    put(() => fileOf(3));
+    await savesSettled();
+    expect(heightIn(f.data.get("world-run"))).toBe(3);
+    expect(f.data.get("unreadable:world-run")).toEqual(odd);
   });
 });

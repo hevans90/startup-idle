@@ -13,7 +13,7 @@ import { fouledHouses, pollutionOf } from "./water/pollution";
 import { POLLUTED } from "../game/pollution";
 import { weatherDry } from "./vegetation/stress";
 import { setSnowLying, snowStep } from "./render/snow-cover";
-import { startWildfire, stepWildfire, tinderAt, type Wildfire } from "./vegetation/wildfire";
+import { keepWildfire, keptWildfire, startWildfire, stepWildfire, tinderAt, type Wildfire } from "./vegetation/wildfire";
 import { suggestionsKept } from "./pipes/suggest";
 import { movableEnd, stretchAt } from "./pipes/stretch";
 import { founderIs } from "../game/founder-rules";
@@ -259,7 +259,7 @@ import { AI_TAGS, CARDS, card as cultureCard, rankNow } from "../game/culture";
 import { LEVEE_RUSH, leveeCells } from "./events/levee";
 import { buildCost, setRoadsFree } from "../game/build-cost";
 import { useMoneyStore } from "../state/money.store";
-import { trainedAgentBonus, useGeneratorStore, type GeneratorId } from "../state/generators.store";
+import { deckNow, trainedAgentBonus, useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { fusionNow } from "../game/fusion";
 import { skillOf, training } from "../state/training.store";
 import { useSessionStore } from "../state/session.store";
@@ -277,7 +277,7 @@ import { setPanButtons } from "../utils/viewport-controls";
 import { syncCell } from "./render/terrain";
 import { MAIN_END, footprintCells, idx, inBounds, structureAt, structureOf, surfaceSampler, wetSurfaceSampler, type Grid, type Structure } from "./grid";
 import { HEIGHT_UNIT, HH, HW, bandOf, cellToWorld, pickCell, worldToCellF } from "./iso";
-import { pourAt, stepWater, syncGround } from "./water/field";
+import { UNSETTLED, pourAt, stepWater, syncGround } from "./water/field";
 import { applyPinned, runPerfScene } from "./debug/perf-scene";
 import { allTanks, hoseFor, onMains, setHeat, stepCooling, tankFor, wateredShare } from "./projects/cooling";
 import { HEAT_THIRST, OVERHEAT_SHARE, agentsThrottled } from "./events/defs/heatwave";
@@ -365,7 +365,7 @@ import { plannedGrid } from "./roads/jobs";
 import { HOLO_SAVING, createHolograms, glassOf, plotLevel, type HoloSpec, type Holograms } from "./render/holograms";
 import { drawnBounds, structureHitAt } from "./structures/layer";
 import { heldDevice } from "./debug/gpu-device";
-import { deviceLost, deviceWhy, onDeviceLost, sayLoad } from "./render/device";
+import { deviceLost, deviceWhy, onBlankMap, onDeviceLost, sayLoad } from "./render/device";
 import { rendererAsked } from "./render/use-gpu";
 import { roomForUniforms } from "./render/uniform-room";
 import {
@@ -600,7 +600,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   /** When the vegetation last looked at where water stands, ms. @see wetFrom */
   const wetAtRef = useRef(-Infinity);
   // THE WEATHER'S RUNOFF: where the land drains to, how lately, and the calendar's time when it last poured. @see water/rain
-  const sunAtRef = useRef({ rev: 0, at: 0, rough: false });
+  const sunAtRef = useRef({ rev: 0, sun: 0, at: 0, rough: false });
   const rainRef = useRef<{ job?: { of: Grid; more: (tiles: number) => Catchment | null } | null; c: Catchment | null; at: number; cAt: number; rev: number; t: number; lying: Lying; eased: number; easedAt?: number; front?: GroundFront }>({ c: null, at: -Infinity, cAt: -Infinity, rev: -1, t: NaN, lying: { snow: 0, wet: 0, melt: 0, frost: 0 }, eased: NaN });
   /** The water stranded on the land, soaking away: what it was found on, and how lately looked for and soaked, ms. @see water/stranded */
   const strandedRef = useRef<{ s: Stranded; of: Grid; lookAt: number; soakAt: number } | null>(null);
@@ -693,6 +693,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const offSeasonRef = useRef<{ at: number; k: number }>({ at: 0, k: 0 });
   const wildRef = useRef<{ fire: Wildfire | null; event: number; at: { x: number; y: number } | null; built: Set<number>; tinder: { x: number; y: number; dryness: number } | null; lookedAt: number }>({ fire: null, event: -1, at: null, built: new Set(), tinder: null, lookedAt: -Infinity });
   /** A blackout's district, as it was when it struck; and the earthquake already felt, by event id. @see BLACKOUT, EARTHQUAKE */
+  /** The district without its power, for the night's light: its buildings, its middle, and which half second of failing it is (−1 once out). */
+  const blackNow = useRef<{ ids: ReadonlySet<number>; at: { x: number; y: number }; beat: number } | null>(null);
   const blackoutIds = useRef<{ event: number; ids: number[] } | null>(null);
   const quakeFelt = useRef<number | null>(null);
   /** The buildings an earthquake damaged, for their dust; and the shake's offset on the camera. */
@@ -3225,6 +3227,10 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   useEffect(() => onDeviceLost(() => {
     if (useWorldStore.getState().gpuWater) useWorldStore.getState().setGpuWater(false);
   }), []);
+  // …and where the page does not reload itself for it, the player is told to. @see reloadForLoss
+  useEffect(() => onBlankMap(() => {
+    useCommsStore.getState().push({ kind: "report", title: "The map has stopped", text: "The graphics card was reset. Reload the page to see the map again. Your company is saved.", sticky: true });
+  }), []);
 
   /** Which asking for the water's solver this is: one whose pipelines come after the next has begun is let go. */
   const waterAsk = useRef(0);
@@ -3823,7 +3829,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const poachN = Math.ceil(tenx * POACH_SHARE);
             // A CARD TO GO VIRAL: slotted, short of its rule. @see VIRAL
             const deckOpen = !!useInnovationStore.getState().unlocks.employeeManagement?.unlocked;
-            const deck = useGeneratorStore.getState().employeeManagement.deck;
+            const deck = deckNow();
             const viralCard = deckOpen ? deck.slotted.find((id) => rankNow(deck, id) < 3) : undefined;
             // A STREET OF UNHAPPY HOMES. @see TENANTS
             const moods = liveMoods(st.grid, net);
@@ -3854,6 +3860,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             if (!wildEv || wildEv.id !== WF.event) {
               // (Over, or another: what still burns goes out where it is.)
               WF.fire = null; WF.at = null; WF.built = new Set(); WF.event = wildEv?.id ?? -1;
+              if (!wildEv) keepWildfire(st.grid, null);
               // (One warned of before the page was loaded: its wood is the one it named. @see restoreTown)
               if (wildEv?.phase === "warning") WF.tinder ??= { x: wildEv.where.x, y: wildEv.where.y, dryness: dryNow };
             }
@@ -3864,7 +3871,14 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
               WF.lookedAt = Date.now();
               if (weatherAt(tCal).rain > 0.3) WF.tinder = null;
             }
-            if (wildEv?.phase === "active" && !WF.fire && st.playing) { WF.at = { x: wildEv.where.x, y: wildEv.where.y }; WF.fire = startWildfire(st.grid, WF.at.x, WF.at.y); }
+            if (wildEv?.phase === "active" && !WF.fire && st.playing) {
+              // (One that was burning when the page was loaded, or the map put up again: as it burnt then. @see keepWildfire)
+              const was = keptWildfire(st.grid, wildEv.id);
+              WF.at = { x: wildEv.where.x, y: wildEv.where.y };
+              WF.fire = was?.fire ?? startWildfire(st.grid, WF.at.x, WF.at.y);
+              WF.built = was?.built ?? new Set();
+              keepWildfire(st.grid, { event: wildEv.id, fire: WF.fire, built: WF.built });
+            }
             if (wildEv?.phase === "active" && WF.fire && st.playing) {
               const { near } = stepWildfire(st.grid, st.palette, WF.fire, 0.5, { dry: dryNow, wind: windAt(tCal), rain: weatherAt(tCal).rain, brigade: wildEv.chosen === "brigade" });
               // WHAT IS BUILT BESIDE IT burns out — once each. @see burn
@@ -4151,6 +4165,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             field.inflowRise = rise;
             syncGround(field, st.grid);
           }
+          // (And till it is back at its level, what the map is saved with says so. @see WaterField.unsettled)
+          if (field && (rise !== 0 || floodBase.current)) field.unsettled = UNSETTLED;
+          else if (field?.unsettled) field.unsettled = Math.max(0, field.unsettled - dt);
           floodClock.current += dt;
           if (floodClock.current >= 2 && field && floodBase.current) {
             floodClock.current = 0;
@@ -4359,7 +4376,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     shipIn.current -= raw;
     if (shipIn.current <= 0 && juiceRef.current && bl) {
       shipIn.current = SHIP_EVERY * (0.6 + Math.random() * 0.8);
-      if (inForce(useGeneratorStore.getState().employeeManagement.deck).includes("shipit")) {
+      if (inForce(deckNow()).includes("shipit")) {
         const grid = useWorldStore.getState().grid;
         const seen = [...grid.structures.values()].filter((s) => !s.build && workplaceKind(s.def) && bandShown(bl, bandOf(s.x + s.w - 1, s.y + s.h - 1)));
         if (seen.length) juiceRef.current.confetti(seen[Math.floor(Math.random() * seen.length)], { bands: bl, grid, scale });
@@ -4439,7 +4456,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           const j = b.where;
           return [...st.grid.structures.values()].filter((s) => Math.abs(s.x - j.x) + Math.abs(s.y - j.y) <= BLACKOUT_RADIUS).map((s) => s.id);
         })()) : [];
-        lightsRef.current.dark(new Set(ids), b?.phase === "warning");
+        const out = new Set(ids);
+        lightsRef.current.dark(out, b?.phase === "warning");
+        // (And for the map's own light, further on. Failing, each light is out for half a second now and then — never all at once.)
+        const failing = b?.phase === "warning";
+        blackNow.current = b && ids.length ? { ids: out, at: b.where, beat: !failing ? -1 : isCalm() ? 0 : Math.floor(performance.now() / 500) } : null;
       }
       juiceRef.current?.tick(raw * 1000, bl && vpNow ? { zoom: vpNow.scale.x, shown: (b) => bandShown(bl, b) } : undefined);
     }
@@ -4459,7 +4480,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       getTown().busy = on ? busyness(phase) : undefined;
       // The culture deck on the streets. @see Town.culture
       {
-        const deck = useGeneratorStore.getState().employeeManagement.deck, cards = inForce(deck);
+        const deck = deckNow(), cards = inForce(deck);
         getTown().culture = { remote: cultureNow().remote, shuttle: cards.includes("shuttle"), vans: cards.includes("hiretofire") };
       }
       const g = night.current;
@@ -4529,7 +4550,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const blNow = blRef.current;
       if (propsRef.current) {
         const st = useWorldStore.getState();
-        propsRef.current.sync(st.grid, useGeneratorStore.getState().employeeManagement.deck, st.revision, scale);
+        propsRef.current.sync(st.grid, deckNow(), st.revision, scale);
       }
       if (shopsRef.current) {
         shopsRef.current.sync(useWorldStore.getState().grid, useWorldStore.getState().revision, scale);
@@ -4781,13 +4802,18 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             // (And the lamp posts' lanterns, which the streets' props put up: a new list of them, a new key.)
             const posts = streetPropsRef.current?.lanterns() ?? [];
             if (posts !== giPosts.current) { giPosts.current = posts; giPostsRev.current++; }
-            const key = `${st.revision}|${giVersion()}|${giPostsRev.current}`;
+            // A BLACKOUT's district unlit, or its lights failing. @see blackNow
+            const dark = blackNow.current;
+            const unlit = (n: number) => !!dark && (dark.beat < 0 || (dark.beat > 0 && ((n * 7 + dark.beat * 13) % 11) < 3));
+            const inDark = (x: number, y: number) => !!dark && Math.abs(x - dark.at.x) + Math.abs(y - dark.at.y) <= BLACKOUT_RADIUS;
+            const key = `${st.revision}|${giVersion()}|${giPostsRev.current}|${dark ? `${dark.at.x},${dark.at.y},${dark.beat}` : ""}`;
             if (giStill.current.key !== key) {
               const eStill = section("night: the lights that stand still, listed");
               const list: GiLight[] = [], lit = new Map<number, { colour: number; bias: number }>();
               // THE STREETS' LAMPS: the lanterns of their lamp posts — a light that hangs where it is seen to.
-              if (o.lamps) for (const q of posts) list.push({ x: (q.x + 0.5) * 4, y: (q.y + 0.5) * 4, hx: 1.2, hy: 1.2, ...rgb(0xffe2a0, GI_LAMP * 1.5), solid: 0, z: q.z });
+              if (o.lamps) for (const [n, q] of posts.entries()) if (!(inDark(q.x, q.y) && unlit(n))) list.push({ x: (q.x + 0.5) * 4, y: (q.y + 0.5) * 4, hx: 1.2, hy: 1.2, ...rgb(0xffe2a0, GI_LAMP * 1.5), solid: 0, z: q.z });
               for (const l of lightsOf(st.grid)) {
+                if (l.id !== undefined && dark?.ids.has(l.id) && unlit(l.id)) continue;
                 const x = (l.x + l.w / 2) * 4, y = (l.y + l.h / 2) * 4;
                 // (A lamp is a point: small and hard, not a soft pool laid on the road.)
                 // (A light with nothing to hang from is no light: a street with no lamp posts is lit by its windows and its traffic.)
@@ -4809,6 +4835,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             if (clubBeams.length) {
               if (lights === giStill.current.lights) lights = lights.slice();
               for (const b of clubBeams) {
+                if (dark && dark.beat < 0 && inDark(b.from[0], b.from[1])) continue;
                 const at = (f: number, k: number) => b.from[k] + (b.to[k] - b.from[k]) * f;
                 // (Up it, for the walls at its height; and what it scatters down, a wide pool on the street under it.)
                 for (const f of [0.1, 0.35, 0.6]) lights.push({ x: (at(f, 0) + 0.5) * 4, y: (at(f, 1) + 0.5) * 4, hx: 1.6, hy: 1.6, ...rgb(b.colour, GI_BEAM), solid: 0, z: at(f, 2) });
@@ -4941,7 +4968,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // scene and the lights was made first. @see createLights
         const st = useWorldStore.getState();
         // Crunch Week's offices lit cold and bright. @see CRUNCH_WINDOW
-        const crunch = inForce(useGeneratorStore.getState().employeeManagement.deck).includes("crunch");
+        const crunch = inForce(deckNow()).includes("crunch");
         if (nightNow > 0.02 && (lightsAt.current.grid !== st.grid || lightsAt.current.rev !== st.revision || lightsAt.current.crunch !== crunch)) {
           lightsAt.current = { grid: st.grid, rev: st.revision, crunch };
           const e = section("tick: lights sync");
@@ -5066,7 +5093,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (gm) {
         if (!sunShadeBusy(gm)) {
           // (The sun moved by the editor, or the season's: either way the ground's shade is made again.)
-          if (sun.rev !== sunRev * 4096 + shadowRev) { sunAtRef.current = { rev: sunRev * 4096 + shadowRev, at: t, rough: true }; sunShadeStart(gm, grid, true); }
+          if (sun.rev !== sunRev * 4096 + shadowRev) {
+            // (The season's sun moves a step and rests: in full at once, the shade there is standing till it is done.)
+            const rough = sun.sun !== sunRev;
+            sunAtRef.current = { rev: sunRev * 4096 + shadowRev, sun: sunRev, at: t, rough };
+            sunShadeStart(gm, grid, rough);
+          }
           else if (sun.rough && t - sun.at > 250) { sunAtRef.current = { ...sun, rough: false }; sunShadeStart(gm, grid, false); }
         }
         // (And the shade a big edit left owed, a little of it. @see shadeOwedStep)

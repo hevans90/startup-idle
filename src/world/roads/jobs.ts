@@ -316,7 +316,7 @@ export function orderRoad(g: Grid, path: readonly GradeCell[]): Ordered {
     for (let k = 1; k < cells.length; k++) if (Math.abs(cells[k].x - m.x) + Math.abs(cells[k].y - m.y) < Math.abs(cells[at].x - m.x) + Math.abs(cells[at].y - m.y)) at = k;
     levelled.push({ x: m.x, y: m.y, to: m.to, from: g.height[i], at });
   }
-  if (!cells.some((c) => c.fresh) && !levelled.length && !cells.some((c) => !c.deck && c.z !== g.height[idx(g, c.x, c.y)])) return { nothing: true };
+  if (!cells.some((c) => c.fresh) && !levelled.length && !cells.some((c) => !c.deck && c.z !== P.height[idx(g, c.x, c.y)])) return { nothing: true };
   const job: RoadJob = { id: g.nextRoadJob, cells, levelled, t: 0, work: [-1, -1, -1, -1], dug: 0, opened: 0, lengths: lengthsOf(cells), delivered: 0, deliveries: 0, cost: 0, overland: [], stalled: 0, at: 0 };
   job.deliveries = loadsFor(freshIn(job));
   return { job, retarget };
@@ -387,8 +387,11 @@ export function stepRoadJobs(g: Grid, dt: number, crews?: { on: (j: RoadJob, cre
     let to = j.opened;
     for (const b of j.lengths) if (b <= after[3] && b > to) to = b;
     if (to > j.opened) {
+      // (ANOTHER JOB'S to build, and it has not come to it: left for it to open. Drawn over again, a road opened in no time.)
+      const theirs = new Set<number>();
       for (let k = j.opened; k < to; k++) {
         const c = j.cells[k], i = idx(g, c.x, c.y);
+        if (!c.fresh && g.paved[i] === 0 && g.roadJobs.some((o) => o !== j && o.cells.some((q, n) => q.fresh && n >= o.opened && q.x === c.x && q.y === c.y))) { theirs.add(k); continue; }
         if (c.deck) writes.decks.push({ x: c.x, y: c.y, z: c.z });
         else if (g.deck[i] === 0 && g.height[i] !== c.z) writes.heights.push({ x: c.x, y: c.y, to: c.z });
         if (g.paved[i] === 0) writes.paved.push({ x: c.x, y: c.y });
@@ -413,7 +416,7 @@ export function stepRoadJobs(g: Grid, dt: number, crews?: { on: (j: RoadJob, cre
           }
         };
         for (const l of j.levelled) level(l.x, l.y, l.to);
-        for (let k = to; k < j.cells.length; k++) { const c = j.cells[k]; if (!c.fresh && !c.deck) level(c.x, c.y, c.z); }
+        for (let k = 0; k < j.cells.length; k++) { const c = j.cells[k]; if ((k >= to || theirs.has(k)) && !c.fresh && !c.deck) level(c.x, c.y, c.z); }
       }
       j.opened = to;
       changed = true;

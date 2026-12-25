@@ -156,7 +156,7 @@ function Next() {
               <Where at={j.at} title={j.why} className="min-w-0 truncate">{j.says}</Where>
               <span className={twMerge("truncate text-[0.6875rem] tabular-nums", STATE_TONE[j.state])}>{j.shown}</span>
             </span>
-            <JobHand job={j} className="ml-auto hidden group-hover:flex group-focus-within:flex" />
+            <JobHand job={j} className="ml-auto flex [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
           </li>
         ))}
       </ul>

@@ -341,11 +341,14 @@ export function answerFor(d: EventDef, e: GameEvent, v: TownView, money: number)
   return pick !== undefined && canTake(e, pick, money) ? pick : defaultOf(d, e, money);
 }
 
-/** WHY AN ANSWER IS KEPT, if it is: paid for, or done on the map already. No other is taken after. @see respondToEvent */
-export function keptAs(e: Pick<GameEvent, "choices" | "chosen" | "acted">): string | undefined {
+/** WHY AN ANSWER IS KEPT, if it is: paid for, done on the map already, or a crew out on it. No other is taken after. @see respondToEvent */
+export function keptAs(e: Pick<GameEvent, "choices" | "chosen" | "acted" | "phase">): string | undefined {
   if (e.chosen === undefined) return undefined;
   if (e.choices.find((c) => c.id === e.chosen)?.price) return "Another is paid for";
-  return e.acted === e.chosen ? "Another is done" : undefined;
+  if (e.acted === e.chosen) return "Another is done";
+  // (A CREW OUT ON IT, with it on, stays out: what it earns is for the time off work. @see Crew)
+  const crew = e.choices.find((c) => c.id === e.chosen)?.crew;
+  return crew && crew.during !== "warning" && e.phase === "active" ? "A crew is out on another" : undefined;
 }
 
 /** WHAT WAS CHOSEN, AND BY WHOM, for the card and the log. Null with nothing chosen. */
@@ -358,6 +361,8 @@ export function answerLine(e: Pick<GameEvent, "choices" | "chosen" | "by">): str
 
 /** The least a choice taken with the event on must shorten it by, to be worth offering, ms. */
 export const LEAST_SAVED = 10_000;
+/** How much of an event may be gone when a crew is first sent for it. */
+export const LATE_SHARE = 0.2;
 /**
  * TOO LATE FOR A CHOICE, the event already on: one that only gets ready for it, or one that would have it over no
  * sooner than it will be anyway. Nobody pays, or sends anyone, for nothing. @see ChoiceDef.before, EventDef.activeFor
@@ -365,6 +370,8 @@ export const LEAST_SAVED = 10_000;
 function lateFor(d: EventDef, c: ChoiceDef, e: GameEvent, now: number): string | undefined {
   if (e.phase !== "active") return undefined;
   if (c.before) return "Too late";
+  // (A CREW for all of it, sent for the last of it: what it brings is for the work. One that ends the event sooner is asked below.)
+  if (c.crew && !d.activeFor && !d.open && e.endsAt !== undefined && e.chosen !== c.id && now > e.endsAt - d.activeMs * (1 - LATE_SHARE)) return "Too late";
   if (!d.activeFor || e.endsAt === undefined) return undefined;
   const takes = d.activeFor({ ...e, chosen: c.id });
   return takes < d.activeMs && now + takes > e.endsAt - LEAST_SAVED ? "Too late to be quicker" : undefined;

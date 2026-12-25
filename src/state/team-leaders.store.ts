@@ -74,6 +74,10 @@ function fromSaved(raw: Record<string, unknown>): Leader | null {
   };
 }
 
+/** What a rehired leader's id is given: whoever it is was let go here before, and came back at rank 1. @see rehire */
+export const BACK = "_back_";
+const cameBack = (l: Leader) => l.id.includes(BACK);
+
 const defaultState = {
   employees: [] as Leader[],
   legacies: [] as LegacyBonus[],
@@ -87,6 +91,8 @@ export const useTeamLeadersEmployeesStore = create<TeamLeaderState>()(
 
       hire: (leader) => {
         const was = get().employees.find((e) => e.role === leader.role) ?? null;
+        // WHOEVER LED THEM leaves as one let go does: what they leave behind, and the lawsuit. @see fireEmployee
+        if (was) get().fireEmployee(was.id);
         set((s) => ({
           employees: [...s.employees.filter((e) => e.role !== leader.role), { ...leader, placedAt: null }],
           placing: s.placing === leader.role ? null : s.placing,
@@ -104,11 +110,13 @@ export const useTeamLeadersEmployeesStore = create<TeamLeaderState>()(
         }
         set((s) => {
           const was = s.legacies.find((l) => l.role === emp.role);
+          // ONE BROUGHT BACK has left their legacy already: only the ranks won since are new.
+          const ranks = Math.max(0, emp.rank - (cameBack(emp) ? 1 : 0));
           return {
             employees: s.employees.filter((e) => e.id !== id),
             legacies: [
               ...s.legacies.filter((l) => l.role !== emp.role),
-              { role: emp.role, revenueMult: (was?.revenueMult ?? 0) + emp.rank * 0.02, ipsMult: (was?.ipsMult ?? 0) + emp.rank * 0.01 },
+              { role: emp.role, revenueMult: (was?.revenueMult ?? 0) + ranks * 0.02, ipsMult: (was?.ipsMult ?? 0) + ranks * 0.01 },
             ],
             placing: s.placing === emp.role ? null : s.placing,
           };

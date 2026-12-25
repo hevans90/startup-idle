@@ -25,7 +25,9 @@ import { setTownMoodReader } from "../game/town-mood";
 import { townBonusOf } from "./projects/town-worth";
 import { useSessionStore } from "../state/session.store";
 import { useDisableDOMZoom } from "../utils/use-disable-dom-zoom";
-import { loadSaved, setSaveSlot, type SaveSlot } from "./io/world-save";
+import { loadSaved, savedUnreadable, setSaveSlot, type SaveSlot } from "./io/world-save";
+import { mapUnread } from "./io/save-store";
+import { useCommsStore } from "../state/comms.store";
 import { detailMisfit } from "./water/field";
 import { hasWebGl, rendererAsked, usePixiGpu } from "./render/use-gpu";
 import { WorldScene } from "./world-scene";
@@ -111,9 +113,16 @@ export function useFoundWorld(slot: SaveSlot, play: boolean): void {
     if (choice && params) {
       useWorldStore.getState().generateWorld(choice.seed, params.size, params);
     } else useWorldStore.getState().generateWorld(useSessionStore.getState().incorporatedAt);
-    generatedKey = key;
+    // (Ground standing in for a map that could not be reached is no new company's: it is given nothing.)
+    if (!mapUnread()) generatedKey = key;
     return true;
   });
+  // A SAVED MAP THAT DID NOT COME is said, once: what is on the ground is not it. @see mapUnread, setAside
+  useEffect(() => {
+    const text = mapUnread() ? "Reload the page to try again. Nothing built on this one will be saved."
+      : savedUnreadable() ? "It is damaged, or from a newer version of the game. A copy is kept, and this is a new map." : null;
+    if (text) useCommsStore.getState().push({ kind: "report", title: "Your saved map could not be opened", text, sticky: true });
+  }, []);
   // A NEW COMPANY's founding gifts, once the map is up, not while drawing it.
   useEffect(() => {
     if (slot !== "run" || generatedKey !== `${slot}:${useSessionStore.getState().incorporatedAt}`) return;

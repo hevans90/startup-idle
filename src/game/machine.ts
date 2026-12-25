@@ -196,7 +196,8 @@ export function machineBlocked(id: string): "owned" | "fog" | "unreached" | "exc
   if (fogged(id)) return "fog";
   // One keystone: the others close. @see KEYSTONES
   if (n.kind === "keystone" && KEYSTONES.some((k) => keystone(k.id))) return "exclusive";
-  if (!(NEIGHBOURS.get(id) ?? []).some((n) => hasMachine(n) || (DEV_OPEN && n === INHERITANCE))) return "unreached";
+  // (One a book revealed is reached by that.)
+  if (!questMachineReveal(id).revealed && !(NEIGHBOURS.get(id) ?? []).some((n) => hasMachine(n) || (DEV_OPEN && n === INHERITANCE))) return "unreached";
   // A minor is its module's level of that number, and a level is a count: the ones before it on its spoke first,
   // though a notable beside it is bought. @see machineLevel
   if (n.kind === "minor" && n.module && n.ring > 1 && !hasMachine(minorId(n.module, n.ring - 1))) return "unreached";

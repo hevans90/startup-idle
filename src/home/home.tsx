@@ -65,11 +65,11 @@ export function Home({ entered = false }: {
       {at === "home" && (
         <div className="fixed inset-0 z-[500]">
           <HomeScreen key={visit} save={save}
-            onContinue={() => { if (mounted) enter(); else void Promise.all([loadGame(), map]).then(enter); }}
+            onContinue={() => { if (mounted) enter(); else return Promise.all([loadGame(), map]).then(enter); }}
             // Everything, the founder and the company's map too: the game then opens on founding. (The wipe is the
             // game's own code, and comes with it.) @see resetAllGameStores
             onNew={() => {
-              void Promise.all([loadGame(), save ? import("../simulation/reset-game-stores") : null]).then(([, wipe]) => { wipe?.resetAllGameStores(); enter(); });
+              return Promise.all([loadGame(), save ? import("../simulation/reset-game-stores") : null]).then(([, wipe]) => { wipe?.resetAllGameStores(); enter(); });
             }} />
         </div>
       )}

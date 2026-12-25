@@ -568,6 +568,20 @@ describe("a seaport under play rules", () => {
     expect(useMoneyStore.getState().money.toNumber()).toBe(5000 - 1029);
   });
 
+  test("still a building site, it is not upgraded, so Undo has no earlier loads to pay back", () => {
+    harbour();
+    money(5000);
+    s().commitStructure({ x: 8, y: 4 });
+    s().forgetHistory();
+    port()!.build = { done: 0, need: 480, delivered: 5, deliveries: 5, cost: 200, paid: 200, priority: 2, updatedAt: 0 } as never;
+    const was = useMoneyStore.getState().money.toNumber();
+    s().commitStructure({ x: 8, y: 4 });
+    expect(port()?.def).toBe("seaport");
+    expect(s().notice?.text).toBe("Still being built");
+    s().undoLastBuild();
+    expect(useMoneyStore.getState().money.toNumber()).toBe(was);
+  });
+
   test("a row of lots dragged across it goes down either side: the port is not upgraded, and nothing is paid for it", () => {
     harbour();
     money(5000);

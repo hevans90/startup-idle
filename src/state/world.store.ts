@@ -32,6 +32,8 @@ import { farmsOn } from "../world/farms/ledger";
 import type { ServiceId } from "../world/agents/needs";
 import { ladderOf, startLadder } from "../world/agents/unlocks";
 import { keptAs, type GameEvent } from "../world/events/events";
+import { OFFER_MS } from "../world/events/defs/offer";
+import { setOfferReader } from "../game/offer-reader";
 import { aiDriving } from "../hooks/use-ai-driving";
 import { housedBy } from "../game/housing";
 import { useGeneratorStore } from "./generators.store";
@@ -353,7 +355,7 @@ function recordBuild(cmd: Command, refund: number, what: LastBuild["what"] = "bu
     buildCmds = [cmd];
     useWorldStore.setState({ lastBuild: { at: now, refund, what } });
   }
-  if (what === "build") for (const s of cmd.structures?.added ?? []) if (s.build) buildSites.push(s.build);
+  if (what === "build") for (const s of cmd.structures?.added ?? []) if (s.build && !cmd.structures!.removed.some((was) => was.id === s.id)) buildSites.push(s.build);
 }
 /** Nothing to take back. */
 function forgetBuild() { buildCmds = []; buildSites = []; buildOrder = null; buildFelled = []; buildHalves = []; }
@@ -1215,6 +1217,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       set({ notice: { text: `${p!.name} or ${rival.name}: you chose ${rival.name}`, at: Date.now() } });
       return;
     }
+    // WHATEVER WAS IN HAND is put down: the next click is the landmark's. @see dropStroke
+    dropStroke();
+    set({ stroke: null });
     // A LANDMARK'S NEXT TIER rises where it stands: no site to choose. @see upgradeFrom
     if (p && upgradeFrom(get().grid, p)) {
       const st = get();
@@ -1223,6 +1228,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         set({ notice: { text: `No room for the ${p.name} here`, at: Date.now() } });
         return;
       }
+      // (Ordered down before: kept after all, or its gang would take the new tier with it. @see callOffRaze)
+      const kept = upgradeFrom(st.grid, p)!;
+      get().callOffRaze({ x: kept.x, y: kept.y });
       const touched = commit(st.grid, history, cmd);
       if (water && touchesSurface(cmd)) syncGround(water, st.grid);
       if (network && touchesNetwork(cmd)) rebuildNet(network, st.grid);
@@ -1526,9 +1534,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   setTool: (tool) => { dropStroke(); set({ tool, stroke: null, placingProject: null }); },
   setStructureDef: (structureDefId) => set({ structureDefId, placingProject: null }),
   // (A wood or a bed is laid out as an area; a row of trees or a hedge along a line.)
-  setPlanting: (planting) => set({ planting, brush: planting === "row" || planting === "hedge" ? "line" : "rect", stroke: null }),
+  setPlanting: (planting) => { dropStroke(); set({ planting, brush: planting === "row" || planting === "hedge" ? "line" : "rect", stroke: null }); },
   setFluidMaterial: (fluidMaterial) => set({ fluidMaterial }),
-  setBrush: (brush) => set({ brush, stroke: null }),
+  setBrush: (brush) => { dropStroke(); set({ brush, stroke: null }); },
   setBrushRadius: (brushRadius) => set({ brushRadius }),
   setMaterial: (material) => set({ material }),
   setHeightStep: (heightStep) => set({ heightStep }),
@@ -1672,7 +1680,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
   laySuggestion: (stroke) => {
     // Its route given: ended as any stroke is, by the same planner at the same price. @see pipes/suggest
-    set({ stroke: { ...stroke } });
+    // (Still the stretch taken up to be moved, if it is one: refused, it goes back, and its Undo puts both back.)
+    set({ stroke: { ...stroke, ...(get().stroke?.moved ? { moved: true } : {}) } });
     get().endStroke();
   },
   addStormDrainAt: (c) => {
@@ -2192,6 +2201,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         : refusalText((upgrade ? planUpgrade(st.grid, under, rules) : def ? validatePlacement(st.grid, def, c.x, c.y, rules) : null) ?? {}, target?.id));
       return;
     }
+    // (Ordered down, and now grown instead: kept. @see callOffRaze)
+    if (upgrade && !demolishing) get().callOffRaze(c);
     // WHAT THE AI TOOK is its own: not the player's to pull down, unless it is aligned. @see takenAt
     if (st.playing && demolishing && !aiActing() && !keystone("alignment")) {
       const s = st.grid.structures.get(under);
@@ -2500,6 +2511,12 @@ function reloadFor(grid: Grid, palette: readonly (string | null)[]): void {
   suspendSaving(true);
   void savesSettled().then(() => location.reload());
 }
+
+// THE OFFER BEING LOOKED AT, for the premium on a sale. @see offerPremiumNow
+setOfferReader(() => {
+  const e = useWorldStore.getState().events.find((x) => x.kind === "offer" && x.phase !== "over" && x.chosen === "accept");
+  return e ? e.endsAt ?? (e.strikesAt ?? Date.now()) + OFFER_MS : null;
+});
 
 /** Throw the saved map away. A deliberate act — see the reset button. */
 export const forgetSavedWorld = () => clearSaved();

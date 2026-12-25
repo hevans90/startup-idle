@@ -756,7 +756,8 @@ export function stepTraffic(t: Traffic, f: Fleet, g: Grid, c: ColumnField, dt: n
   // LEAVING: a boat at its river's way out, against the rim, is gone.
   for (let k = f.boats.length - 1; k >= 0; k--) {
     const b = f.boats[k];
-    if (isExit(r, b.x, b.y) && insideBy(r, b.x, b.y) < LEAVE_AT) f.boats.splice(k, 1);
+    // (Its calls made: one still coming in is by the way out too, on a river with no other.)
+    if (!b.route?.length && isExit(r, b.x, b.y) && insideBy(r, b.x, b.y) < LEAVE_AT) f.boats.splice(k, 1);
   }
 
   // ARRIVING: on each river with a port, as fast as its ports turn boats round.
@@ -838,7 +839,9 @@ export function stepTraffic(t: Traffic, f: Fleet, g: Grid, c: ColumnField, dt: n
     const ps = g.structures.get(port.id);
     if (ps && notable("market") && inAiDistrictNow(g, ps.x, ps.y)) boat.ai = t.sent % 2 === 0;
     const way = downstream(r, s.x, s.y, boat.cls ?? 0);
-    if (way) boat.heading = Math.atan2(way.y, way.x);
+    // (Out is back the way she came, on a river with no other way.)
+    const back = isExit(r, at.x, at.y) ? -1 : 1;
+    if (way) boat.heading = Math.atan2(way.y * back, way.x * back);
   }
 }
 

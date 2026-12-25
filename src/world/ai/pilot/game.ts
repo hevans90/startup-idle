@@ -43,6 +43,7 @@ export const gamePilot = (): Pilot => pilot;
 function steer() {
   const s = useSessionStore.getState();
   pilot.setGoal(s.aiGoal === "landmark" ? "landmark" : "grow");
+  pilot.pause(!!s.aiPaused);
   // THE STORY'S ASK: what an objective waits to see built, leaned toward. @see tiltOf
   const o = useQuestStore.getState().objective;
   pilot.setStory(o?.spec.kind === "buildBy" ? o.spec.def : null);
@@ -61,7 +62,7 @@ usePilotView.setState({
     }
     else if ("restore" in a) pilot.restore(a.restore);
     else if ("doNext" in a) pilot.doNext(a.doNext);
-    else pilot.pause(a.pause);
+    else { useSessionStore.getState().steerAi({ aiPaused: a.pause }); pilot.pause(a.pause); }
     sincePublish = Infinity;
   },
 });

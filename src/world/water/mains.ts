@@ -27,6 +27,7 @@ import { heatedTiles } from "../winter";
 import { fillTank, hosing, offerTank, tankRoom } from "../projects/cooling";
 import { structureDef } from "../structures/def";
 import { COLUMNS_PER_TILE, columnOf, tileOf, type WaterField } from "./field";
+import { fluidIndexOf } from "./materials";
 import { pollutionAt } from "./pollution";
 import { nearestPort, portsAt, portsOf, wallAt } from "./ports";
 import type { Port } from "../structures/def";
@@ -487,7 +488,7 @@ function solvedNets(g: Grid, field: WaterField): Map<number, Solved> {
     }
   }
   const mid = Math.floor(COLUMNS_PER_TILE / 2);
-  for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v);
+  for (const [c, v] of carried) addWater(field.columns, columnOf(c % g.w) + mid, columnOf((c / g.w) | 0) + mid, v, fluidIndexOf("water"));
   // (The upload the old map had is done with: its last answers are still counted. @see settleRetired)
   const retired = was?.packed ? [...(was.retired ?? []), was.packed] : was?.retired;
   solvedFor.set(g, { rev: g.rev, nets, retired, owed: was?.owed });
@@ -614,7 +615,7 @@ function runOnDevice(g: Grid, field: WaterField, net: MainNet, s: Solved, p: Pac
       if (got > 0) { addWater(columns, w.column % columns.nx, (w.column / columns.nx) | 0, -got); left -= got; poured += got; }
     }
     const mid = Math.floor(COLUMNS_PER_TILE / 2), bx = burstAt! % g.w, by = (burstAt! / g.w) | 0;
-    if (poured > 0) addWater(columns, columnOf(bx) + mid, columnOf(by) + mid, poured);
+    if (poured > 0) addWater(columns, columnOf(bx) + mid, columnOf(by) + mid, poured, fluidIndexOf("water"));
     return { ...report, state: "burst", outlets: report.outlets.map((o) => ({ ...o, capacity: 0 })) };
   }
   // What went out at its tanks came in at its intakes, at their strength.
@@ -870,7 +871,7 @@ function runSolved(g: Grid, field: WaterField, net: MainNet, s: Solved, dt: numb
     const order = waters.map((w, k) => ({ w, k })).filter((x) => x.w).sort((a, b) => b.w!.surface - a.w!.surface);
     for (const { k } of order) { if (left <= 0) break; const got = take(k, left); left -= got; poured += got; }
     const mid = Math.floor(COLUMNS_PER_TILE / 2), bx = burstAt! % g.w, by = (burstAt! / g.w) | 0;
-    if (poured > 0) addWater(columns, columnOf(bx) + mid, columnOf(by) + mid, poured);
+    if (poured > 0) addWater(columns, columnOf(bx) + mid, columnOf(by) + mid, poured, fluidIndexOf("water"));
     return { ...report, state: "burst", outlets: report.outlets.map((o) => ({ ...o, capacity: 0 })) };
   }
   const open = outs.map((o) => o.building >= 0 && tankRoom(o.building) > 0);

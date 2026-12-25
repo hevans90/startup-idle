@@ -6,6 +6,7 @@
  * Everything an option does is in these two vocabularies, so the stated
  * effect is the effect. @see effects, objectives, plans/ai-takeover.md
  */
+import type { GeneratorId } from "../../state/generators.store";
 import type { Stage } from "../../state/ai-singularity.store";
 import type { Family, TraitId } from "../traits";
 
@@ -161,6 +162,10 @@ export type Request = {
   id: string;
   family: Family;
   text: string;
+  /** The kind it is about: not asked where the founder hires no such people. */
+  who?: GeneratorId;
+  /** Asked only on a map with a river. */
+  river?: true;
   options: [Option, Option];
   preferred: 0 | 1;
   echoes?: Record<string, string>;

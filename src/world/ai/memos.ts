@@ -9,17 +9,22 @@
  *    proper are its jobs on the map. @see planner
  * Leant toward what the trait it is becoming would say. @see traitForecast
  */
+import { roomFor } from "../../game/housing";
 import { MEMO_FILTER, moduleLevel } from "../../game/modules";
 import { addMorale } from "../../game/morale";
 import { traitForecast, type Family } from "../../game/traits";
 import type { Stage } from "../../state/ai-singularity.store";
+import { useFounderStore } from "../../state/founder.store";
 import { useGenerationStore } from "../../state/generation.store";
-import { useGeneratorStore } from "../../state/generators.store";
+import { useGeneratorStore, type GeneratorId } from "../../state/generators.store";
 import { useInnovationStore } from "../../state/innovation.store";
 import { useMoneyStore } from "../../state/money.store";
 import { formatCurrency } from "../../utils/money-utils";
 
-export type Memo = { id: string; stage: Stage; family?: Family; text: () => string; apply?: () => void };
+export type Memo = { id: string; stage: Stage; family?: Family; text: () => string; apply?: () => void; /** Whether it would do anything now: one that would not is not sent. */ can?: () => boolean };
+
+const owned = (id: GeneratorId) => useGeneratorStore.getState().generators.find((g) => g.id === id)?.amount ?? 0;
+const cash = () => useMoneyStore.getState().money.toNumber();
 
 const income = () => Math.max(0, useGeneratorStore.getState().getMoneyPerSecond());
 const money = (n: number) => formatCurrency(Math.round(n));
@@ -40,11 +45,13 @@ export const MEMOS: readonly Memo[] = [
   {
     id: "spreadsheet", stage: "assistant", family: "optimiser",
     text: () => `I found ${money(income() * 30)} in an old spreadsheet. It is in the account now.`,
+    can: () => income() > 0,
     apply: () => useMoneyStore.getState().increaseMoney(income() * 30),
   },
   {
     id: "offsite", stage: "assistant", family: "shepherd",
     text: () => "I booked the vibe coders a little offsite. They seem happier. They do not know why.",
+    can: () => owned("vibe_coder") > 0,
     apply: () => addMorale("vibe_coder", 4),
   },
   {
@@ -61,11 +68,13 @@ export const MEMOS: readonly Memo[] = [
   {
     id: "hired", stage: "colleague", family: "optimiser",
     text: () => "I hired some interns on your behalf. Onboarding is complete. They have been told what to think.",
+    can: () => (useFounderStore.getState().onlyGenerator ?? "intern") === "intern" && roomFor("intern", owned("intern")) > 1,
     apply: () => useGeneratorStore.getState().increaseGenerator("intern", 5),
   },
   {
     id: "compute", stage: "colleague", family: "recursive",
     text: () => `I moved ${money(useMoneyStore.getState().money.toNumber() * 0.1)} into compute. You will not miss it.`,
+    can: () => cash() > 0,
     apply: () => useMoneyStore.setState((m) => ({ money: m.money.times(0.9) })),
   },
   {
@@ -95,7 +104,7 @@ export function pickMemo(stage: Stage, rand: () => number): Memo | null {
   const order: Stage[] = ["assistant", "colleague", "manager", "overseer"];
   const k = order.indexOf(stage === "ascension" ? "overseer" : stage);
   if (k < 0) return null;
-  const pool = MEMOS.filter((m) => order.indexOf(m.stage) === k || order.indexOf(m.stage) === k - 1);
+  const pool = MEMOS.filter((m) => (order.indexOf(m.stage) === k || order.indexOf(m.stage) === k - 1) && (m.can?.() ?? true));
   if (!pool.length) return null;
   const family = traitForecast(useGenerationStore.getState().log, 1)[0].trait.family;
   const weights = pool.map((m) => (m.family === family ? 3 : 1));

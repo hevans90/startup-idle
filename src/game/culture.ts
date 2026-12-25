@@ -368,6 +368,8 @@ export type Deck = {
   guest?: CardId | null;
   /** Self-Improving's surge, till when: every card a rank up. Cleared by the store once past. @see SURGE_SECONDS */
   surgeUntil?: number | null;
+  /** Hire Freeze's rule in force, since when. @see freezeClock */
+  freezeSince?: number | null;
   /** Offers each track has dealt. */
   dealt: Record<Track, number>;
   offers: Offer[];
@@ -450,6 +452,12 @@ const ruled = (d: Deck, id: CardId) => d.slotted.includes(id) && !!d.ranks[id] &
 /** The cards in force: those slotted, and Pivot Weekly's guest while its rule holds. */
 export const inForce = (d: Deck): CardId[] =>
   d.guest && ruled(d, "pivot") && !d.slotted.includes(d.guest) && d.ranks[d.guest] ? [...d.slotted, d.guest] : d.slotted;
+
+/** The deck with Hire Freeze's clock as its rule stands: started when it comes into force, cleared when it goes. */
+export function freezeClock(d: Deck, now: number): Deck {
+  const on = inForce(d).includes("freeze") && rankNow(d, "freeze") >= 3;
+  return on === !!d.freezeSince ? d : { ...d, freezeSince: on ? now : null };
+}
 
 /** Effects folded in, one after another, as the cards' are: added, multiplied, the larger, or either. */
 function folder(e: Record<string, number | boolean>) {
@@ -741,6 +749,7 @@ export function readDeck(raw: unknown, oldPolicies?: Partial<Record<string, read
   d.slotted = [...new Set(r.slotted ?? [])].filter((id) => isCard(id) && d.ranks[id]).slice(0, d.slots);
   d.guest = isCard(r.guest) && d.ranks[r.guest] ? r.guest : null;
   d.surgeUntil = Number(r.surgeUntil) > 0 ? Number(r.surgeUntil) : null;
+  if (Number(r.freezeSince) > 0) d.freezeSince = Number(r.freezeSince);
   for (const t of Object.keys(d.dealt) as Track[]) d.dealt[t] = Math.max(0, Math.floor(Number(r.dealt?.[t]) || 0));
   d.offers = (r.offers ?? [])
     .filter((o): o is Offer => !!o && (o.track === "agile" || o.track === "corpo" || o.track === "sales"))

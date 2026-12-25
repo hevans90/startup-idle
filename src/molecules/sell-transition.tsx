@@ -14,7 +14,7 @@ type Phase = "idle" | "out" | "in";
 
 const MAX_D = 10;
 const STEP_MS = 16;
-const STEP = MAX_D / (2000 / STEP_MS); // 2 s per phase
+const PHASE_MS = 2000;
 
 type SellTransitionCtx = { triggerSell: (onMidpoint: () => void) => void };
 const Ctx = createContext<SellTransitionCtx>({ triggerSell: () => {} });
@@ -41,10 +41,16 @@ export const SellTransitionProvider = ({ children }: { children: ReactNode }) =>
   useEffect(() => {
     if (phase === "idle") return;
     const dir = phase === "out" ? 1 : -1;
-    const id = setInterval(() => {
-      setD((prev) => Math.max(0, Math.min(MAX_D, prev + dir * STEP)));
-    }, STEP_MS);
-    return () => clearInterval(id);
+    // (By the time gone by, not by steps: a hidden tab's timers run once a second. Hidden, there is no dissolve to see.)
+    let last = performance.now();
+    const step = () => {
+      const now = performance.now(), by = document.hidden ? MAX_D : ((now - last) / PHASE_MS) * MAX_D;
+      last = now;
+      setD((prev) => Math.max(0, Math.min(MAX_D, prev + dir * by)));
+    };
+    const id = setInterval(step, STEP_MS);
+    document.addEventListener("visibilitychange", step);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", step); };
   }, [phase]);
 
   // Phase transitions at boundaries
