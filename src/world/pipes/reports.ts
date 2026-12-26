@@ -10,6 +10,7 @@ import { sewerReportsFor } from "../sewers/flow";
 import { solveSewers } from "../sewers/solve";
 import { findMains, mainReportsFor } from "../water/mains";
 import type { PipeLayer } from "./graph";
+import { worksCells } from "./ordered";
 import type { PipeReport } from "./report";
 
 export type PipeReportRow = {
@@ -24,12 +25,17 @@ export type PipeReportRow = {
 export function pipeReports(g: Grid): PipeReportRow[] {
   const out: PipeReportRow[] = [];
   const mains = mainReportsFor(g);
+  // (A length its crews are part way through laying is not trouble: it is the order's to tell of. @see pipeOrders)
+  const works = worksCells(g, false), dug = worksCells(g, true);
+  const begun = (cells: readonly number[], on: Set<number>) => on.size > 0 && cells.every((c) => on.has(c));
   for (const net of findMains(g).list) {
+    if (begun(net.cells, works)) continue;
     const report = mains.get(net.cells[0]);
     if (report) out.push({ kind: net.sewer ? "connection" : "main", layer: "main", cell: net.cells[0], report });
   }
   const trunks = sewerReportsFor(g);
   if (trunks.size) for (const net of solveSewers(g).nets) {
+    if (begun(net.cells, dug)) continue;
     const report = trunks.get(net.id);
     if (report) out.push({ kind: "trunk", layer: "trunk", cell: net.cells[0], report });
   }

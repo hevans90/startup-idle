@@ -21,6 +21,8 @@ export const CURSOR_OK = 0x7cfc9a;
 export const CURSOR_BLOCKED = 0xff6b6b;
 /** What Demolish will take, a stronger red than a cell refused; and a tile it has nothing to take on. @see demolishTakes */
 export const CURSOR_TAKES = 0xff3b30;
+/** A pipe that could be laid but would not work as it stands. @see strokeVerdict */
+export const CURSOR_SHORT = 0xf0b040;
 export const CURSOR_IDLE = 0xaab4c2;
 
 export type CellVerdict = { ok: boolean; reason?: string };

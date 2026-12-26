@@ -657,7 +657,7 @@ export const AI_PAGES: Page[] = [
         people: "Hires to fill beds within budget; buys every upgrade on offer.",
         town: "Plans districts: streets first, homes where beds are short, offices where desks are.",
         landmarks: "Each project as it opens, by what it unlocks; says what it's waiting on.",
-        water: "Sewers for slop tanks, trunks for new offices, refineries, mains for anything dry.",
+        water: "Sewers for slop tanks and new offices, refineries, mains for anything dry.",
         harbour: "Roads to the shore, seaports, port upgrades.",
         culture: "Culture cards and leaders, managers where fewest, mandates with spare valuation.",
         machine: "Agents when worth it, racks when full, a share of them on training, and on oversight once seals are broken.",

@@ -15,7 +15,7 @@ import { weatherDry } from "./vegetation/stress";
 import { setSnowLying, snowStep } from "./render/snow-cover";
 import { keepWildfire, keptWildfire, startWildfire, stepWildfire, tinderAt, type Wildfire } from "./vegetation/wildfire";
 import { suggestionsKept } from "./pipes/suggest";
-import { movableEnd, stretchAt } from "./pipes/stretch";
+import { movableEnd, sewerStretchAt, stretchAt } from "./pipes/stretch";
 import { founderIs } from "../game/founder-rules";
 import { useThemeStore } from "../state/theme.store";
 import { latticeForm } from "../game/quests/finale";
@@ -222,7 +222,7 @@ const solverDue = () => heldDevice() !== null && deviceLost() === null && useWor
  * without their glows. @see damage, conditionsOf
  */
 const DAMAGED_TINT: Record<DamageCause, number> = { flood: 0x9a8466, heat: 0xe0a080, closed: 0xa4a8ae, fire: 0x6a5c55, power: 0x707888, quake: 0xb8a690, dayoff: 0xa4a8ae };
-import { CURSOR_IDLE, CURSOR_OK, CURSOR_TAKES, createBuildCursor, type BuildCursor, type Tilt, type Validator } from "./edit/cursor";
+import { CURSOR_IDLE, CURSOR_OK, CURSOR_SHORT, CURSOR_TAKES, createBuildCursor, type BuildCursor, type Tilt, type Validator } from "./edit/cursor";
 import { gradeStroke } from "./roads/grade";
 import { createBoatLayer, type BoatLayer } from "./boats/boats-render";
 import { createTownLayer, type LampsOver, type MoverWeather, type TownLayer } from "./agents/town-render";
@@ -450,13 +450,9 @@ function previewPump(): { x: number; y: number } | null {
   return at ? { x: at.x, y: at.y } : null;
 }
 /** Whether the pipe in hand is complete where the pointer is — joined at both ends, and it would carry — so a click there lays it. */
-function strokeComplete(g: Grid, s0: Stroke): boolean {
-  const st = useWorldStore.getState(), wet = mainWet(g);
-  if (s0.tool === "sewer" && s0.lateral) { const l = lateralStrokePlan(g, s0, wet); return !!l && !("refused" in l.plan); }
-  if (s0.tool === "sewer") { const p = sewerStrokePlan(g, s0, wet); return !!p && !("refused" in p) && !p.problem && p.exit; }
-  if (s0.sewer) return false;
-  return mainStroke(g, st.getWaterField(), s0, wet).complete;
-}
+const strokeComplete = (g: Grid, s0: Stroke): boolean => verdictOf(g, s0).state === "ok";
+/** What the pipe in hand comes to, where the pointer is. @see strokeVerdict */
+const verdictOf = (g: Grid, s0: Stroke) => strokeVerdict(g, useWorldStore.getState().getWaterField(), s0, mainWet(g));
 /** The sewer being dragged with the Sewer tool, as it would be laid; null if it can't be. @see sewerStrokePlan */
 function sewerGhost(): SewerPlan | null {
   const st = useWorldStore.getState(), s0 = st.stroke;
@@ -467,6 +463,9 @@ function sewerGhost(): SewerPlan | null {
 import { lateralStrokePlan, sewerStrokePlan } from "./sewers/tool";
 import { busiestNode } from "./sewers/flow";
 import type { SewerPlan } from "./sewers/lay";
+import { strokeVerdict } from "./pipes/verdict";
+import { hasSewer } from "./sewers/solve";
+import { orderAt, pipeOrders } from "./pipes/ordered";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { onRenderHold, renderHeld } from "./render-hold";
 
@@ -2251,6 +2250,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     let rightBegan = false;
 
     const onMove = (e: FederatedPointerEvent) => {
+      // OVER A PANEL, with a pipe laid by clicks in hand, the map is not what is pointed at. @see onLeave
+      if (!held && e.pointerType === "mouse" && useWorldStore.getState().stroke?.pins && e.nativeEvent.target !== canvas) { if (useWorldStore.getState().hover) onLeave(); return; }
       const p = vp.toWorld(e.global.x, e.global.y);
       repick(p.x, p.y);
       if (endDrag && !endDrag.moving) {
@@ -2282,9 +2283,11 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       st.setHoverBuilding(null);
       st.setHover(null);
       st.setPointer(null);
-      // A pipe being laid by clicks stays in hand: the pointer leaves the map to reach its card. And a stroke still held
+      // A pipe being laid by clicks stays in hand, as far as its last corner: the pointer leaves the map to reach its card. And a stroke still held
       // down goes on under a panel or the map's edge: let go outside the map, it is dropped. @see onUpOutside
-      if (!st.stroke?.pins && !held) st.cancelStroke();
+      const pins = st.stroke?.pins;
+      if (pins && !held) st.updateStroke(pins[pins.length - 1]);
+      else if (!pins && !held) st.cancelStroke();
     };
 
     // Left button paints. pixi-viewport keeps left-drag pan, so a paint drag
@@ -2315,14 +2318,18 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     /**
      * A CLICK ON A PIPE BEING LAID BY CLICKS: on an end that completes it —
      * joined at both ends, and it would carry — it is laid; on the corner
-     * just pinned, it is laid as it stands; anywhere else is a corner pinned.
+     * just pinned, it is laid as it stands, if it is joined to anything;
+     * anywhere else there is a way to is a corner pinned. On the tile it was
+     * begun on again, the pipe there is opened: a manhole's sewer, say.
      */
     const pinnedClick = () => {
       const st = useWorldStore.getState(), s0 = st.stroke;
       if (!s0?.pins) return;
       const last = s0.pins[s0.pins.length - 1];
-      if ((last.x === s0.head.x && last.y === s0.head.y && s0.pins.length > 1) || strokeComplete(st.grid, s0)) st.endStroke();
-      else st.pinStroke();
+      const v = verdictOf(st.grid, s0), again = last.x === s0.head.x && last.y === s0.head.y, i = idx(st.grid, s0.head.x, s0.head.y);
+      if (v.state === "ok" || (again && s0.pins.length > 1 && v.state === "short")) st.endStroke();
+      else if (again && s0.pins.length === 1) { if (!s0.moved && (hasMain(st.grid, i) || hasSewer(st.grid, i))) { st.cancelStroke(); st.lookAt(s0.head); } }
+      else if (v.way) st.pinStroke();
     };
     // FINGERS DOWN: a second one makes it a pinch, not a stroke.
     const touches = new Set<number>();
@@ -2439,11 +2446,17 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (s0 && st.playing && !s0.pins && s0.anchor.x === s0.head.x && s0.anchor.y === s0.head.y && (s0.tool === "pipe" || s0.tool === "sewer")) {
         // ON A PIPE OF ITS OWN KIND, the click selects it: its card opens there, the tool still in hand.
         // On its open end — or a manhole, for a connection — it is where a new run starts. @see pipeClick
-        if (pipeClick(st.grid, s0.tool, s0.head) === "select") { st.cancelStroke(); st.lookAt(s0.head); }
+        // (Or on one on order: how it is getting on. @see OrderInfo)
+        if (orderAt(st.grid, s0.head) || pipeClick(st.grid, s0.tool, s0.head) === "select") { st.cancelStroke(); st.lookAt(s0.head); }
         else { useWorldStore.setState({ lookedAt: null }); st.startPins(); }
         return;
       }
       // A pipe being laid by clicks is ended by a click on it and nothing else: a button let go is not one. @see pinnedClick
+      // A PIPE DRAGGED where it would not work stays in hand, as one laid by clicks: only one that is whole is laid by letting go.
+      if (s0 && st.playing && !s0.pins && (s0.tool === "pipe" || s0.tool === "sewer")) {
+        const v = verdictOf(st.grid, s0);
+        if (v.state !== "ok") { useWorldStore.setState({ lookedAt: null }); st.startPins(); if (v.way) useWorldStore.getState().pinStroke(); return; }
+      }
       if (st.stroke && !st.stroke.pins) st.endStroke();
     };
     /** LET GO OFF THE CANVAS: over a panel on the map, as on the map under it; off the map altogether, a stroke is dropped. */
@@ -2477,7 +2490,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (st.stroke && !st.stroke.pins) st.cancelStroke();
     };
     window.addEventListener("pointercancel", onCancel);
-    /** Escape drops whatever is being drawn, Enter lays a pipe in hand as it stands, P lays a main with or without its pump. */
+    /** Escape takes back a pipe's last corner, or drops whatever else is being drawn; Enter lays a pipe in hand as it stands, P lays a main with or without its pump. */
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
@@ -3017,7 +3030,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       // DEMOLISH marks what will go and nothing else, in red: the building whole, the road or pipe along the drag. One
       // ordered down already is marked green: the click keeps it. @see demolishTakes
       const takes = s0.tool === "demolish" ? demolishTakes(grid, s0, brushRadius) : null;
-      const colour = s0.tool !== "demolish" ? undefined : !takes || takes.kind === "ai" ? CURSOR_IDLE : takes.kind === "keep" ? CURSOR_OK : CURSOR_TAKES;
+      // (A pipe in hand, by whether it would be laid: red where it cannot be, amber where it would not work.)
+      const piping = stroke && useWorldStore.getState().playing && (s0.tool === "pipe" || s0.tool === "sewer") ? verdictOf(grid, s0).state : null;
+      const colour = piping === "refused" || piping === "loose" ? CURSOR_TAKES : piping === "short" ? CURSOR_SHORT : s0.tool !== "demolish" ? undefined : !takes || takes.kind === "ai" ? CURSOR_IDLE : takes.kind === "keep" ? CURSOR_OK : CURSOR_TAKES;
       let cells = s0.tool === "demolish"
         ? takes?.cells ?? [s0.head]
         : isStructureTool(s0.tool)
@@ -3765,8 +3780,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
           // A STRETCH LOOKED AT, lit along its length: what Widen, Move and Lift would act on. @see stretchAt
           const la = st.lookedAt;
           const lit = !offered.length && !s0 && st.playing && la && st.pipeScope === "stretch" && inBounds(grid, la.x, la.y) && hasMain(grid, idx(grid, la.x, la.y))
-            ? stretchAt(grid, idx(grid, la.x, la.y)) : null;
-          connectRef.current?.ways(grid, lit ? [lit.cells.map((c) => ({ x: c % grid.w, y: (c / grid.w) | 0 }))] : offered.map((o) => o.route), scale);
+            ? stretchAt(grid, idx(grid, la.x, la.y))
+            : !offered.length && !s0 && st.playing && la && st.pipeScope === "stretch" && inBounds(grid, la.x, la.y) ? sewerStretchAt(grid, idx(grid, la.x, la.y)) : null;
+          connectRef.current?.ways(grid, lit ? [lit.cells.map((c) => ({ x: c % grid.w, y: (c / grid.w) | 0 }))] : offered.map((o) => o.route), scale, st.offerLit);
+          // THE PIPES ON ORDER, while pipes are what is looked at: a line along each, as far as it has got. @see pipeOrders
+          const looking = piping || (st.playing && (st.waterOverlay || st.sewerView));
+          connectRef.current?.orders(grid, looking ? pipeOrders(grid) : la && st.playing ? pipeOrders(grid).filter((j) => j === orderAt(grid, la)) : [], scale);
         }
         mainsRef.current?.tick(grid, scale, performance.now(), ...mainPreview(), st.playing && (st.waterOverlay || st.tool === "pipe"), st.hover, previewPump());
         // THE SEWERS: drawn again where they changed; the underground shown, and the ground see-through over it, in its view. @see createSewerLayer

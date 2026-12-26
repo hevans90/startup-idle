@@ -15,7 +15,7 @@ import { saleName } from "./building-info";
 import type { DemolishTake } from "./demolish";
 import { PLANT_NAMES } from "./dock-tools";
 
-export type Line = { text: string; price: string | null; tone: "ok" | "bad" };
+export type Line = { text: string; price: string | null; tone: "ok" | "warn" | "bad" };
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 

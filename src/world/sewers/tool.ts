@@ -9,7 +9,7 @@ import { MAIN_SEWER, SEWER_FIT, VOID, idx, inBounds, structureOf, type Grid } fr
 import { hasSewer } from "./solve";
 import { nearestPort, portsAt } from "../water/ports";
 import { routeMain } from "../water/mains";
-import { strokeKey, strokeRoute } from "../pipes/stroke-route";
+import { ORDER_IN_WAY, orderInTheWay, strokeKey, strokeRoute } from "../pipes/stroke-route";
 import { planDrop, planLateral, planSewer, type LateralPlan, type SewerPlan } from "./lay";
 import { lateralGround } from "./reach";
 
@@ -79,7 +79,7 @@ export function sewerStrokePlan(g: Grid, s: Stroke, wet: (x: number, y: number) 
   const routed = strokeRoute(g, s, wet, "trunk"), route = routed && trunkOffPorts(g, routed);
   let plan: SewerStrokePlan = route
     ? planSewer(g, route, wet, { unit, liftPrice, ai })
-    : { refused: "No way through for a sewer: round buildings" };
+    : { refused: orderInTheWay(g, s, wet, "trunk") ? ORDER_IN_WAY : "No way through for a sewer: round buildings" };
   // DRAGGED TO A WORKPLACE: its connection too, from the port into the manhole at the trunk's end, laid with it and paid with it.
   if (routed && route && !("refused" in plan)) {
     const staged = plan.staged;
@@ -112,8 +112,9 @@ export function lateralStrokePlan(g: Grid, s: Stroke, wet: (x: number, y: number
   const route = strokeRoute(g, s, wet, "connection");
   // WHY THERE IS NO WAY: an end in a road, a street across it, or just buildings and water. @see planLateral
   const paved = (c: Cell) => inBounds(g, c.x, c.y) && g.paved[idx(g, c.x, c.y)] !== VOID;
-  const blocked = paved(s.anchor) || paved(s.head) ? "A sewer connection can't end in a road: lay a trunk into the block"
-    : routeMain(g, s.anchor, s.head, wet) ? "A sewer connection can't cross a road"
+  const blocked = orderInTheWay(g, s, wet, "connection") ? ORDER_IN_WAY
+    : paved(s.anchor) || paved(s.head) ? "A connection can't end in a road: lay a sewer into the block"
+    : routeMain(g, s.anchor, s.head, wet) ? "A connection can't cross a road: lay a sewer under it"
     : "No way through for a connection: round buildings, off the water";
   const plan = route ? planLateral(g, route, wet) : { refused: blocked };
   lastLateral = { g, rev: g.rev, key, route, plan };

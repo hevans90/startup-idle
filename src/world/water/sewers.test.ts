@@ -54,7 +54,7 @@ describe("a sewer", () => {
     if ("refused" in main) throw new Error(main.refused);
     layMain(g, main.cells);
     expect(planMain(g, [{ x: 6, y: 7 }, { x: 6, y: 8 }, { x: 6, y: 9 }], wetOf(g), false, true)).toEqual({ refused: "A sewer and a water main never join" });
-    expect(planMain(g, [{ x: 14, y: 3 }, { x: 13, y: 3 }, { x: 12, y: 3 }], wetOf(g), false, true)).toEqual({ refused: "Join the Vibe studio at its slop port" });
+    expect(planMain(g, [{ x: 14, y: 3 }, { x: 13, y: 3 }, { x: 12, y: 3 }], wetOf(g), false, true)).toEqual({ refused: "Join the Vibe studio at its slop outlet" });
   });
 
   test("dragged onto the workplace, snaps to its slop port", () => {

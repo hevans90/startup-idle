@@ -99,7 +99,7 @@ export const WATER_PAGES: Page[] = [
       { table: { head: ["State", "Meaning"], rows: sayRows({ ...SEWER_SAYS, [SLOP_ONLY]: SAYS[SLOP_ONLY] }) } },
       { h: "Sewer connection states" },
       { table: { head: ["State", "Meaning"], rows: sayRows({ ...LATERAL_SAYS, [SLOP_ONLY]: SAYS[SLOP_ONLY] }) } },
-      { h: "Sewer trunk states" },
+      { h: "Underground sewer states" },
       { table: { head: ["State", "Meaning"], rows: sayRows(TRUNK) } },
       { h: "Faults" },
       { p: `A dry, burst, backed-up, unpaid, overfull, frozen, iced or too-low pipe is a **fault** and shows in the comms dock. You're also warned when a tank will run dry within **${secs(DRY_WITHIN)}**, or a sewer passes **${pct(NEARLY_FULL)}** full.` },
@@ -115,14 +115,14 @@ export const WATER_PAGES: Page[] = [
       const heads = [2, MAIN_REF_HEAD, PUMP_HEAD, 2 * PUMP_HEAD];
       const lengths = [5, 20, MAIN_LENGTH, 2 * MAIN_LENGTH];
       return [
-        { p: "Drag a main with the [[tool-pipe|Pipe]] tool from water to a building's inlet. Its ends:" },
+        { p: "Lay a main with the [[tool-pipe|Pipe]] tool between water and a building: drag, or click each corner. Its ends:" },
         { list: [
           `An **intake** in or beside water. It runs dry below **${slabs(INTAKE_WET)}** slabs of water.`,
           "An **outlet** at a building's inlet, filling its tank.",
           "A [[pumps|pump]] intake, to lift water higher.",
           "A **cap** on a dead end.",
         ] },
-        { p: "Join mains to feed several buildings from one trunk. Mains go round buildings, not through them." },
+        { p: "Join mains to feed several buildings from one run. Mains go round buildings, not through them." },
         { h: "Flow" },
         { p: `Hills in between don't matter: what counts is **head**, how far the water at the intake stands above the building's floor. No head, no flow. A main ${MAIN_LENGTH} tiles long carries half what a short one does. One run to one outlet carries:` },
         { p: `flow = ${round(MAIN_REF_FLOW)} × bore × √(head ÷ ${slabs(MAIN_REF_HEAD)}) ÷ (1 + length ÷ ${MAIN_LENGTH}), at most ${round(MAIN_MAX)} × bore` },
@@ -132,7 +132,7 @@ export const WATER_PAGES: Page[] = [
         } },
         { p: `Brackets: [[agents]] cooled, at **${round(WATER_PER_AGENT)}** a second each.` },
         { list: [
-          "Outlets share a trunk's water; nearer ones get more.",
+          "Outlets share a main's water; nearer ones get more.",
           `Each tile holds **${round(PIPE_HOLDS)}** per bore, so a new main takes a moment to fill. When every tank is full it says **Tanks full**.`,
           `Widen a main from its card to double what it carries, for **${times(BORE_PER_PIPE)}** the laying cost.`,
         ] },
@@ -244,17 +244,17 @@ export const WATER_PAGES: Page[] = [
       return [
         { p: `The [[tool-sewer|Sewer]] tool opens at **${SEWER_FROM}** vibe coders, ahead of the slop. A sewer has:` },
         { list: [
-          `A **trunk**, underground, from **manholes** down to an **outfall** into water or an **inlet** at a processor. Manholes go at ends, bends, junctions and every **${NODE_EVERY}** tiles.`,
-          `**Connections**: short pipes from a workplace to a manhole, up to **${LATERAL_REACH}** tiles, never on a road.`,
+          `A **sewer**, underground, from **manholes** down to an **outfall** into water or an **inlet** at a processor. Manholes go at ends, bends, junctions and every **${NODE_EVERY}** tiles.`,
+          `**Connections**: short pipes above ground from a workplace to a manhole, up to **${LATERAL_REACH}** tiles, never on a road.`,
         ] },
         { h: "How the ground shapes it" },
-        { p: `Each tile of trunk falls at least **${slabs(GRADE)}** slabs and lies at least **${slabs(COVER)}** underground. Where the ground drops away it crosses on a **span** of up to **${SPAN_MOST}** tiles; where it would go deeper than **${slabs(DEEPEST)}**, a [[pumps|lift station]] pumps it up.` },
+        { p: `Each tile underground falls at least **${slabs(GRADE)}** slabs and lies at least **${slabs(COVER)}** underground. Where the ground drops away it crosses on a **span** of up to **${SPAN_MOST}** tiles; where it would go deeper than **${slabs(DEEPEST)}**, a [[pumps|lift station]] pumps it up.` },
         { h: "What it carries" },
-        { p: `A trunk carries **${round(TRUNK_RATE)}** a second per bore at the minimum fall, up to **${times(STEEP_MOST)}** on steep ground: rate × √(fall ÷ ${slabs(GRADE)}). A run is only as good as its narrowest tile. A connection carries **${round(sewerFlow(1))}** per bore. Widening doubles either.` },
+        { p: `A sewer underground carries **${round(TRUNK_RATE)}** a second per bore at the minimum fall, up to **${times(STEEP_MOST)}** on steep ground: rate × √(fall ÷ ${slabs(GRADE)}). A run is only as good as its narrowest tile. A connection carries **${round(sewerFlow(1))}** per bore. Widening doubles either.` },
         { table: { head: ["Fall per tile (slabs)", "Flow per bore"], rows: falls.map((f) => [slabs(f), round(TRUNK_RATE * Math.min(STEEP_MOST, Math.sqrt(f / GRADE)), 2)]) } },
         { p: "Processors take slop first; the rest goes out of the outfalls. A sewer with only processors backs up when they're full." },
         { h: "Blockages and outfalls" },
-        { p: `A tile of trunk holds **${round(SEWER_HOLDS)}** per bore, a manhole **${round(SHAFT_HOLDS)}** more. A blockage backs up the pipe until a manhole **surcharges** and [[spills]] into the street.` },
+        { p: `A tile underground holds **${round(SEWER_HOLDS)}** per bore, a manhole **${round(SHAFT_HOLDS)}** more. A blockage backs up the pipe until a manhole **surcharges** and [[spills]] into the street.` },
         { p: `An outfall sits **${slabs(OUTFALL_CLEAR)}** slabs above its bank. Higher water slows it, and **${slabs(DROWNED)}** slabs more stops it: watch out in a [[event-river-flood|flood]].` },
         { h: "Storm drains" },
         { p: `A grate on a manhole, added from the sewer's card, drains street water if the sewer has room: up to **${round(STORM_RATE)}** a second, leaving a puddle **${slabs(STORM_LEAST)}** slabs deep. Only on solid ground (not a span or lift station), on a sewer that **ends in water**. Rainwater takes room the slop needs but doesn't pollute.` },

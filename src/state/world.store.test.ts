@@ -884,7 +884,7 @@ describe("mains under play rules", () => {
   test("widening a main pays for its tiles not yet widened, and widens every one", () => {
     field();
     useMoneyStore.setState({ money: new Decimal(1e9) });
-    useWorldStore.setState({ stroke: { tool: "pipe", brush: "line", anchor: { x: 2, y: 3 }, head: { x: 9, y: 3 } } });
+    useWorldStore.setState({ stroke: { tool: "pipe", brush: "line", anchor: { x: 2, y: 3 }, head: { x: 9, y: 3 }, path: Array.from({ length: 8 }, (_, k) => ({ x: 2 + k, y: 3 })) } });
     s().endStroke();
     const before = useMoneyStore.getState().money.toNumber();
     s().widenMainAt({ x: 5, y: 3 });

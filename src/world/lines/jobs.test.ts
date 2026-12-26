@@ -109,8 +109,8 @@ describe("a main dragged in the game", () => {
   afterEach(() => useWorldStore.setState({ playing: false, roadWorks: false }));
   const route = Array.from({ length: 9 }, (_, k) => ({ x: 6 + k, y: 12 }));
   const laid = (g: ReturnType<typeof game>) => route.filter((c) => hasMain(g, idx(g, c.x, c.y))).length;
-  /** The player's own drag of the Pipe tool along the route. (The AI's hand lays at once: not this.) */
-  const layPipePath = (cells: typeof route) => { S().setTool("pipe"); S().setBrush("line"); useWorldStore.setState({ notice: null }); S().beginStroke(cells[0]); S().updateStroke(cells[cells.length - 1]); S().endStroke(); };
+  /** The player's own drag of the Pipe tool along the route: given whole, for joined to nothing it is not laid. (The AI's hand lays at once: not this.) */
+  const layPipePath = (cells: typeof route) => { S().setTool("pipe"); S().setBrush("line"); useWorldStore.setState({ notice: null }); S().beginStroke(cells[0]); S().updateStroke(cells[cells.length - 1]); useWorldStore.setState((q) => ({ stroke: { ...q.stroke!, path: cells } })); S().endStroke(); };
 
   test("is ordered, not laid: nothing paid and nothing on the map; then it goes in A LENGTH AT A TIME, real pipe as far as it has got — and when it is done it is the very main the tool lays at once, paid for by then", () => {
     // What the tool lays where it lays at once, and what that costs.

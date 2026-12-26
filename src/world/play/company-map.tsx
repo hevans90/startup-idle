@@ -32,6 +32,8 @@ import { useFoundWorld, WorldCanvas } from "../world-canvas";
 import { BuildBar } from "./build-bar";
 import { PilotPins } from "./pilot-pins";
 import { BuildingLabels } from "./building-labels";
+import { OrderInfo } from "./pipe-order";
+import { orderAt } from "../pipes/ordered";
 import { PortIncome } from "./port-income";
 import { LandmarksPanel } from "./landmarks-panel";
 import { EventMarkers } from "./event-cards";
@@ -80,7 +82,7 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
         // (Bare ground, or a building that opened its tab: nothing of it is up, and the key goes on.)
         const { x, y } = st.lookedAt, g = st.grid, on = inBounds(g, x, y), s = on ? structureOf(g, x, y) : null;
         closeLooked();
-        if (s ? !opensSomething(s.def, s.build) : on && (hasMain(g, idx(g, x, y)) || g.sewer[idx(g, x, y)] !== 0)) return;
+        if (s ? !opensSomething(s.def, s.build) : on && (hasMain(g, idx(g, x, y)) || g.sewer[idx(g, x, y)] !== 0 || orderAt(g, { x, y }))) return;
       }
       st.setHoverBuilding(null);
       useSessionStore.getState().setProjectsOpen(false);
@@ -169,5 +171,5 @@ function LookedCard() {
   const looked = useWorldStore((s) => s.lookedAt);
   const tool = useWorldStore((s) => s.tool);
   const shown = tool === "inspect" || tool === "pipe" || tool === "sewer";
-  return <Anchored at={looked && shown ? looked : null}><MainInfo /><TrunkInfo /><PortCard /><WallCard /></Anchored>;
+  return <Anchored at={looked && shown ? looked : null}><OrderInfo /><MainInfo /><TrunkInfo /><PortCard /><WallCard /></Anchored>;
 }

@@ -19,14 +19,22 @@ import { pipeCost } from "../../game/build-cost";
 import { sewerFlow } from "../../game/mains";
 import { structureDef } from "../structures/def";
 import { lateralStrokePlan, sewerStrokePlan } from "../sewers/tool";
+import { onlyBegun } from "../pipes/verdict";
+import { suggestionsKept } from "../pipes/suggest";
+import { BegunCard } from "./main-card";
+import { PIPE_CARD } from "./pipe-hand";
+import { WorksLine } from "./pipe-order";
 
-const CARD = "border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-xs";
+const CARD = PIPE_CARD;
 
 export function SewerCard() {
   const stroke = useWorldStore((s) => s.stroke);
   const playing = useWorldStore((s) => s.playing);
   if (!playing || !stroke || stroke.tool !== "sewer") return null;
   const g = useWorldStore.getState().grid;
+  // Only begun: what it is, unless connections from there are on offer; a click on a port with its manhole on it is laid as it is.
+  if (onlyBegun(stroke) && !(stroke.lateral && lateralStrokePlan(g, stroke, mainWet(g))))
+    return stroke.pins && suggestionsKept(g, useWorldStore.getState().getWaterField(), stroke.pins[0], mainWet(g)).some((s) => s.kind === "connection") ? null : <BegunCard stroke={stroke} />;
   if (stroke.lateral) {
     // A LATERAL: what it drains, into what, for how much.
     const l = lateralStrokePlan(g, stroke, mainWet(g));
@@ -38,6 +46,7 @@ export function SewerCard() {
         <p className="flex justify-between gap-4 tabular-nums">
           <b>Connection · {l.plan.fresh} tile{l.plan.fresh === 1 ? "" : "s"}</b><span>{formatCurrency(pipeCost(l.plan.fresh).toNumber())}</span>
         </p>
+        <WorksLine kind="drain" tiles={l.plan.cells.length} price={pipeCost(l.plan.fresh).toNumber()} />
         {names.length > 0 && <p className="text-fg-muted">Drains the {names.join(", the ")}</p>}
         {l.plan.exit ? <p className="text-good" title={`Up to ${sewerFlow().toFixed(2)} slop a second`}>Into the sewer</p>
           : <p className="text-warn" title="Its slop goes nowhere till that sewer pours into water or feeds a processor">That sewer has no exit yet</p>}
@@ -63,6 +72,7 @@ export function SewerCard() {
         title="Each tile costs more the deeper it is dug; a span three tiles; a lift station as a pump">
         <b>Sewer · {plan.fresh} tile{plan.fresh === 1 ? "" : "s"}</b><span>{formatCurrency(plan.price)}</span>
       </p>
+      <WorksLine kind="sewer" tiles={plan.cells.length} price={plan.price} />
       {ground && (
         <p className="text-fg-muted" title="Spans cross dips on piers; a lift station pumps slop up where the pipe would lie too deep, and costs money a second to run">
           {ground}

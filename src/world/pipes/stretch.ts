@@ -12,7 +12,8 @@
  * @see pipeGraph, plans/pipe-network.md
  */
 import { DIR, NEIGHBOUR } from "../../iso/dir";
-import { MAIN_BORE, MAIN_END, type Grid } from "../grid";
+import { MAIN_BORE, MAIN_END, SEWER_BORE, SEWER_FIT, idx, type Grid } from "../grid";
+import { SEWER_KIND, hasSewer, sewerJoined, solveSewers } from "../sewers/solve";
 import { pipeGraph, type PipeGraph, type PipeNode } from "./graph";
 
 export type Stretch = {
@@ -115,4 +116,47 @@ export function deleteStretch(g: Grid, s: Stretch): { cell: number; main: number
     set(cell, count || end ? flags | joins : 0, count || end ? end : 0);
   }
   return [...out.values()];
+}
+
+/** The tiles a sewer's tile is joined to. */
+const sewerJoins = (g: Grid, i: number): number[] => {
+  const x = i % g.w, y = (i / g.w) | 0;
+  return SIDES.filter((s) => sewerJoined(g, x, y, s)).map((s) => idx(g, x + NEIGHBOUR[s][0], y + NEIGHBOUR[s][1]));
+};
+
+/** The stretch of UNDERGROUND SEWER through a tile, from one end or junction to the next: manholes and bends along it are part of it. @see stretchAt */
+export function sewerStretchAt(g: Grid, cell: number): Stretch | null {
+  if (!hasSewer(g, cell)) return null;
+  const cells = [cell], first = sewerJoins(g, cell);
+  /** On from the tile, away from the one before, to where the run is no longer one run; true if it came round to where it began. */
+  const walk = (from: number, add: (i: number) => void): boolean => {
+    let was = cell, at = from;
+    for (let n = 0; n < g.sewer.length; n++) {
+      if (at === cell) return true;
+      add(at);
+      const next = sewerJoins(g, at);
+      if (next.length !== 2) return false;
+      const on = next[0] === was ? next[1] : next[0];
+      was = at; at = on;
+    }
+    return true;
+  };
+  // (On a junction itself: the first of the runs that leave it.)
+  const ring = first.length > 0 && walk(first[0], (i) => cells.push(i));
+  if (first.length === 2 && !ring) walk(first[1], (i) => cells.unshift(i));
+  const shared = (i: number) => !ring && cells.length > 1 && sewerJoins(g, i).length > 1;
+  return { cells, shared: [shared(cells[0]), shared(cells[cells.length - 1])], narrow: cells.filter((i) => !(g.sewer[i] & SEWER_BORE)).length };
+}
+
+/** What taking a stretch of underground sewer up leaves: an end other runs hang on stays, with a manhole where that makes it the end of one. @see deleteStretch */
+export function deleteSewerStretch(g: Grid, s: Stretch): { cell: number; sewer: number; fit: number }[] {
+  const last = s.cells.length - 1, solve = solveSewers(g);
+  return s.cells.map((cell, k) => {
+    if (!((k === 0 && s.shared[0]) || (k === last && s.shared[1]))) return { cell, sewer: 0, fit: 0 };
+    const beside = s.cells[k === 0 ? 1 : last - 1], x = cell % g.w, y = (cell / g.w) | 0;
+    const side = SIDES.find((d) => idx(g, x + NEIGHBOUR[d][0], y + NEIGHBOUR[d][1]) === beside)!;
+    const sewer = g.sewer[cell] & ~DIR[side], left = SIDES.filter((d) => sewer & DIR[d]).length;
+    const fit = g.sewerFit[cell] || (left === 1 && solve.kind[cell] === SEWER_KIND.buried ? SEWER_FIT.node : 0);
+    return { cell, sewer, fit };
+  });
 }

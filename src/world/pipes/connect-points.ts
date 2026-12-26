@@ -15,9 +15,10 @@
 import { isDrinker } from "../../game/cooling";
 import { NEIGHBOUR } from "../../iso/dir";
 import { MAIN_END, MAIN_SEWER, SEWER_FIT, VOID, idx, inBounds, type Grid } from "../grid";
-import { lateralReach } from "../sewers/reach";
+import { lateralFrom, lateralReach } from "../sewers/reach";
 import { hasSewer } from "../sewers/solve";
 import { portsOf } from "../water/ports";
+import { orderedCells, worksCells } from "./ordered";
 import type { PipeKind } from "./stroke-route";
 
 export type ConnectKind = "water" | "inlet" | "main-end" | "slop-port" | "manhole" | "processor" | "trunk-end";
@@ -31,7 +32,9 @@ const SIDES = Object.values(NEIGHBOUR);
 export function connectPoints(g: Grid, kind: PipeKind, wet: (x: number, y: number) => boolean, from?: Cell): ConnectPoint[] {
   const out: ConnectPoint[] = [];
   const hasMain = (i: number) => g.main[i] !== 0 || g.mainEnd[i] !== 0;
-  const open = (i: number) => g.structureAt[i] < 0;
+  // (Nor where a pipe on order is to go: it is spoken for. @see orderedCells)
+  const ordered = orderedCells(g, kind), works = worksCells(g, kind === "trunk");
+  const open = (i: number) => g.structureAt[i] < 0 && !ordered.has(i);
   /** Dry ground with water beside it: where an intake or an outfall stands. */
   const banks = () => {
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
@@ -45,7 +48,7 @@ export function connectPoints(g: Grid, kind: PipeKind, wet: (x: number, y: numbe
       if (s.build || !isDrinker(s.def)) continue;
       for (const p of portsOf(g, s)) if (p.port.fluid === "water" && p.port.dir === "in" && open(p.i) && !hasMain(p.i)) out.push({ cell: p.i, kind: "inlet", building: s.id });
     }
-    for (let i = 0; i < g.main.length; i++) if (g.mainEnd[i] === MAIN_END.cap && !(g.main[i] & MAIN_SEWER)) out.push({ cell: i, kind: "main-end" });
+    for (let i = 0; i < g.main.length; i++) if (g.mainEnd[i] === MAIN_END.cap && !(g.main[i] & MAIN_SEWER) && !works.has(i)) out.push({ cell: i, kind: "main-end" });
     banks();
   } else if (kind === "connection") {
     for (const s of g.structures.values()) {
@@ -64,7 +67,7 @@ export function connectPoints(g: Grid, kind: PipeKind, wet: (x: number, y: numbe
       if (!(g.sewer[i] & 15) || g.sewerFit[i] === SEWER_FIT.outfall || g.sewerFit[i] === SEWER_FIT.inlet) continue;
       // A trunk's end: joined on one side only.
       const joins = (g.sewer[i] & 15).toString(2).split("1").length - 1;
-      if (joins === 1) out.push({ cell: i, kind: "trunk-end" });
+      if (joins === 1 && !works.has(i)) out.push({ cell: i, kind: "trunk-end" });
     }
     banks();
   }
@@ -82,7 +85,23 @@ export function connectPoints(g: Grid, kind: PipeKind, wet: (x: number, y: numbe
     processor: ["trunk-end", "water"],
   };
   const want = start ? ends[start] : undefined;
-  return want ? out.filter((p) => want.includes(p.kind)) : out.filter((p) => p.cell !== at);
+  if (!want) return out.filter((p) => p.cell !== at);
+  // A CONNECTION, only to what it can reach from there. @see lateralFrom
+  const inReach = kind === "connection" ? lateralFrom(g, from) : null;
+  return out.filter((p) => want.includes(p.kind) && (!inReach || inReach.has(p.cell)));
+}
+
+/** Where a main's end pressed on a building goes: to its free inlet nearest, so that a press anywhere on the building is one on its inlet. Anywhere else, there. @see sewerPoint */
+export function mainPoint(g: Grid, c: Cell): Cell {
+  const on = inBounds(g, c.x, c.y) ? g.structureAt[idx(g, c.x, c.y)] : -1;
+  if (on < 0) return c;
+  let best = c, bestD = Infinity;
+  for (const p of connectPointsKept(g, "main")) {
+    if (p.kind !== "inlet" || p.building !== on) continue;
+    const x = p.cell % g.w, y = (p.cell / g.w) | 0, d = Math.abs(x - c.x) + Math.abs(y - c.y);
+    if (d < bestD) { best = { x, y }; bestD = d; }
+  }
+  return best;
 }
 
 /** The connect point an end should go to: the one it is on, else the nearest within a tile, the bank last; else where it is. */

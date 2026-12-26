@@ -29,6 +29,7 @@ import type { WaterField } from "../water/field";
 import { mainStroke, type MainNeed } from "../water/main-stroke";
 import { findMains, mainReportsFor, routeMain } from "../water/mains";
 import { connectPoints, type ConnectPoint } from "./connect-points";
+import { orderedCells } from "./ordered";
 
 type Cell = { x: number; y: number };
 
@@ -107,10 +108,10 @@ export function suggestMains(g: Grid, field: WaterField | null, inlet: Cell, wet
     }
     return start;
   };
-  const found: Suggestion[] = [];
+  const found: Suggestion[] = [], onOrder = orderedCells(g, "main");
   for (const p of from) {
     const source = p.kind === "water" ? `water:${waterOf(p.cell)}` : `end:${p.cell}`;
-    const route = routeMain(g, at(g, p.cell), inlet, wet);
+    const route = routeMain(g, at(g, p.cell), inlet, wet, false, onOrder);
     if (!route || route.length < 2) continue;
     // As it would be laid by hand: with a pump if it needs one; and, told not to, without.
     for (const noPump of [false, true]) {
@@ -133,9 +134,9 @@ export function suggestConnections(g: Grid, port: Cell, wet: (x: number, y: numb
   const s = solveSewers(g);
   /** Whether a lift station stands between a manhole and where its sewer ends. */
   const lifted = (cell: number) => { for (let c = cell, n = 0; c >= 0 && n < g.w * g.h; c = s.down[c], n++) if (s.kind[c] === SEWER_KIND.lift) return true; return false; };
-  const found: Suggestion[] = [];
+  const found: Suggestion[] = [], onOrder = orderedCells(g, "connection");
   for (const p of manholes) {
-    const route = routeMain(g, port, at(g, p.cell), wet, true);
+    const route = routeMain(g, port, at(g, p.cell), wet, true, onOrder);
     if (!route) continue;
     const plan = planLateral(g, route, wet);
     if ("refused" in plan || !plan.exit) continue;

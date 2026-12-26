@@ -46,6 +46,7 @@ import {
   K, cellPaths, hoop, outlet, pipeCell, pipeMesh, solid, valve, ZT,
   type Fitting, type Limb, type PipeMesh, type Support,
 } from "./pipe-mesh";
+import { worksCells } from "../pipes/ordered";
 import { uiScale } from "../../ui/scale";
 
 const SIDES = ["N", "E", "S", "W"] as const;
@@ -663,41 +664,35 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
         flow.fill({ color: WATER });
       }
     }
-    // THE NUMBERS, twice a second — and at once after a zoom, or they stand at the old one's size:
-    // each tank's share, each intake's depth, each main's head.
+    // THE WORDS, twice a second — and at once after a zoom, or they stand at the old one's size: only what is wrong, an
+    // intake dry or fouled, a main with no head. (A tank's level is its ring; its figure, the building's own badge.)
     words.visible = true;
     if (now - wordsAt < 500 && px === wordsPx && s === wordsScale) return;
     wordsAt = now;
     wordsPx = px;
     wordsScale = s;
     const all: Word[] = [];
-    for (const [id, tank] of allTanks()) {
-      const c = ringAt.get(id);
-      if (!c) continue;
-      const f = tank.capacity > 0 ? tank.level / tank.capacity : 0;
-      all.push({ text: `${Math.round(100 * f)}%`, colour: 0xffffff, at: [c[0], c[1] - 13 * px * uiScale()], rank: f < 0.25 ? 3 : 2 });
-    }
     for (const r of mainReportsFor(g).values()) {
       for (const it of r.intakes) {
         const x = it.cell % g.w, y = (it.cell / g.w) | 0;
         const c = P(s, x, y, levelAt(g, x, y));
         // FOULED water cools less, and says so. @see coolingKept
-        const fouled = it.surface !== null && it.fouled >= 0.05 ? ` · ${Math.round(it.fouled * 100)}% fouled` : "";
+        const fouled = it.surface !== null && it.fouled >= 0.05 ? `${Math.round(it.fouled * 100)}% fouled` : "";
+        if (it.surface !== null && !fouled) continue;
         all.push({
-          text: it.surface === null ? "dry" : `${(it.depth / 2).toFixed(1)} slabs deep${fouled}`,
-          colour: it.surface === null ? 0xff8a8d : fouled ? 0xd9a35a : 0x9fd6ff,
+          text: it.surface === null ? "dry" : fouled,
+          colour: it.surface === null ? 0xff8a8d : 0xd9a35a,
           at: [c[0], c[1] - w * 3.4],
-          rank: it.surface === null || fouled ? 3 : 1,
+          rank: 3,
         });
       }
     }
     for (const net of list) {
       const r = mainReportAt(g, net.cells[0] % g.w, (net.cells[0] / g.w) | 0);
-      if (!r || !r.intakes.some((it) => it.surface !== null) || !r.outlets.some((o) => o.building >= 0)) continue;
+      if (!r || r.state !== "no-head" || !r.intakes.some((it) => it.surface !== null) || !r.outlets.some((o) => o.building >= 0)) continue;
       const mid = net.cells[(net.cells.length / 2) | 0], x = mid % g.w, y = (mid / g.w) | 0;
       const c = P(s, x, y, levelAt(g, x, y));
-      const slabs = r.head / 2;
-      all.push({ text: slabs >= 0 ? `${slabs.toFixed(1)} slabs above the floor` : `${(-slabs).toFixed(1)} slabs below the floor`, colour: STATE_COLOUR[r.state], at: [c[0], c[1] - w * 1.6], rank: r.state === "flowing" || r.state === "full" ? 0 : 3 });
+      all.push({ text: `${Math.max(0, -r.head / 2).toFixed(1)} slabs too low`, colour: STATE_COLOUR[r.state], at: [c[0], c[1] - w * 1.6], rank: 3 });
     }
     let k = 0;
     for (const it of spaceWords(all, px * uiScale())) word(k++, it.text, it.colour, it.at, px);
@@ -932,6 +927,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
       };
       if (!list.length) { signTip(); return; }
       const hoverAt = hover && inBounds(g, hover.x, hover.y) ? idx(g, hover.x, hover.y) : null;
+      const works = worksCells(g, false);
       for (const net of list) {
         const first = net.cells[0], fx = first % g.w, fy = (first / g.w) | 0;
         const r = mainReportAt(g, fx, fy);
@@ -991,7 +987,8 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
             }
           }
         }
-        if (state && state !== "flowing" && state !== "full") {
+        // (Not of a length still being laid. @see worksCells)
+        if (state && state !== "flowing" && state !== "full" && !(works.size > 0 && net.cells.every((i) => works.has(i)))) {
           // CANNOT DELIVER: a warning sign at each intake — or at its far end,
           // with none — on a pin down to the fitting, in the colour of what is
           // wrong, a ring going out from it.

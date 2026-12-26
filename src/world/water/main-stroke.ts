@@ -15,7 +15,7 @@ import { allowanceOf, isDrinker } from "../../game/cooling";
 import { agentsCooled } from "../../game/mains";
 import type { Stroke } from "../edit/tools";
 import { MAIN_END, idx, type Grid } from "../grid";
-import { strokeKey, strokeRoute } from "../pipes/stroke-route";
+import { ORDER_IN_WAY, orderInTheWay, strokeKey, strokeRoute } from "../pipes/stroke-route";
 import { tankFor } from "../projects/cooling";
 import type { WaterField } from "./field";
 import type { PipeProfile } from "../pipes/profile";
@@ -62,7 +62,7 @@ let kept: { g: Grid; rev: number; key: string; at: number; out: MainStroke } | n
 function work(g: Grid, field: WaterField | null, s: Stroke, wet: (x: number, y: number) => boolean, auto: boolean): MainStroke {
   const none = { cells: [], look: null, pump: false, wantsPump: false, fresh: 0, price: { pipe: 0, pump: 0, total: 0 }, need: null, profile: null, complete: false };
   const route = strokeRoute(g, s, wet, "main");
-  if (!route) return { ...none, route, refused: "No way through for a main: round buildings, off the water" };
+  if (!route) return { ...none, route, refused: orderInTheWay(g, s, wet, "main") ? ORDER_IN_WAY : "No way through for a main: round buildings, off the water" };
   let plan = planMain(g, route, wet, !!s.pump, false);
   if ("refused" in plan) return { ...none, route, refused: plan.refused };
   let look = previewMain(g, field, plan.cells, !!s.pump);

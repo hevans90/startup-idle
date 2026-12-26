@@ -8,6 +8,7 @@ import { DIR, NEIGHBOUR } from "../../iso/dir";
 import { SEWER_GRATE, MAIN_END, SEWER_AI, SEWER_FIT, VOID, idx, inBounds, structureAt, type Grid } from "../grid";
 import { hasMain, planMain, type MainCell } from "../water/mains";
 import { portsAt } from "../water/ports";
+import { lateralWay } from "./reach";
 import { LATERAL_REACH, NODE_EVERY, SEWER_KIND, hasSewer, solveSewers, type SewerSolve } from "./solve";
 
 const SIDES = ["N", "E", "S", "W"] as const;
@@ -138,7 +139,7 @@ export function planSewer(
   g: Grid, route: readonly Cell[], wet: (x: number, y: number) => boolean,
   o: { unit: number; liftPrice: number; ai?: boolean },
 ): SewerPlan | { refused: string } {
-  if (route.length < 2) return { refused: "Drag from water or a processor to lay a sewer" };
+  if (route.length < 2) return { refused: "Run it from water or a processor" };
   for (const [k, c] of route.entries()) {
     if (!open(g, c.x, c.y)) return { refused: inBounds(g, c.x, c.y) ? "A sewer can't go under a building" : "Off the map" };
     const end = k === 0 || k === route.length - 1;
@@ -243,7 +244,7 @@ export function planSewer(
 export function planNode(g: Grid, c: Cell): { refused: string } | { cell: number } {
   if (!inBounds(g, c.x, c.y)) return { refused: "Off the map" };
   const i = idx(g, c.x, c.y);
-  if (!hasSewer(g, i)) return { refused: "Drag from water or a processor to lay a sewer" };
+  if (!hasSewer(g, i)) return { refused: "Run it from water or a processor" };
   if (g.sewerFit[i]) return { refused: "It has one already" };
   if (solveSewers(g).kind[i] !== SEWER_KIND.buried) return { refused: "A manhole needs ground under it" };
   return { cell: i };
@@ -272,22 +273,23 @@ export type LateralPlan = { cells: MainCell[]; fresh: number; node: number; sour
 
 /**
  * A LATERAL along a route: the short brown tube above ground from a
- * workplace's slop port to a sewer manhole, no longer than `LATERAL_REACH`,
+ * workplace's slop port to a sewer manhole no further off than `LATERAL_REACH`,
  * with no road on any of its tiles. Either way round; refused, with why, as
  * a string. @see planMain, lateralReach
  */
 export function planLateral(g: Grid, route: readonly Cell[], wet: (x: number, y: number) => boolean): LateralPlan | { refused: string } {
-  if (route.length < 2) return { refused: "Drag from a workplace's slop port to a manhole" };
+  if (route.length < 2) return { refused: "Run it from a workplace to a manhole" };
   const at = (c: Cell) => idx(g, c.x, c.y);
   const isNode = (c: Cell) => g.sewerFit[at(c)] === SEWER_FIT.node;
   const cells = isNode(route[0]) && !isNode(route[route.length - 1]) ? [...route].reverse() : [...route];
   const node = cells[cells.length - 1];
   if (!isNode(node)) return { refused: "End it at a manhole" };
   const port = portsAt(g, at(cells[0]), "slop", "out");
-  if (!port.length && !hasMain(g, at(cells[0]))) return { refused: "Start it at a workplace's slop port" };
+  if (!port.length && !hasMain(g, at(cells[0]))) return { refused: "Start it at a workplace" };
   // ON EMPTY PLOTS ONLY: this is the guard that counts, whoever found the route. Trunks go under roads; a connection never over one.
-  if (cells.some((c) => inBounds(g, c.x, c.y) && g.paved[at(c)] !== VOID)) return { refused: "A sewer connection can't cross a road" };
-  if (cells.length - 1 > LATERAL_REACH) return { refused: `Longer than ${LATERAL_REACH} tiles: lay the sewer nearer` };
+  if (cells.some((c) => inBounds(g, c.x, c.y) && g.paved[at(c)] !== VOID)) return { refused: "A connection can't cross a road: lay a sewer under it" };
+  // HOW FAR APART THE TWO ARE is what counts, by the shortest way: not how far round the player takes it.
+  if (cells.length - 1 > LATERAL_REACH && lateralWay(g, cells[0], node) > LATERAL_REACH) return { refused: `Too far for a connection, which reaches ${LATERAL_REACH} tiles: lay a sewer nearer` };
   const plan = planMain(g, cells, wet, false, true);
   if ("refused" in plan) return plan;
   // INTO THE MANHOLE: no fitting of its own there, but where it ends.

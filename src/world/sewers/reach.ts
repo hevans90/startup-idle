@@ -45,3 +45,24 @@ export function lateralReach(g: Grid): Int8Array {
   kept.set(g, { rev: g.rev, steps });
   return steps;
 }
+
+/** Tiles between two places by the shortest way a connection could lie, up to `LATERAL_REACH`; beyond it, Infinity. Its two ends are taken as they are. */
+export function lateralWay(g: Grid, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return lateralFrom(g, a).get(idx(g, b.x, b.y)) ?? Infinity;
+}
+
+/** Every tile a connection begun at `a` could reach, and in how many tiles: open ground it could go on over, and whatever stands at the end of it. */
+export function lateralFrom(g: Grid, a: { x: number; y: number }): Map<number, number> {
+  const steps = new Map([[idx(g, a.x, a.y), 0]]), queue = [idx(g, a.x, a.y)];
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], n = steps.get(i)!;
+    if (n >= LATERAL_REACH || (q > 0 && !lateralGround(g, i))) continue;
+    const x = i % g.w, y = (i / g.w) | 0;
+    for (const [dx, dy] of Object.values(NEIGHBOUR)) {
+      if (!inBounds(g, x + dx, y + dy)) continue;
+      const j = idx(g, x + dx, y + dy);
+      if (!steps.has(j)) { steps.set(j, n + 1); queue.push(j); }
+    }
+  }
+  return steps;
+}

@@ -69,8 +69,9 @@ import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconBackhoe, IconBuildingSkyscraper, IconBulldozer, IconCoin, IconDroplet, IconFlower,
   IconMoodSmile, IconPlant2, IconPlugConnected, IconPointer, IconRoad, IconRobot, IconSubtask, IconTag, IconTree, IconTrees,
 } from "@tabler/icons-react";
+import { mayDropRun } from "./hand";
+import { RunButtons } from "./pipe-order";
 import { DockBar, DockRows, DockButton, DockCard, DockTip, DockTool, DockTray, Part, Rule, Slide, Tip, usePresence } from "./dock";
-import { Button } from "../../ui/console";
 import { TYPED } from "../../molecules/it-eye";
 import { BuildingThumb } from "./building-thumb";
 
@@ -288,20 +289,6 @@ function PeopleStats() {
   );
 }
 
-/** A PIPE LAID BY TAPS, where there is no Enter, Escape nor right button: laid as it stands, a corner back, or put down. @see Stroke.pins */
-function RunButtons() {
-  const pins = useWorldStore((s) => (s.playing ? s.stroke?.pins?.length ?? 0 : 0));
-  if (!pins) return null;
-  const st = useWorldStore.getState();
-  return (
-    <div className="hidden gap-1 pointer-coarse:flex">
-      <Button variant="primary" onClick={() => st.endStroke()}>Lay</Button>
-      {pins > 1 && <Button onClick={() => st.unpinStroke()}>Corner back</Button>}
-      <Button onClick={() => st.cancelStroke()}>Put down</Button>
-    </div>
-  );
-}
-
 export function BuildBar({ className }: { className?: string }) {
   const tool = useWorldStore((s) => s.tool);
   const structureDefId = useWorldStore((s) => s.structureDefId);
@@ -386,6 +373,8 @@ export function BuildBar({ className }: { className?: string }) {
   const aiRoads = usePolled(() => notModel && aiHoldsRoads() && liveMeter() > 0);
   const aiMemo = usePolled(() => { const l = getAiRunner().log; return l[l.length - 1]?.text; });
   const choose = (id: ToolId) => {
+    // (Corners pinned are not lost to one press of another tool. @see mayDropRun)
+    if (!mayDropRun()) return;
     setTool(id);
     // Road goes down in a line, as a road does; everything else is a click.
     setBrush(id === "paintRoad" || id === "pipe" || id === "sewer" || id === "demolish" || id === "dredge" ? "line" : "point");
@@ -462,7 +451,13 @@ export function BuildBar({ className }: { className?: string }) {
       {(mainsOpen || sewersOpen) && (
         <DockButton name="Pipes" data-hint="pipes-view" hint="Every pipe by what it is doing, and a list of them: water or sewers. On too with the Pipe or Sewer tool in hand"
           on={waterOverlay || sewerView || tool === "pipe" || tool === "sewer"}
-          onClick={() => { const on = waterOverlay || sewerView; setWaterOverlay(!on && mainsOpen); setSewerView(!on && !mainsOpen); }}>
+          onClick={() => {
+            // OFF is off: a pipe tool in hand, which has the view on, is put down with it.
+            const piping = tool === "pipe" || tool === "sewer", on = waterOverlay || sewerView || piping;
+            if (piping) { if (!mayDropRun()) return; setTool("inspect"); setBrush("point"); }
+            setWaterOverlay(!on && mainsOpen);
+            setSewerView(!on && !mainsOpen);
+          }}>
           <IconDroplet size="1.125rem" stroke={1.7} />
         </DockButton>
       )}

@@ -99,7 +99,7 @@ describe("road crews", () => {
     s().loadGrid(s().grid);
     useWorldStore.setState({ playing: true, roadWorks: true });
     useMoneyStore.getState().increaseMoney(1e12);
-    const pipe = (x0: number, x1: number) => { s().setTool("pipe"); s().setBrush("line"); s().beginStroke({ x: x0, y: 8 }); s().updateStroke({ x: x1, y: 8 }); s().endStroke(); };
+    const pipe = (x0: number, x1: number) => { s().setTool("pipe"); s().setBrush("line"); s().beginStroke({ x: x0, y: 8 }); s().updateStroke({ x: x1, y: 8 }); useWorldStore.setState((q) => ({ stroke: { ...q.stroke!, path: Array.from({ length: x1 - x0 + 1 }, (_, k) => ({ x: x0 + k, y: 8 })) } })); s().endStroke(); };
     try {
       commit(s().grid, createHistory(), placeCommand(s().grid, structureDef("garage")!, 2, 2)!);
       pipe(12, 17);

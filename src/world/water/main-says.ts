@@ -27,13 +27,13 @@ const TOO_LOW: Say = { title: "Too low for its pump", text: `The water is too lo
 /** And a sewer's. Nothing moves in one till workplaces fill with slop. @see solveSewer */
 export const SEWER_SAYS: Partial<Record<MainState, Say>> = {
   flowing: { title: "Joined up", text: "Joined up: its workplaces drain into it", tone: "good" },
-  "no-source": { title: "Drains nothing", text: "Drains nothing: one end must be at a workplace's slop port, or pass in front of one", tone: "bad" },
+  "no-source": { title: "Drains nothing", text: "Drains nothing: one end must be at a workplace, or pass in front of one", tone: "bad" },
   "no-outlet": { title: "Goes nowhere", text: "Goes nowhere: one end must pour into water, or feed a processor", tone: "bad" },
 };
 /** And a lateral's: from a workplace into a manhole. @see solveSewer */
 export const LATERAL_SAYS: Partial<Record<MainState, Say>> = {
   flowing: { title: "Draining", text: "Draining into the sewer", tone: "good" },
-  "no-source": { title: "Drains nothing", text: "Drains nothing: start it at a workplace's slop port", tone: "bad" },
+  "no-source": { title: "Drains nothing", text: "Drains nothing: start it at a workplace", tone: "bad" },
   "no-outlet": { title: "No exit", text: "Its sewer has no exit yet", tone: "warn" },
 };
 

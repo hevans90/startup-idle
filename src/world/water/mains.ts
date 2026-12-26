@@ -987,7 +987,7 @@ export function planMain(
   wet: (x: number, y: number) => boolean, pump = false, sewer = false,
 ): { cells: MainCell[]; joins: number } | { refused: string } {
   const what = sewer ? "sewer" : "main";
-  if (cells.length < 2) return { refused: sewer ? "Drag from a workplace's slop port to water to lay a sewer" : "Drag from the water to a building to lay a main" };
+  if (cells.length < 2) return { refused: sewer ? "Run it from a workplace to water" : "Run it from the water to a building" };
   for (const [k, c] of cells.entries()) {
     if (!inBounds(g, c.x, c.y)) return { refused: "Off the map" };
     if (structureAt(g, c.x, c.y) >= 0) return { refused: `A ${what} can't go through a building` };
@@ -1023,7 +1023,7 @@ export function planMain(
       // beside a wall is not joining the building, though: it ends in the trunk below. @see planLateral
       const manhole = sewer && g.sewerFit[i] === SEWER_FIT.node;
       const wall = end === MAIN_END.cap && !manhole ? (sewer ? wallAt(g, i, (b) => !b.build, "slop") : wallAt(g, i, drinker)) : null;
-      if (wall) return { refused: `Join the ${wall.def === "lattice" ? "Lattice" : structureDef(wall.def)?.name ?? "building"} at ${sewer ? "its slop port" : "one of its inlets"}` };
+      if (wall) return { refused: `Join the ${wall.def === "lattice" ? "Lattice" : structureDef(wall.def)?.name ?? "building"} at ${sewer ? "its slop outlet" : "one of its inlets"}` };
     }
     out.push({ x: c.x, y: c.y, join, end });
   }
@@ -1182,7 +1182,7 @@ export function previewMain(g: Grid, field: WaterField | null, plan: readonly Ma
   // The same steady flow the laid main will report. @see plannedFlow
   const flow = field && sill !== null && sources.length ? plannedFlow(g, field, plan, pump) : 0;
   const needsPump = sill !== null && sources.length > 0 && !(gravity > 0) && !sources.some((s) => s.pump) && gravity + pumpLift() > 0;
-  const problem = ends.includes("Goes nowhere") ? "This end goes nowhere: end it at water, an inlet of a building that drinks, or another main"
+  const problem = ends.includes("Goes nowhere") ? "End it at water, an inlet or another main"
     : sill === null ? "Feeds nothing: end it at an inlet of the Data Centre or one of the AI's buildings"
     : !sources.length ? "Draws from nothing: start it at water"
     : flow > 0 ? null
@@ -1456,8 +1456,8 @@ export function previewSewer(g: Grid, plan: readonly MainCell[]): { fresh: numbe
       ends.push("Pours into the water");
     } else ends.push("Goes nowhere");
   }
-  const problem = ends.includes("Goes nowhere") ? "This end goes nowhere: end it at a slop port, water, or another sewer"
-    : !sources ? "Drains nothing: start it at a workplace's slop port"
+  const problem = ends.includes("Goes nowhere") ? "End it at a workplace, water or another sewer"
+    : !sources ? "Drains nothing: start it at a workplace"
     : !sinks ? "Goes nowhere: end it at water, or a processor's inlet"
     : null;
   return { fresh, capacity: sewerFlow(), ends, problem };

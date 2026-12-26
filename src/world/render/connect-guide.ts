@@ -11,11 +11,14 @@ import { Container, Graphics } from "pixi.js";
 import type { Grid } from "../grid";
 import { HH } from "../iso";
 import type { ConnectPoint } from "../pipes/connect-points";
+import { orderProgress, type PipeJob } from "../pipes/ordered";
 import { cellDiamond } from "./overlays";
 
 const WATER = 0x58b8e8, RING = 0x3fe0a8, THIRSTY = 0xf0b040, DOT = 0x3fe0a8, HELD = 0xffffff;
 /** A suggested route's ghost, by its place in the list. */
-const WAY = [0x9cf5d4, 0x8fd0ff, 0xf5d48f];
+export const WAY = [0x9cf5d4, 0x8fd0ff, 0xf5a05a];
+/** A pipe on order: a water main's, a sewer's. */
+const ORDER_WATER = 0x7cc4ff, ORDER_SLOP = 0xe0a060;
 
 export type ConnectGuide = {
   /**
@@ -25,7 +28,9 @@ export type ConnectGuide = {
    */
   draw: (g: Grid, points: readonly ConnectPoint[], full: readonly number[], end: number, scale: number) => void;
   /** The routes on offer from where a run was started, as ghosts: a line along each, tile to tile. None, and they go. @see pipes/suggest */
-  ways: (g: Grid, routes: readonly (readonly { x: number; y: number }[])[], scale: number) => void;
+  ways: (g: Grid, routes: readonly (readonly { x: number; y: number }[])[], scale: number, lit?: number | null) => void;
+  /** The pipes on order: broken where they are still to be laid, whole as far as they have been. */
+  orders: (g: Grid, jobs: readonly PipeJob[], scale: number) => void;
   destroy: () => void;
 };
 
@@ -45,10 +50,36 @@ export function createConnectGuide(overlay: Container): ConnectGuide {
   lines.visible = false;
   lines.context.batchMode = "batch";
   overlay.addChild(lines);
-  let was = "", wasWays = "";
+  const works = new Graphics();
+  works.eventMode = "none";
+  works.zIndex = 994;
+  works.visible = false;
+  works.context.batchMode = "batch";
+  overlay.addChild(works);
+  let was = "", wasWays = "", wasWorks = "";
   return {
-    ways(g, routes, scale) {
-      const key = routes.length ? `${g.rev}|${scale}|${routes.map((r) => `${r.length}:${r[0]?.x},${r[0]?.y}>${r[r.length - 1]?.x},${r[r.length - 1]?.y}`).join("|")}` : "";
+    orders(g, jobs, scale) {
+      const done = jobs.map((j) => orderProgress(j).laid);
+      const key = jobs.length ? `${g.rev}|${scale}|${jobs.map((j, k) => `${j.id}:${done[k]}`).join("|")}` : "";
+      if (key === wasWorks) return;
+      wasWorks = key;
+      works.clear();
+      works.visible = jobs.length > 0;
+      const w = Math.max(2, HH * scale * 0.2);
+      for (const [n, j] of jobs.entries()) {
+        const at = j.cells.map((c) => { const d = cellDiamond(c.x, c.y, g.height[c.y * g.w + c.x], scale); return [d[0], d[1] + HH * scale] as const; });
+        const color = j.kind === "main" ? ORDER_WATER : ORDER_SLOP;
+        for (let k = 1; k < at.length; k++) {
+          const [a, b] = [at[k - 1], at[k]], gap = k < done[n] ? 0 : 0.22;
+          works.moveTo(a[0] + (b[0] - a[0]) * gap, a[1] + (b[1] - a[1]) * gap).lineTo(b[0] + (a[0] - b[0]) * gap, b[1] + (a[1] - b[1]) * gap);
+        }
+        works.stroke({ color, width: w, alpha: 0.9, cap: "butt" });
+        for (const p of [at[0], at[at.length - 1]]) works.circle(p[0], p[1], w * 1.1);
+        works.fill({ color, alpha: 0.95 });
+      }
+    },
+    ways(g, routes, scale, lit = null) {
+      const key = routes.length ? `${g.rev}|${scale}|${lit}|${routes.map((r) => `${r.length}:${r[0]?.x},${r[0]?.y}>${r[r.length - 1]?.x},${r[r.length - 1]?.y}`).join("|")}` : "";
       if (key === wasWays) return;
       wasWays = key;
       lines.clear();
@@ -59,7 +90,7 @@ export function createConnectGuide(overlay: Container): ConnectGuide {
           if (n === 0) lines.moveTo(x, y); else lines.lineTo(x, y);
         }
         // The first on offer brightest; each a little apart in tone, so three that share a stretch still read as three.
-        lines.stroke({ color: WAY[k % WAY.length], width: Math.max(2, HH * scale * 0.16), alpha: 0.75, cap: "round", join: "round" });
+        lines.stroke({ color: WAY[k % WAY.length], width: Math.max(2, HH * scale * (lit === k ? 0.3 : 0.16)), alpha: lit === null || lit === k ? 0.85 : 0.25, cap: "round", join: "round" });
       }
     },
     draw(g, points, full, end, scale) {
@@ -99,6 +130,6 @@ export function createConnectGuide(overlay: Container): ConnectGuide {
         }
       }
     },
-    destroy() { gfx.parent?.removeChild(gfx); gfx.destroy(); lines.parent?.removeChild(lines); lines.destroy(); },
+    destroy() { gfx.parent?.removeChild(gfx); gfx.destroy(); lines.parent?.removeChild(lines); lines.destroy(); works.parent?.removeChild(works); works.destroy(); },
   };
 }

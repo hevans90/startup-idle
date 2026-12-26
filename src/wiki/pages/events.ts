@@ -358,7 +358,7 @@ const EXTRA: Record<EventKind, Extra> = {
       `**Leave it**: slop in the street for ${time(BACKUP_MS)}.`,
       "The slop still needs [[spills|mopping]] afterwards.",
     ],
-    more: () => [{ note: "Only that sewer chokes: a second trunk keeps the drains running.", tone: "tip" }],
+    more: () => [{ note: "Only that sewer chokes: a second sewer keeps the drains running.", tone: "tip" }],
   },
   blackout: {
     title: "Blackout", summary: "The grid fails round your busiest junction, and every building there shuts.",

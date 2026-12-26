@@ -92,7 +92,7 @@ describe("a lateral keeps off the roads", () => {
     // A street along y = 7 from x = 9 to 15: the straight way down is across it.
     pave(g, Array.from({ length: 7 }, (_, k) => [9 + k, 7] as [number, number]));
     const straight = [4, 5, 6, 7, 8, 9].map((y) => ({ x: 12, y }));
-    expect(planLateral(g, straight, wetOf(g))).toEqual({ refused: "A sewer connection can't cross a road" });
+    expect(planLateral(g, straight, wetOf(g))).toEqual({ refused: "A connection can't cross a road: lay a sewer under it" });
     // The router finds no way within reach it could then be laid by; what it finds is off the road.
     const round = routeMain(g, { x: 12, y: 4 }, { x: 12, y: 9 }, wetOf(g), true)!;
     expect(round.every((c) => g.paved[idx(g, c.x, c.y)] === 0)).toBe(true);
@@ -107,8 +107,8 @@ describe("a lateral keeps off the roads", () => {
     const { g } = below();
     pave(g, Array.from({ length: 24 }, (_, k) => [k, 7] as [number, number]));
     const stroke = (head: { x: number; y: number }) => ({ tool: "sewer" as const, brush: "line" as const, anchor: { x: 12, y: 4 }, head });
-    expect(lateralStrokePlan(g, stroke({ x: 12, y: 9 }), wetOf(g))!.plan).toEqual({ refused: "A sewer connection can't cross a road" });
-    expect(lateralStrokePlan(g, stroke({ x: 12, y: 7 }), wetOf(g))!.plan).toEqual({ refused: "A sewer connection can't end in a road: lay a trunk into the block" });
+    expect(lateralStrokePlan(g, stroke({ x: 12, y: 9 }), wetOf(g))!.plan).toEqual({ refused: "A connection can't cross a road: lay a sewer under it" });
+    expect(lateralStrokePlan(g, stroke({ x: 12, y: 7 }), wetOf(g))!.plan).toEqual({ refused: "A connection can't end in a road: lay a sewer into the block" });
   });
 
   test("laid by clicks, a connection and a trunk run through the corners pinned", () => {
@@ -117,8 +117,8 @@ describe("a lateral keeps off the roads", () => {
     const lat = lateralStrokePlan(g, { tool: "sewer", brush: "line", lateral: true, anchor: pins[0], head: { x: 12, y: 9 }, pins }, wetOf(g))!;
     expect(lat.route!.some((c) => c.x === 14 && c.y === 6)).toBe(true);
     expect(lat.route!.at(-1)).toEqual({ x: 12, y: 9 });
-    // Round by (14, 6) is seven tiles, past a connection's reach of six: said, not laid.
-    expect("refused" in lat.plan ? lat.plan.refused : "").toMatch(/Longer than/);
+    // Round by (14, 6) is seven tiles, but the two are five apart: it is the reach that counts, not the way taken.
+    expect(lat.plan).not.toHaveProperty("refused");
     const trunkPins = [{ x: 3, y: 12 }, { x: 8, y: 11 }];
     const t = sewerStrokePlan(g, { tool: "sewer", brush: "line", anchor: trunkPins[0], head: { x: 16, y: 12 }, pins: trunkPins }, wetOf(g))!;
     expect("refused" in t).toBe(false);
@@ -137,7 +137,7 @@ describe("a lateral keeps off the roads", () => {
     expect(lateralReach(g)[idx(g, 12, 4)]).toBe(2);
     // The trunk's own street, laid over it afterwards: its manhole at (12, 6) is now in the road.
     pave(g, Array.from({ length: 20 }, (_, k) => [4 + k, 6] as [number, number]));
-    expect(planLateral(g, [{ x: 12, y: 4 }, { x: 12, y: 5 }, { x: 12, y: 6 }], wetOf(g))).toEqual({ refused: "A sewer connection can't cross a road" });
+    expect(planLateral(g, [{ x: 12, y: 4 }, { x: 12, y: 5 }, { x: 12, y: 6 }], wetOf(g))).toEqual({ refused: "A connection can't cross a road: lay a sewer under it" });
     expect(routeMain(g, { x: 12, y: 4 }, { x: 12, y: 6 }, wetOf(g), true)).toBeNull();
     expect(lateralReach(g)[idx(g, 12, 4)]).toBe(-1);
     expect(sewerInReach(g, structureDef(a.def)!, a.x, a.y)).toBe(false);

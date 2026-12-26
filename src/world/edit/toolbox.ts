@@ -42,7 +42,7 @@ export const TOOLS: Partial<Record<ToolId, ToolInfo>> = {
   spring: { name: "Spring", key: "l", hint: "Water that keeps coming", takes: "brush" },
   sink: { name: "Sink", key: ";", hint: "Water that keeps going", takes: "brush" },
   pipe: { name: "Main", key: "'", hint: "Drag from water to a building that drinks", takes: "none" },
-  sewer: { name: "Sewer", key: "s", hint: "Drag from water, or a slop port, to lay a sewer", takes: "none" },
+  sewer: { name: "Sewer", key: "s", hint: "Drag from water, or a workplace, to lay a sewer", takes: "none" },
   dredge: { name: "Dredge", key: "q", hint: "Drag along a river to deepen it", takes: "none" },
   boat: { name: "Boat", key: "h", hint: "Click water for a boat; click a boat to take it off", takes: "none" },
   plant: { name: "Plant", key: "w", hint: "Drag to plant", takes: "none" },

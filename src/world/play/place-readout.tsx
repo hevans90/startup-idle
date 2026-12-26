@@ -3,7 +3,8 @@
  * hand: its price, and if it cannot go there, why — one line, in the
  * glossary's words. Over a building with a next tier, the upgrade's. With
  * the road tool, only why a hill refuses the road being dragged; with
- * Demolish, what will go.
+ * Demolish, what will go; with a pipe in hand, its tiles and price, or what
+ * is wrong with it there.
  * @see validatePlacement, planUpgrade, demolishTakes
  */
 import { useRef } from "react";
@@ -30,6 +31,7 @@ import { claimable, plantable } from "../vegetation/tend";
 import { aiStreets, demolishTakes } from "./demolish";
 import { demolishLine, dredgeLine, plantLine, rowLine, shortAtClick, treesLine, type Line } from "./readout-lines";
 import { refusalText } from "./refusals";
+import { verdictNow } from "./pipe-hand";
 
 /** The rivers as traffic last mapped them, as the cursor is judged by: without them, all that must stand near one is refused. */
 const rivers = () => { const r = getTraffic().rivers; return r ? { rivers: r } : {}; };
@@ -63,6 +65,8 @@ export function PlaceReadout({ className }: { className?: string }) {
   useTicking(250);
   const ref = useRef<HTMLDivElement>(null);
   useCellAnchorFollow(ref);
+  // (A pipe in hand is said as it moves, not at the next tick.)
+  useWorldStore((s) => (s.tool === "pipe" || s.tool === "sewer" ? s.stroke : null));
   const { tool, structureDefId, hover, grid, playing, placingProject, stroke, brushRadius, roadWorks, planting } = useWorldStore.getState();
   const def = structureDef(structureDefId);
   let line: Line | null = null;
@@ -132,6 +136,16 @@ export function PlaceReadout({ className }: { className?: string }) {
     // (In the game, on the map as it will be: against the roads still being built too. @see plannedGrid)
     const grade = gradeStroke(roadWorks ? plannedGrid(grid) : grid, stroke, brushRadius);
     if (grade?.blocked.length) line = { text: grade.brief, price: null, tone: "bad" };
+  } else if ((tool === "pipe" || tool === "sewer") && stroke && hover && playing) {
+    // THE PIPE IN HAND: what a click there comes to. On the corner just pinned, the next lays it all the same. @see strokeVerdict
+    const v = verdictNow(), last = stroke.pins?.[stroke.pins.length - 1];
+    const again = v?.state === "short" && (stroke.pins?.length ?? 0) > 1 && last?.x === stroke.head.x && last?.y === stroke.head.y;
+    if (v && v.state !== "start") {
+      const tiles = `${v.fresh} tile${v.fresh === 1 ? "" : "s"}`;
+      line = v.state === "ok" ? { text: tiles, price: formatCurrency(v.price), tone: "ok" }
+        : v.state === "short" ? { text: `${v.brief}${again ? " · click again to lay it" : ` · ${tiles}`}`, price: formatCurrency(v.price), tone: "warn" }
+        : { text: v.brief ?? "", price: null, tone: "bad" };
+    }
   } else if (tool === "demolish" && hover && playing) {
     const takes = demolishTakes(grid, stroke ?? { tool, brush: "line", anchor: hover, head: hover }, brushRadius);
     if (takes) line = demolishLine(takes);
@@ -143,7 +157,7 @@ export function PlaceReadout({ className }: { className?: string }) {
       !line && "hidden",
       className,
     )}>
-      {line && <p className={line.tone === "bad" ? "text-bad" : "text-fg"}>
+      {line && <p className={line.tone === "bad" ? "text-bad" : line.tone === "warn" ? "text-warn" : "text-fg"}>
         {line.text}{line.price && <span className="text-money"> · {line.price}</span>}
       </p>}
     </div>

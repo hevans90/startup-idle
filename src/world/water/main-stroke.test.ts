@@ -51,7 +51,8 @@ function yard(rise = 5): { g: Grid; dc: number; inlet: { x: number; y: number } 
   return { g: live, dc, inlet: { x: 23, y: 5 } };
 }
 const stroke = (o: Partial<Stroke> & Pick<Stroke, "anchor" | "head">): Stroke => ({ tool: "pipe", brush: "line", ...o });
-/** Lay the stroke; what it cost. */
+/** Lay the stroke; what it cost. (A straight run on open ground, joined to nothing, given as a route: dragged, it is refused. @see strokeVerdict) */
+const run = (y: number, x0: number, x1: number): Stroke => stroke({ anchor: { x: x0, y }, head: { x: x1, y }, path: Array.from({ length: x1 - x0 + 1 }, (_, k) => ({ x: x0 + k, y })) });
 function lay(st: Stroke): number {
   const before = useMoneyStore.getState().money.toNumber();
   useWorldStore.setState({ stroke: st });
@@ -190,7 +191,7 @@ describe("where a pipe can connect", () => {
 describe("one tool does everything its pipes need", () => {
   test("a main carried on from its open end loses its cap there; one begun on its middle branches off it", () => {
     yard();
-    lay(stroke({ anchor: { x: 6, y: 9 }, head: { x: 12, y: 9 } }));
+    lay(run(9, 6, 12));
     let g = s().grid;
     expect(g.mainEnd[idx(g, 12, 9)]).toBe(MAIN_END.cap);
     // On from the end: one run, its cap at the new end.
@@ -208,7 +209,7 @@ describe("one tool does everything its pipes need", () => {
 
   test("a click on a main's middle selects it; on its open end, or on open ground, it starts a run", () => {
     yard();
-    lay(stroke({ anchor: { x: 6, y: 9 }, head: { x: 12, y: 9 } }));
+    lay(run(9, 6, 12));
     const g = s().grid;
     expect(pipeClick(g, "pipe", { x: 9, y: 9 })).toBe("select");
     expect(pipeClick(g, "pipe", { x: 12, y: 9 })).toBe("start");

@@ -56,7 +56,9 @@ import { LEVEE, structureDef } from "../world/structures/def";
 import { DRY } from "../world/water/materials";
 import { findMains, hasMain, mainsToPorts, planMain, previewSewer } from "../world/water/mains";
 import { mainStroke } from "../world/water/main-stroke";
-import { strokeRoute } from "../world/pipes/stroke-route";
+import { mainPoint } from "../world/pipes/connect-points";
+import { ORDER_IN_WAY, orderInTheWay, strokeRoute } from "../world/pipes/stroke-route";
+import { strokeVerdict } from "../world/pipes/verdict";
 import { DIR, NEIGHBOUR } from "../iso/dir";
 import {
   OPEN_EDGE_DEFAULT, POUR_AMOUNT, SOURCE_RATE, createWaterField, depthAt, drainAt, pourAt,
@@ -109,7 +111,7 @@ import { dredgeCells } from "../world/boats/quay";
 import { fitsTier, fitting } from "../world/boats/fittings";
 import { dataCentreBuilt } from "../game/agents";
 import { planNode, planStormDrain, type LateralPlan } from "../world/sewers/lay";
-import { deleteStretch, sameStretch, stretchAt } from "../world/pipes/stretch";
+import { deleteSewerStretch, deleteStretch, sameStretch, sewerStretchAt, stretchAt } from "../world/pipes/stretch";
 import { sewersUnderground } from "../world/sewers/convert";
 import { solveSewers } from "../world/sewers/solve";
 import { lateralStrokePlan, laysConnection, sewerPoint, sewerStrokePlan } from "../world/sewers/tool";
@@ -651,7 +653,16 @@ type WorldState = {
   /** Widen the bore of the whole main a tile is on, paid for its tiles not yet widened. @see boreCost */
   widenMainAt: (c: Cell, stretch?: boolean) => void;
   /** Widen the bore of the whole sewer under a tile, paid for its tiles not yet widened: twice the slop through it. @see boreCost */
-  widenSewerAt: (c: Cell) => void;
+  widenSewerAt: (c: Cell, stretch?: boolean) => void;
+  /** Take up the whole sewer under a tile, or its stretch of it, as one undoable edit. @see sewerStretchAt */
+  deleteSewerAt: (c: Cell, stretch?: boolean) => void;
+  /** Take up the stretch of sewer under a tile and lay it again from its far end. @see moveStretchAt */
+  moveSewerAt: (c: Cell) => void;
+  /** Call off a pipe on order. The loads it has had are spent. @see pipeOrders */
+  callOffLine: (id: number) => void;
+  /** Which of the routes on offer the pointer is on in the card, to be lit on the map. @see SuggestCard */
+  offerLit: number | null;
+  setOfferLit: (k: number | null) => void;
   /** The drag in progress, or null. */
   stroke: Stroke | null;
   /**
@@ -1111,14 +1122,14 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       if (j.stalled > 0 && !j.told && get().playing && haul) { j.told = true; report(`${LINE_NAME[j.kind]} has stopped: ${formatCurrency(lineLoadPrice(j))} for the next load.`, { title: "Works" }); }
       else if (!j.stalled && j.told) j.told = false;
       const ordered = j.stroke as Stroke;
-      /** Lay a stroke as the tool lays it, paid for already; whether anything was laid. */
-      const relay = (stroke: Stroke): boolean => {
+      /** Lay a stroke as the tool lays it, paid for already: laid; nothing to lay, it being there already; or refused, and the player told why. */
+      const relay = (stroke: Stroke): "laid" | "there" | "refused" => {
         const st = get(), before = st.revision, was = { tool: st.tool, brush: st.brush, stroke: st.stroke, notice: st.notice };
         relaying = true;
-        try { set({ tool: stroke.tool, brush: stroke.brush, stroke }); get().endStroke(); } finally { relaying = false; }
-        const laid = get().revision !== before;
-        set({ tool: was.tool, brush: was.brush, stroke: was.stroke, notice: laid ? was.notice : get().notice });
-        return laid;
+        try { set({ tool: stroke.tool, brush: stroke.brush, stroke, notice: null }); get().endStroke(); } finally { relaying = false; }
+        const laid = get().revision !== before, why = get().notice;
+        set({ tool: was.tool, brush: was.brush, stroke: was.stroke, notice: laid || !why ? was.notice : why });
+        return laid ? "laid" : why ? "refused" : "there";
       };
       if (isPipeTool(ordered.tool)) {
         // A PIPE GOES IN A LENGTH AT A TIME: every cell the pipe's trade has passed is laid, on from where the run
@@ -1127,7 +1138,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         if (upTo > laid && (upTo >= 2 || lineDone(j))) {
           const seg = j.cells.slice(Math.max(0, laid - 1), upTo);
           const ok = relay({ ...ordered, path: seg, anchor: seg[0], head: seg[seg.length - 1], pins: undefined, pump: laid === 0 && !!ordered.pump, noPump: true });
-          if (ok) j.laid = upTo;
+          if (ok !== "refused") j.laid = upTo;
           else {
             // (What it was to be laid on has changed under it, and it cannot go on: what is left of its loads is given back.)
             g.lineJobs = g.lineJobs.filter((q) => q !== j);
@@ -1143,7 +1154,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // (What it was to be laid on has changed under it, and it cannot be: its loads are given back.)
       // (Off the list while it is laid — it is laid as if ordered afresh — and, with machines to send home, back on it till they have gone.)
       g.lineJobs = g.lineJobs.filter((q) => q !== j);
-      if (!relay(ordered)) { if (get().playing) useMoneyStore.getState().increaseMoney(lineLoadPrice(j) * j.delivered); }
+      if (relay(ordered) === "refused") { if (get().playing) useMoneyStore.getState().increaseMoney(lineLoadPrice(j) * j.delivered); }
       else if (crewed) over();
       else if (plant === "work" && j.kind === "dredge" && bargeAway(g, j)) g.lineJobs.push(j);
       changed = true;
@@ -1199,7 +1210,10 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const st = get(), was = st.lookedAt, g = st.grid;
     // A PIPE: the first click is the stretch between two joints; a second on that stretch, the whole network. @see stretchAt
     const on = inBounds(g, cell.x, cell.y) && hasMain(g, idx(g, cell.x, cell.y));
-    const again = on && was && inBounds(g, was.x, was.y) && st.pipeScope === "stretch" && sameStretch(g, idx(g, was.x, was.y), idx(g, cell.x, cell.y));
+    // (And a sewer underground, where no pipe lies over it.)
+    const under = !on && inBounds(g, cell.x, cell.y) ? sewerStretchAt(g, idx(g, cell.x, cell.y)) : null;
+    const again = !!was && inBounds(g, was.x, was.y) && st.pipeScope === "stretch"
+      && (on ? sameStretch(g, idx(g, was.x, was.y), idx(g, cell.x, cell.y)) : !!under?.cells.includes(idx(g, was.x, was.y)));
     set({ lookedAt: { x: cell.x, y: cell.y, n: (was?.n ?? 0) + 1 }, pipeScope: again ? "network" : "stretch" });
   },
   pipeScope: "stretch",
@@ -1622,12 +1636,50 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if (cmd) commit(st.grid, history, cmd);
     set({ revision: st.revision + 1, ...historyMeta() });
   },
-  widenSewerAt: (c) => {
+  offerLit: null,
+  setOfferLit: (offerLit) => { if (get().offerLit !== offerLit) set({ offerLit }); },
+  callOffLine: (id) => {
+    const g = get().grid, left = g.lineJobs.filter((j) => j.id !== id);
+    if (left.length === g.lineJobs.length) return;
+    g.lineJobs = left;
+    edited(g);
+    set({ lineRev: get().lineRev + 1, lookedAt: null, ...undoMeta() });
+  },
+  deleteSewerAt: (c, stretch = false) => {
     const st = get(), g = st.grid;
     if (!inBounds(g, c.x, c.y)) return;
     const solve = solveSewers(g), net = solve.nets[solve.of[idx(g, c.x, c.y)]];
     if (!net) return;
-    const narrow = net.cells.filter((i) => !(g.sewer[i] & SEWER_BORE));
+    const part = stretch ? sewerStretchAt(g, idx(g, c.x, c.y)) : null, b = new PatchBuilder(g);
+    for (const t of part ? deleteSewerStretch(g, part) : net.cells.map((cell) => ({ cell, sewer: 0, fit: 0 }))) {
+      b.set("sewer", t.cell % g.w, (t.cell / g.w) | 0, t.sewer);
+      b.set("sewerFit", t.cell % g.w, (t.cell / g.w) | 0, t.fit);
+    }
+    const cmd = b.build("delete sewer");
+    if (!cmd) return;
+    commit(g, history, cmd);
+    recordBuild(cmd, 0, "delete");
+    set({ revision: st.revision + 1, lookedAt: null, ...historyMeta() });
+  },
+  moveSewerAt: (c) => {
+    const st = get(), g = st.grid;
+    if (!inBounds(g, c.x, c.y)) return;
+    const at = idx(g, c.x, c.y), part = sewerStretchAt(g, at);
+    if (!part || part.cells.length < 2) return;
+    const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
+    get().deleteSewerAt(c, true);
+    movedCmd = peekUndo(history);
+    set({ tool: "sewer" });
+    get().beginStroke({ x: far % g.w, y: (far / g.w) | 0 });
+    get().startPins();
+    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true } } : {}));
+  },
+  widenSewerAt: (c, stretch = false) => {
+    const st = get(), g = st.grid;
+    if (!inBounds(g, c.x, c.y)) return;
+    const solve = solveSewers(g), net = solve.nets[solve.of[idx(g, c.x, c.y)]];
+    if (!net) return;
+    const narrow = ((stretch && sewerStretchAt(g, idx(g, c.x, c.y))?.cells) || net.cells).filter((i) => !(g.sewer[i] & SEWER_BORE));
     if (!narrow.length) return;
     const price = boreCost(narrow.length);
     if (!spendForBuild(price)) { set({ notice: { text: `Not enough money to widen the sewer: ${formatCurrency(price.toNumber())}`, at: Date.now() } }); return; }
@@ -1653,13 +1705,14 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
 
   beginStroke: (at) =>
-    set((st) => { const c = st.tool === "sewer" ? sewerPoint(st.grid, at) : at; return { stroke: { tool: st.tool, brush: st.brush, anchor: c, head: c, ...(st.tool === "sewer" && laysConnection(st.grid, c, c) ? { lateral: true } : {}) } }; }),
+    set((st) => { const c = st.tool === "sewer" ? sewerPoint(st.grid, at) : st.tool === "pipe" ? mainPoint(st.grid, at) : at; return { stroke: { tool: st.tool, brush: st.brush, anchor: c, head: c, ...(st.tool === "sewer" && laysConnection(st.grid, c, c) ? { lateral: true } : {}) } }; }),
 
   // THE SEWER TOOL WORKS OUT WHAT IT IS LAYING as the stroke moves: a connection or a trunk. @see laysConnection
   updateStroke: (at) =>
     set((st) => {
       const s0 = st.stroke;
       if (!s0) return {};
+      if (s0.tool === "pipe" && !s0.path && !s0.sewer) return { stroke: { ...s0, head: mainPoint(st.grid, at) } };
       if (s0.tool !== "sewer" || s0.path) return { stroke: { ...s0, head: at } };
       const c = sewerPoint(st.grid, at);
       const { lateral: _was, ...rest } = s0;
@@ -1707,9 +1760,19 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       movedCmd = null;
       set({ stroke: { ...s0, moved: undefined } });
       get().endStroke();
+      // (Refused, a run laid by clicks is still in hand, and still the stretch being moved.)
+      const held = get().stroke;
+      if (held) { movedCmd = cmd; set({ stroke: { ...held, moved: true } }); return; }
       if (cmd && buildOrder && st.grid.lineJobs.length > lines) buildOrder.moved = cmd;
       else if (cmd && peekUndo(history) === was && canTakeBack(history, [cmd])) takeBackNow([cmd], 0);
       return;
+    }
+    /** A PIPE NOT LAID, and why. One laid by clicks stays in hand, every corner of it: only the last click was wrong. */
+    const refusePipe = (text: string) => set({ stroke: st.playing && s0.pins && !s0.path && !relaying && !aiActing() ? s0 : null, notice: { text, at: Date.now() } });
+    // JOINED TO NOTHING at either end, it is not the player's to pay for: a drag gone astray. (A route given whole was meant.) @see strokeVerdict
+    if ((s0.tool === "pipe" || s0.tool === "sewer") && !s0.path && st.playing && !relaying && !aiActing()) {
+      const v = strokeVerdict(st.grid, water, s0, mainWet(st.grid));
+      if (v.state === "loose") { refusePipe(v.text!); return; }
     }
     // What a road stroke cost, for taking it back. @see undoLastBuild
     let roadPaid = 0, roadHalf: ReturnType<typeof spendWallet> = null, roadFelled: ReturnType<typeof payFelling> | null = null;
@@ -1728,6 +1791,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const orderLine = (kind: LineKind, along: readonly { x: number; y: number }[], price: number, as: Stroke = s0): boolean => {
       if (!st.playing || !st.roadWorks || aiActing() || relaying || !along.length || !(price > 0)) return false;
       st.grid.lineJobs.push(newLine(st.grid.nextLineJob++, kind, along, { ...as }, price, Date.now()));
+      // (Its tiles and its port are spoken for from now: whoever keeps an answer about the map asks again.)
+      edited(st.grid);
       recordOrder("line", st.grid.lineJobs[st.grid.lineJobs.length - 1].id);
       set({ stroke: null, lineRev: get().lineRev + 1 });
       return true;
@@ -1737,7 +1802,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const hit = new Set(strokeCells(st.grid, { ...s0, brush: "line" }).map((c) => c.y * st.grid.w + c.x));
       // (One laid already, its crews only packing up, is a pipe like any other. @see LineJob.finished)
       const left = st.grid.lineJobs.filter((j) => j.finished || !j.cells.some((c) => hit.has(c.y * st.grid.w + c.x)));
-      if (left.length !== st.grid.lineJobs.length) { st.grid.lineJobs = left; set({ stroke: null, lineRev: get().lineRev + 1, ...undoMeta() }); return; }
+      if (left.length !== st.grid.lineJobs.length) { st.grid.lineJobs = left; edited(st.grid); set({ stroke: null, lineRev: get().lineRev + 1, ...undoMeta() }); return; }
     }
     if ((s0.tool === "demolish" || s0.tool === "eraseRoad") && st.grid.roadJobs.length) {
       const hit = new Set(strokeCells(st.grid, { ...s0, brush: "line" }).map((c) => c.y * st.grid.w + c.x));
@@ -1844,7 +1909,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // there, free. In the editor, free. @see planSewer, planNode
       // A LATERAL: an above-ground sewer from a slop port into a manhole, priced as pipe. @see planLateral
       const g = st.grid;
-      const refuse = (text: string) => set({ stroke: null, notice: { text, at: Date.now() } });
+      const refuse = refusePipe;
       /** A connection's tiles, as the plan has them. */
       const layConnection = (cells: LateralPlan["cells"]) => {
         const mark = (aiActing() ? MAIN_AI : 0) | MAIN_SEWER;
@@ -1856,7 +1921,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         }
       };
       if (s0.lateral) {
-        const lat = lateralStrokePlan(g, s0, mainWet(g))?.plan ?? { refused: "Drag from a workplace's slop port to a manhole" };
+        const lat = lateralStrokePlan(g, s0, mainWet(g))?.plan ?? { refused: "Run it from a workplace to a manhole" };
         if ("refused" in lat) { refuse(lat.refused); return; }
         const price = pipeCost(lat.fresh);
         if (orderLine("drain", lat.cells, price.toNumber())) return;
@@ -1914,15 +1979,15 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // The same working-out the ghost and the card showed: its route through its pins, its pump, its whole price. @see mainStroke
       const m = sewer ? null : mainStroke(st.grid, water, s0, wet, !aiActing());
       const route = m ? m.route : strokeRoute(st.grid, s0, wet, "connection");
-      if (!route) { set({ stroke: null, notice: { text: `No way through for a ${what}: round buildings, off the water`, at: Date.now() } }); return; }
+      if (!route) { refusePipe(orderInTheWay(st.grid, s0, wet, sewer ? "connection" : "main") ? ORDER_IN_WAY : `No way through for a ${what}: round buildings, off the water`); return; }
       const plan = m ? (m.refused ? { refused: m.refused } : { cells: m.cells }) : planMain(st.grid, route, wet, false, true);
-      if ("refused" in plan) { set({ stroke: null, notice: { text: plan.refused, at: Date.now() } }); return; }
+      if ("refused" in plan) { refusePipe(plan.refused); return; }
       const fresh = m ? m.fresh : previewSewer(st.grid, plan.cells).fresh;
       const price = pipeCost(fresh).plus(m ? m.price.pump : 0);
       // (Ordered as it was worked out: with its pump or without, its route as given.)
       if (orderLine(sewer ? "drain" : "main", route, price.toNumber(), { ...s0, pump: m ? m.pump : s0.pump, noPump: m ? !m.pump : s0.noPump })) return;
       if (st.playing && !relaying && price.gt(0) && !spendForBuild(price)) {
-        set({ stroke: null, notice: { text: `Not enough money for ${fresh} tiles of ${what}${m?.pump ? " and its pump" : ""}: ${formatCurrency(price.toNumber())}`, at: Date.now() } });
+        refusePipe(`Not enough money for ${fresh} tiles of ${what}${m?.pump ? " and its pump" : ""}: ${formatCurrency(price.toNumber())}`);
         return;
       }
       // The AI's own mains are marked, to be drawn in its violet; a sewer's, as a sewer.

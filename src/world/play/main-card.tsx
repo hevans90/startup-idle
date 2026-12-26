@@ -18,17 +18,25 @@ import { formatCurrency } from "../../utils/money-utils";
 import { mainWet, useWorldStore } from "../../state/world.store";
 import { suggestionsKept } from "../pipes/suggest";
 import { closeLooked } from "./hand";
+import { Key } from "./dock";
 
 import { boreCost, buildCost } from "../../game/build-cost";
 import { useTicking } from "../../hooks/use-ticking";
-import { MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, idx, inBounds, type Grid } from "../grid";
-import { stretchAt, type Stretch } from "../pipes/stretch";
+import { MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, idx, inBounds, type Grid } from "../grid";
+import { sewerStretchAt, stretchAt, type Stretch } from "../pipes/stretch";
+import { connectPointsKept } from "../pipes/connect-points";
+import { strokeSource } from "../pipes/targets";
+import { onlyBegun } from "../pipes/verdict";
+import { slopPortAt } from "../sewers/tool";
+import type { Stroke } from "../edit/tools";
+import { PIPE_CARD } from "./pipe-hand";
+import { WorksLine } from "./pipe-order";
 import { structureDef } from "../structures/def";
 import { findMains, hasMain, mainProfile, mainReportAt, planMain, previewSewer, type MainReport } from "../water/mains";
 import { sewerProfile } from "../pipes/profile";
 import { PipeProfileStrip } from "./pipe-profile";
 import { mainStroke } from "../water/main-stroke";
-import { strokeRoute } from "../pipes/stroke-route";
+import { pipeKindOf, strokeRoute } from "../pipes/stroke-route";
 import { allowanceOf, isDrinker, pumpUpkeep } from "../../game/cooling";
 import { SUSTAIN_SECONDS, waterLeft, waterReader } from "../ai/cooling-ai";
 import { tankFor } from "../projects/cooling";
@@ -37,7 +45,7 @@ import { useGeneratorStore } from "../../state/generators.store";
 import { sayOf } from "../water/main-says";
 import { lateralsOf, sewerReportsFor } from "../sewers/flow";
 import { planNode, planStormDrain } from "../sewers/lay";
-import { hasSewer, solveSewers } from "../sewers/solve";
+import { LATERAL_REACH, hasSewer, solveSewers } from "../sewers/solve";
 import type { SewerState } from "../pipes/report";
 import { Manual } from "../../ui/manual";
 import { useAiDriving } from "../../hooks/use-ai-driving";
@@ -45,7 +53,30 @@ import { useAiDriving } from "../../hooks/use-ai-driving";
 /** The plural's "s" for a count: one tile, two tiles. */
 const ess = (n: number) => (n === 1 ? "" : "s");
 
-const CARD = "border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-xs";
+const CARD = PIPE_CARD;
+
+/** The thing a run was begun at, for its card: a building by name, or water. */
+function begunAt(g: Grid, s: Stroke, wet: (x: number, y: number) => boolean): string | null {
+  const id = strokeSource(g, s), c = s.pins?.[0] ?? s.anchor;
+  if (id !== null) { const def = g.structures.get(id)?.def ?? ""; return `From the ${def === "lattice" ? "Lattice" : structureDef(def)?.name ?? "building"}`; }
+  if (inBounds(g, c.x, c.y) && s.tool === "sewer" && g.sewerFit[idx(g, c.x, c.y)] === SEWER_FIT.node) return "From a manhole";
+  if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inBounds(g, c.x + dx, c.y + dy) && wet(c.x + dx, c.y + dy))) return "From the water";
+  return null;
+}
+
+/** A RUN ONLY JUST BEGUN: what it is, and where from; a connection's reach, and whether there is anything in it. */
+export function BegunCard({ stroke }: { stroke: Stroke }) {
+  const g = useWorldStore.getState().grid, wet = mainWet(g), kind = pipeKindOf(stroke), start = stroke.pins?.[0] ?? stroke.anchor;
+  const from = begunAt(g, stroke, wet), reach = kind === "connection" && slopPortAt(g, start);
+  const none = reach && !connectPointsKept(g, "connection", start).some((p) => p.kind === "manhole");
+  return (
+    <div className={CARD}>
+      <p><b>{kind === "main" ? "Water main" : kind === "connection" ? "Connection" : "Sewer"}</b></p>
+      {from && <p className="text-fg-muted">{from}</p>}
+      {reach && <p className={none ? "text-warn" : "text-fg-muted"}>{none ? `No manhole within ${LATERAL_REACH} tiles: lay a sewer nearer` : `Reaches a manhole within ${LATERAL_REACH} tiles`}</p>}
+    </div>
+  );
+}
 
 export function MainCard() {
   const stroke = useWorldStore((s) => s.stroke);
@@ -87,14 +118,15 @@ export function MainCard() {
   }
   // THE WHOLE OF IT, as it will be laid and charged: its pump and what that costs to run included. @see mainStroke
   const m = mainStroke(st.grid, st.getWaterField(), stroke, wet);
-  // A run only just started is not a mistake to be told of while routes from there are on offer. @see SuggestCard
-  if (m.refused && !stroke.path && stroke.pins?.length === 1 && suggestionsKept(st.grid, st.getWaterField(), stroke.pins[0], wet).some((s) => s.kind === "main")) return null;
+  // A RUN ONLY JUST BEGUN is no mistake: what it is, unless routes from there are on offer. @see SuggestCard
+  if (onlyBegun(stroke)) return stroke.pins && suggestionsKept(st.grid, st.getWaterField(), stroke.pins[0], wet).some((s) => s.kind === "main") ? null : <BegunCard stroke={stroke} />;
   if (m.refused || !m.look) return <p className={twMerge(CARD, "text-bad")}>{m.refused}</p>;
   const look = m.look, need = m.need, last = lastsFor(st.grid, m);
   const upkeep = pumpUpkeep(useGeneratorStore.getState().getMoneyPerSecond());
   return (
-    <div className={twMerge(CARD, "min-w-56")}>
+    <div className={CARD}>
       <p className="flex justify-between gap-4 tabular-nums"><b>Water main · {m.fresh} tile{ess(m.fresh)}</b><span>{formatCurrency(m.price.total)}</span></p>
+      <WorksLine kind="main" tiles={m.route?.length ?? 0} price={m.price.total} />
       <p className="text-fg-muted">{look.ends.join(" → ")}</p>
       {/* A POND IS NOT A RIVER: how long it would last, amber under an hour. */}
       {last !== null && (
@@ -115,8 +147,8 @@ export function MainCard() {
         ) : <p className="text-good" title={`≈ ${look.flow.toFixed(2)} a second`}>Cools about {agentsCooled(look.flow)} agent{ess(agentsCooled(look.flow))}</p>}
       {m.wantsPump && (
         <p className="mt-0.5 flex items-center justify-between gap-2 tabular-nums">
-          <Button size="sm" variant={m.pump ? "primary" : undefined} onClick={st.toggleStrokePump} title="The water stands too low to reach the building without one (P)">
-            {m.pump ? "With a pump" : "No pump"}
+          <Button size="sm" variant={m.pump ? "primary" : undefined} onClick={st.toggleStrokePump} title="The water stands too low to reach the building without one">
+            {m.pump ? "With a pump" : "No pump"} <Key k="P" />
           </Button>
           {m.pump && <span className="text-fg-muted" title="What the pump costs to run">{formatCurrency(m.price.pump)} + {formatCurrency(upkeep)}/s</span>}
         </p>
@@ -126,7 +158,7 @@ export function MainCard() {
   );
 }
 
-const TONE = { good: "text-good", warn: "text-warn", bad: "text-bad" };
+const TONE = { good: "text-good", warn: "text-warn", bad: "text-bad", idle: "text-fg-muted" };
 
 /** HOW LONG the water a stroke draws from would last it, worked out again every couple of seconds: a river, for ever. Null with no intake of its own. @see waterLeft */
 let lasts: { key: string; at: number; secs: number | null } | null = null;
@@ -217,7 +249,7 @@ export function MainInfo() {
           <Button size="sm" onClick={() => st.offerPump({ x: intake % g.w, y: (intake / g.w) | 0, why: say.text })}>Add a pump…</Button>
         )}
         {narrow > 0 && (
-          <Button size="sm" onClick={() => st.widenMainAt(looked, !!part)} title="Twice the water through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
+          <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenMainAt(looked, !!part)} title="Twice the water through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
         )}
         {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveStretchAt(looked)} title="Take up this stretch and lay it again from its other end">Move</Button>}
         <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteMainAt(looked, !!part)}>Demolish</Button>
@@ -246,7 +278,7 @@ function SewerInfo({ r, at, part, onClose }: { r: MainReport; at: { x: number; y
       <Manual>
       <div className="mt-0.5 flex flex-wrap gap-1">
         {narrow > 0 && (
-          <Button size="sm" onClick={() => st.widenMainAt(at, !!part)} title="Twice the slop through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
+          <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenMainAt(at, !!part)} title="Twice the slop through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
         )}
         {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveStretchAt(at)} title="Take up this stretch and lay it again from its other end">Move</Button>}
         <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteMainAt(at, !!part)}>Demolish</Button>
@@ -257,9 +289,9 @@ function SewerInfo({ r, at, part, onClose }: { r: MainReport; at: { x: number; y
 }
 
 /** A trunk's state, said plainly. @see SewerState */
-const TRUNK_SAYS: Record<SewerState, { text: string; tone: "good" | "warn" | "bad" }> = {
+const TRUNK_SAYS: Record<SewerState, { text: string; tone: "good" | "warn" | "bad" | "idle" }> = {
   flowing: { text: "Carrying slop to its exit", tone: "good" },
-  idle: { text: "Nothing in it", tone: "good" },
+  idle: { text: "Nothing in it", tone: "idle" },
   "no-exit": { text: "No exit yet: it must pour into water or feed a processor", tone: "warn" },
   surcharged: { text: "More than it carries: coming up at a manhole", tone: "bad" },
   "backed-up": { text: "Backed up: its slop is coming up at a manhole", tone: "bad" },
@@ -277,6 +309,7 @@ export function TrunkInfo() {
   const looked = useWorldStore((s) => s.lookedAt);
   const playing = useWorldStore((s) => s.playing);
   const tool = useWorldStore((s) => s.tool);
+  const scope = useWorldStore((s) => s.pipeScope);
   useWorldStore((s) => s.revision);
   if (!playing || !looked || (tool !== "inspect" && tool !== "sewer")) return null;
   const st = useWorldStore.getState(), g = st.grid;
@@ -293,22 +326,24 @@ export function TrunkInfo() {
   const lifts = r?.trunk.lifts.length ?? 0;
   const manhole = !("refused" in planNode(g, looked));
   const storm = !("refused" in planStormDrain(g, looked));
-  const narrow = net.cells.filter((c) => !(g.sewer[c] & SEWER_BORE)).length;
+  // THE STRETCH CLICKED, or — clicked again — the whole of it. @see sewerStretchAt
+  const stretch = scope === "stretch" ? sewerStretchAt(g, i) : null, part = stretch && stretch.cells.length < net.cells.length ? stretch : null;
+  const narrow = part ? part.narrow : net.cells.filter((c) => !(g.sewer[c] & SEWER_BORE)).length;
   return (
-    <Card tone={say.tone} onClose={closeLooked} className="w-80" wiki="sewers" title={<>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tile{ess(net.cells.length)}</>}>
+    <Card tone={say.tone === "idle" ? "console" : say.tone} onClose={closeLooked} className="w-80" wiki="sewers" title={part ? <span title="Click it again for the whole sewer">Stretch · {part.cells.length} of {net.cells.length} tile{ess(net.cells.length)}</span> : <>{wide ? "Wide sewer" : "Sewer"} · {net.cells.length} tile{ess(net.cells.length)}</>}>
       <p className={TONE[say.tone]}>{say.text}</p>
       <p className="tabular-nums" title={r ? `${r.flow.toFixed(2)} slop a second of the ${r.capacity.toFixed(2)} it carries` : undefined}>
         Drains {drains} workplace{drains === 1 ? "" : "s"}{lifts > 0 && <> · {lifts} lift station{lifts === 1 ? "" : "s"}</>}
       </p>
-      {(manhole || storm || narrow > 0) && (
         <Manual>
         <div className="mt-0.5 flex flex-wrap gap-1">
-          {manhole && <Button size="sm" onClick={() => st.addManholeAt(looked)} title="Where a workplace's connection comes down into it">Add a manhole here</Button>}
-          {narrow > 0 && <Button size="sm" onClick={() => st.widenSewerAt(looked)} title="Twice the slop through the same sewer">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>}
-          {storm && <Button size="sm" onClick={() => st.addStormDrainAt(looked)} title="A grate: water standing in the street here goes down it, as much as the sewer can take">Add a storm drain here</Button>}
+          {manhole && <Button size="sm" onClick={() => st.addManholeAt(looked)} title="Where a workplace's connection comes down into it">Add a manhole here: free</Button>}
+          {narrow > 0 && <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenSewerAt(looked, !!part)} title="Twice the slop through the same sewer">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>}
+          {storm && <Button size="sm" onClick={() => st.addStormDrainAt(looked)} title="A grate: water standing in the street here goes down it, as much as the sewer can take">Add a storm drain here: free</Button>}
+          {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveSewerAt(looked)} title="Take up this stretch and lay it again from its other end">Move</Button>}
+          <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteSewerAt(looked, !!part)}>Demolish</Button>
         </div>
         </Manual>
-      )}
       <PipeProfileStrip profile={sewerProfile(g, solve, g.sewerFit, i)} />
     </Card>
   );

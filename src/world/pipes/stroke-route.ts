@@ -11,6 +11,7 @@ import { idx, type Grid } from "../grid";
 import { routeSewer } from "../sewers/lay";
 import { routeMain } from "../water/mains";
 import { connectPointsKept, snapToConnect } from "./connect-points";
+import { orderedCells } from "./ordered";
 
 type Cell = { x: number; y: number };
 
@@ -20,13 +21,15 @@ export const pipeKindOf = (s: Pick<Stroke, "tool" | "sewer" | "lateral">): PipeK
   s.tool === "sewer" ? (s.lateral ? "connection" : "trunk") : s.sewer ? "connection" : "main";
 
 /** The route through a stroke's pins to its head; null where any stretch has no way. A route given (`path`) is taken as it is. */
-export function strokeRoute(g: Grid, s: Stroke, wet: (x: number, y: number) => boolean, kind: PipeKind = pipeKindOf(s)): Cell[] | null {
+export function strokeRoute(g: Grid, s: Stroke, wet: (x: number, y: number) => boolean, kind: PipeKind = pipeKindOf(s), throughOrders = false): Cell[] | null {
   if (s.path) return [...s.path];
   // ITS END GOES TO WHAT IT IS BESIDE: an inlet, a pipe's end, a manhole within a tile of the pointer. @see snapToConnect
   const start = s.pins?.[0] ?? s.anchor;
   const head = snapToConnect(g, s.head, connectPointsKept(g, kind, start));
   const stops = [...(s.pins ?? [s.anchor]), head];
-  const out: Cell[] = [], avoid = new Set<number>();
+  // NOT THROUGH A PIPE ON ORDER, nor from one or to one: it is not there to be joined yet. @see orderedCells
+  const out: Cell[] = [], avoid = throughOrders ? new Set<number>() : orderedCells(g, kind);
+  if (avoid.size && (avoid.has(idx(g, start.x, start.y)) || avoid.has(idx(g, head.x, head.y)))) return null;
   for (let k = 1; k < stops.length; k++) {
     const a = out.length ? out[out.length - 1] : stops[k - 1], b = stops[k];
     if (a.x === b.x && a.y === b.y) { if (!out.length) out.push(a); continue; }
@@ -39,6 +42,11 @@ export function strokeRoute(g: Grid, s: Stroke, wet: (x: number, y: number) => b
   }
   return out.length ? out : [head];
 }
+
+/** Whether it is a pipe on order, and nothing else, that leaves a stroke no way: for saying so. */
+export const orderInTheWay = (g: Grid, s: Stroke, wet: (x: number, y: number) => boolean, kind: PipeKind = pipeKindOf(s)): boolean =>
+  orderedCells(g, kind).size > 0 && !strokeRoute(g, s, wet, kind) && !!strokeRoute(g, s, wet, kind, true);
+export const ORDER_IN_WAY = "A pipe on order is in the way";
 
 /** A stroke's stops as a key, for whoever keeps the last answer. */
 export const strokeKey = (s: Stroke) => `${(s.pins ?? [s.anchor]).map((c) => `${c.x},${c.y}`).join(";")}>${s.head.x},${s.head.y}`;
