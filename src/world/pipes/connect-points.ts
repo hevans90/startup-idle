@@ -70,9 +70,10 @@ export function connectPoints(g: Grid, kind: PipeKind, wet: (x: number, y: numbe
   }
   if (!from || !inBounds(g, from.x, from.y)) return out;
   // WHAT THE START IS decides what can finish it.
-  const at = idx(g, from.x, from.y);
+  // (On a building is at its port: the run starts from there. @see snapToPort)
+  const at = idx(g, from.x, from.y), on = g.structureAt[at];
   const near = (k: ConnectKind) => out.some((p) => p.kind === k && Math.abs((p.cell % g.w) - from.x) + Math.abs(((p.cell / g.w) | 0) - from.y) <= 1);
-  const start: ConnectKind | null = out.find((p) => p.cell === at)?.kind ?? (wet(from.x, from.y) || near("water") ? "water" : null);
+  const start: ConnectKind | null = out.find((p) => p.cell === at || (on >= 0 && p.building === on))?.kind ?? (wet(from.x, from.y) || near("water") ? "water" : null);
   const ends: Partial<Record<ConnectKind, ConnectKind[]>> = {
     water: kind === "main" ? ["inlet", "main-end"] : ["processor", "trunk-end"],
     inlet: ["water", "main-end"],

@@ -1,8 +1,8 @@
 /**
  * World v2 — PLACING A LEADER: while one is being placed, the buildings where
- * their kind works light up and take the click; the next click on one puts
+ * their kind works are all lit and take the click; the next click on one puts
  * them there, a click on anything else says where to click. Esc lets go of
- * it. @see LeadersPanel, setPickable
+ * it. @see LeadersPanel, setPickable, createBuildingTargets
  */
 import { useEffect } from "react";
 

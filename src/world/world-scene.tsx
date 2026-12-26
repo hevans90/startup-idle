@@ -309,10 +309,12 @@ import {
 import { COLUMNS_PER_TILE } from "./water/field";
 import { pointerRead, type PointerAt } from "./debug/pointer-at";
 import { aiStreets, demolishTakes } from "./play/demolish";
-import { clickTakesOver, takesOver } from "./play/opens";
+import { clickTakesOver, pickingNow, takesOver } from "./play/opens";
 import { calledOff, rightClick } from "./play/hand";
 import { cameraOwner, keepView, keptView, setFilming, watchCamera, type View } from "./play/camera-keep";
 import { drawOpenHighlight } from "./render/open-highlight";
+import { TARGET_COLOUR, createBuildingTargets, type BuildingTargets } from "./render/building-targets";
+import { pointBuildings, strokeSource, targetAt } from "./pipes/targets";
 import { createJuice, type Juice } from "./render/juice";
 import { createDisasterFx, type DisasterFx } from "./render/disaster-fx";
 import { aiDistrict } from "./ai/district";
@@ -640,6 +642,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   /** Where a seaport goes, with one in hand. @see createPortGuide */
   const portGuideRef = useRef<PortGuide | null>(null);
   const connectRef = useRef<ConnectGuide | null>(null);
+  const targetsRef = useRef<BuildingTargets | null>(null);
   /** The boats, drawn among the movers of the bands. @see world/boats */
   const boatRef = useRef<BoatLayer | null>(null);
   /** The water mains, drawn. @see createMainsLayer */
@@ -1889,6 +1892,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         farmReachRef.current = createFarmReach(overlayRoot.current);
         portGuideRef.current = createPortGuide(overlayRoot.current);
         connectRef.current = createConnectGuide(overlayRoot.current);
+        targetsRef.current = createBuildingTargets(overlayRoot.current);
         // WHAT EACH PORT IS DOING, for its cranes, lamps and lights. @see port-life
         setPortLife((id) => {
           const g = useWorldStore.getState().grid, ps = g.structures.get(id);
@@ -1999,6 +2003,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       farmReachRef.current = null;
       connectRef.current?.destroy();
       connectRef.current = null;
+      targetsRef.current?.destroy();
+      targetsRef.current = null;
       streetHeatRef.current?.destroy();
       streetHeatRef.current = null;
       aiLayerRef.current?.destroy();
@@ -2607,10 +2613,12 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     if (!g) return;
     const st = useWorldStore.getState();
     const s = st.hoverOpen !== null ? st.grid.structures.get(st.hoverOpen) : undefined;
+    // (One being picked for a leader is lit with the rest it is picked from. @see createBuildingTargets)
+    const picking = !!pickingNow();
     const id = s?.id ?? null, was = openShown.current;
     if (id !== was) app.canvas.style.cursor = id !== null ? "pointer" : "";
     openShown.current = id;
-    if (!s) { if (was !== null) g.clear(); return; }
+    if (!s || picking) { if (was !== null) g.clear(); return; }
     const sl = slRef.current, b = sl ? drawnBounds(sl, s.id) : null;
     let drawn: { x: number; y: number; w: number; h: number } | null = null;
     if (b && g.parent) {
@@ -3741,6 +3749,17 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const t = slop ? slop.get(p.building) : tankFor(p.building);
             return t && t.capacity > 0 ? t.level / t.capacity : NaN;
           }), end, scale);
+          // AND THE BUILDINGS THEMSELVES: those a run could go to, the one it is from and the one under the pointer
+          // brighter; or, a leader in hand, those they could lead. @see createBuildingTargets
+          {
+            const pick = st.playing ? pickingNow() : null;
+            const lit = pick ? [...grid.structures.values()].filter((s) => pick(s.def, s.build)).map((s) => s.id) : pointBuildings(points);
+            const at = pick ? st.hoverOpen : targetAt(grid, s0?.head ?? st.hover, points), from = !pick && piping && s0 ? strokeSource(grid, s0) : null;
+            const hot = [...new Set([at, from])].filter((id) => id !== null);
+            const zoom = st.viewport?.scale.x ?? 1, sl = slRef.current;
+            targetsRef.current?.draw(grid, lit, hot, pick ? TARGET_COLOUR.leader : st.tool === "sewer" || kind === "connection" ? TARGET_COLOUR.slop : TARGET_COLOUR.water,
+              scale, zoom, (id) => { const b = sl ? drawnBounds(sl, id) : null; return b ? b.h / zoom : null; }, performance.now() / 1000);
+          }
           // CONNECT IT FOR ME: a run just started, and the routes on offer from there as ghosts. @see SuggestCard
           const offered = piping && s0 && !s0.path && s0.pins?.length === 1 ? suggestionsKept(grid, st.getWaterField(), s0.pins[0], mainWet(grid)) : [];
           // A STRETCH LOOKED AT, lit along its length: what Widen, Move and Lift would act on. @see stretchAt

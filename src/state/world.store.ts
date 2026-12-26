@@ -112,7 +112,7 @@ import { planNode, planStormDrain, type LateralPlan } from "../world/sewers/lay"
 import { deleteStretch, sameStretch, stretchAt } from "../world/pipes/stretch";
 import { sewersUnderground } from "../world/sewers/convert";
 import { solveSewers } from "../world/sewers/solve";
-import { lateralStrokePlan, laysConnection, sewerStrokePlan } from "../world/sewers/tool";
+import { lateralStrokePlan, laysConnection, sewerPoint, sewerStrokePlan } from "../world/sewers/tool";
 import { formatCurrency } from "../utils/money-utils";
 import { generatePlayableMap } from "../world/gen/generate-map";
 import { DEFAULT_GEN, withDefaults, type GenParams } from "../world/gen/params";
@@ -1652,15 +1652,16 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     set({ pumpOffer: null, revision: st.revision + 1, ...historyMeta() });
   },
 
-  beginStroke: (c) =>
-    set((st) => ({ stroke: { tool: st.tool, brush: st.brush, anchor: c, head: c, ...(st.tool === "sewer" && laysConnection(st.grid, c, c) ? { lateral: true } : {}) } })),
+  beginStroke: (at) =>
+    set((st) => { const c = st.tool === "sewer" ? sewerPoint(st.grid, at) : at; return { stroke: { tool: st.tool, brush: st.brush, anchor: c, head: c, ...(st.tool === "sewer" && laysConnection(st.grid, c, c) ? { lateral: true } : {}) } }; }),
 
   // THE SEWER TOOL WORKS OUT WHAT IT IS LAYING as the stroke moves: a connection or a trunk. @see laysConnection
-  updateStroke: (c) =>
+  updateStroke: (at) =>
     set((st) => {
       const s0 = st.stroke;
       if (!s0) return {};
-      if (s0.tool !== "sewer" || s0.path) return { stroke: { ...s0, head: c } };
+      if (s0.tool !== "sewer" || s0.path) return { stroke: { ...s0, head: at } };
+      const c = sewerPoint(st.grid, at);
       const { lateral: _was, ...rest } = s0;
       return { stroke: { ...rest, head: c, ...(laysConnection(st.grid, s0.pins?.[0] ?? s0.anchor, c) ? { lateral: true } : {}) } };
     }),

@@ -5,9 +5,9 @@
  */
 import { buildCost, pipeCost } from "../../game/build-cost";
 import type { Stroke } from "../edit/tools";
-import { MAIN_SEWER, SEWER_FIT, VOID, idx, inBounds, type Grid } from "../grid";
+import { MAIN_SEWER, SEWER_FIT, VOID, idx, inBounds, structureOf, type Grid } from "../grid";
 import { hasSewer } from "./solve";
-import { portsAt } from "../water/ports";
+import { nearestPort, portsAt } from "../water/ports";
 import { routeMain } from "../water/mains";
 import { strokeKey, strokeRoute } from "../pipes/stroke-route";
 import { planDrop, planLateral, planSewer, type LateralPlan, type SewerPlan } from "./lay";
@@ -34,6 +34,16 @@ export function laysConnection(g: Grid, a: Cell, b: Cell): boolean {
   const node = (c: Cell) => inBounds(g, c.x, c.y) && g.sewerFit[idx(g, c.x, c.y)] === SEWER_FIT.node && g.paved[idx(g, c.x, c.y)] === VOID;
   if (a.x === b.x && a.y === b.y) return link(a);
   return (link(a) && (node(b) || link(b))) || (link(b) && node(a));
+}
+
+/**
+ * WHERE THE SEWER TOOL IS, pointed at a tile: on a building with a slop port, at its port, as a main's end on a
+ * building goes to its inlet; anywhere else, there. @see snapToPort
+ */
+export function sewerPoint(g: Grid, c: Cell): Cell {
+  const s = inBounds(g, c.x, c.y) ? structureOf(g, c.x, c.y) : null;
+  const p = s && !s.build ? nearestPort(g, s, c, (i) => g.main[i] !== 0 || g.mainEnd[i] !== 0, "slop") : null;
+  return p ? { x: p.x, y: p.y } : c;
 }
 
 /** Whether a workplace's slop comes out at a tile. */

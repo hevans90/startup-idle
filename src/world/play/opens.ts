@@ -22,6 +22,8 @@ export function opensSomething(def: string, build: unknown): boolean {
  */
 let pickable: ((def: string, build: unknown) => boolean) | null = null;
 export const setPickable = (f: typeof pickable) => { pickable = f; };
+/** What is being picked among, if anything is: all of them are lit. @see createBuildingTargets */
+export const pickingNow = () => pickable;
 
 /** Whether a structure takes the click now: one being picked among, or one that opens something. */
 export const takesClick = (def: string, build: unknown): boolean => (pickable ? pickable(def, build) : opensSomething(def, build));
