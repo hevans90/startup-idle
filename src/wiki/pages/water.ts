@@ -90,7 +90,7 @@ export const WATER_PAGES: Page[] = [
       { p: "Click a pipe to see what it's doing and why; the [[view-pipes|Pipes view]] lists them all." },
       { stats: [
         ["Pipe", `**${times(PIPE_PER_ROAD)}** road: **${live(() => pipeCost(1))}** a tile`],
-        ["Widening", `**${times(BORE_PER_PIPE)}** laying: **${live(() => boreCost(1))}** a tile, doubles what it carries; kept when moved`],
+        ["Widening", `**${times(BORE_PER_PIPE)}** laying: **${live(() => boreCost(1))}** a tile, doubles what it carries`],
         ["Pump", `**${live(() => buildCost("pump"))}**`],
       ] },
       { h: "Water main states" },

@@ -133,16 +133,14 @@ export type SaveInput = {
   palette: { terrain: readonly (string | null)[]; paved: readonly (string | null)[] };
   water?: WaterField;
   fleet?: Fleet;
-  /** Called as the file is made: puts down on the map what is only in hand, and returns what takes it up again. */
-  whole?: () => () => void;
 };
 
 /** Queue a save of this world. @see saveSoon */
 export const scheduleSave = (get: () => SaveInput): void =>
   saveSoon(() => {
-    const { grid, palette, water, fleet, whole } = get(), again = whole?.();
+    const { grid, palette, water, fleet } = get();
     // The store takes the layers as they are; localStorage needs text. @see serializeWorldBinary
-    try { return inStore() ? serializeWorldBinary(grid, palette, water, fleet) : serializeWorld(grid, palette, water, fleet); } finally { again?.(); }
+    return inStore() ? serializeWorldBinary(grid, palette, water, fleet) : serializeWorld(grid, palette, water, fleet);
   });
 
 /**

@@ -96,7 +96,7 @@ import { stepLineCrews, stepRoadCrews } from "../world/fleet/crews";
 import { placesOf, type Place } from "../world/agents/roads";
 import { stepPlant } from "../world/fleet/plant";
 import { bargeAway, lineLorriesOut, lineLorryFree, sendLineLoad, stepBarge, stepLineHaul } from "../world/lines/line-loads";
-import { LINE_CREWS, LINE_LAYS, RAZE_PLANT, lineDone, lineFront, lineLoadPrice, newLine, razeSeconds, stepLine, type LineKind, type LineJob } from "../world/lines/jobs";
+import { LINE_CREWS, LINE_LAYS, RAZE_PLANT, lineDone, lineFront, lineLoadPrice, newLine, razeSeconds, stepLine, type LineKind } from "../world/lines/jobs";
 import { payForLoad } from "../world/projects/economy";
 import {
   FIXTURE_IDS, FIXTURE_SIZE, applyFixture as applyFixtureTo, type FixtureId,
@@ -113,7 +113,7 @@ import { dataCentreBuilt } from "../game/agents";
 import { planNode, planStormDrain, type LateralPlan } from "../world/sewers/lay";
 import { deleteSewerStretch, deleteStretch, sameStretch, sewerStretchAt, stretchAt } from "../world/pipes/stretch";
 import { sewersUnderground } from "../world/sewers/convert";
-import { solveSewers, hasSewer } from "../world/sewers/solve";
+import { solveSewers } from "../world/sewers/solve";
 import { lateralStrokePlan, laysConnection, sewerPoint, sewerStrokePlan } from "../world/sewers/tool";
 import { formatCurrency } from "../utils/money-utils";
 import { generatePlayableMap } from "../world/gen/generate-map";
@@ -340,11 +340,7 @@ let buildSites: Build[] = [];
 let buildFelled: Felled[] = [];
 let buildHalves: NonNullable<ReturnType<typeof spendWallet>>[] = [];
 /** Or a road or a line ORDERED: a job, which is on no history. */
-let buildOrder: { kind: "road" | "line"; id: number; /** The stretch it was moved from, deleted for it: it goes back too. */ moved?: Command } | null = null;
-/** A stretch of main taken up by "Move", while the run laid in its place is still in hand. @see moveStretchAt */
-let movedCmd: Command | null = null;
-/** WHAT WAS TAKEN UP for each pipe on order that is a stretch being moved, by its job: called off with none of it laid, it goes back. */
-const movedFor = new WeakMap<LineJob, Command>();
+let buildOrder: { kind: "road" | "line"; id: number } | null = null;
 let batching = false;
 function recordBuild(cmd: Command, refund: number, what: LastBuild["what"] = "build") {
   const st = useWorldStore.getState();
@@ -398,26 +394,6 @@ function takeBackNow(cmds: readonly Command[], refund: number) {
   for (const half of buildHalves) repayWallet(half);
   forgetBuild();
   useWorldStore.setState({ lastBuild: null, revision: useWorldStore.getState().revision + 1, lastTouched: markDirty(g, touched, true), ...historyMeta(), ...netMeta() });
-}
-/** THE RUN IN HAND PUT DOWN with nothing laid: a stretch taken up to be moved goes back where it was. */
-function dropStroke() {
-  const cmd = useWorldStore.getState().stroke?.moved ? movedCmd : null;
-  movedCmd = null;
-  if (cmd && canTakeBack(history, [cmd])) { forgetBuild(); takeBackNow([cmd], 0); }
-}
-/**
- * WHILE THE MAP IS WRITTEN, a stretch taken up by "Move" lies where it lay: what is in hand is on no map, and a page
- * gone before it is laid would have lost it. Returns what takes it up again. @see SaveInput.whole
- */
-export function stretchDown(): () => void {
-  const st = useWorldStore.getState(), g = st.grid, cmd = st.stroke?.moved ? movedCmd : null;
-  if (!cmd || !canTakeBack(history, [cmd])) return () => {};
-  const put = (side: "before" | "after") => {
-    for (const p of cmd.patches) p.idx.forEach((i, k) => { g[p.layer][i] = p[side][k]; });
-    edited(g);
-  };
-  put("before");
-  return () => put("after");
 }
 /** WHAT ITS LOADS HAVE COST SO FAR, those on their way with them: given back with it. @see payForLoad */
 function loadsPaid(g: Grid): number {
@@ -650,16 +626,12 @@ type WorldState = {
   setBerthFit: (id: number, berth: number, fit: string) => void;
   /** Take up the whole main a tile is on, as one undoable edit. */
   deleteMainAt: (c: Cell, stretch?: boolean) => void;
-  /** Lift the stretch at a tile and start a run from the end of it furthest from that tile: to lay it again somewhere else. */
-  moveStretchAt: (c: Cell) => void;
   /** Widen the bore of the whole main a tile is on, paid for its tiles not yet widened. @see boreCost */
   widenMainAt: (c: Cell, stretch?: boolean) => void;
   /** Widen the bore of the whole sewer under a tile, paid for its tiles not yet widened: twice the slop through it. @see boreCost */
   widenSewerAt: (c: Cell, stretch?: boolean) => void;
   /** Take up the whole sewer under a tile, or its stretch of it, as one undoable edit. @see sewerStretchAt */
   deleteSewerAt: (c: Cell, stretch?: boolean) => void;
-  /** Take up the stretch of sewer under a tile and lay it again from its far end. @see moveStretchAt */
-  moveSewerAt: (c: Cell) => void;
   /** Call off a pipe on order. The loads it has had are spent. @see pipeOrders */
   callOffLine: (id: number) => void;
   /** Which of the routes on offer the pointer is on in the card, to be lit on the map. @see SuggestCard */
@@ -1139,10 +1111,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         const n = j.cells.length, laid = j.laid ?? 0, upTo = lineDone(j) ? n : Math.floor(lineFront(j, LINE_LAYS[j.kind]));
         if (upTo > laid && (upTo >= 2 || lineDone(j))) {
           const seg = j.cells.slice(Math.max(0, laid - 1), upTo);
-          // (Wide as far as the stretch it was moved from was: what is left of that goes on to the next length.)
-          const fresh = ordered.wide ? seg.filter((c) => !hasMain(g, idx(g, c.x, c.y))).length : 0;
           const ok = relay({ ...ordered, path: seg, anchor: seg[0], head: seg[seg.length - 1], pins: undefined, pump: laid === 0 && !!ordered.pump, noPump: true });
-          if (ok !== "refused") { j.laid = upTo; if (fresh) j.stroke = { ...ordered, wide: Math.max(0, ordered.wide! - fresh) }; }
+          if (ok !== "refused") j.laid = upTo;
           else {
             // (What it was to be laid on has changed under it, and it cannot go on: what is left of its loads is given back.)
             g.lineJobs = g.lineJobs.filter((q) => q !== j);
@@ -1235,8 +1205,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       set({ notice: { text: `${p!.name} or ${rival.name}: you chose ${rival.name}`, at: Date.now() } });
       return;
     }
-    // WHATEVER WAS IN HAND is put down: the next click is the landmark's. @see dropStroke
-    dropStroke();
+    // WHATEVER WAS IN HAND is put down: the next click is the landmark's.
     set({ stroke: null });
     // A LANDMARK'S NEXT TIER rises where it stands: no site to choose. @see upgradeFrom
     if (p && upgradeFrom(get().grid, p)) {
@@ -1332,19 +1301,17 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   lastBuild: null,
   undoLastBuild: () => {
     const st = get();
-    // A PIPE TAKEN UP TO MOVE, still in hand: put down where it was, and no more. Put back with the run still in hand, the next click laid a second.
-    if (st.stroke?.moved) { st.cancelStroke(); return; }
     if (!st.lastBuild || Date.now() - st.lastBuild.at > UNDO_WINDOW_MS) return;
     const g = st.grid, back = st.lastBuild.refund + loadsPaid(g);
     if (buildOrder) {
       // AN ORDER: its job called off, as Demolish calls it off — but for the money, which comes back.
-      const road = orderedRoad(g), line = orderedLine(g), moved = buildOrder.moved;
+      const road = orderedRoad(g), line = orderedLine(g);
       if (!road && !line) { set({ lastBuild: null, notice: { text: "Already under way", at: Date.now() } }); return; }
       if (road) applyRoadWrites(cancelRoadJobs(g, new Set(road.cells.filter((c) => c.fresh).map((c) => idx(g, c.x, c.y)))).writes);
       else g.lineJobs = g.lineJobs.filter((j) => j !== line);
       edited(g);
       set({ roadRev: get().roadRev + 1, lineRev: get().lineRev + 1 });
-      takeBackNow(moved && canTakeBack(history, [moved]) ? [moved] : [], back);
+      takeBackNow([], back);
       return;
     }
     // Only while each is still on the history, and nothing has been done since on its tiles.
@@ -1554,12 +1521,12 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
 
   // Any other tool, or any other building, puts down a site being chosen.
-  setTool: (tool) => { dropStroke(); set({ tool, stroke: null, placingProject: null }); },
+  setTool: (tool) => { set({ tool, stroke: null, placingProject: null }); },
   setStructureDef: (structureDefId) => set({ structureDefId, placingProject: null }),
   // (A wood or a bed is laid out as an area; a row of trees or a hedge along a line.)
-  setPlanting: (planting) => { dropStroke(); set({ planting, brush: planting === "row" || planting === "hedge" ? "line" : "rect", stroke: null }); },
+  setPlanting: (planting) => { set({ planting, brush: planting === "row" || planting === "hedge" ? "line" : "rect", stroke: null }); },
   setFluidMaterial: (fluidMaterial) => set({ fluidMaterial }),
-  setBrush: (brush) => { dropStroke(); set({ brush, stroke: null }); },
+  setBrush: (brush) => { set({ brush, stroke: null }); },
   setBrushRadius: (brushRadius) => set({ brushRadius }),
   setMaterial: (material) => set({ material }),
   setHeightStep: (heightStep) => set({ heightStep }),
@@ -1606,25 +1573,6 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     recordBuild(cmd, 0, "delete");
     set({ revision: st.revision + 1, lookedAt: null, ...historyMeta() });
   },
-  moveStretchAt: (c) => {
-    const st = get(), g = st.grid;
-    if (!inBounds(g, c.x, c.y)) return;
-    const at = idx(g, c.x, c.y), part = stretchAt(g, at);
-    if (!part || part.cells.length < 2) return;
-    // THE END NEARER THE CLICK is the one that moves: the run starts again from the other.
-    const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
-    const sewer = (g.main[at] & MAIN_SEWER) !== 0;
-    // (Its width goes with it: those of its tiles that were wide, but for an end that stays.)
-    const wide = part.cells.filter((i) => g.main[i] & MAIN_BORE);
-    get().deleteMainAt(c, true);
-    movedCmd = peekUndo(history);
-    const from = { x: far % g.w, y: (far / g.w) | 0 };
-    set({ tool: sewer ? "sewer" : "pipe" });
-    get().beginStroke(from);
-    get().startPins();
-    // (Put down before it is laid, or refused, the stretch goes back. @see dropStroke)
-    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true, wide: wide.filter((i) => !(g.main[i] & MAIN_BORE)).length } } : {}));
-  },
   widenMainAt: (c, stretch = false) => {
     const st = get();
     if (!inBounds(st.grid, c.x, c.y)) return;
@@ -1645,13 +1593,10 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   offerLit: null,
   setOfferLit: (offerLit) => { if (get().offerLit !== offerLit) set({ offerLit }); },
   callOffLine: (id) => {
-    const g = get().grid, job = g.lineJobs.find((j) => j.id === id);
-    if (!job) return;
-    g.lineJobs = g.lineJobs.filter((j) => j !== job);
+    const g = get().grid, left = g.lineJobs.filter((j) => j.id !== id);
+    if (left.length === g.lineJobs.length) return;
+    g.lineJobs = left;
     edited(g);
-    // A STRETCH BEING MOVED, none of it laid yet: back where it was. @see movedFor
-    const moved = job.laid ? undefined : movedFor.get(job);
-    if (moved && canTakeBack(history, [moved])) { forgetBuild(); takeBackNow([moved], 0); }
     set({ lineRev: get().lineRev + 1, lookedAt: null, ...undoMeta() });
   },
   deleteSewerAt: (c, stretch = false) => {
@@ -1669,20 +1614,6 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     commit(g, history, cmd);
     recordBuild(cmd, 0, "delete");
     set({ revision: st.revision + 1, lookedAt: null, ...historyMeta() });
-  },
-  moveSewerAt: (c) => {
-    const st = get(), g = st.grid;
-    if (!inBounds(g, c.x, c.y)) return;
-    const at = idx(g, c.x, c.y), part = sewerStretchAt(g, at);
-    if (!part || part.cells.length < 2) return;
-    const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
-    const wide = part.cells.filter((i) => g.sewer[i] & SEWER_BORE);
-    get().deleteSewerAt(c, true);
-    movedCmd = peekUndo(history);
-    set({ tool: "sewer" });
-    get().beginStroke({ x: far % g.w, y: (far / g.w) | 0 });
-    get().startPins();
-    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true, wide: wide.filter((i) => !(g.sewer[i] & SEWER_BORE)).length } } : {}));
   },
   widenSewerAt: (c, stretch = false) => {
     const st = get(), g = st.grid;
@@ -1729,7 +1660,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       return { stroke: { ...rest, head: c, ...(laysConnection(st.grid, s0.pins?.[0] ?? s0.anchor, c) ? { lateral: true } : {}) } };
     }),
 
-  cancelStroke: () => { dropStroke(); set({ stroke: null }); },
+  cancelStroke: () => { set({ stroke: null }); },
 
   startPins: () => set((st) => (st.stroke && !st.stroke.pins ? { stroke: { ...st.stroke, pins: [st.stroke.anchor] } } : {})),
   pinStroke: () => set((st) => {
@@ -1751,9 +1682,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
   laySuggestion: (stroke) => {
     // Its route given: ended as any stroke is, by the same planner at the same price. @see pipes/suggest
-    // (Still the stretch taken up to be moved, if it is one: refused, it goes back, and its Undo puts both back.)
-    const held = get().stroke;
-    set({ stroke: { ...stroke, ...(held?.moved ? { moved: true, wide: held.wide } : {}) } });
+    set({ stroke });
     get().endStroke();
   },
   addStormDrainAt: (c) => {
@@ -1765,23 +1694,6 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const st = get();
     const s0 = st.stroke;
     if (!s0) return;
-    // A STRETCH BEING MOVED: laid as any run — and, refused, put back where it was; laid, its Undo puts both back.
-    if (s0.moved) {
-      const cmd = movedCmd, was = peekUndo(history), lines = st.grid.lineJobs.length;
-      movedCmd = null;
-      set({ stroke: { ...s0, moved: undefined } });
-      get().endStroke();
-      // (Refused, a run laid by clicks is still in hand, and still the stretch being moved.)
-      const held = get().stroke;
-      if (held) { movedCmd = cmd; set({ stroke: { ...held, moved: true } }); return; }
-      if (cmd && buildOrder && st.grid.lineJobs.length > lines) {
-        buildOrder.moved = cmd;
-        const job = orderedLine(st.grid);
-        if (job) movedFor.set(job, cmd);
-      }
-      else if (cmd && peekUndo(history) === was && canTakeBack(history, [cmd])) takeBackNow([cmd], 0);
-      return;
-    }
     /** A PIPE NOT LAID, and why. One laid by clicks stays in hand, every corner of it: only the last click was wrong. */
     const refusePipe = (text: string) => set({ stroke: st.playing && s0.pins && !s0.path && !relaying && !aiActing() ? s0 : null, notice: { text, at: Date.now() } });
     // JOINED TO NOTHING at either end, it is not the player's to pay for: a drag gone astray. (A route given whole was meant.) @see strokeVerdict
@@ -1899,9 +1811,6 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
 
     const cells = strokeFootprint(st.grid, s0, st.brushRadius);
     const b = new PatchBuilder(st.grid);
-    /** A NEW TILE OF A PIPE BEING MOVED goes in wide while there is width of the old one left to give. @see Stroke.wide */
-    let wide = s0.wide ?? 0;
-    const keepsWide = (there: boolean) => !there && wide > 0 && wide-- > 0;
     // The tool decides which cells; this decides what to write.
     if (isHeightTool(s0.tool)) {
       for (const wr of heightWrites(st.grid, cells, s0.tool, { step: st.heightStep })) {
@@ -1933,7 +1842,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         const mark = (aiActing() ? MAIN_AI : 0) | MAIN_SEWER;
         for (const c of cells) {
           const i = idx(g, c.x, c.y);
-          b.set("main", c.x, c.y, g.main[i] | c.join | (hasMain(g, i) ? 0 : mark) | (s0.lateral && keepsWide(hasMain(g, i)) ? MAIN_BORE : 0));
+          b.set("main", c.x, c.y, g.main[i] | c.join | (hasMain(g, i) ? 0 : mark));
           if (c.end) b.set("mainEnd", c.x, c.y, c.end);
           else if (c.join && g.mainEnd[i] === MAIN_END.cap) b.set("mainEnd", c.x, c.y, 0);
         }
@@ -1980,7 +1889,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         // What the plan staged, on its tiles: their joins, fittings and manholes.
         for (const c of plan.cells) {
           const i = idx(g, c.x, c.y);
-          if (plan.staged.sewer[i] !== g.sewer[i]) b.set("sewer", c.x, c.y, plan.staged.sewer[i] | (keepsWide(hasSewer(g, i)) ? SEWER_BORE : 0));
+          if (plan.staged.sewer[i] !== g.sewer[i]) b.set("sewer", c.x, c.y, plan.staged.sewer[i]);
           if (plan.staged.sewerFit[i] !== g.sewerFit[i]) b.set("sewerFit", c.x, c.y, plan.staged.sewerFit[i]);
         }
         // Dragged to a workplace: its connection into the trunk's end, with it. @see sewerStrokePlan
@@ -2012,7 +1921,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const mark = (aiActing() ? MAIN_AI : 0) | (sewer ? MAIN_SEWER : 0);
       for (const c of plan.cells) {
         const i = idx(st.grid, c.x, c.y);
-        b.set("main", c.x, c.y, st.grid.main[i] | c.join | (hasMain(st.grid, i) ? 0 : mark) | (keepsWide(hasMain(st.grid, i)) ? MAIN_BORE : 0));
+        b.set("main", c.x, c.y, st.grid.main[i] | c.join | (hasMain(st.grid, i) ? 0 : mark));
         if (c.end) b.set("mainEnd", c.x, c.y, c.end);
         // CARRIED ON FROM AN OPEN END: its cap comes off, the run going through. @see planMain
         else if (c.join && st.grid.mainEnd[i] === MAIN_END.cap) b.set("mainEnd", c.x, c.y, 0);
@@ -2539,7 +2448,6 @@ export function startAutosave(): () => void {
     palette: { terrain: useWorldStore.getState().palette, paved: [null] },
     water: water ?? undefined,
     fleet,
-    whole: stretchDown,
   });
   // THE GRID'S IDENTITY AS WELL AS ITS REVISION, and the second one alone was
   // a bug. `loadGrid` resets `revision` to zero, so generating a fresh map on

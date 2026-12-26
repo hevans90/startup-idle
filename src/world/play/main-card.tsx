@@ -251,7 +251,6 @@ export function MainInfo() {
         {narrow > 0 && (
           <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenMainAt(looked, !!part)} title="Twice the water through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
         )}
-        {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveStretchAt(looked)} title="Take up this stretch and lay it again from its other end">Move</Button>}
         <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteMainAt(looked, !!part)}>Demolish</Button>
       </div>
       </Manual>
@@ -280,7 +279,6 @@ function SewerInfo({ r, at, part, onClose }: { r: MainReport; at: { x: number; y
         {narrow > 0 && (
           <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenMainAt(at, !!part)} title="Twice the slop through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>
         )}
-        {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveStretchAt(at)} title="Take up this stretch and lay it again from its other end">Move</Button>}
         <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteMainAt(at, !!part)}>Demolish</Button>
       </div>
       </Manual>
@@ -340,7 +338,6 @@ export function TrunkInfo() {
           {manhole && <Button size="sm" onClick={() => st.addManholeAt(looked)} title="Where a workplace's connection comes down into it">Add a manhole here: free</Button>}
           {narrow > 0 && <Button size="sm" confirm={`Widen it for ${formatCurrency(boreCost(narrow).toNumber())}? Press again`} onClick={() => st.widenSewerAt(looked, !!part)} title="Twice the slop through the same sewer">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>}
           {storm && <Button size="sm" onClick={() => st.addStormDrainAt(looked)} title="A grate: water standing in the street here goes down it, as much as the sewer can take">Add a storm drain here: free</Button>}
-          {part && <Button size="sm" confirm="Move it? Press again" onClick={() => st.moveSewerAt(looked)} title="Take up this stretch and lay it again from its other end">Move</Button>}
           <Button size="sm" variant="danger" confirm="Demolish it? Press again" onClick={() => st.deleteSewerAt(looked, !!part)}>Demolish</Button>
         </div>
         </Manual>

@@ -15,7 +15,7 @@ import { weatherDry } from "./vegetation/stress";
 import { setSnowLying, snowStep } from "./render/snow-cover";
 import { keepWildfire, keptWildfire, startWildfire, stepWildfire, tinderAt, type Wildfire } from "./vegetation/wildfire";
 import { suggestionsKept } from "./pipes/suggest";
-import { movableEnd, sewerStretchAt, stretchAt } from "./pipes/stretch";
+import { sewerStretchAt, stretchAt } from "./pipes/stretch";
 import { founderIs } from "../game/founder-rules";
 import { useThemeStore } from "../state/theme.store";
 import { latticeForm } from "../game/quests/finale";
@@ -449,8 +449,6 @@ function previewPump(): { x: number; y: number } | null {
   const at = m.pump ? m.cells.find((c) => c.end === MAIN_END.pump) : undefined;
   return at ? { x: at.x, y: at.y } : null;
 }
-/** Whether the pipe in hand is complete where the pointer is — joined at both ends, and it would carry — so a click there lays it. */
-const strokeComplete = (g: Grid, s0: Stroke): boolean => verdictOf(g, s0).state === "ok";
 /** What the pipe in hand comes to, where the pointer is. @see strokeVerdict */
 const verdictOf = (g: Grid, s0: Stroke) => strokeVerdict(g, useWorldStore.getState().getWaterField(), s0, mainWet(g));
 /** The sewer being dragged with the Sewer tool, as it would be laid; null if it can't be. @see sewerStrokePlan */
@@ -2254,10 +2252,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (!held && e.pointerType === "mouse" && useWorldStore.getState().stroke?.pins && e.nativeEvent.target !== canvas) { if (useWorldStore.getState().hover) onLeave(); return; }
       const p = vp.toWorld(e.global.x, e.global.y);
       repick(p.x, p.y);
-      if (endDrag && !endDrag.moving) {
-        const at = cellAt(e);
-        if (at && (at.x !== endDrag.cell.x || at.y !== endDrag.cell.y)) { endDrag.moving = true; useWorldStore.getState().moveStretchAt(endDrag.cell); useWorldStore.getState().updateStroke(at); }
-      }
       const veto = getAiRunner().jobs.length + getAiRunner().pending.length > 0 && !!vetoCell(e);
       if (veto !== vetoHover) canvas.style.cursor = veto ? "pointer" : "";
       vetoHover = veto;
@@ -2302,20 +2296,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     // Where a click on a pipe being laid by clicks went down. @see Stroke.pins
     let pinPress: { x: number; y: number } | null = null;
     /**
-     * AN END OF THE STRETCH LOOKED AT, PRESSED ON: dragged off its tile, the
-     * stretch is taken up and laid again from its other end to wherever the
-     * pointer goes, and let go there. The camera's drag is held off meanwhile.
-     * Let go where it will not lay, it stays in hand as a run laid by clicks.
-     * @see movableEnd, moveStretchAt
-     */
-    let endDrag: { cell: { x: number; y: number }; moving: boolean } | null = null;
-    const endAt = (e: FederatedPointerEvent) => {
-      const st = useWorldStore.getState(), g = st.grid, at = st.lookedAt;
-      if (!st.playing || st.tool !== "inspect" || st.stroke || st.pipeScope !== "stretch" || !at || !inBounds(g, at.x, at.y)) return null;
-      const cell = cellAt(e);
-      return cell && movableEnd(g, idx(g, at.x, at.y), idx(g, cell.x, cell.y)) ? cell : null;
-    };
-    /**
      * A CLICK ON A PIPE BEING LAID BY CLICKS: on an end that completes it —
      * joined at both ends, and it would carry — it is laid; on the corner
      * just pinned, it is laid as it stands, if it is joined to anything;
@@ -2328,7 +2308,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       const last = s0.pins[s0.pins.length - 1];
       const v = verdictOf(st.grid, s0), again = last.x === s0.head.x && last.y === s0.head.y, i = idx(st.grid, s0.head.x, s0.head.y);
       if (v.state === "ok" || (again && s0.pins.length > 1 && v.state === "short")) st.endStroke();
-      else if (again && s0.pins.length === 1) { if (!s0.moved && (hasMain(st.grid, i) || hasSewer(st.grid, i))) { st.cancelStroke(); st.lookAt(s0.head); } }
+      else if (again && s0.pins.length === 1) { if (hasMain(st.grid, i) || hasSewer(st.grid, i)) { st.cancelStroke(); st.lookAt(s0.head); } }
       else if (v.way) st.pinStroke();
     };
     // FINGERS DOWN: a second one makes it a pinch, not a stroke.
@@ -2372,12 +2352,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         lookFrom = { x: e.global.x, y: e.global.y, cell: { x: open.x, y: open.y }, open: true };
         return;
       }
-      const end = endAt(e);
-      if (end) {
-        endDrag = { cell: end, moving: false };
-        vp.plugins.pause("drag");
-        return;
-      }
       if (st.tool === "inspect") {
         lookFrom = { x: e.global.x, y: e.global.y, cell: cellAt(e) };
         return;
@@ -2397,15 +2371,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (rightPress) {
         if (Math.hypot(e.global.x - rightPress.x, e.global.y - rightPress.y) <= LOOK_CLICK_SLOP) rightClick();
         rightPress = null;
-        return;
-      }
-      if (endDrag) {
-        const { cell, moving } = endDrag;
-        endDrag = null;
-        vp.plugins.resume("drag");
-        // Never dragged off its tile: a click on the pipe, as anywhere else on it.
-        if (!moving) st.lookAt(cell);
-        else if (st.stroke?.pins && strokeComplete(st.grid, st.stroke)) st.endStroke();
         return;
       }
       if (pinPress) {
@@ -2470,8 +2435,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const onChord = (ev: MouseEvent) => {
       if (ev.button !== 2 || !(ev.buttons & 1)) return;
       rightBegan = true;
-      if (endDrag) { endDrag = null; vp.plugins.resume("drag"); calledOff(); }
-      else if (held) { held = false; calledOff(); }
+      if (held) { held = false; calledOff(); }
     };
     canvas.addEventListener("mousedown", onChord);
     /**
@@ -2482,7 +2446,6 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
       if (!touches.delete(ev.pointerId)) return;
       // (And the camera's own count of fingers down, which no pointerup will put right either.)
       vp.input.remove(ev.pointerId);
-      if (endDrag) { endDrag = null; vp.plugins.resume("drag"); }
       held = false;
       pinPress = null;
       lookFrom = null;

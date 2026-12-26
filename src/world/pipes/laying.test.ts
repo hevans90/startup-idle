@@ -5,7 +5,7 @@ import Decimal from "break_infinity.js";
 import { DIR } from "../../iso/dir";
 import { useMoneyStore } from "../../state/money.store";
 import { mainWet, useWorldStore } from "../../state/world.store";
-import { MAIN_BORE, MAIN_END, MAIN_SEWER, SEWER_BORE, SEWER_FIT, createGrid, fillTerrain, idx } from "../grid";
+import { MAIN_END, MAIN_SEWER, SEWER_FIT, createGrid, fillTerrain, idx } from "../grid";
 import { calledOff, mayDropRun } from "../play/hand";
 import { planLateral } from "../sewers/lay";
 import { connectPoints } from "./connect-points";
@@ -175,75 +175,4 @@ describe("a stretch of sewer underground", () => {
     S().deleteSewerAt({ x: 10, y: 13 });
     expect(S().grid.sewer.some((v) => v !== 0)).toBe(false);
   });
-});
-
-describe("a stretch being moved", () => {
-  test("called off before any of it is laid, goes back where it was", () => {
-    sewer(10, 2, 20, true);
-    const g = S().grid;
-    g.sewer[at(10, 10)] |= DIR.W;
-    for (let y = 11; y <= 15; y++) g.sewer[at(10, y)] = DIR.E | (y < 15 ? DIR.W : 0);
-    g.sewerFit[at(10, 15)] = SEWER_FIT.node;
-    g.rev++;
-    const before = g.sewer.slice(), fits = g.sewerFit.slice();
-    S().moveSewerAt({ x: 10, y: 14 });
-    expect(S().grid.sewer[at(10, 13)]).toBe(0);
-    S().updateStroke({ x: 14, y: 15 });
-    S().pinStroke();
-    S().endStroke();
-    expect(S().grid.lineJobs).toHaveLength(1);
-    S().callOffLine(S().grid.lineJobs[0].id);
-    expect(S().grid.lineJobs).toHaveLength(0);
-    expect(S().grid.sewer).toEqual(before);
-    expect(S().grid.sewerFit).toEqual(fits);
-  });
-  test("and a water main's, the same", () => {
-    main(5, 5, 12);
-    // A branch off its middle, whose end is moved.
-    const g = S().grid;
-    g.main[at(8, 5)] |= DIR.W;
-    for (let y = 6; y <= 9; y++) g.main[at(8, y)] = DIR.E | (y < 9 ? DIR.W : 0);
-    g.mainEnd[at(8, 9)] = MAIN_END.cap;
-    g.rev++;
-    const before = g.main.slice(), ends = g.mainEnd.slice();
-    S().moveStretchAt({ x: 8, y: 8 });
-    expect(S().grid.main[at(8, 7)]).toBe(0);
-    S().updateStroke({ x: 11, y: 9 });
-    S().pinStroke();
-    S().endStroke();
-    expect(S().grid.lineJobs).toHaveLength(1);
-    S().callOffLine(S().grid.lineJobs[0].id);
-    expect(S().grid.main).toEqual(before);
-    expect(S().grid.mainEnd).toEqual(ends);
-  });
-  // A main or a sewer along a row, a branch of six tiles down from its middle, all of it widened, and its end moved.
-  const widened = (kind: "main" | "sewer", to: [number, number]) => {
-    const g = S().grid;
-    if (kind === "main") main(5, 5, 12); else sewer(5, 2, 12, true);
-    g[kind][at(8, 5)] |= DIR.W;
-    for (let y = 6; y <= 9; y++) g[kind][at(8, y)] = DIR.E | (y < 9 ? DIR.W : 0);
-    if (kind === "main") g.mainEnd[at(8, 9)] = MAIN_END.cap; else g.sewerFit[at(8, 9)] = SEWER_FIT.node;
-    g.rev++;
-    if (kind === "main") { S().widenMainAt({ x: 8, y: 8 }, true); S().moveStretchAt({ x: 8, y: 8 }); }
-    else { S().widenSewerAt({ x: 8, y: 8 }, true); S().moveSewerAt({ x: 8, y: 8 }); }
-    S().updateStroke({ x: to[0], y: to[1] });
-    S().pinStroke();
-    S().endStroke();
-    expect(S().grid.lineJobs).toHaveLength(1);
-    const job = S().grid.lineJobs[0], cells = job.cells.map((c) => at(c.x, c.y));
-    for (let k = 0; k < 6000 && S().grid.lineJobs.some((j) => !j.finished); k++) S().stepLineWorks(0.5);
-    expect(cells.every((i) => S().grid[kind][i] !== 0)).toBe(true);
-    // (Its first tile is the junction, which stayed, wide.)
-    return cells.map((i) => (S().grid[kind][i] & (kind === "main" ? MAIN_BORE : SEWER_BORE)) !== 0);
-  };
-  for (const kind of ["main", "sewer"] as const) {
-    test(`${kind}: keeps its width, for as many tiles as were wide; the rest go in narrow`, () => {
-      const on = widened(kind, [12, 9]);
-      expect(on.length).toBeGreaterThan(6);
-      expect(on).toEqual(on.map((_, k) => k < 5));
-    });
-    test(`${kind}: moved shorter, it is wide all along, and no more than that`, () => {
-      expect(widened(kind, [8, 7])).toEqual([true, true, true]);
-    });
-  }
 });

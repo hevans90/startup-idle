@@ -123,10 +123,6 @@ export type Stroke = {
   pins?: readonly Cell[];
   /** A main whose water stands too low is laid with a pump unless the player says not. @see mainStroke */
   noPump?: boolean;
-  /** A stretch taken up by "Move" to be laid again: dropped, it goes back where it was. @see moveStretchAt */
-  moved?: boolean;
-  /** How many of its new tiles go in WIDE, from its start: as many as were wide of the stretch being moved, paid for already. @see moveStretchAt */
-  wide?: number;
 };
 
 const clampCell = (g: Grid, c: Cell): Cell => ({

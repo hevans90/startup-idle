@@ -58,12 +58,6 @@ test("a row of lots says how many there is money for with their trees", () => {
   expect(rowLine(def, 3, [10, 0, 10]).text).toContain("money for 2");
 });
 
-test("undo with a pipe taken up to move puts it down where it was", () => {
-  useWorldStore.setState({ stroke: { tool: "pipe", brush: "line", anchor: { x: 2, y: 2 }, head: { x: 5, y: 2 }, moved: true } as never, lastBuild: null as never });
-  S().undoLastBuild();
-  expect(S().stroke).toBeNull();
-});
-
 test("a pump offered costs what a pump costs when it is taken, and goes with the map", () => {
   const g = S().grid;
   g.mainEnd[idx(g, 4, 4)] = MAIN_END.intake;

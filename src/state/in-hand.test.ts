@@ -6,7 +6,6 @@ import Decimal from "break_infinity.js";
 
 import { buildCost } from "../game/build-cost";
 import { setProjectReader } from "../game/projects";
-import { DIR } from "../iso/dir";
 import { announce, createAiRunner, stepAi, type AiNow } from "../world/ai/ai-runner";
 import { siteFor } from "../world/ai/reservoir";
 import { commit, createHistory } from "../world/edit/commands";
@@ -31,25 +30,6 @@ beforeEach(() => {
   S().forgetHistory();
   useMoneyStore.setState({ money: new Decimal(1e9) });
   useWorldStore.setState({ playing: true, roadWorks: true, tool: "inspect", brush: "point", stroke: null, notice: null, placingProject: null });
-});
-
-describe("a stretch of pipe taken up to be moved", () => {
-  const count = () => { let n = 0; for (let x = 3; x <= 9; x++) if (S().grid.main[idx(S().grid, x, 20)]) n++; return n; };
-  beforeEach(() => {
-    const g = S().grid;
-    for (let x = 3; x <= 9; x++) g.main[idx(g, x, 20)] = (x < 9 ? DIR.S : 0) | (x > 3 ? DIR.N : 0);
-    g.mainEnd[idx(g, 3, 20)] = 1; g.mainEnd[idx(g, 9, 20)] = 1;
-    S().moveStretchAt({ x: 9, y: 20 });
-    expect(count()).toBeLessThan(7);
-  });
-  test("goes back when another brush is chosen", () => { S().setBrush("point"); expect(count()).toBe(7); });
-  test("goes back when a landmark is", () => { S().placeProject("garage"); expect(count()).toBe(7); expect(S().stroke).toBeNull(); });
-  test("goes back when a suggestion is refused", () => {
-    useMoneyStore.setState({ money: new Decimal(0) });
-    useWorldStore.setState({ roadWorks: false });
-    S().laySuggestion({ tool: "pipe", brush: "line", anchor: { x: 3, y: 20 }, head: { x: 3, y: 22 }, path: [{ x: 3, y: 20 }, { x: 3, y: 21 }, { x: 3, y: 22 }] });
-    expect(count()).toBe(7);
-  });
 });
 
 test("a building grown while it is ordered down is kept", () => {

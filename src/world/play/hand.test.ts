@@ -6,7 +6,7 @@ import { DIR } from "../../iso/dir";
 import { useMoneyStore } from "../../state/money.store";
 import { useSessionStore } from "../../state/session.store";
 import { PROJECTS, tierBelow, type ProjectId } from "../../game/projects";
-import { fellingFor, stretchDown, useWorldStore } from "../../state/world.store";
+import { fellingFor, useWorldStore } from "../../state/world.store";
 import { repayWallet, spendWallet, walletLedger } from "../ai/wallet";
 import { commit, createHistory } from "../edit/commands";
 import { keepFloodBase, keptFloodBase, restoreFloodBase, savedFloodBase } from "../events/flood";
@@ -105,19 +105,6 @@ describe("undo", () => {
     S().undoLastBuild();
     expect(mains()).toBe(7);
     expect(money()).toBe(1e6);
-  });
-
-  test("a stretch taken up to be moved goes back if it is put down again", () => {
-    S().moveStretchAt({ x: 5, y: 15 });
-    expect(S().stroke?.pins).toBeDefined();
-    expect(mains()).toBe(0);
-    S().cancelStroke();
-    expect(S().stroke).toBeNull();
-    expect(mains()).toBe(7);
-    // And if another tool is taken up instead.
-    S().moveStretchAt({ x: 5, y: 15 });
-    S().setTool("inspect");
-    expect(mains()).toBe(7);
   });
 
   test("is still to be had when something else has been done elsewhere, and is gone when it has been done there", () => {
@@ -264,21 +251,6 @@ describe("a landmark's next tier called off", () => {
     expect(S().grid.structures.get(low.id)).toMatchObject({ def: low.def, w: low.w, h: low.h });
     expect(S().grid.structures.get(low.id)!.build).toBeUndefined();
   });
-});
-
-test("the map saved with a stretch in hand has it where it lay, and it is still in hand", () => {
-  S().moveStretchAt({ x: 5, y: 15 });
-  expect(mains()).toBe(0);
-  const again = stretchDown();
-  const file = serializeWorld(S().grid, { terrain: S().palette, paved: [null] });
-  again();
-  expect(mains()).toBe(0);
-  expect(S().stroke?.moved).toBe(true);
-  const back = deserializeWorld(file).grid;
-  expect(MAINS.filter((x) => back.main[idx(back, x, 15)] !== 0).length).toBe(7);
-  expect(back.mainEnd[idx(back, 9, 15)]).toBe(1);
-  S().cancelStroke();
-  expect(mains()).toBe(7);
 });
 
 test("a flood's normal level comes back with it after a reload", () => {
