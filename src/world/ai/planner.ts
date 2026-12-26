@@ -374,7 +374,9 @@ export const houseMemo = (h: { residents?: number }): string => ((h.residents ??
 export function takesLivedIn(s: Pick<Structure, "def" | "residents">, stage: Stage): boolean {
   if (!housedBy(s.def)) return true;
   const shepherd = aiTraitNow().family === "shepherd", most = shepherd || skillOf("people") >= 1 ? 0 : 1;
-  return (s.residents ?? 0) <= most || ((stage === "overseer" || stage === "ascension") && most > 0 && sparesFor(s.def));
+  const there = s.residents ?? 0;
+  // (With anybody in it, one or a houseful, there is a bed for them elsewhere first.)
+  return there === 0 || (sparesFor(s.def) && (there <= most || ((stage === "overseer" || stage === "ascension") && most > 0)));
 }
 
 /**

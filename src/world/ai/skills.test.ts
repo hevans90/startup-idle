@@ -75,6 +75,9 @@ describe("what training teaches the AI", () => {
     g.structures.get(structureAt(g, 10, 13))!.residents = 1;
     useSessionStore.getState().setAiFocus("machine");
     const convert = (x: AiAction) => x.kind === "convert" && x.into === "ai-node";
+    // With no other bed for whoever it is, not taken; with one, it is.
+    expect(chooseAction(g, "manager", rand, convert)).toBeNull();
+    unhouse(); unhouse = setHousingReader(() => ({ intern: 100, vibe_coder: 0, "10x_dev": 0 }));
     expect(chooseAction(g, "manager", rand, convert)).not.toBeNull();
     learn("people", 1);
     expect(chooseAction(g, "manager", rand, convert)).toBeNull();

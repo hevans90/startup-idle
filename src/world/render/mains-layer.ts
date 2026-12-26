@@ -675,7 +675,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
       const c = ringAt.get(id);
       if (!c) continue;
       const f = tank.capacity > 0 ? tank.level / tank.capacity : 0;
-      all.push({ text: `${Math.round(100 * f)}%`, colour: 0xffffff, at: [c[0], c[1] - 13 * px], rank: f < 0.25 ? 3 : 2 });
+      all.push({ text: `${Math.round(100 * f)}%`, colour: 0xffffff, at: [c[0], c[1] - 13 * px * uiScale()], rank: f < 0.25 ? 3 : 2 });
     }
     for (const r of mainReportsFor(g).values()) {
       for (const it of r.intakes) {
@@ -700,7 +700,7 @@ export function createMainsLayer(bands: BandLayer, overlay: Container): MainsLay
       all.push({ text: slabs >= 0 ? `${slabs.toFixed(1)} slabs above the floor` : `${(-slabs).toFixed(1)} slabs below the floor`, colour: STATE_COLOUR[r.state], at: [c[0], c[1] - w * 1.6], rank: r.state === "flowing" || r.state === "full" ? 0 : 3 });
     }
     let k = 0;
-    for (const it of spaceWords(all, px)) word(k++, it.text, it.colour, it.at, px);
+    for (const it of spaceWords(all, px * uiScale())) word(k++, it.text, it.colour, it.at, px);
     for (let j = k; j < pool.length; j++) pool[j].visible = false;
   };
 

@@ -6,7 +6,7 @@
 import { NEW_KIND } from "../../game/tutorial/tips";
 import {
   BUILDERS_PER_TILE, LANDMARKS, PRIORITY_NAMES, PRIORITY_SHARE, PROJECTS,
-  gateParts, landmarkOf, projectCost, projectDef, projectReading, tierBelow, wonderBonus,
+  gateParts, isAiProject, landmarkOf, projectCost, projectDef, projectReading, tierBelow, wonderBonus,
   type Bonus, type FeatureId, type Gate, type ProjectDef,
 } from "../../game/projects";
 import { describe } from "../../game/wording";
@@ -145,7 +145,7 @@ function nowBlocks(p: ProjectDef): Block[] {
     return out;
   }
   const parts = safe(() => gateParts(p.gate, owned(), unlocked()), []);
-  out.push({ p: st.kind === "ready" ? "**Ready**: pick a site in Landmarks." : "**Waiting** on its gate:" });
+  out.push({ p: st.kind === "ready" ? (isAiProject(p.id) ? "**Ready**: commission it in the AI tab." : "**Ready**: pick a site in Landmarks.") : "**Waiting** on its gate:" });
   if (parts.length) {
     out.push({ list: parts.map((g) => {
       const tick = g.met ? "✓" : "✗";
@@ -256,7 +256,7 @@ function projectPage(p: ProjectDef): Page {
           ? `${l.tiers.indexOf(p.id) >= 0 ? `Tier **${l.tiers.indexOf(p.id) + 1}** of ${l.tiers.length}` : "A wing"} of the **${l.name}**: ${line}.${below ? ` Built on top of the ${projLink(below.id)}, so there's no new site to pick.` : " Later tiers are built on top of it."}`
           : l.tiers.includes(p.id)
             ? `The **${l.name}** stands alone.${l.wings?.length ? ` Its wings: ${and(l.wings.map(projLink))}.` : ""}`
-            : `A wing of the **${l.name}** (${and(l.tiers.map(projLink))}), built beside it.` },
+            : `A wing of the **${l.name}** (${and(l.tiers.map(projLink))}): listed with it, on a site of its own.` },
         ...nowBlocks(p),
       ];
     },
@@ -279,7 +279,7 @@ export const LANDMARK_PAGES: Page[] = [
     body: () => {
       const now = (k: keyof Bonus) => safe(() => wonderBonus(k), 1);
       return [
-        { p: `There are **${PROJECTS.length}** projects. When one is ready, pick a site in the Landmarks panel; your employees walk over and lorries bring materials, paid for as they arrive (see [[building-sites]]). Only **one** is built at a time. When it opens, so does whatever it was for.` },
+        { p: `There are **${PROJECTS.length}** projects. When one is ready, pick a site in the Landmarks panel (the Data Centre and the Training Data Plant are in the AI tab); your employees walk over and lorries bring materials, paid for as they arrive (see [[building-sites]]). Only **one** is built at a time. When it opens, so does whatever it was for.` },
         { p: "After the garage, each waits on a **gate**: an [[upgrades|upgrade]], a headcount or another project. Buying the gating upgrade means fewer hires." },
         { h: "Landmarks and tiers" },
         { p: `The projects make **${LANDMARKS.length}** landmarks. Some grow in tiers, each built on top of the last: the HQ is the garage grown up.` },

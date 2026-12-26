@@ -39,13 +39,20 @@ export function useWikiUrl(): void {
       if (path !== location.pathname) history.replaceState(history.state, "", `${path}${location.search}${location.hash}`);
     }
     // BACK AND FORWARD: the page at the address, or the wiki shut. (Not written back: it is the address already.)
-    let following = false;
+    let following = false, turning = 0;
     const pop = () => {
       const at = wikiPageAt(location.pathname), st = useWikiStore.getState();
+      // THE WIKI'S OWN BACK, answered: the page is turned already. (The address is put right if they have parted.)
+      if (turning > 0) {
+        if (--turning === 0 && at !== st.page && st.page !== null) history.replaceState(history.state, "", `${wikiPath(st.page)}${location.search}${location.hash}`);
+        return;
+      }
       following = true;
       try {
         if (at === null) st.close();
         else if (st.page === null) st.open(at);
+        // (Back to the page before is the wiki's Back too: gone on to instead, its arrow would lead forward again.)
+        else if (at === st.back[st.back.length - 1]) st.goBack();
         else st.go(at);
       } finally { following = false; }
     };
@@ -56,8 +63,14 @@ export function useWikiUrl(): void {
       const path = wikiPath(s.page);
       if (path === location.pathname) return;
       const url = `${path}${location.search}${location.hash}`;
-      if (s.back.length < was.back.length && s.page !== null) history.replaceState(history.state, "", url);
-      else history.pushState(history.state, "", url);
+      if (s.back.length < was.back.length && s.page !== null) {
+        // TURNED BACK: the browser with it, where the entry before is that page; else in place.
+        if (turning > 0 || history.state?.wikiFrom === s.page) { turning++; history.back(); }
+        else history.replaceState(history.state, "", url);
+      } else {
+        turning = 0;
+        history.pushState({ ...history.state, wikiFrom: was.page }, "", url);
+      }
     });
     return () => { window.removeEventListener("popstate", pop); off(); };
   }, []);

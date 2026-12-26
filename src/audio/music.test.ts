@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { GESTURES, TRACKS, clock, musicGain, startsMusic, trackAfter } from "./music";
+import { GESTURES } from "./sound";
+import { TRACKS, clock, musicGain, startsMusic, trackAfter } from "./music";
 
 describe("music", () => {
   test("the level is the game's own times the music's share, and the mute mutes it", () => {

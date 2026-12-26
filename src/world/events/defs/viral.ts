@@ -17,7 +17,8 @@ export const VIRAL_MORALE = 3;
 
 export const VIRAL: EventDef = {
   kind: "viral",
-  where: (v) => (v.viral && v.door ? { x: v.door.x + 1, y: v.door.y } : null),
+  // (Leant into, it stands wherever it began, whatever becomes of the card: called off, its rule was had and nobody tired.)
+  where: (v, e) => (e?.phase === "active" ? e.where : v.viral && v.door ? { x: v.door.x + 1, y: v.door.y } : null),
   weight: (v) => (v.viral ? 1 + v.viral.slotted / 2 : 0),
   warnMs: VIRAL_WARN_MS,
   activeMs: VIRAL_MS,

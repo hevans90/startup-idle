@@ -35,8 +35,8 @@ export function MusicPlayer({ className }: { className?: ClassNameValue }) {
             </div>
             <div className="flex items-center gap-1">
               <IconButton label="Previous track" onClick={() => skip(-1)}><IconPlayerSkipBackFilled className="h-3.5 w-3.5" /></IconButton>
-              <IconButton label={on ? "Pause" : "Play"} onClick={toggleMusic}>
-                {on ? <IconPlayerPauseFilled className="h-3.5 w-3.5" /> : <IconPlayerPlayFilled className="h-3.5 w-3.5" />}
+              <IconButton label={on && playing ? "Pause" : "Play"} onClick={toggleMusic}>
+                {on && playing ? <IconPlayerPauseFilled className="h-3.5 w-3.5" /> : <IconPlayerPlayFilled className="h-3.5 w-3.5" />}
               </IconButton>
               <IconButton label="Next track" onClick={() => skip(1)}><IconPlayerSkipForwardFilled className="h-3.5 w-3.5" /></IconButton>
               {/* THE GAME'S SOUND OFF: none of it is heard, whatever is pressed here. A press turns it on. */}

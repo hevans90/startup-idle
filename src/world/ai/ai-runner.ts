@@ -393,7 +393,10 @@ export function answerCounter(r: AiRunner, answer: CounterAnswer, now: number, r
     return "Agreed. That one, then.";
   }
   if (answer === "allowance") {
-    useSessionStore.setState((s) => ({ aiShare: Math.min(COUNTER_SHARE_MOST, s.aiShare + COUNTER_SHARE) }));
+    useSessionStore.setState((s) => {
+      const aiShare = Math.max(s.aiShare, Math.min(COUNTER_SHARE_MOST, s.aiShare + COUNTER_SHARE));
+      return { aiShare, aiShareAgreed: (s.aiShareAgreed ?? 0) + aiShare - s.aiShare };
+    });
     return "Agreed. I will spend it well.";
   }
   useGenerationStore.getState().recordVeto();

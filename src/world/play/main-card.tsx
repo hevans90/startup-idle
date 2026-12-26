@@ -50,7 +50,9 @@ const CARD = "border border-line-quiet bg-surface-1/95 px-2.5 py-1.5 text-xs";
 export function MainCard() {
   const stroke = useWorldStore((s) => s.stroke);
   const playing = useWorldStore((s) => s.playing);
-  const offer = useWorldStore((s) => s.pumpOffer);
+  // (Gone with the intake it was for. @see acceptPump)
+  const offer = useWorldStore((s) => (s.pumpOffer && s.grid.mainEnd[s.pumpOffer.y * s.grid.w + s.pumpOffer.x] === MAIN_END.intake ? s.pumpOffer : null));
+  useTicking(1000);
   const accept = useWorldStore((s) => s.acceptPump);
   const dismiss = useWorldStore((s) => s.dismissPumpOffer);
   // Under AI mode the pumps are the pilot's. @see useAiDriving
@@ -60,7 +62,7 @@ export function MainCard() {
     return (
       <div role="status" className={twMerge(CARD, "flex items-center gap-2 border-l-2 border-l-warn")}>
         <span className="text-warn">{offer.why}.</span>
-        <Button size="sm" variant="primary" tone="warn" onClick={accept}>Add a pump: {formatCurrency(offer.price)} + {formatCurrency(pumpUpkeep(useGeneratorStore.getState().getMoneyPerSecond()))}/s</Button>
+        <Button size="sm" variant="primary" tone="warn" onClick={accept}>Add a pump: {formatCurrency(buildCost("pump")?.toNumber() ?? 0)} + {formatCurrency(pumpUpkeep(useGeneratorStore.getState().getMoneyPerSecond()))}/s</Button>
         <IconButton label="Dismiss" onClick={dismiss}>✕</IconButton>
       </div>
     );
@@ -213,7 +215,7 @@ export function MainInfo() {
       <Manual>
       <div className="mt-0.5 flex flex-wrap gap-1">
         {r.state === "no-head" && intake !== undefined && (
-          <Button size="sm" onClick={() => st.offerPump({ x: intake % g.w, y: (intake / g.w) | 0, price: buildCost("pump")?.toNumber() ?? 0, why: say.text })}>Add a pump…</Button>
+          <Button size="sm" onClick={() => st.offerPump({ x: intake % g.w, y: (intake / g.w) | 0, why: say.text })}>Add a pump…</Button>
         )}
         {narrow > 0 && (
           <Button size="sm" onClick={() => st.widenMainAt(looked, !!part)} title="Twice the water through the same run">Widen: {formatCurrency(boreCost(narrow).toNumber())}</Button>

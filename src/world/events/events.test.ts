@@ -536,3 +536,33 @@ describe("the slop pit's overflow, from a save made before the pit went", () => 
     expect(step([old], town(0)).events).toEqual([]);
   });
 });
+
+describe("what is paid for once it is on", () => {
+  test("pumps hired half way through a heatwave cost half, and the price keeps still between half-minutes", () => {
+    const v = (now: number) => town(now, { drinkers: { x: 1, y: 1, name: "The Data Centre", datacentre: true } as never });
+    const price = (evs: GameEvent[]) => evs[0].choices.find((c) => c.price)!;
+    let evs = start("heatwave", v(0));
+    const whole = price(evs).price!;
+    expect(whole).toBeGreaterThan(0);
+    const strikes = evs[0].strikesAt!;
+    // (Its default costs nothing taken here: answered free.)
+    evs = evs.map((e) => ({ ...e, chosen: e.choices.find((c) => !c.price)!.id }));
+    evs = step(evs, v(strikes)).events;
+    evs = step(evs, v(strikes + HEAT_MS / 2)).events;
+    expect(price(evs).price!).toBeCloseTo(whole / 2, 0);
+    const then = price(evs).price!;
+    evs = step(evs, v(strikes + HEAT_MS / 2 + 1000)).events;
+    expect(price(evs).price!).toBe(then);
+  });
+
+  test("a card gone viral keeps its event though the card is no longer slotted", () => {
+    const door = { x: 1, y: 1 };
+    const v = (now: number, on: boolean) => town(now, { door, viral: on ? ({ card: "crunch", name: "Crunch", slotted: 3 } as never) : null });
+    let evs = start("viral", v(0, true));
+    const at = evs[0].strikesAt!;
+    evs = evs.map((e) => ({ ...e, chosen: "lean" }));
+    evs = step(evs, v(at, true)).events;
+    if (evs[0].phase === "active") expect(step(evs, v(at + 1000, false)).events[0].phase).toBe("active");
+    else throw new Error("not on");
+  });
+});

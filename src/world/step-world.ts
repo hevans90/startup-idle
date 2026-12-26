@@ -293,7 +293,7 @@ export function stepHarbour(g: Grid, field: WaterField, dt: number, playing: boo
       fee *= 1 + ROUTE_BONUS * (useSessionStore.getState().routes ?? 0);
       // A CONVOY IN pays double, and is counted; treble at a port by the Conference Centre. @see convoyPays
       const convoy = st.events.find((e) => e.kind === "convoy" && e.phase === "active");
-      if (convoy) { fee *= s ? convoyPays(g, s) : CONVOY_PAYS; tallyCall(convoy.id, fee); }
+      if (convoy) { fee *= s ? convoyPays(g, s) : CONVOY_PAYS; tallyCall(convoy, fee); }
       if (playing) { useMoneyStore.getState().increaseMoney(fee); seen.paid++; }
       recordCall(getExports(), id, fee, now);
     }

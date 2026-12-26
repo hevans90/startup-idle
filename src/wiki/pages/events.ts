@@ -606,7 +606,7 @@ export const EVENT_PAGES: Page[] = [
       { h: "Causes" },
       { table: { head: ["Badge", "Cause", "Fixed by"], rows: (Object.keys(DAMAGE_NAME) as DamageCause[]).map((c) => [
         `**${DAMAGE_NAME[c]}**`, DAMAGE_WHY[c],
-        c === "closed" ? `its own timer (${secs(CLOSED_SECONDS)}), no crew` : c === "fire" ? `the crew, ${secs(FIRE_REPAIR_SECONDS)}` : c === "power" ? "the power returning" : `the crew, ${secs(REPAIR_SECONDS)}`,
+        c === "closed" ? `its own timer (${secs(CLOSED_SECONDS)}), no crew` : c === "dayoff" ? `its own timer (${secs(WELLNESS_MS / 1000)}), no crew` : c === "fire" ? `the crew, ${secs(FIRE_REPAIR_SECONDS)}` : c === "power" ? "the power returning" : `the crew, ${secs(REPAIR_SECONDS)}`,
       ]) } },
       { p: "A [[skill-tree|skill tree]] node doubles the crew's pace. Better still, prevent it: [[flood-walls]] by the river, water for cooling in a heatwave, the brigade for a fire." },
       { note: "Hover over a damaged building to see how long it has left, queue included.", tone: "tip" },

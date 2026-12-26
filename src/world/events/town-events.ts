@@ -5,6 +5,7 @@
 import { housedBy, residentsIn } from "../../game/housing";
 import type { Grid } from "../grid";
 import type { MoodParts } from "../agents/mood";
+import type { GameEvent } from "./events";
 
 /** The town's mood: every house's, weighted by who lives there. Nought with nobody home. */
 export function townMood(g: Grid, moods: ReadonlyMap<number, MoodParts>): number {
@@ -19,14 +20,8 @@ export function townMood(g: Grid, moods: ReadonlyMap<number, MoodParts>): number
   return n ? sum / n : 0;
 }
 
-/**
- * THE CONVOY'S TAKE: the calls made while it was in, and what they paid, for
- * the one convoy under way. Live state; not saved. @see tallyCall
- */
-let tally = { id: -1, calls: 0, earned: 0 };
-export const convoyTally = (id: number) => (tally.id === id ? tally : { id, calls: 0, earned: 0 });
-export function tallyCall(id: number, fee: number): void {
-  if (tally.id !== id) tally = { id, calls: 0, earned: 0 };
-  tally.calls++;
-  tally.earned += fee;
+/** THE CONVOY'S TAKE: a call made while it was in, and what it paid, counted on the event itself, and so kept with it. */
+export function tallyCall(convoy: Pick<GameEvent, "calls" | "earned">, fee: number): void {
+  convoy.calls = (convoy.calls ?? 0) + 1;
+  convoy.earned = (convoy.earned ?? 0) + fee;
 }

@@ -127,7 +127,7 @@ export function DossierView({ chapters, chosen, current, at, path, remembers, in
 /** What is in force from the book's choices: each lasting effect not yet run out, then what the disposition does — a row each, none twice. */
 function inForceRows(q: Pick<ReturnType<typeof useQuestStore.getState>, "effects" | "clock" | "disposition">): EffectRow[] {
   const live = q.effects.filter((e) => !ONCE.has(e.kind) && (e.until === undefined || e.until > q.clock));
-  const rows = [...effectRows(live), ...axisRows({ autonomy: 0, machine: 0 }, q.disposition, aiBuildsHere())];
+  const rows = [...effectRows(live, aiBuildsHere()), ...axisRows({ autonomy: 0, machine: 0 }, q.disposition, aiBuildsHere())];
   return rows.filter((r, i) => rows.findIndex((x) => x.label === r.label) === i);
 }
 

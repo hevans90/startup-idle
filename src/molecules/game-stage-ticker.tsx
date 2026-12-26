@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ClassNameValue, twMerge } from "tailwind-merge";
 import {
   collectNewsMessages,
@@ -13,6 +13,9 @@ import {
 import { useMoneyStore } from "../state/money.store";
 import { useUpgradeStore } from "../state/upgrades.store";
 import { useConsoleMotion } from "../ui/motion";
+
+const ONE_LINE = "max-w-full truncate text-center text-xs tracking-tight text-fg-muted";
+const TWO_LINES = "line-clamp-2 max-w-full text-center text-[0.625rem] leading-[1.15] tracking-tight text-fg-muted";
 
 export const GameStageTicker = ({ className }: { className?: ClassNameValue }) => {
   const internAmount = useGeneratorStore(
@@ -110,6 +113,25 @@ export const GameStageTicker = ({ className }: { className?: ClassNameValue }) =
   // Calm, each line simply replaces the last. @see useConsoleMotion
   const calm = useConsoleMotion().calm;
 
+  // TOO LONG FOR ITS LINE: two lines of smaller type, in the same height, so nothing under it moves.
+  const line = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = line.current, bar = el?.parentElement;
+    if (!el || !bar) return;
+    const fit = () => {
+      const was = el.className;
+      el.className = ONE_LINE;
+      const over = el.scrollWidth > el.clientWidth;
+      el.className = was;
+      setLong(over);
+    };
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(bar);
+    return () => seen.disconnect();
+  }, [current]);
+
   return (
     <div
       className={twMerge(
@@ -123,7 +145,8 @@ export const GameStageTicker = ({ className }: { className?: ClassNameValue }) =
     >
       <p
         key={current}
-        className={twMerge("max-w-full truncate text-center text-xs tracking-tight text-fg-muted", !calm && "news-line-enter")}
+        ref={line}
+        className={twMerge(long ? TWO_LINES : ONE_LINE, !calm && "news-line-enter")}
       >
         {current}
       </p>

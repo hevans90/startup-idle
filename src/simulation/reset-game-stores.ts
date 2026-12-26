@@ -113,7 +113,7 @@ export function resetAllGameStores(): void {
   useTutorialStore.getState().reset();
   // And what the last game's AI was given and told, and the events switched off in it: a sale keeps these, a new game
   // begins with its own. @see useSessionStore.reset
-  useSessionStore.setState({ aiShare: 0.2, aiFocus: "grow", mapEventsOff: false });
+  useSessionStore.setState({ aiShare: 0.2, aiShareAgreed: 0, aiFocus: "grow", mapEventsOff: false });
   // The model itself: no pilot, no skills, nothing assigned. @see useAgentsStore.newGeneration
   useAgentsStore.getState().newGeneration();
   useTrainingStore.getState().reset();

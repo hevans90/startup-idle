@@ -2,6 +2,7 @@ import { offerUntil } from "./offer-reader";
 import Decimal from "break_infinity.js";
 import { FOUNDERS, founderOf } from "./founders.catalog";
 import { useMoneyStore } from "../state/money.store";
+import { heldNow } from "../state/pause.store";
 import { useAgentsStore } from "../state/agents.store";
 import { ROGUE_FROM } from "./natures";
 import { useAiSingularityStore } from "../state/ai-singularity.store";
@@ -177,11 +178,11 @@ export const OFFER_PREMIUM = 1.25;
 /** The premium the next acquirer offers. */
 export const offerPremium = () => OFFER_PREMIUM;
 /** The premium a sale agreed now would carry: 1 for none. */
-export function offerPremiumNow(now = Date.now()): number {
+export function offerPremiumNow(now = heldNow()): number {
   return offerPremiumUntil(now) !== null ? OFFER_PREMIUM : 1;
 }
 /** When the premium on the table lapses, ms since the epoch, or null for none. */
-export const offerPremiumUntil = (now = Date.now()) => { const until = offerUntil(); return until !== null && now < until ? until : null; };
+export const offerPremiumUntil = (now = heldNow()) => { const until = offerUntil(); return until !== null && now < until ? until : null; };
 
 /**
  * THE SALE'S CONFIRMATION ASKED FOR from the map, kept a moment for an

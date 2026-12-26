@@ -20,7 +20,7 @@ import { SURFACE_FINE, cornersRev, cornersSince, drawnFan, drawnHeight, fanHeigh
 import { groundMode } from "../render/ground-mode";
 import { fieldWater } from "../render/water-mode";
 import {
-  FLOW_DEFAULTS, NO_INFLOW, addWater, createColumnField, emptyColumn, rimAt, rimLength,
+  CLEAN_MATERIAL, FLOW_DEFAULTS, FOUL_MATERIAL, NO_INFLOW, addWater, foulOf, createColumnField, emptyColumn, rimAt, rimLength,
   setMaterialDrag, setOpenEdge, setRim, stepFlow, surfaceAt, totalWater,
   wantDepth, type ColumnField, type FlowParams,
 } from "../../fluid/columns";
@@ -459,7 +459,7 @@ function slotsOf(field: WaterField, grid: Grid) {
   const { nx, ny, cells, layers, ground, roof } = columns;
   // The water a building has just gone down on, to be put back beside it.
   const displaced: number[] = [];
-  let volume = 0, levels = 0;
+  let volume = 0, levels = 0, fouling = 0;
   const byMaterial = new Map<number, number>();
   const smooth = fieldWater(), continuous = groundMode() === "smooth";
   const fans = smooth ? new Float32Array(grid.w * grid.h * 6) : EMPTY, shaped = smooth ? new Uint8Array(grid.w * grid.h) : NONE;
@@ -538,6 +538,7 @@ function slotsOf(field: WaterField, grid: Grid) {
         if (held > 0) {
           displaced.push(i);
           volume += held;
+          fouling += held * columns.foul[i];
           levels += held * (ground[i] + held);
           const m = columns.material[i] || 1;
           byMaterial.set(m, (byMaterial.get(m) ?? 0) + held);
@@ -553,6 +554,7 @@ function slotsOf(field: WaterField, grid: Grid) {
         if (gone > 0) {
           displaced.push(i);
           volume += gone;
+          fouling += gone * columns.foul[i];
           levels += gone * (ground[i] + held);
           const m = columns.material[i] || 1;
           byMaterial.set(m, (byMaterial.get(m) ?? 0) + gone);
@@ -568,6 +570,18 @@ function slotsOf(field: WaterField, grid: Grid) {
           ground[ia] = grid.deckZ[t] + parapetAt(grid, columns, cx, cy, tx, ty);
           roof[ia] = OPEN_SKY;
         } else {
+          // THE WATER ON A DECK TAKEN DOWN falls to what was under it: left in a storey with no room it stood there
+          // unseen, and was back with the next deck.
+          const left = columns.depth[ia];
+          if (left > 0 || columns.ice[ia] > 0 || columns.under[ia] > 0) {
+            const held = left + columns.ice[ia] + columns.under[ia], m = columns.material[ia] || 1, foul = columns.foul[ia];
+            emptyColumn(columns, ia);
+            if (sid >= 0 && basin === 0) {
+              displaced.push(i);
+              volume += held; fouling += held * foul; levels += held * floor;
+              byMaterial.set(m, (byMaterial.get(m) ?? 0) + held);
+            } else addWater(columns, cx, cy, held, m);
+          }
           // ABSENT: no room at all, which is a slot nothing can be in and
           // nothing can flow through. It needs no flag saying so.
           ground[ia] = floor;
@@ -576,7 +590,7 @@ function slotsOf(field: WaterField, grid: Grid) {
       }
     }
   }
-  if (volume > 0) displace(field, grid, displaced, volume, byMaterial, levels / volume);
+  if (volume > 0) displace(field, grid, displaced, volume, byMaterial, levels / volume, fouling / volume);
 }
 
 /** The most the water a building pushes aside raises any one column by, half steps. */
@@ -591,7 +605,7 @@ const DISPLACE_LOOK = 2048;
  * walls over the open columns nearest them, as many as it takes to raise none
  * by more than {@link DISPLACE_RISE} — so it stands a little higher round the
  * building and runs off from there, rather than heaping into a ring beside it
- * and bursting out again. In what there was most of. Through `addWater`, so
+ * and bursting out again. In what there was most of, as fouled as it was. Through `addWater`, so
  * the device is told too.
  *
  * FROM UNDER THE MIDDLE OF A BUILDING it goes out through the building's own
@@ -608,7 +622,7 @@ const DISPLACE_LOOK = 2048;
  * and the water has nowhere to go and is lost, which is the only way that
  * can end.
  */
-function displace(field: WaterField, grid: Grid, cols: readonly number[], volume: number, byMaterial: Map<number, number>, level: number) {
+function displace(field: WaterField, grid: Grid, cols: readonly number[], volume: number, byMaterial: Map<number, number>, level: number, foul: number) {
   const { columns } = field;
   const { nx, ny } = columns;
   /** The building over a column, −1 for open ground or a pit; null off the map. */
@@ -654,7 +668,15 @@ function displace(field: WaterField, grid: Grid, cols: readonly number[], volume
   let material = 1, most = -1;
   for (const [m, v] of byMaterial) if (v > most && m) { most = v; material = m; }
   const each = volume / into.length;
-  for (const j of into) addWater(columns, j % nx, (j / nx) | 0, each, material);
+  // AS FOULED AS IT WAS, all told: a share of the columns get it wholly foul and the rest clean, turn about, as what
+  // arrives is one or the other. They mix in a moment. @see foulOf
+  const mixes = material === CLEAN_MATERIAL || material === FOUL_MATERIAL;
+  let owed = 0.5;
+  for (const j of into) {
+    let m = material;
+    if (mixes) { owed += foul; m = owed >= 1 ? FOUL_MATERIAL : CLEAN_MATERIAL; if (owed >= 1) owed -= 1; }
+    addWater(columns, j % nx, (j / nx) | 0, each, m);
+  }
 }
 
 /**
@@ -973,7 +995,7 @@ export function pourAt(
     if (sid >= 0 && basinOf(grid, sid) === 0) {
       const cols: number[] = [];
       for (let dy = 0; dy < COLUMNS_PER_TILE; dy++) for (let dx = 0; dx < COLUMNS_PER_TILE; dx++) cols.push((cy0 + dy) * columns.nx + cx0 + dx);
-      displace(field, grid, cols, amount * cols.length, new Map([[material, 1]]), grid.height[idx(grid, x, y)] + 1);
+      displace(field, grid, cols, amount * cols.length, new Map([[material, 1]]), grid.height[idx(grid, x, y)] + 1, foulOf(material, 0));
       return;
     }
   }

@@ -11,6 +11,7 @@ const REFUSAL: Record<string, string> = {
   occupied: "Something stands here",
   "on a road": "On a road",
   "road works": "On a road being built",
+  "pipe works": "On a pipe being laid",
   "over a sewer": "Over a sewer",
   "Yard gate needs a road": "Yard gate needs a road",
   "in the river": "In the river",

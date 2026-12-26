@@ -1,6 +1,7 @@
 import { sfx } from "../audio/sound";
 import { useGlobalSettingsStore } from "../state/global-settings.store";
 import { twMerge } from "tailwind-merge";
+import { useConsoleMotion } from "../ui/motion";
 import { Field, Slider, Toggle } from "../ui/console";
 
 /**
@@ -12,6 +13,7 @@ import { Field, Slider, Toggle } from "../ui/console";
 export const SoundControls = () => {
   const g = useGlobalSettingsStore();
   const set = g.setSound;
+  const { calm } = useConsoleMotion();
   const bus = (key: "effects" | "interface" | "ambience", label: string, hear?: () => void) => (
     <Field label={label} className={twMerge("pl-3", g.muted && "opacity-50")}>
       <Slider label={`${label} volume`} value={g[key]} disabled={g.muted} onChange={(v) => set({ [key]: v })} onCommit={hear} />
@@ -35,8 +37,8 @@ export const SoundControls = () => {
         </span>
       </Field>
       {/* A part of the sound, indented and dimmed with the parts above. */}
-      <Field label="Tick on hover" className={twMerge("pl-3", g.muted && "opacity-50")}>
-        <Toggle label="Tick when the pointer reaches something clickable" on={g.ticks} onChange={(on) => set({ ticks: on })} />
+      <Field label="Tick on hover" hint={calm ? "Silent while Motion is calm" : undefined} className={twMerge("pl-3", (g.muted || calm) && "opacity-50")}>
+        <Toggle label="Tick when the pointer reaches something clickable" on={g.ticks && !calm} disabled={g.muted || calm} onChange={(on) => set({ ticks: on })} />
       </Field>
     </>
   );

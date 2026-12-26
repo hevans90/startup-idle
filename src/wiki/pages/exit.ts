@@ -115,7 +115,8 @@ const SELLING: Page = {
     { h: "What a sale keeps" },
     { list: [
       "**Kept**: Equity and Exits, the [[skill-tree]], [[mandates|board mandate]] levels, the [[vape-shop|vape shop]] (achievements and juice), each founder's exits, the [[machine|Machine]] and its Weights, the [[generations|generation]], what the AI learned in [[training]], and your [[leaders]] as [[linkedout|LinkedOut]] connections.",
-      "**Reset**: money, staff, agents, [[upgrades]], [[innovation]], managers and the culture deck, [[valuation]] left unspent, the founder, the sponsor and the map. The [[ai-meter|AI meter]] restarts at the floor set by the generation's sales.",
+      "**Halved**: the [[ai-meter|AI meter]], never under the floor set by the generation's sales; full, it stays full.",
+      "**Reset**: money, staff, agents, [[upgrades]], [[innovation]], managers and the culture deck, [[valuation]] left unspent, the founder, the sponsor and the map.",
       "**Given back**: the [[module-seed-round|Seed Round]] module's money, and the Permanent Acqui-hire keystone's interns, who start when the garage opens.",
     ] },
     { h: "Exits" },

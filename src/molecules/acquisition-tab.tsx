@@ -27,6 +27,7 @@ import { Button, CountUp, Dialog, Empty, Panel, Section, Stat, StatGrid } from "
 import { ModifierTag } from "../ui/ModifierTag";
 import { formatCurrency } from "../utils/money-utils";
 import { formatDuration } from "../utils/time-utils";
+import { heldNow } from "../state/pause.store";
 import { useSellTransition } from "./sell-transition";
 import { MACHINE } from "../game/machine";
 import { SkillTreeOverlay } from "./skill-tree/skill-tree-overlay";
@@ -346,7 +347,7 @@ export const AcquisitionTab = () => {
           {eligible && premium > 1 && premiumUntil !== null && (
             <p className="text-[0.6875rem] tabular-nums text-warn">
               An acquirer's premium of +{Math.round((premium - 1) * 100)}% (against +{plain(offer)} without),
-              for {formatDuration(Math.max(0, premiumUntil - Date.now()))} more
+              for {formatDuration(Math.max(0, premiumUntil - heldNow()))} more
             </p>
           )}
           {/* THE SPONSOR'S STAKE, off the top of the sale. @see sponsorSaleMult */}

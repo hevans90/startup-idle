@@ -42,6 +42,8 @@ export type EventChoice = {
   unavailable?: string;
   /** Money paid on choosing it. @see respondToEvent */
   price?: number;
+  /** How long the price is for, ms: what was left of the event when it was taken. Without, all of it. @see forTheRest */
+  forMs?: number;
   /** Who it takes off work, and when. */
   crew?: Crew;
 };
@@ -75,6 +77,9 @@ export type GameEvent = {
   endsAt?: number;
   /** The most buildings it has reached at once, so far. */
   hit?: number;
+  /** A convoy's: the calls made while it was in, and what they paid. @see tallyCall */
+  calls?: number;
+  earned?: number;
   /** The choice whose act has been done, so it is done once. @see ChoiceDef.act */
   acted?: string;
   /** Come back as a follow-up of one before it. @see Outcome.next */
@@ -222,8 +227,8 @@ export type Outcome = { text: string; money?: number; then?: () => void; next?: 
  */
 export type EventDef = {
   kind: EventKind;
-  /** Where it would be — or null, and it cannot come, and one under way is called off. */
-  where: (v: TownView) => Spot | null;
+  /** Where it would be — or null, and it cannot come, and one under way (`e`) is called off. */
+  where: (v: TownView, e?: GameEvent) => Spot | null;
   /** How likely it is drawn, against the others that can come; 1 without. @see pickEvent */
   weight?: (v: TownView) => number;
   /** Only ever another's follow-up: never drawn by the director on its own. @see Outcome.next */
@@ -264,6 +269,8 @@ export const OVER_SHOWN_MS = 10_000;
 export const CREW_SHARE = { sandbags: 0.5, hands: 0.75, tidy: 1, mop: 0.5, hackathon: 1, sprint: 1, mend: 1, rod: 0.5, strap: 1 } as const;
 
 export const money = (n: number) => formatCurrency(Math.round(n));
+/** What it is for so many buildings to be damaged, said. */
+export const idleTill = (n: number) => (n === 1 ? "It is idle until the repair crew has been." : "They are idle until the repair crew has been round each.");
 /** A line's first letter in capitals. */
 export const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** "a minute", "4 minutes", "2½ minutes": how long, for a card. */
@@ -284,8 +291,8 @@ const DURING: Record<Crew["during"], string> = { warning: "until it strikes", ac
 export const crewOf = (c: Crew, owned: Partial<Record<GeneratorId, number>>) => Math.floor((owned[c.who] ?? 0) * c.share);
 
 /** A choice as the card shows it: its price, its crew and its note, said in that order. */
-export function choiceOf(c: ChoiceDef, v: TownView): EventChoice {
-  const price = c.price?.(v);
+export function choiceOf(c: ChoiceDef, v: TownView, rest?: { share: number; ms: number }): EventChoice {
+  const whole = c.price?.(v), price = whole && rest ? whole * rest.share : whole;
   const parts = [
     price ? money(price) : null,
     c.crew ? `${people(crewOf(c.crew, v.owned), c.crew.who)} off work ${DURING[c.crew.during]}` : null,
@@ -295,7 +302,7 @@ export function choiceOf(c: ChoiceDef, v: TownView): EventChoice {
   const unavailable = c.unavailable?.(v) || (c.crew && crewOf(c.crew, v.owned) === 0 ? "Nobody to send" : undefined);
   return {
     id: c.id, label: c.label, cost: parts.length ? parts.join(" · ") : "free",
-    ...(price ? { price } : {}), ...(c.crew ? { crew: c.crew } : {}), ...(unavailable ? { unavailable } : {}),
+    ...(price ? { price } : {}), ...(price && rest ? { forMs: rest.ms } : {}), ...(c.crew ? { crew: c.crew } : {}), ...(unavailable ? { unavailable } : {}),
   };
 }
 
@@ -377,6 +384,18 @@ function lateFor(d: EventDef, c: ChoiceDef, e: GameEvent, now: number): string |
   return takes < d.activeMs && now + takes > e.endsAt - LEAST_SAVED ? "Too late to be quicker" : undefined;
 }
 
+/**
+ * PAID FOR BY THE TIME LEFT: what lasts as long as the event does — pumps hired, water trucked: a price and no act of
+ * its own — costs its share of the price once the event is on. By the half-minute, so that it is not a new price at
+ * every look. Null for what costs the same whenever it is taken. @see stepEvents, which gives it back the same way
+ */
+const REST_STEP_MS = 30_000;
+function forTheRest(d: EventDef, c: ChoiceDef, e: GameEvent, now: number): { share: number; ms: number } | undefined {
+  if (e.phase !== "active" || e.endsAt === undefined || !c.price || c.act || d.activeFor || d.open || d.activeMs <= 0) return undefined;
+  const ms = Math.min(d.activeMs, Math.ceil(Math.max(0, e.endsAt - now) / REST_STEP_MS) * REST_STEP_MS);
+  return { share: ms / d.activeMs, ms };
+}
+
 /** An event the director has just drawn, warned of. */
 export function startEvent(d: EventDef, v: TownView, id: number): GameEvent | null {
   const at = d.where(v);
@@ -415,11 +434,11 @@ export function stepEvents(
       if (ev.overAt === undefined || v.now - ev.overAt <= OVER_SHOWN_MS) out.push(ev);
       continue;
     }
-    const at = d.where(v);
+    const at = d.where(v, ev);
     // Each choice priced as the town is now — but the one taken kept as it was taken.
     // (And, once it is on, not offered if it would come to nothing. @see lateFor)
     const offered = (c: ChoiceDef): EventChoice => {
-      const shown = choiceOf(c, v), late = shown.unavailable ? undefined : lateFor(d, c, ev, v.now);
+      const shown = choiceOf(c, v, forTheRest(d, c, ev, v.now)), late = shown.unavailable ? undefined : lateFor(d, c, ev, v.now);
       return late ? { ...shown, unavailable: late } : shown;
     };
     const e: GameEvent = {
@@ -446,7 +465,7 @@ export function stepEvents(
       // (And one whose doing is the event's own time — water trucked, pumps hired, with no act of its own — is given
       // back for the time not had: all of it before the event struck, none of it at its end.)
       if (e.chosen !== undefined && e.acted !== e.chosen) {
-        const span = d.activeFor?.(ev) ?? d.activeMs;
+        const span = e.choices.find((c) => c.id === e.chosen)?.forMs ?? d.activeFor?.(ev) ?? d.activeMs;
         const used = ev.phase === "active" && !d.choices.find((c) => c.id === e.chosen)?.act;
         const back = used ? (ev.endsAt === undefined || span <= 0 ? 0 : price() * Math.max(0, Math.min(1, (ev.endsAt - v.now) / span))) : price();
         refund += back;

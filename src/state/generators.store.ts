@@ -621,10 +621,11 @@ export const useGeneratorStore = create<GeneratorState>()(
           const atHome = needsBonus(id);
           // THE CARDS' RULES: Crunch Week's days, the Four-Day Week's happy
           // kinds, Mentorship's pay, and the slop's — clean or spilling. @see Rules
+          const happy = get().getEffectiveSatisfaction(id) > culture.HAPPY_AT;
           const rules = {
             money: (e.dayOutput !== 1 && isDaytime(outputNow()) ? e.dayOutput : 1) * (e.earnAsVibe ? payAsVibe() : 1)
-              * (get().satisfactionScores[id] > culture.HAPPY_AT ? e.happyAttendance : 1),
-            innovation: (get().satisfactionScores[id] > culture.HAPPY_AT ? e.happyAttendance : 1) * (slopSpilling() ? e.messInnovation : e.cleanInnovation),
+              * (happy ? e.happyAttendance : 1),
+            innovation: (happy ? e.happyAttendance : 1) * (slopSpilling() ? e.messInnovation : e.cleanInnovation),
           };
           // THE DICE: Hallucination's cards, rolled this minute. @see hallucination
           const dice = culture.hallucination(get().employeeManagement.deck, outputNow(), e);

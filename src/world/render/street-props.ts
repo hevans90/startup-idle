@@ -462,6 +462,8 @@ export function seatsOf(props: readonly StreetProp[]): Seat[] {
 export function createStreetProps(bands: BandLayer): StreetProps {
   let drawn: Container[] = [];
   let key = "";
+  /** The streets' levels it was drawn by: a new list whenever one changes. @see liveBeauty */
+  let of: Beauty | null = null;
   let dress: Uint8Array | null = null;
   let seats: Seat[] = [];
   let lanterns: Lantern[] = [];
@@ -474,9 +476,9 @@ export function createStreetProps(bands: BandLayer): StreetProps {
       // The sheet once it is in; drawn as before until then, and drawn again when it comes.
       const P = bakedProps() ? propsLoaded() : null;
       if (bakedProps() && !P) void propSprites();
-      const k = `${rev}|${scale}|${b.street.join("")}|${P ? "baked" : ""}`;
-      if (k === key) return;
-      key = k;
+      const k = `${rev}|${scale}|${P ? "baked" : ""}`;
+      if (k === key && b === of) return;
+      key = k; of = b;
       clear();
       // TWO TIERS A BAND: what stands at a back kerb behind whoever walks
       // the tile, at a front kerb in front of them. @see town-render

@@ -119,8 +119,10 @@ type SessionState = {
    * and what it has to spend now (`aiWallet`), in money. @see world/ai/wallet
    */
   aiShare: number;
+  /** How much of the share was agreed to in a counter: for this company only, and off it again at its end. @see answerCounter */
+  aiShareAgreed: number;
   aiWallet: number;
-  setAiWallet: (patch: Partial<{ aiShare: number; aiWallet: number }>) => void;
+  setAiWallet: (patch: Partial<{ aiShare: number; aiShareAgreed: number; aiWallet: number }>) => void;
   /** The reservoirs the company's AI has dug, by their corner. @see world/ai/reservoir */
   aiReservoirs: { x: number; y: number }[];
   setAiReservoirs: (aiReservoirs: { x: number; y: number }[]) => void;
@@ -181,6 +183,7 @@ export const useSessionStore = create<SessionState>()(
       aiPaused: false,
       steerAi: (patch) => set(patch),
       aiShare: 0.2,
+      aiShareAgreed: 0,
       aiWallet: 0,
       setAiWallet: (patch) => set(patch),
       aiReservoirs: [],
@@ -205,10 +208,11 @@ export const useSessionStore = create<SessionState>()(
       touch: () => set({ lastSeenAt: Date.now(), pausedSince: usePauseStore.getState().since }),
       incorporate: () => set({ incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null }),
       noteAway: (ms) => { if (Number.isFinite(ms) && ms > 0) set((s) => ({ pausedMs: (s.pausedMs ?? 0) + ms })); },
-      reset: () => set({
+      reset: () => set((s) => ({
+        aiShare: Math.max(0, Math.round((s.aiShare - (s.aiShareAgreed ?? 0)) * 100) / 100), aiShareAgreed: 0,
         lastSeenAt: Date.now(), incorporatedAt: Date.now(), pausedMs: 0, pausedSince: null, remoteBeds: null, internsOwed: 0, mapChoice: null, seenProjects: [],
         aiPaused: false, portIncomePerSecond: 0, eventDirector: null, conditions: [], town: null, routes: 0, termSheet: null, termStake: null, overflowed: false, diligence: 1, aiAt: null, aiSaid: [], aiPending: [], aiRefused: [], aiTaken: [], aiSequenceSeen: false, aiWalletStarted: false, aiMode: false, aiGoal: "grow", aiReserve: 0, aiWallet: 0, aiReservoirs: [], aiLattice: 0,
-      }),
+      })),
     }),
     {
       name: "session",
@@ -245,6 +249,7 @@ export const useSessionStore = create<SessionState>()(
         aiReserve: s.aiReserve,
         aiPaused: s.aiPaused,
         aiShare: s.aiShare,
+        aiShareAgreed: s.aiShareAgreed,
         aiWallet: s.aiWallet,
         aiFocus: s.aiFocus,
         aiReservoirs: s.aiReservoirs,

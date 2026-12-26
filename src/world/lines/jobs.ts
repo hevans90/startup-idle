@@ -234,3 +234,7 @@ export type RazeJob = {
 export const RAZE_PLANT: readonly PlantKind[] = ["loader", "spoil"];
 /** Seconds to pull down a building of so many tiles: a few bites a tile, and never long. */
 export const razeSeconds = (tiles: number) => Math.min(30, 5 + 3 * tiles);
+
+/** Whether a pipe's works have this cell and have not laid it yet: a building is not put in its way. (A river bed being dredged takes no building anyway.) */
+export const onLineJob = (g: { lineJobs: readonly LineJob[] }, x: number, y: number): boolean =>
+  g.lineJobs.some((j) => !j.finished && j.kind !== "dredge" && j.cells.some((c, k) => k >= (j.laid ?? 0) && c.x === x && c.y === y));

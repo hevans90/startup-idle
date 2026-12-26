@@ -45,7 +45,7 @@ import { UNLOCK_AT } from "../../world/agents/unlocks";
 import { RANGE, tierOf, TIERS } from "../../world/agents/services";
 import { CAFE_BOOST, CAFE_REACH } from "../../world/agents/desk-perks";
 import { kindLink, kindName } from "./people";
-import { TIER_NAME } from "./town";
+import { NEED_NAME, TIER_NAME } from "./town";
 import { merged, type Block, type Page } from "../model";
 import { and, cap, money, pct, round, safe, secs, time, times } from "../fmt";
 
@@ -178,7 +178,7 @@ function doesBlocks(def: StructureDef): Block[] {
     }
     case "service": {
       const sv = serviceDef(def.id)!, who = NEED_KIND[sv.need];
-      out.push({ p: `Opened by the [[services|town]], not you, once you employ ${UNLOCK_AT[sv.id]} ${kindName(who, true)}. Meets the need for ${sv.need} of ${kindLink(who)} homes within **${RANGE}** road tiles.` });
+      out.push({ p: `Opened by the [[services|town]], not you, once you employ ${UNLOCK_AT[sv.id]} ${kindName(who, true)}. Meets the need for ${NEED_NAME[sv.need].toLowerCase()} of ${kindLink(who)} homes within **${RANGE}** road tiles.` });
       break;
     }
     case "seaport": {
@@ -296,7 +296,7 @@ function buildingPage(def: StructureDef): Page {
       case "office": return `${DESKS[def.id] ?? 0} desks for ${kindName(workplaceKind(def.id)!, true)}.`;
       case "project": return `${p!.name}, built by your people as a project.`;
       case "processor": return "Turns sewer slop into something useful.";
-      case "service": return `A ${svc?.name.toLowerCase()} the town opens itself.`;
+      case "service": return `A ${svc?.id === "coworking" ? "co-working space" : svc?.name.toLowerCase()} the town opens itself.`;
       case "seaport": return `A quay with ${def.port!.berths} berth${def.port!.berths > 1 ? "s" : ""}: boats call, and pay.`;
       case "lab": return "Each lab adds innovation, twice as much near the Campus or Data Centre.";
       case "levee": return "A tile of flood wall, dragged along a bank.";

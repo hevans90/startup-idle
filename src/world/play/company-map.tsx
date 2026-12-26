@@ -92,6 +92,8 @@ export default function CompanyMap({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => startCommsBridge(), []);
   useEffect(() => useWorldStore.subscribe((st, was) => {
     if (!st.lookedAt || st.lookedAt === was.lookedAt) return;
+    // (A leader being placed: the click is theirs, and opens nothing. @see LeaderPlacement)
+    if (useTeamLeadersEmployeesStore.getState().placing) return;
     const s = structureOf(st.grid, st.lookedAt.x, st.lookedAt.y);
     const p = s && !s.build ? projectForStructure(s.def) : null;
     // (And on a phone, the company's side with it: the tab is there. @see App)

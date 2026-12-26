@@ -325,7 +325,7 @@ export const META_PAGES: Page[] = [
         `**${u.name}**${isFull(fills, u) ? " ✓" : ""}`, String(u.cost), u.description, `${round(fills[u.id] ?? 0)}/${u.cost}`,
       ]) } });
       return [
-        { p: `The Achievements tab. Each [[achievements|achievement]] pays **vape juice** once. Pour it into the still's vessels: a full vessel's bonus works for good. Nothing here resets.` },
+        { p: `The **Vape shop** tab. Each [[achievements|achievement]] pays **vape juice** once. Pour it into the still's vessels: a full vessel's bonus works for good. Nothing here resets.` },
         { p: `**${JUICE_BRANCHES.length}** branches; fill from the top down, drain from the bottom up. The vessels hold **${round(total)}** juice and achievements pay **${round(paid)}**, so choose.` },
         ...JUICE_BRANCHES.map(branch),
         { note: "The hires discount never reaches free, however much you pour.", tone: "tip" },

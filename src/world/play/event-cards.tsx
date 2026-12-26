@@ -14,6 +14,7 @@ import { idx, inBounds } from "../grid";
 import { EVENT_DEFS } from "../events/defs";
 import { answerLine, defaultOf, keptAs, type GameEvent } from "../events/events";
 import { useMoneyStore } from "../../state/money.store";
+import { heldNow } from "../../state/pause.store";
 import { askSaleConfirm } from "../../game/acquisition";
 import { useGlobalSettingsStore } from "../../state/global-settings.store";
 import { Button, Card, Tile, WikiBook } from "../../ui/console";
@@ -52,8 +53,8 @@ export function EventCard({ e }: { e: GameEvent }) {
     <Card tone={e.phase === "over" ? "console" : e.phase === "active" ? "bad" : "warn"} className={twMerge("map-card", e.phase === "over" && "opacity-70")}
       title={<span className="flex items-baseline justify-between gap-2"><span>{e.title}</span>
         <span className="flex items-baseline gap-1.5">
-          {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - Date.now())}</span>}
-          {openStill && <span className="tabular-nums">open for {clock(Math.max(0, e.endsAt! - Date.now()))}</span>}
+          {e.phase === "warning" && e.strikesAt !== null && <span className="tabular-nums text-warn">in {clock(e.strikesAt - heldNow())}</span>}
+          {openStill && <span className="tabular-nums">open for {clock(Math.max(0, e.endsAt! - heldNow()))}</span>}
           {/* THIS KIND OF EVENT, in the wiki. @see WikiBook */}
           <WikiBook page={`event-${e.kind}`} className="self-center" />
         </span></span>}>

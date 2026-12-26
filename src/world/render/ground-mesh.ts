@@ -750,12 +750,15 @@ function reshade(gm: GroundMesh, grid: Grid, x0: number, y0: number, x1: number,
   // A BIG STRETCH OF IT IS OWED, where the ground is drawn frame by frame, and paid a few rows a frame (@see
   // shadeOwedStep): a stretch of ground two dozen tiles a side raised was eight milliseconds of shade in the one
   // frame, and a shadow a few frames late is not seen. A small one — a tile, a building — at once, as ever.
-  if (gm.owes && (box[2] - box[0]) * (box[3] - box[1]) > OWE_OVER) {
+  // (AND WHILE THE SUN'S SHADE IS BEING WORKED OUT, at once and owed as well: that is shown whole when it is done, over
+  // whatever was drawn since, and may have gone past here already. @see sunShadeStep)
+  const later = gm.owes && (box[2] - box[0]) * (box[3] - box[1]) > OWE_OVER;
+  if (later || sunJobs.has(gm)) {
     const o = gm.owed;
     // (One already owed that holds it: nothing more. Too many: one, holding them all.)
     if (!o.some((q) => q.box[0] <= box[0] && q.box[1] <= box[1] && q.box[2] >= box[2] && q.box[3] >= box[3] && q.row === q.box[1])) o.push({ box, row: box[1] });
     if (o.length > 6) { const all = o.reduce((a, q) => [Math.min(a[0], q.box[0]), Math.min(a[1], q.box[1]), Math.max(a[2], q.box[2]), Math.max(a[3], q.box[3])] as [number, number, number, number], [W, H, 0, 0] as [number, number, number, number]); o.length = 0; o.push({ box: all, row: all[1] }); }
-    return;
+    if (later) return;
   }
   shadeOf(gm.heights, W, H, top, gm.shade, box, gm.casts, gm.tops);
 }

@@ -240,7 +240,7 @@ const BASE: readonly Tip[] = [
       },
       { title: "Moving in", lines: ["New hires come in from the map's edge, and start work once they have moved in."], wait: true, until: (s) => s.residents > 0 },
       {
-        title: "Morale", target: "morale", tab: "employees", demo: [...clickOn("mood"), { do: "view", view: "mood" }, { do: "wait", ms: 2200 }],
+        title: "Morale", target: "morale", tab: "employees", demo: [...clickOn("morale-view"), { do: "view", view: "mood" }, { do: "wait", ms: 2200 }],
         lines: ["Each kind's morale runs from −40 to +40: at the bottom they earn half, at the top double. The Morale view shows who is unhappy at home."],
       },
     ],

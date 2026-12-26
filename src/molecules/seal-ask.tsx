@@ -26,7 +26,8 @@ import { useGenerationStore } from "../state/generation.store";
 import { Text, SETTLE } from "../ui/console";
 import { isCalm } from "../ui/motion";
 import { Chamfer, Choice } from "./ascension-card";
-import { AscensionShell, ITS_LINE } from "./ascension-shell";
+import { usePhone } from "../hooks/use-phone";
+import { ANSWERS, AscensionShell, ITS_LINE } from "./ascension-shell";
 import { WallBreach, WallStill } from "./home-breach";
 import { SealRow } from "./seal-glyph";
 import { HoldLine } from "./hold-line";
@@ -130,7 +131,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
         </div>
         <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Win, and the last seal is shut again. Lose, and nothing changes.</p>
         <FightInFigures fight={fight} contained={contained} style={rise(4)} />
-        <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
+        <div className={`asc-rise mt-5 ${ANSWERS}`} style={rise(5)}>
           <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
           <Choice confirm onPick={() => { resealPassed(); onDone(); }} title="Leave all ten open this run, and go on to the Ascension.">Leave it out</Choice>
           <Choice kind="risk" confirm onPick={fightFor} title="Hold the line against it, with every rule it has. Win, and It is back behind one seal.">Fight to re-seal</Choice>
@@ -202,7 +203,7 @@ export function SealAsk({ onLater, onDone }: { /** Not yet: it waits, as the Asc
       {/* WHAT YOU BRING TO THE FIGHT: the run's containment. @see fightOf */}
       <FightInFigures fight={fight} contained={contained} style={rise(4)} />
       {last && <p className="asc-rise mt-4 max-w-xl text-sm text-white/70" style={rise(3)}>{fight.rule} Lose, and there is nothing between it and you.</p>}
-      <div className="asc-rise mt-5 flex flex-wrap items-center justify-center gap-3" style={rise(5)}>
+      <div className={`asc-rise mt-5 ${ANSWERS}`} style={rise(5)}>
         <Choice kind="quiet" onPick={onLater}>Not yet</Choice>
         <Choice kind="risk" confirm onPick={fightFor} title={last ? undefined : "Refuse, and fight for it: hold the line against it. Win, and it stays sealed. Lose, and it is broken and nothing is paid."}>{last ? "Fight for the last" : "Hold the seal"}</Choice>
         {!last && <Choice kind="primary" confirm onPick={approve} title="The seal is broken for good. The Weights are paid now, and what it gives and costs applies in every run after.">Approve</Choice>}
@@ -232,11 +233,12 @@ function FightInFigures({ fight, contained, style }: { fight: Fight; contained: 
 
 /** Where the Ascension's own choice stands: up from the foot of the screen, out of the dark. */
 function Shell({ children }: { children: ReactNode }) {
+  const phone = usePhone();
   return (
     <AscensionShell aria-label="The Ask" data-seal-ask style={{ ["--asc-dark" as string]: "55%", ["--asc-dusk" as string]: "80%" }}>
       <div className="flex h-fit w-full max-w-4xl flex-col items-center text-center" style={{ color: "#ece4f7" }}>
         {/* THE TEN, as they stand: typed as they are everywhere. @see SealRow */}
-        <SealRow broken={breachCount()} size={12} className="mb-4" />
+        <SealRow broken={breachCount()} size={phone ? 9 : 12} gap={phone ? 2 : 4} className="mb-4" />
         {children}
       </div>
     </AscensionShell>

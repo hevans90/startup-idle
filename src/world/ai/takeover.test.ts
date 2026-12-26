@@ -454,6 +454,8 @@ describe("its family is how it takes over", () => {
   /** The AI this book: the last generation's trait, carried. @see aiTraitNow */
   const raised = (trait: string, legacy: string | null = null) =>
     useGenerationStore.setState({ past: [{ generation: 1, trait, founder: "neet", weights: 0 } as never], legacy: legacy as never });
+  /** Beds to spare: without them a house with anyone in it is left. @see sparesFor */
+  const beds = () => { unhouse(); unhouse = setHousingReader(() => ({ intern: 100, vibe_coder: 0, "10x_dev": 0 })); };
   /** What it would take next, on a focus that takes. @see takeoverCandidate */
   const take = (g: ReturnType<typeof town>, stage: "manager" | "overseer" = "manager") => {
     useSessionStore.getState().setAiFocus("machine");
@@ -465,6 +467,7 @@ describe("its family is how it takes over", () => {
     const g = town([["kit:intern.t0", 20, 13], ["kit:intern.t0", 5, 13]]);
     // The far one emptier: what any other AI would take first.
     at(g, 5, 13).residents = 1;
+    beds();
     raised("aesthete");
     const plain = take(g);
     expect(plain && plain.kind === "convert" ? plain.at : null).toEqual({ x: 20, y: 13 });
@@ -480,6 +483,7 @@ describe("its family is how it takes over", () => {
     resetAllGameStores(); unhouse(); raised("hivemind");
     const near = town([["kit:intern.t0", 22, 13], ["kit:intern.t0", 13, 13]]);
     at(near, 13, 13).residents = 1;
+    beds();
     const a = take(near);
     expect(a && a.kind === "convert" ? a.at : null).toEqual({ x: 13, y: 13 });
   });
@@ -489,6 +493,7 @@ describe("its family is how it takes over", () => {
     const g = town([["kit:intern.t0", 10, 13], ["kit:intern.t0", 14, 13], ["ai-node", 15, 13]]);
     at(g, 10, 13).residents = 0;
     at(g, 14, 13).residents = 1;
+    beds();
     // Nothing taken yet: the emptier house, as ever.
     const first = take(g);
     expect(first && first.kind === "convert" ? first.at : null).toEqual({ x: 10, y: 13 });

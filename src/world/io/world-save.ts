@@ -59,7 +59,7 @@ export const onRunMap = () => KEY === SLOTS.run;
 let suspended = false;
 export function suspendSaving(on: boolean): void {
   suspended = on;
-  if (on) { if (timer !== null) { clearTimeout(timer); timer = null; } pending = null; }
+  if (on) { if (timer !== null) { clearTimeout(timer); timer = null; } pending = null; since = null; }
 }
 
 /**
@@ -70,6 +70,10 @@ export function suspendSaving(on: boolean): void {
  * anyway, which is the case that actually matters. @see saveNow
  */
 const DEBOUNCE_MS = 1000;
+/** And the longest a change waits, while others keep coming: a busy town may never be still for a second. */
+const LONGEST_MS = 10_000;
+/** When the oldest change not yet written was made. */
+let since: number | null = null;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** A file to save: for JSON, or with its layers as arrays for the store. */
@@ -95,6 +99,7 @@ export function saveNow(): void {
   if (timer !== null) { clearTimeout(timer); timer = null; }
   const make = pending;
   pending = null;
+  since = null;
   if (!make || suspended) return;
   try {
     const file = make();
@@ -118,7 +123,8 @@ export function saveSoon(make: () => AnyFile): void {
   if (suspended || mapUnread()) return;
   pending = make;
   if (timer !== null) clearTimeout(timer);
-  timer = setTimeout(saveNow, DEBOUNCE_MS);
+  since ??= Date.now();
+  timer = setTimeout(saveNow, Math.max(0, Math.min(DEBOUNCE_MS, since + LONGEST_MS - Date.now())));
 }
 
 /** The whole of what a caller needs to hand over. @see serializeWorld */

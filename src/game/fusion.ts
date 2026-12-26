@@ -61,7 +61,7 @@ export const FUSIONS: Record<TraitId, { text: string; apply: (e: FusionEffects) 
   hydrophile: { text: "A water view is +8; floods damage nothing", apply: (e) => { e.waterView = 8; e.floodsDamage = false; } },
   hivemind: { text: "+1 agent a rack", apply: (e) => { e.agentsPerRack += 1; } },
   ego: { text: "Training jumps the AI a quarter further, in three quarters the time", apply: (e) => { e.trainingJumpMult *= 1.25; e.trainingTimeMult *= 0.75; } },
-  mirror: { text: `The founder's own bonus counts ${MIRROR_EXITS} more exit${MIRROR_EXITS === 1 ? "" : "s"}`, apply: (e) => { e.exitsBonus += MIRROR_EXITS; } },
+  mirror: { text: `The founder's own bonus counts ${MIRROR_EXITS} more exit${MIRROR_EXITS === 1 ? "" : "s"}. The Model has no such bonus: the trait before it counts twice`, apply: (e) => { e.exitsBonus += MIRROR_EXITS; } },
   patient: { text: "The AI rises 15% slower; each agent +12%", apply: (e) => { e.meterMult *= 0.85; e.agentBoostMult *= 1.12; } },
   restless: { text: "The AI rises 15% faster; each agent +25%", apply: (e) => { e.meterMult *= 1.15; e.agentBoostMult *= 1.25; } },
   resentful: { text: "Each agent +12%; the AI rises 10% faster", apply: (e) => { e.agentBoostMult *= 1.12; e.meterMult *= 1.1; } },
@@ -82,6 +82,19 @@ export const fusedInto = (founder: string | null | undefined): TraitId[] => {
   return (founder ? g.fused[founder] : undefined) ?? [];
 };
 
+/**
+ * WHAT THE MODEL PLAYS BY: a Mirror among its traits is the one before it again — whoever raised it — as it has no
+ * bonus of its own that grows with exits.
+ */
+export function mirrored(traits: readonly TraitId[]): TraitId[] {
+  let before: TraitId | null = null;
+  return traits.flatMap((t) => {
+    if (t === "mirror") return before ? [t, before] : [t];
+    before = t;
+    return [t];
+  });
+}
+
 /** The book's marks bound into a founder. @see game/imprints */
 export const imprintsOf = (founder: string | null | undefined): Marks =>
   (founder ? useGenerationStore.getState().imprints?.[founder] : undefined) ?? NO_MARKS;
@@ -89,7 +102,7 @@ export const imprintsOf = (founder: string | null | undefined): Marks =>
 /** What the founder of this company carries, now: the traits fused into them and the marks bound to them. */
 export const fusionNow = (): FusionEffects => {
   const founder = useFounderStore.getState().selectedFounderId;
-  const e = fusionOf(fusedInto(founder));
+  const carried = fusedInto(founder), e = fusionOf(founder === "model" ? mirrored(carried) : carried);
   const i = imprintOf(imprintsOf(founder));
   e.incomeMult *= i.incomeMult;
   e.agentBoostMult *= i.agentBoostMult;

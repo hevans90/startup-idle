@@ -4,7 +4,7 @@ import { nodeCost } from "../../game/skill-tree";
 import { usePrestigeStore, RESPECS_PER_EXIT } from "../../state/prestige.store";
 import { useSkillTreeUiStore } from "../../state/skill-tree-ui.store";
 import { twMerge } from "tailwind-merge";
-import { Button, FOCUS, IconButton, Label, Num, Text, useFocusKept } from "../../ui/console";
+import { Button, FOCUS, IconButton, Label, Num, Text, takesEscape, useFocusKept } from "../../ui/console";
 import { formatCurrency } from "../../utils/money-utils";
 import { SkillTreeBonuses } from "./skill-tree-bonuses";
 import { SkillTreeCanvas } from "./skill-tree-canvas";
@@ -28,7 +28,7 @@ export const SkillTreeOverlay = ({ onClose }: { onClose: () => void }) => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (!takesEscape(e, box.current)) return;
       // Esc shuts the chosen node's card first, then clears an active search, otherwise closes the tree.
       if (useSkillTreeUiStore.getState().selected) {
         useSkillTreeUiStore.getState().setSelected(null);

@@ -13,6 +13,7 @@
  */
 import { PatchBuilder, type Command } from "../edit/commands";
 import { onRoadJob } from "../roads/jobs";
+import { onLineJob } from "../lines/jobs";
 import type { CellVerdict } from "../edit/cursor";
 import {
   VOID, footprintCells, idx, inBounds, structureAt, type Grid, type Structure,
@@ -134,6 +135,8 @@ function cellVerdict(
   if (structureAt(grid, x, y) >= 0) return { ok: false, reason: "occupied" };
   // A road ordered and not built yet has its ground. @see roads/jobs
   if (grid.roadJobs.length && onRoadJob(grid, x, y)) return { ok: false, reason: "road works" };
+  // Nor a pipe ordered and not laid yet: built over, it could not go on. @see lines/jobs
+  if (grid.lineJobs.length && onLineJob(grid, x, y)) return { ok: false, reason: "pipe works" };
   // A sewer's land is kept: nothing is built over a trunk.
   if (hasSewer(grid, i)) return { ok: false, reason: "over a sewer" };
   if (!placementOf(def).allowOnPaved && grid.paved[i] !== VOID) {

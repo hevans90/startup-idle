@@ -185,6 +185,23 @@ describe("its own desk", () => {
     r.pending = [];
   });
 
+  test("a cancel is of the job it names, and not of a drone flying past it", async () => {
+    const { ownCancel } = await import("./own");
+    const { getAiRunner } = await import("../../ai-runner");
+    const r = getAiRunner();
+    const out = (x: number, y: number, t: number) => ({ action: { kind: "place" as const, def: "ai-node", at: { x, y }, why: "" }, from: { x: 0, y: 0 }, to: { x, y }, t, fly: 10 });
+    try {
+      r.pending = [];
+      // The first is on its way to (20, 20) and over (10, 10) now.
+      r.jobs = [out(20, 20, 5), out(10, 10, 1)];
+      const far = r.jobs[0];
+      expect(ownCancel("own:place@10,10")).toBeTruthy();
+      expect(r.jobs).toEqual([far]);
+      expect(ownCancel("own:place@10,10")).toBeNull();
+      expect(r.jobs).toEqual([far]);
+    } finally { r.jobs = []; }
+  });
+
   test("a name written in capitals keeps them; and the Rogue's takeover is not said to be refused, nor shown cancelled", async () => {
     const { ownDesk, ownCancel, ownHeld } = await import("./own");
     const { getAiRunner } = await import("../../ai-runner");

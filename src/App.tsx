@@ -35,8 +35,6 @@ import { useInnovationStore } from "./state/innovation.store";
 import { useMoneyStore } from "./state/money.store";
 import { useSessionStore } from "./state/session.store";
 import { useThemeStore } from "./state/theme.store";
-import { useGlobalSettingsStore } from "./state/global-settings.store";
-import { listen, setLevel, setMix } from "./audio/sound";
 import { formatCurrency } from "./utils/money-utils";
 import { NoticeToast } from "./ui/comms/notice-toast";
 import { isPaused } from "./state/pause.store";
@@ -175,20 +173,6 @@ function App() {
       window.removeEventListener("pagehide", touch);
     };
   }, [offlineDone]);
-
-  // SOUND: started on the first gesture, buttons click, and the level kept to the player's settings. @see audio/sound
-  useEffect(() => {
-    const stop = listen();
-    const apply = () => {
-      const g = useGlobalSettingsStore.getState();
-      setLevel(g.volume, g.muted);
-      // Each bus's share, and ticks only when asked for and the console is not calm. @see setMix
-      setMix({ effects: g.effects, interface: g.interface, ambience: g.ambience, ticks: g.ticks && g.motion !== "calm" });
-    };
-    apply();
-    const unsub = useGlobalSettingsStore.subscribe(apply);
-    return () => { stop(); unsub(); };
-  }, []);
 
   useEffect(() => {
     if (founderId == null || !offlineDone) return;

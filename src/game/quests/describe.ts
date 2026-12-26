@@ -11,6 +11,8 @@ import { AUTONOMY_TILES, autonomyShift, autonomyWallet } from "./effects";
 import type { Charter, Disposition, Effect, Objective } from "./types";
 
 const pct = (mult: number) => `${mult >= 1 ? "+" : "−"}${Math.round(Math.abs(mult - 1) * 100)}%`;
+/** The same change, said of how often or how fast: "25% less", "50% more". */
+const than = (mult: number, less = "less", more = "more") => `${Math.round(Math.abs(mult - 1) * 100)}% ${mult >= 1 ? more : less}`;
 const CHARTER: Record<Charter, string> = { oversight: "The Oversight Board", partnership: "The Partnership", mandate: "The Mandate" };
 
 /** One effect, as a row; null for one that says nothing on a card. */
@@ -21,24 +23,24 @@ export function effectRow(e: Effect): EffectRow | null {
     case "walletDraws": return { label: `It may draw up to ${Math.round(e.share * 100)}% of your money`, tone: "bad" };
     case "noDraws": return { label: "It never draws on your money", tone: "good" };
     case "warnLonger": return { label: `Takeovers announced ${e.seconds} s further ahead`, tone: "good" };
-    case "latticeTime": return { label: `The Lattice charges ${pct(e.mult)} as long`, tone: e.mult > 1 ? "good" : "bad" };
+    case "latticeTime": return { label: `The Lattice charges in ${than(e.mult)} time`, tone: e.mult > 1 ? "good" : "bad" };
     case "districtRadius": {
       const tiles = e.tiles ?? 0, mult = e.mult ?? 1, wider = tiles > 0 || mult > 1;
       return { label: `Its district ${mult !== 1 ? `${pct(mult)} wider` : `${tiles >= 0 ? "+" : "−"}${Math.abs(tiles)} tiles`}`, tone: wider ? "bad" : "good" };
     }
     case "districtCentre": return { label: "Its district moves to the block", tone: "bad" };
     case "takeoverStage": return { label: `It takes what is yours a stage ${e.shift < 0 ? "sooner" : "later"}`, tone: e.shift < 0 ? "bad" : "good" };
-    case "meterMult": return { label: `The meter rises ${pct(e.mult)}`, tone: e.mult >= 1 ? "good" : "bad" };
+    case "meterMult": return { label: `The meter rises ${than(e.mult, "slower", "faster")}`, tone: e.mult >= 1 ? "good" : "bad" };
     // (By its name, as everywhere else: a trait's own, a family's its id with a capital.)
     case "leanTrait": return { label: `Leans it toward ${TRAITS.find((t) => t.id === e.to)?.name ?? e.to.charAt(0).toUpperCase() + e.to.slice(1)}`, tone: "good" };
     case "revealMachineNode": return { label: `A Machine node revealed early${e.discount > 0 ? `, ${Math.round(e.discount * 100)}% off` : ""}`, tone: "good" };
-    case "floodMult": return { label: `Floods ${pct(e.mult)} as often`, tone: e.mult > 1 ? "bad" : "good" };
+    case "floodMult": return { label: `Floods ${than(e.mult)} often`, tone: e.mult > 1 ? "bad" : "good" };
     case "agentCap": return { label: `Agents run at ${Math.round(e.share * 100)}% at most${e.unlessCooled ? " unless the Data Centre is cooled" : ""}`, tone: "bad" };
     case "charter": return { label: CHARTER[e.charter], tone: "good" };
     case "standingWater": return { label: "Its buildings never short of water", tone: "good" };
     case "rebuildBlock": return { label: "The block's starter houses cleared, and built again taller", tone: "good" };
     case "fillWallet": return { label: "Its wallet filled again", tone: "good" };
-    case "weightsMult": return { label: `Its Ascension banks ${pct(e.mult)} the Weights`, tone: e.mult >= 1 ? "good" : "bad" };
+    case "weightsMult": return { label: `Its Ascension banks ${than(e.mult, "fewer")} Weights`, tone: e.mult >= 1 ? "good" : "bad" };
     case "morale": return { label: `Everyone's morale ${e.n > 0 ? "+" : "−"}${Math.abs(e.n)}`, tone: e.n > 0 ? "good" : "bad" };
     case "pay": {
       const n = e.seconds >= 60 ? Math.round(e.seconds / 60) : e.seconds, unit = e.seconds >= 60 ? "minute" : "second";
@@ -51,9 +53,12 @@ export function effectRow(e: Effect): EffectRow | null {
 /** How long a lasting effect lasts, said. */
 const forHowLong = (s: number) => (s >= 60 ? ` for ${Math.round(s / 60)} min` : ` for ${s} s`);
 
-/** All of an option's effects, as rows; a lasting one says for how long. */
-export const effectRows = (effects: readonly Effect[]): EffectRow[] =>
-  effects.flatMap((e) => { const r = effectRow(e); return r ? [e.lasts ? { ...r, label: r.label + forHowLong(e.lasts) } : r] : []; });
+/** What only an AI that builds on the map has: a district, a wallet, takeovers. @see aiBuildsHere */
+const BUILDS: ReadonlySet<Effect["kind"]> = new Set(["walletMax", "walletDraws", "noDraws", "fillWallet", "warnLonger", "takeoverStage", "districtRadius", "districtCentre"]);
+
+/** All of an option's effects, as rows; a lasting one says for how long. With no AI building, nothing is said of what only it would do. */
+export const effectRows = (effects: readonly Effect[], builds = true): EffectRow[] =>
+  effects.flatMap((e) => { if (!builds && BUILDS.has(e.kind)) return []; const r = effectRow(e); return r ? [e.lasts ? { ...r, label: r.label + forHowLong(e.lasts) } : r] : []; });
 
 /** Minutes and seconds, `m:ss`. */
 export const clock = (seconds: number) => {

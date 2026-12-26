@@ -16,7 +16,7 @@ import { useTicking } from "../../../hooks/use-ticking";
 import { useGenerationStore } from "../../../state/generation.store";
 import { useGeneratorStore } from "../../../state/generators.store";
 import { useInnovationStore } from "../../../state/innovation.store";
-import { Backdrop, Button, Empty, Label, PopRow, Tooltip, useFocusKept } from "../../../ui/console";
+import { Backdrop, Button, Empty, Label, PopRow, Tooltip, takesEscape, useFocusKept } from "../../../ui/console";
 import { times } from "../../../game/wording";
 import { FOCUS } from "../../../ui/console/controls";
 import { useConsoleMotion } from "../../../ui/motion";
@@ -259,7 +259,7 @@ export function CultureBoard({ offerFirst, onClose }: { offerFirst: boolean; onC
 
   useEffect(() => {
     sfx("open");
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
+    const key = (e: KeyboardEvent) => { if (takesEscape(e, box.current)) close.current(); };
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("keydown", key); sfx("close"); };
   }, []);

@@ -74,7 +74,7 @@ export function PlaceReadout({ className }: { className?: string }) {
     const check = validatePlacement(grid, def, hover.x, hover.y, { ...playRules(grid), near: true, ...rivers() });
     const water = check.ok && isDrinker(def.id) ? waterLine(grid, check.at) : null;
     line = !check.ok ? { text: refusalText(check, def.id), price: null, tone: "bad" }
-      : { text: `${def.name}${water?.text ?? ""}${treesLine(treesOn(footprintCells(check.at.x, check.at.y, check.at.w, check.at.h)))}`, price: null, tone: water?.far ? "bad" : "ok" };
+      : { text: `${def.name}${water?.text ?? ""}`, price: null, tone: water?.far ? "bad" : "ok" };
   } else if (tool === "placeStructure" && def?.id === "levee" && hover && playing) {
     // A ROW OF FLOOD WALLS: how many go up, their price, and the homes they keep out of the flood line. @see keptDryBy
     const rules = playRules(grid);
@@ -96,7 +96,7 @@ export function PlaceReadout({ className }: { className?: string }) {
     // A ROW OF LOTS: how many go up along the drag, and their price together. @see rowLine
     const rules = { ...playRules(grid), near: true };
     const ok = lotLine(useWorldStore.getState(), stroke)!.map((c) => validatePlacement(grid, def, c.x, c.y, rules)).filter((v) => v.ok);
-    line = ok.length ? rowLine(def, ok.length, treesOn(ok.flatMap(({ at }) => footprintCells(at.x, at.y, at.w, at.h))))
+    line = ok.length ? rowLine(def, ok.length, ok.map(({ at }) => treesOn(footprintCells(at.x, at.y, at.w, at.h))))
       : { text: refusalText(validatePlacement(grid, def, stroke.head.x, stroke.head.y, rules), def.id), price: null, tone: "bad" };
   } else if (tool === "placeStructure" && def && hover && playing) {
     const rules = { ...playRules(grid), near: true, ...rivers() };

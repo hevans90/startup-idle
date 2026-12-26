@@ -116,7 +116,8 @@ export function LandmarksPanel({ className }: { className?: string }) {
             <span aria-hidden className="w-3 text-center text-fg-muted">{isOpen ? "▾" : "▸"}</span>
           </button>
           {isOpen && (
-            <ul className="max-h-[60vh] overflow-y-auto overscroll-contain border-t border-line-quiet">
+            // (No scroll of its own: the column it stands in has one. @see CompanyMap)
+            <ul className="border-t border-line-quiet">
               {shown.map(({ p, state }) => (
                 <li key={p.id} data-hint={`landmark-${p.id}`} className="border-t border-line-quiet first:border-t-0">
                   <Landmark p={p} state={state} />

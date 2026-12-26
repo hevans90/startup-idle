@@ -24,18 +24,17 @@ export function installPauseClocks(): void {
   if (installed) return;
   installed = true;
   // The calendar, stopped — unless it was held already (a season asked for in the address). @see useCalendarStore
-  let stopped = false;
   onPause((now) => {
-    const c = useCalendarStore.getState();
-    stopped = c.at !== null;
+    const c = useCalendarStore.getState(), stopped = c.at !== null;
     // (Marked as the pause's doing, and saved so: a page closed now must not load with Seasons off. @see CalendarState.paused)
     // (And where its clock stood, for time away worked out while it is held. @see catchUp)
     if (stopped) { const at = c.at!; c.setRunning(false, now); useCalendarStore.setState({ paused: true, pausedFrom: { at, wall: now } }); }
   });
   onResume((ms, now) => {
-    // (Unless Seasons was switched off meanwhile, in Settings: the player's off is not undone.)
-    if (stopped && useCalendarStore.getState().paused) useCalendarStore.getState().setRunning(true, now);
-    stopped = false;
+    // (Whatever stopped it in the pause, or was to start it: Seasons switched off meanwhile, in Settings, stays off;
+    // and a company whose map is not up yet waits for that. @see CalendarState.begin)
+    const c = useCalendarStore.getState();
+    if (c.paused && !c.waiting) c.setRunning(true, now);
     movedTo = now;
     shiftClocks(ms);
   });

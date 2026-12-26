@@ -368,6 +368,9 @@ export function createRazeFx(bands: BandLayer, renderer: Renderer | null): RazeF
       stage.destroy({ children: true, context: false, texture: false });
       for (const job of jobs.values()) end(job);
       jobs.clear();
+      // (What `keep` would have freed, had it been called again: a moment later, as a batch may still hold one.)
+      const last = trash.splice(0);
+      if (last.length) setTimeout(() => { for (const t of last) t.tex.destroy(true); }, 500);
     },
   };
 }

@@ -6,7 +6,7 @@
  * and one still overheated when the smoke starts catches fire. @see FIRE
  * The weather is the scene's. @see setHeat, setThrottled
  */
-import { minutes, money, type EventDef, type GameEvent, type TownView } from "../events";
+import { idleTill, minutes, money, type EventDef, type GameEvent, type TownView } from "../events";
 import { FIRE_AFTER_MS } from "./fire";
 
 /** How long it lasts, and the warning, ms. */
@@ -54,7 +54,7 @@ export const HEATWAVE: EventDef = {
     const n = e.hit ?? 0;
     // AND A FIRE, maybe, where one is still overheated when the smoke starts. @see FIRE
     return n
-      ? { text: `${n} overheated. They are idle until the repair crew has been round each.`, next: { kind: "fire", inMs: FIRE_AFTER_MS } }
+      ? { text: `${n} overheated. ${idleTill(n)}`, next: { kind: "fire", inMs: FIRE_AFTER_MS } }
       : { text: "Nothing ran short. It is over." };
   },
 };

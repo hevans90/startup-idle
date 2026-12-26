@@ -25,7 +25,7 @@ import { trait as traitOf, traitForecast } from "../game/traits";
 import { useAscensionUiStore } from "../state/ascension-ui.store";
 import { useGenerationStore } from "../state/generation.store";
 import { useTalkStore } from "../state/talk.store";
-import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, useFocusKept, useGlitch } from "../ui/console";
+import { Backdrop, Button, CountUp, FOCUS, Frame, SETTLE, Text, takesEscape, useFocusKept, useGlitch } from "../ui/console";
 import { useConsoleMotion } from "../ui/motion";
 import { aftermathOf, breachBeats } from "../game/breach-talk";
 import { talkOwed, talkSettled } from "../game/breach-talk-now";
@@ -275,7 +275,7 @@ function Talking({ talk, s, from, trait }: { talk: Talk; s: TalkState; from: Poi
   useKeysKept();
   useFocusKept(box);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !burning) later(); };
+    const key = (e: KeyboardEvent) => { if (!burning && takesEscape(e, box.current)) later(); };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [burning]);

@@ -39,7 +39,7 @@ export function WikiRoot() {
     const swallow = (e: MouseEvent) => { if (e.altKey && pageAtPoint(e.clientX, e.clientY, e.target as Element) !== undefined) { e.preventDefault(); e.stopPropagation(); } };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Alt") document.body.classList.add("wiki-alt");
-      if (e.key !== "F1" || document.querySelector("[data-wiki-screen]")) return;
+      if (e.key !== "F1") return;
       e.preventDefault();
       const el = px >= 0 ? document.elementFromPoint(px, py) : null;
       openWiki(el ? pageAtPoint(px, py, el) ?? "" : "");

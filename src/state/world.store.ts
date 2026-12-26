@@ -637,11 +637,11 @@ type WorldState = {
    * A MAIN JUST LAID that cannot lift its water to the building: where its
    * intake is, and what a pump there costs — offered, once. @see acceptPump
    */
-  pumpOffer: { x: number; y: number; price: number; why: string } | null;
+  pumpOffer: { x: number; y: number; why: string } | null;
   acceptPump: () => void;
   dismissPumpOffer: () => void;
   /** Offer a pump for a main's intake, from its card. @see MainInfo */
-  offerPump: (o: { x: number; y: number; price: number; why: string }) => void;
+  offerPump: (o: { x: number; y: number; why: string }) => void;
   /** Fit one berth of a seaport out for a job. @see world/boats/fittings */
   setBerthFit: (id: number, berth: number, fit: string) => void;
   /** Take up the whole main a tile is on, as one undoable edit. */
@@ -1314,6 +1314,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   lastBuild: null,
   undoLastBuild: () => {
     const st = get();
+    // A PIPE TAKEN UP TO MOVE, still in hand: put down where it was, and no more. Put back with the run still in hand, the next click laid a second.
+    if (st.stroke?.moved) { st.cancelStroke(); return; }
     if (!st.lastBuild || Date.now() - st.lastBuild.at > UNDO_WINDOW_MS) return;
     const g = st.grid, back = st.lastBuild.refund + loadsPaid(g);
     if (buildOrder) {
@@ -1392,6 +1394,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   },
   foundEarnedProjects: (owned, features = new Set()) => {
     const st = get();
+    // ONCE A MAP: after that, what is missing was pulled down by the player. @see Grid.founded
+    if (st.grid.founded) return;
+    st.grid.founded = true;
     const built = builtProjects(st.grid);
     const rules = st.playing ? playRules(st.grid) : {};
     let changed = false;
@@ -1525,7 +1530,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     setWaterEdge(water, get().openEdge);          // a new field, the same world
     dirty.clear();
     set({
-      grid, hover: null, hoverOpen: null, hoverBuilding: null, stroke: null,
+      grid, hover: null, hoverOpen: null, hoverBuilding: null, stroke: null, pumpOffer: null,
       revision: 0, lastTouched: [], ...historyMeta(), ...netMeta(),
     });
   },
@@ -1637,7 +1642,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     if (!o) return;
     const i = idx(st.grid, o.x, o.y);
     if (st.grid.mainEnd[i] !== MAIN_END.intake) { set({ pumpOffer: null }); return; }
-    if (!spendForBuild(new Decimal(o.price))) { set({ notice: { text: `Not enough money for a pump: ${formatCurrency(o.price)}`, at: Date.now() } }); return; }
+    // (At what a pump costs now: the offer may have stood a while. @see buildCost)
+    const price = buildCost("pump") ?? new Decimal(0);
+    if (!spendForBuild(price)) { set({ notice: { text: `Not enough money for a pump: ${formatCurrency(price)}`, at: Date.now() } }); return; }
     const b = new PatchBuilder(st.grid);
     b.set("mainEnd", o.x, o.y, MAIN_END.pump);
     const cmd = b.build("pump");
@@ -1727,7 +1734,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // A LINE STILL BEING LAID, under Demolish or the eraser: its job is called off. The loads it has had are spent.
     if ((s0.tool === "demolish" || s0.tool === "eraseRoad") && st.grid.lineJobs.length) {
       const hit = new Set(strokeCells(st.grid, { ...s0, brush: "line" }).map((c) => c.y * st.grid.w + c.x));
-      const left = st.grid.lineJobs.filter((j) => !j.cells.some((c) => hit.has(c.y * st.grid.w + c.x)));
+      // (One laid already, its crews only packing up, is a pipe like any other. @see LineJob.finished)
+      const left = st.grid.lineJobs.filter((j) => j.finished || !j.cells.some((c) => hit.has(c.y * st.grid.w + c.x)));
       if (left.length !== st.grid.lineJobs.length) { st.grid.lineJobs = left; set({ stroke: null, lineRev: get().lineRev + 1, ...undoMeta() }); return; }
     }
     if ((s0.tool === "demolish" || s0.tool === "eraseRoad") && st.grid.roadJobs.length) {
@@ -2155,6 +2163,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         return;
       }
       const touched = commit(st.grid, history, cmd);
+      // THE TREES UNDER IT, felled as the ground is cleared, and nothing asked for it: a landmark's site is free to lay out. @see PlaceReadout
+      const cells = (cmd.structures?.added ?? []).flatMap(footprintCells);
+      if (st.playing && fellingFor(st.grid, st.palette, cells)) fell(st.grid, st.palette, cells, true);
       if (water && touchesSurface(cmd)) syncGround(water, st.grid);
       if (network && touchesNetwork(cmd)) rebuildNet(network, st.grid);
       set({
@@ -2408,7 +2419,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const next = (palette ?? get().palette).map(terrainName);
     set({
       grid, palette: [...next], material: Math.min(get().material, next.length - 1),
-      hover: null, hoverBuilding: null, stroke: null, seed: null,
+      hover: null, hoverBuilding: null, stroke: null, pumpOffer: null, seed: null,
       revision: 0, lastTouched: [], ...historyMeta(), ...netMeta(),
     });
   },

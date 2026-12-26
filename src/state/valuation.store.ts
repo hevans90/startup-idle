@@ -213,8 +213,8 @@ export const useValuationStore = create<ValuationState>()(
         return {
           money: 1 + (money - 1) * synergyMult,
           innovation: 1 + (innovation - 1) * synergyMult,
-          equityBoost,
-          satisfactionGain,
+          equityBoost: 1 + (equityBoost - 1) * synergyMult,
+          satisfactionGain: 1 + (satisfactionGain - 1) * synergyMult,
         };
       },
 

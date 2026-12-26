@@ -7,7 +7,7 @@ export { Frame, ASSEMBLE, toneStyle, toneVar, type FrameKind, type Tone } from "
 export { SETTLE, TALK_CPS, Text, type TextMode } from "./text";
 export { Backdrop, OverseerBackdrop } from "./backdrop";
 export { Button, IconButton, Toggle, Segmented, Slider, Tile, FOCUS, type ButtonProps, type ButtonVariant } from "./controls";
-export { useFocusKept } from "./focus";
+export { isTopDialog, takesEscape, useFocusKept } from "./focus";
 export { CONFIRM_GAP_MS, useConfirm } from "./confirm";
 export { Panel, Card, Section, Dialog, Field, Fold, Label } from "./layout";
 export { Num, CountUp, Stat, StatGrid, Meter, Badge, Chip, Kbd, Tooltip, Locked, Empty } from "./feedback";

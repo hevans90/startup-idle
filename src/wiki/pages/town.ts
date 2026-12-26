@@ -216,7 +216,7 @@ export const TOWN_PAGES: Page[] = [
         { list: [
           "More beds without more land or roads.",
           `Each tier grown adds **+${pct(PER_GROWN)}** to your [[town-worth|town's worth]] at a sale; each open service, **+${pct(PER_SERVICE)}**.`,
-          `Towers rise to **${Math.max(...Object.values(HOUSE_FLOORS))}** floors.`,
+          `Towers rise to **${Math.max(...KINDS.filter(hasLots).map((k) => HOUSE_FLOORS[`${k}.landmark`] ?? 0))}** floors.`,
         ] },
         { note: "Click a house that won't grow to see what it lacks. The [[view-mood|mood view]] shades every house by mood.", tone: "tip" },
       ];

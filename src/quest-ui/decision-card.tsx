@@ -32,7 +32,7 @@ export function DecisionCard({ option, at, armed, chosen, preferred, onPick, big
 }) {
   const sm = big ? "text-sm" : "text-[0.6875rem]";
   const to = { autonomy: clamp(at.autonomy + (option.axis.autonomy ?? 0)), machine: clamp(at.machine + (option.axis.machine ?? 0)) };
-  const rows = [...effectRows(option.effects), ...axisRows(at, to, aiBuildsHere())];
+  const rows = [...effectRows(option.effects, aiBuildsHere()), ...axisRows(at, to, aiBuildsHere())];
   // WHAT IT BINDS TO YOUR FOUNDER at the Ascension. @see game/imprints
   const founderId = useFounderStore((s) => s.selectedFounderId);
   const founder = founderOf(founderId)?.name ?? "Your founder";

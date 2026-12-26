@@ -6,7 +6,7 @@
  * holding employees with nowhere to live. Every failure mode here is therefore
  * tested for what it does to the NEXT load, not merely for not throwing.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
 import {
   clearSaved, hasSaved, loadSaved, retireRunSave, saveNow, saveSoon, setSaveSlot, suspendSaving,
@@ -105,6 +105,17 @@ describe("saving is debounced, because a drag is hundreds of edits", () => {
     expect(made).toBe(0);
     saveNow();
     expect(made).toBe(1);
+  });
+
+  test("a map that never stops changing is saved all the same, within ten seconds", () => {
+    const w = world();
+    jest.useFakeTimers();
+    try {
+      for (let ms = 0; ms < 9_500; ms += 500) { saveSoon(() => serializeWorld(w.grid, PALETTE, w.field)); jest.advanceTimersByTime(500); }
+      expect(hasSaved()).toBe(false);
+      for (let ms = 0; ms < 1_000; ms += 500) { saveSoon(() => serializeWorld(w.grid, PALETTE, w.field)); jest.advanceTimersByTime(500); }
+      expect(hasSaved()).toBe(true);
+    } finally { saveNow(); jest.useRealTimers(); }
   });
 
   test("flushing with nothing queued does nothing and does not throw", () => {

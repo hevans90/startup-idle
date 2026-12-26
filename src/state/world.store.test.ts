@@ -937,6 +937,27 @@ describe("building on trees", () => {
     expect(s().notice?.text).toContain("to clear");
     expect(s().notice?.text).not.toContain("and build");
   });
+
+  test("a landmark's site is cleared of its trees, and nothing asked for it", () => {
+    setGroundMode("smooth");
+    /** What is left in hand after a Studio is sited, on woodland or on grass. */
+    const sited = (wood: boolean) => {
+      const g = createGrid(30, 16);
+      fillTerrain(g, GRASS);
+      for (let x = 0; x < g.w; x++) g.paved[idx(g, x, 5)] = 1;
+      if (wood) for (let y = 6; y < 13; y++) for (let x = 6; x < 24; x++) g.terrain[idx(g, x, y)] = WOODS[2];
+      s().loadGrid(g, [...INITIAL_TERRAIN_PALETTE]);
+      s().setPlaying(true);
+      useMoneyStore.setState({ money: new Decimal(1e6) });
+      s().placeProject("studio");
+      s().commitStructure({ x: 12, y: 6 });
+      const site = [...s().grid.structures.values()].find((x) => x.def === "studio")!;
+      const cells = Array.from({ length: site.w * site.h }, (_, k) => ({ x: site.x + (k % site.w), y: site.y + Math.floor(k / site.w) }));
+      expect(fellingOf(s().grid, s().palette, cells).trees).toBe(0);
+      return useMoneyStore.getState().money.toNumber();
+    };
+    expect(sited(true)).toBe(sited(false));
+  });
 });
 
 describe("derelict buildings", () => {

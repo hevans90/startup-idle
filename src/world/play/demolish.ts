@@ -36,7 +36,7 @@ export function demolishTakes(g: Grid, stroke: Stroke, brushRadius = 0): Demolis
   const { playing, palette } = useWorldStore.getState();
   const s0: Stroke = { ...stroke, tool: "demolish", brush: "line" }, line = strokeCells(g, s0);
   const hit = new Set(line.map((c) => idx(g, c.x, c.y)));
-  const lines = g.lineJobs.filter((j) => j.cells.some((c) => hit.has(idx(g, c.x, c.y))));
+  const lines = g.lineJobs.filter((j) => !j.finished && j.cells.some((c) => hit.has(idx(g, c.x, c.y))));
   if (lines.length) return { kind: "works", what: lines[0].kind, cells: lines.flatMap((j) => j.cells.map((c) => ({ x: c.x, y: c.y }))) };
   // (Of a road being built, what is not open yet. @see cancelRoadJobs)
   const roads = g.roadJobs.map((j) => j.cells.slice(j.opened)).filter((cells) => cells.some((c) => hit.has(idx(g, c.x, c.y))));

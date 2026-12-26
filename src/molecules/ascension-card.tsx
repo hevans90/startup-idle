@@ -24,7 +24,7 @@ import { useWorldStore } from "../state/world.store";
 import { sequenceDone, sequenceProgress, skipSequence } from "../world/ai/ascension-sequence";
 import { aiHoldsRoads, districtRadius, roadsHeld } from "../world/ai/district";
 import { CountUp, PopGroup, PopRow, SETTLE, Text, Tooltip, useConfirm, useGlitch, type Kick } from "../ui/console";
-import { AscensionShell, ITS_LINE } from "./ascension-shell";
+import { ANSWERS, AscensionShell, ITS_LINE } from "./ascension-shell";
 import { isCalm } from "../ui/motion";
 import { Cinematic } from "./ascension-cinematic";
 import { ascensionLine } from "../game/quests/ascension-lines";
@@ -179,7 +179,7 @@ export function AscensionCard() {
           </Chamfer>
         </div>
         {/* (The ten seals are at the head of the screen, over the film's meter. @see Cinematic) */}
-        <div className="asc-rise mt-6 flex flex-wrap items-center justify-center gap-3" style={rise(4)}>
+        <div className={`asc-rise mt-6 ${ANSWERS}`} style={rise(4)}>
           {/* WHAT WAITING LEAVES STANDING, on the map. @see stageChanges */}
           <Tooltip content={
             <PopGroup label="While it waits">

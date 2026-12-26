@@ -112,7 +112,7 @@ function ViewSwitch() {
     if (!on) window.dispatchEvent(new CustomEvent("startup:show-map"));
   };
   return (
-    <Button size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} title="Tint every house on the map by its morale" onClick={press}>
+    <Button size="sm" data-hint="morale-view" variant={on ? "primary" : "secondary"} aria-pressed={on} title="Tint every house on the map by its morale" onClick={press}>
       <IconMoodSmile aria-hidden size="0.875rem" stroke={1.7} />Morale view
     </Button>
   );

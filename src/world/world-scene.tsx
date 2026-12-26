@@ -238,7 +238,7 @@ import { CLEANERS_PER_TILE, createCleanup, setCleanupAway, stepCleanup } from ".
 import { usePrestigeStore } from "../state/prestige.store";
 import { dryUp, mopAll, ring, sludgeAt, sludgedHouses } from "./events/sludge";
 import { emptyFull, processorBusy, slopSpike, tanksOf } from "./slop/tanks";
-import { convoyTally, townMood } from "./events/town-events";
+import { townMood } from "./events/town-events";
 import { createDirector, dueFollowUp, eventStarted, pickEvent, queueFollowUp, tickDirector } from "./events/director";
 import { EVENT_DEFS } from "./events/defs";
 import { fireAfterDry } from "./events/defs/wildfire";
@@ -776,7 +776,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
   const giPosts = useRef<readonly unknown[]>([]), giPostsRev = useRef(0);
   /** The vehicles' beams this frame, four numbers apiece, and room for as many as are drawn. @see render/gi BEAM_WGSL */
   const giBeams = useRef(new Float32Array(4096 * BEAM_FLOATS));
-  const lightsAt = useRef<{ grid: unknown; rev: number; crunch: boolean }>({ grid: null, rev: -1, crunch: false });
+  const lightsAt = useRef<{ grid: unknown; rev: number; crunch: boolean; shift: number }>({ grid: null, rev: -1, crunch: false, shift: -1 });
   useEffect(() => {
     const g = new Graphics();
     g.eventMode = "none";
@@ -2583,7 +2583,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
     const st = useWorldStore.getState();
     // WHAT THE PILOT HAS IN MIND, each building where it would stand, tinted by its state. @see usePilotView
     const queued = st.playing && aiDriving() ? usePilotView.getState().queue.filter((j) => j.at && j.puts && j.state !== "cancelled") : [];
-    const sig = `${[...flying].join("|")}#${st.revision}#${queued.map((j) => `${j.puts}@${j.at!.x},${j.at!.y}:${j.state}`).join("|")}`;
+    // (And the scene they were shown in: made again, it has none.)
+    const sig = `${sceneEpoch}#${[...flying].join("|")}#${st.revision}#${queued.map((j) => `${j.puts}@${j.at!.x},${j.at!.y}:${j.state}`).join("|")}`;
     if (sig !== aiHoloSig.current) {
       aiHoloSig.current = sig;
       for (const j of queued) {
@@ -3788,7 +3789,7 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const port = getTraffic().ports.size ? [...st.grid.structures.values()].find((s) => getTraffic().ports.has(s.id)) : undefined;
             const door = built(["ipo", "boardroom", "hq", "garage"]), studio = built(["studio"]);
             const convoy = st.events.find((e) => e.kind === "convoy" && e.phase !== "over");
-            const tally = convoyTally(convoy?.id ?? -1);
+            const tally = { calls: convoy?.calls ?? 0, earned: convoy?.earned ?? 0 };
             const equity = canAcquire() ? Math.floor(pendingEquity().toNumber()) : 0;
             const river = riverHead(st.grid);
             // THE LEVEE a flood could be met with: walls on the bank the flood would come over. @see leveeCells
@@ -4014,6 +4015,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             for (const e of next) eventIds.current = Math.max(eventIds.current, e.id + 1);
             const fresh = def && startEvent(def, view, eventIds.current++);
             if (fresh) {
+              // (What the last one of its kind left on the lists is not this one's.)
+              if (fresh.kind === "river-flood") evacuees.current.clear();
+              if (fresh.kind === "heatwave") overheated.current.clear();
               if (followUp) { fresh.chained = true; director.current.next = null; }
               else eventStarted(director.current, fresh.kind, Math.random());
               next = [...next, fresh];
@@ -4176,7 +4180,8 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             setFloodState(wet, floodShield.current);
             setFlooded(floodMisery());
             // WHO WAS PUT OUT, for their mood once it is over. @see EVACUEE_MORALE
-            for (const who of Object.keys(evacuatedAway(st.grid))) evacuees.current.add(who as GeneratorId);
+            // (Only while it is on: the water left after is soaking away, and what its homes cost has been told.)
+            if (flood?.phase === "active") for (const who of Object.keys(evacuatedAway(st.grid))) evacuees.current.add(who as GeneratorId);
             // NOTHING DONE: what the water reaches is damaged. @see damage
             if (flood && !floodShield.current && fusionNow().floodsDamage) damage(st.grid, wet);
             // OVER: what is left on dry ground soaking away, and once it has,
@@ -4806,13 +4811,15 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
             const dark = blackNow.current;
             const unlit = (n: number) => !!dark && (dark.beat < 0 || (dark.beat > 0 && ((n * 7 + dark.beat * 13) % 11) < 3));
             const inDark = (x: number, y: number) => !!dark && Math.abs(x - dark.at.x) + Math.abs(y - dark.at.y) <= BLACKOUT_RADIUS;
-            const key = `${st.revision}|${giVersion()}|${giPostsRev.current}|${dark ? `${dark.at.x},${dark.at.y},${dark.beat}` : ""}`;
+            // (And the cards and notables the lights are listed by, and the AI's own colour. @see lightsOf)
+            const crunch = inForce(deckNow()).includes("crunch");
+            const key = `${st.revision}|${crunch ? "crunch" : ""}|${notable("nightshift") ? aiLight() : ""}|${giVersion()}|${giPostsRev.current}|${dark ? `${dark.at.x},${dark.at.y},${dark.beat}` : ""}`;
             if (giStill.current.key !== key) {
               const eStill = section("night: the lights that stand still, listed");
               const list: GiLight[] = [], lit = new Map<number, { colour: number; bias: number }>();
               // THE STREETS' LAMPS: the lanterns of their lamp posts — a light that hangs where it is seen to.
               if (o.lamps) for (const [n, q] of posts.entries()) if (!(inDark(q.x, q.y) && unlit(n))) list.push({ x: (q.x + 0.5) * 4, y: (q.y + 0.5) * 4, hx: 1.2, hy: 1.2, ...rgb(0xffe2a0, GI_LAMP * 1.5), solid: 0, z: q.z });
-              for (const l of lightsOf(st.grid)) {
+              for (const l of lightsOf(st.grid, crunch)) {
                 if (l.id !== undefined && dark?.ids.has(l.id) && unlit(l.id)) continue;
                 const x = (l.x + l.w / 2) * 4, y = (l.y + l.h / 2) * 4;
                 // (A lamp is a point: small and hard, not a soft pool laid on the road.)
@@ -4968,9 +4975,9 @@ export function WorldScene({ screenSize }: { screenSize: { width: number; height
         // scene and the lights was made first. @see createLights
         const st = useWorldStore.getState();
         // Crunch Week's offices lit cold and bright. @see CRUNCH_WINDOW
-        const crunch = inForce(deckNow()).includes("crunch");
-        if (nightNow > 0.02 && (lightsAt.current.grid !== st.grid || lightsAt.current.rev !== st.revision || lightsAt.current.crunch !== crunch)) {
-          lightsAt.current = { grid: st.grid, rev: st.revision, crunch };
+        const crunch = inForce(deckNow()).includes("crunch"), shift = notable("nightshift") ? aiLight() : 0;
+        if (nightNow > 0.02 && (lightsAt.current.grid !== st.grid || lightsAt.current.rev !== st.revision || lightsAt.current.crunch !== crunch || lightsAt.current.shift !== shift)) {
+          lightsAt.current = { grid: st.grid, rev: st.revision, crunch, shift };
           const e = section("tick: lights sync");
           lightsRef.current.sync(st.grid, scale, crunch);
           e();

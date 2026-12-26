@@ -330,11 +330,16 @@ export function stepFleet(f: Fleet, c: ColumnField, dt: number, steer?: Steer): 
  * high it rides and how it is tilted are the water's to say, and they come
  * back from it within a frame or two of loading. @see serializeWorld
  */
-export type SavedBoat = { x: number; y: number; heading: number; motor?: number; cls?: number };
+export type SavedBoat = { x: number; y: number; heading: number; motor?: number; cls?: number }
+  // AND ITS CALL: the ports it is for, the berth it has and how long it has left at it, and what it is. (The cranes'
+  // part of a call is not kept: she lies out the rest of it and is paid.)
+  & Pick<Boat, "route" | "berth" | "dockLeft" | "fit" | "vip" | "convoy" | "ai">;
 
 export const saveFleet = (f: Fleet): SavedBoat[] =>
   // A port's tug is the port's: made again with it, not kept as a boat.
-  f.boats.filter((b) => b.tug === undefined).map((b) => ({ x: b.x, y: b.y, heading: b.heading, ...(b.motor ? { motor: b.motor } : {}), ...(b.cls ? { cls: b.cls } : {}) }));
+  f.boats.filter((b) => b.tug === undefined).map((b) => ({ x: b.x, y: b.y, heading: b.heading, ...(b.motor ? { motor: b.motor } : {}), ...(b.cls ? { cls: b.cls } : {}),
+    ...(b.route?.length ? { route: [...b.route], ...(b.berth !== undefined ? { berth: b.berth, ...((b.dockLeft ?? 0) > 0 ? { dockLeft: b.dockLeft } : {}) } : {}) } : {}),
+    ...(b.fit ? { fit: b.fit } : {}), ...(b.vip ? { vip: true } : {}), ...(b.convoy ? { convoy: true } : {}), ...(b.ai ? { ai: true } : {}) }));
 
 /**
  * Put saved boats back on a fresh field's water.
@@ -352,6 +357,10 @@ export function restoreFleet(f: Fleet, c: ColumnField, saved: readonly SavedBoat
       z: w.surface, vz: 0, pitch: 0, roll: 0, afloat: w.depth > classOf(s.cls).draft,
       phase: (f.next * 2.399) % (Math.PI * 2), motor: s.motor ?? 0,
       ...(s.cls === 1 || s.cls === 2 ? { cls: s.cls } : {}),
+      ...(s.route?.length ? { route: [...s.route], berth: s.berth } : {}),
+      // (Tied up where it was, along its quay.)
+      ...(s.route?.length && s.dockLeft ? { dockLeft: s.dockLeft, moor: { x: s.x, y: s.y }, lie: s.heading } : {}),
+      ...(s.fit ? { fit: s.fit } : {}), ...(s.vip ? { vip: true } : {}), ...(s.convoy ? { convoy: true } : {}), ...(s.ai ? { ai: true } : {}),
     });
   }
 }

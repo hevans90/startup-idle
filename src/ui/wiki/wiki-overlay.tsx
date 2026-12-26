@@ -249,6 +249,8 @@ function WikiScreen({ at }: { at: string }) {
     const key = (e: KeyboardEvent) => {
       const typing = document.activeElement === box.current;
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (q) setQ(""); else close(); return; }
+      // (F1 opens it, and shuts it: left to the browser, it opens a help page of its own.)
+      if (e.key === "F1") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) close(); return; }
       if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) { e.preventDefault(); box.current?.focus(); return; }
       if (e.key === "ArrowLeft" && e.altKey) { e.preventDefault(); goBack(); return; }
       // Keys stay in the wiki: none reaches the map or the game. (Typing in its search is left to it: the game's keys ignore typing.)

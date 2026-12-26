@@ -59,7 +59,7 @@ export const CONVOY: EventDef = {
     const { calls, earned } = v.convoy;
     const won = routeWon(e, calls) && v.routes < MAX_ROUTES;
     return {
-      text: `${calls} calls while it was in, for ${money(earned)}.${won ? ` It will be back: a regular route, ${pct(ROUTE_BONUS * (v.routes + 1))} on every call and ${off(ROUTE_LOADS * (v.routes + 1))} on loads.` : ""}`,
+      text: `${calls} call${calls === 1 ? "" : "s"} while it was in, for ${money(earned)}.${won ? ` It will be back: a regular route, ${pct(ROUTE_BONUS * (v.routes + 1))} on every call and ${off(ROUTE_LOADS * (v.routes + 1))} on loads.` : ""}`,
       then: won ? () => useSessionStore.getState().addRoute(MAX_ROUTES) : undefined,
       next: won && sponsorIs("harbour") ? { kind: "convoy", inMs: HARBOUR_NEXT_MS } : undefined,
     };

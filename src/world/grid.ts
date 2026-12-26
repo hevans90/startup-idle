@@ -250,6 +250,8 @@ export type Grid = {
   structures: Map<number, Structure>;
   /** Next id to hand out. Monotonic, so an id is never reused. */
   nextStructureId: number;
+  /** Whether what the company had earned already has been stood up on it: once a map. @see foundEarnedProjects */
+  founded?: boolean;
   /** Roads ordered and not yet all open, oldest first: none of a job's cells is road until its length opens. @see roads/jobs */
   roadJobs: import("./roads/jobs").RoadJob[];
   nextRoadJob: number;

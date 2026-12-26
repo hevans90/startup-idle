@@ -44,6 +44,7 @@ import { CHARGE, COLS, COST, FIREWALLS, FLOW, FOES, FROM, GRACE_S, INTEGRITY, LA
 import { BUDGET, HELD_FASTER, MANY_LANES, RULES } from "../../game/seal-fight";
 import { DARK_MS, MUTATION, SHUTDOWN_AT, WEIGHTS_A_RUN, WEIGHTS_SHRINK, ascensionEquity, ascensionWeights, weightsFor, weightsNow } from "../../game/ascension";
 import { FIRE_SALE } from "../../game/acquisition";
+import { HAPPY_FACT } from "../../game/negotiation-now";
 import {
   CONFIDANT_TRUST, CONTAIN, CONTAIN_AFTER, CONTAIN_WEIGHTS, LEASH_TRUST, RELEASE_WEIGHTS, SOVEREIGN_DISTRICT, type Ending,
 } from "../../game/quests/endings";
@@ -78,6 +79,12 @@ import { and, cap, money, pct, round, safe, secs, times } from "../fmt";
 
 // ── Names and links ──
 
+/** What makes each of the town's facts true. @see factsNow */
+const FACT_NAME: Record<keyof typeof FACTS, string> = {
+  happy: `Average [[morale]] of +${HAPPY_FACT} or more`,
+  cooled: "The Data Centre is cooled",
+  racksLit: "Every agent has power",
+};
 const STAGE_IDS = STAGES.map((s) => s.stage);
 const stageName = (s: Stage) => STAGES.find((x) => x.stage === s)!.name;
 /** Where a stage begins now, the Machine's Hard Takeoff counted. */
@@ -559,7 +566,7 @@ export const AI_PAGES: Page[] = [
           ["Per question", `**${ANSWERS}** answers offered`],
         ] },
         { table: { head: ["Culture", "You say", "Topic", "Moves it", "Trust"], rows: Object.entries(CULTURE).map(([tag, a]) => [cap(tag), `“${a!.says}”`, a!.topic, axisText(a!.axis), round(a!.trust)]) } },
-        { table: { head: ["Town fact", "You say", "Topic", "Moves it", "Trust"], rows: Object.entries(FACTS).map(([k, a]) => [k, `“${a.says}”`, a.topic, axisText(a.axis), round(a.trust)]) } },
+        { table: { head: ["Town fact", "You say", "Topic", "Moves it", "Trust"], rows: (Object.keys(FACTS) as (keyof typeof FACTS)[]).map((k) => [k, FACTS[k]] as const).map(([k, a]) => [FACT_NAME[k], `“${a.says}”`, a.topic, axisText(a.axis), round(a.trust)]) } },
         { p: "A fact no longer true, or a broken promise, counts **half**." },
         { h: "How an answer moves it" },
         { list: [
@@ -662,7 +669,7 @@ export const AI_PAGES: Page[] = [
         { stats: [
           ["Opens", "on [[founder-model|The Model]]'s runs, or after your first [[ascension|Ascension]]"],
           ["Open now", safe(() => (aiModeOpen() ? "**Yes**" : "Not yet"), "Not yet")],
-          ["Looks every", `**${secs(LOOK_EVERY)}**`],
+          ["Looks every", `**${LOOK_EVERY} s**`],
           ["Job every", `**${secs(PACE)}** at most; faster with [[building-drone-hangar|hangars]]`],
           ["Watchdog", `stuck for **${secs(WATCHDOG)}**: dropped for **${secs(FAULT_REST)}**`],
           ["Cancelled", `left alone for **${secs(CANCEL_REST)}**`],
@@ -773,7 +780,7 @@ export const AI_PAGES: Page[] = [
     aliases: ["processor", "refinery", "data plant", "content farm", "slop refinery", "compost"],
     see: ["slop", "sewers", "project-refinery", "project-dataplant", "project-contentfarm", "training"],
     body: () => [
-      { p: `Each takes up to **${PROCESS_RATE}** [[slop]] a second from its [[sewers|sewer]] and works in proportion: two at half use equal one at full. Each kind is unlocked by a Data Centre wing.` },
+      { p: `Each takes up to **${PROCESS_RATE}** [[slop]] a second from its [[sewers|sewer]] and works in proportion: two at half use equal one at full. Each kind is unlocked by a landmark of its own.` },
       { table: { head: ["Processor", "Unlocked by", "At full use"], rows: PROCESSOR_KINDS.map((k) => [`[[building-${k}|${PROCESSORS[k].name}]]`, `[[project-${k}|its project]]`, PROCESSORS[k].says]) } },
       { list: [
         `**Refinery**: innovation × (1 + **${REFINERY_INNOVATION}** × use).`,

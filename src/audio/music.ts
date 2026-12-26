@@ -12,6 +12,7 @@
 import { create } from "zustand";
 
 import { useGlobalSettingsStore } from "../state/global-settings.store";
+import { GESTURES } from "./sound";
 
 export type Track = { file: string; title: string };
 /** The soundtrack, in the order it plays. */
@@ -52,8 +53,6 @@ let unlocked = false;
 let installed = false;
 /** It has sounded once: a play was let through. */
 let started = false;
-/** What may give leave to play: a press, its lift (a touch gives leave only then), a key, a click. */
-export const GESTURES = ["pointerdown", "pointerup", "keydown", "click"] as const;
 
 function element(): HTMLAudioElement {
   if (el) return el;
@@ -110,8 +109,11 @@ export function seek(seconds: number): void {
   useMusicStore.setState({ time: Math.floor(seconds) });
 }
 
-/** Play or pause: the player's choice, kept. */
-export const toggleMusic = () => useGlobalSettingsStore.getState().setSound({ musicOn: !useGlobalSettingsStore.getState().musicOn });
+/** Play or pause: the player's choice, kept. Paused from outside, by a media key, it is on and not playing: played again. */
+export const toggleMusic = () => {
+  if (useGlobalSettingsStore.getState().musicOn && el?.paused) return sync(true);
+  useGlobalSettingsStore.getState().setSound({ musicOn: !useGlobalSettingsStore.getState().musicOn });
+};
 
 /** Listen for the first gesture and for the settings. Safe to call again; nothing where there is no audio. */
 export function installMusic(): void {

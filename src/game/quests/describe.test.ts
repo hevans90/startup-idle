@@ -9,7 +9,7 @@ describe("the arc, said", () => {
     expect(effectRows([
       { kind: "incomeMult", mult: 1.05 }, { kind: "floodMult", mult: 1.5 }, { kind: "takeoverStage", shift: 1 }, { kind: "flag", name: "x" },
     ])).toEqual([
-      { label: "+5% income", tone: "good" }, { label: "Floods +50% as often", tone: "bad" }, { label: "It takes what is yours a stage later", tone: "good" },
+      { label: "+5% income", tone: "good" }, { label: "Floods 50% more often", tone: "bad" }, { label: "It takes what is yours a stage later", tone: "good" },
     ]);
   });
 

@@ -15,6 +15,7 @@ import { projectDef, projectReading } from "../game/projects";
 import { useGeneratorStore } from "../state/generators.store";
 import { useWorldStore } from "../state/world.store";
 import { useGateUnlocks } from "../world/play/gates";
+import type { Grid } from "../world/grid";
 import { sitesNow } from "../world/projects/works";
 import { useGenerationStore } from "../state/generation.store";
 import { LeadersPanel } from "./leaders-panel";
@@ -32,6 +33,15 @@ import { useValuationVisible } from "../hooks/use-valuation-visible";
 
 function useVapeVisible() {
   return useVapeAchievementsStore((s) => s.unlockedAchievementIds.length > 0);
+}
+
+/** Whether the Data Centre has its site, looked for once for each change of the map; null before there is a map. */
+let looked: { grid: Grid; revision: number; mapped: boolean; sited: boolean | null } | null = null;
+function sitedDataCentre(grid: Grid, revision: number): boolean | null {
+  const mapped = projectReading() !== null;
+  if (looked?.grid !== grid || looked.revision !== revision || looked.mapped !== mapped)
+    looked = { grid, revision, mapped, sited: mapped ? sitesNow(grid).has("datacentre") : null };
+  return looked.sited;
 }
 
 export const Sidebar = ({ className }: { className: ClassNameValue }) => {
@@ -54,11 +64,13 @@ export const Sidebar = ({ className }: { className: ClassNameValue }) => {
   // THE DATA CENTRE READY to be sited, and not yet: the tab says so, as the landmarks' panel did. @see AI_PROJECTS
   const unlocked = useGateUnlocks();
   const staff = useGeneratorStore((s) => s.generators.map((g) => `${g.id}:${g.amount}`).join(","));
+  // (Asked of the map again as it changes, and as it loads: siting it changes nothing else here.)
+  const dcSited = useWorldStore((s) => sitedDataCentre(s.grid, s.revision));
   const dcReady = (() => {
     const r = projectReading();
     if (!r || r.built.has("datacentre")) return false;
     const owned = Object.fromEntries(staff.split(",").filter(Boolean).map((p) => { const [id, n] = p.split(":"); return [id, Number(n)]; }));
-    return projectDef("datacentre")!.ready(owned, unlocked) && !sitesNow(useWorldStore.getState().grid).has("datacentre");
+    return projectDef("datacentre")!.ready(owned, unlocked) && !dcSited;
   })();
 
   const tabs: TabItem<SidebarTab>[] = [

@@ -13,7 +13,8 @@ import { useGenerationStore } from "../../../../state/generation.store";
 import { useWorldStore } from "../../../../state/world.store";
 import { structureAt } from "../../../grid";
 import { structureDef } from "../../../structures/def";
-import { getAiRunner, refuseTakeover, vetoAt } from "../../ai-runner";
+import { getAiRunner, refuseTakeover, type DroneJob } from "../../ai-runner";
+import type { AiAction } from "../../planner";
 import { VETO_REPLIES } from "../../memos";
 import { natureLevel } from "../../../../game/natures";
 import { clock, type Job } from "../job";
@@ -49,7 +50,7 @@ export function ownDesk(): Desk {
     for (const j of r.jobs) {
       const a = j.action;
       if (a.kind === "deferred") continue;
-      const id = `own:${a.kind}@${Math.round(j.to.x)},${Math.round(j.to.y)}`;
+      const id = droneId(j);
       // A TAKEOVER is named by the building taken, which stands till its drone has scanned; what it becomes only if that is gone.
       const taken = a.kind === "convert" ? structureAtTile(a.at)?.def ?? a.into : "";
       jobs.push({
@@ -65,17 +66,28 @@ export function ownDesk(): Desk {
   return { id: "own", propose };
 }
 
+/** A drone's job, as it is listed. */
+const droneId = (j: DroneJob): string => `own:${j.action.kind}@${Math.round(j.to.x)},${Math.round(j.to.y)}`;
+/** What a listed job is of: a takeover announced, or a drone out. */
+function found(id: string): AiAction | undefined {
+  const r = getAiRunner();
+  return r.pending.find((p) => takeId(p.action.at) === id)?.action ?? r.jobs.find((j) => j.action.kind !== "deferred" && droneId(j) === id)?.action;
+}
+/** Whether it goes ahead whatever is said: the Rogue's takeovers. @see vetoAt */
+const held = (a: AiAction): boolean => a.kind === "convert" && !!natureLevel("rogue");
+
 /**
  * A JOB OF ITS OWN CANCELLED from the AI's view or its pin: a takeover refused, and
  * countered; a drone called off, noted. What the AI says, or null if it was
  * not one of its own. @see vetoAt, refuseTakeover
  */
 export function ownCancel(id: string): string | null {
-  const m = /^(take|own):(?:[a-z]+@)?(-?\d+),(-?\d+)$/.exec(id);
-  if (!m) return null;
-  const st = useWorldStore.getState(), r = getAiRunner();
-  const refused = vetoAt(r, st.grid, Number(m[2]), Number(m[3]));
-  if (!refused) return null;
+  const st = useWorldStore.getState(), r = getAiRunner(), of = found(id);
+  if (!of || held(of)) return null;
+  // (That one, and not whichever is nearest its tile: another drone may be flying past. @see vetoAt)
+  r.pending = r.pending.filter((p) => p.action !== of);
+  r.jobs = r.jobs.filter((j) => j.action !== of);
+  const refused = of;
   if (refused.kind === "convert") { refuseTakeover(r, st.grid, refused, stageNow().stage); return null; }
   useGenerationStore.getState().recordVeto();
   return VETO_REPLIES[Math.floor(Math.random() * VETO_REPLIES.length)];
@@ -86,9 +98,6 @@ export function ownCancel(id: string): string | null {
  * Rogue's takeover, which goes ahead. Not to be shown as cancelled. @see vetoAt
  */
 export function ownHeld(id: string): boolean {
-  const m = /^(take|own):(?:[a-z]+@)?(-?\d+),(-?\d+)$/.exec(id);
-  if (!m) return false;
-  const r = getAiRunner(), x = Number(m[2]), y = Number(m[3]);
-  const its = r.pending.some((p) => p.action.at.x === x && p.action.at.y === y) || r.jobs.some((j) => j.action.kind !== "deferred" && Math.round(j.to.x) === x && Math.round(j.to.y) === y);
-  return its && !vetoAt(r, useWorldStore.getState().grid, x, y, true);
+  const of = found(id);
+  return !!of && held(of);
 }

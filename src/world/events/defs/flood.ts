@@ -9,7 +9,7 @@
 import { CARETAKER_FLOODS, natureLevel } from "../../../game/natures";
 import { addMorale } from "../../../game/morale";
 import { questFloodMult } from "../../../game/quests/effects";
-import { CREW_SHARE, FELT, minutes, type EventDef } from "../events";
+import { CREW_SHARE, FELT, idleTill, minutes, type EventDef } from "../events";
 import { FLOOD_SECONDS } from "../flood";
 
 /** Warning before a flood, and how long it runs once it strikes, ms. */
@@ -53,8 +53,8 @@ export const FLOOD: EventDef = {
     if (!n) return { text: e.chosen === "levee" ? "The levee held: the river stayed in its banks." : "The river stayed in its banks.", then };
     const what = `${n} building${n === 1 ? "" : "s"}`;
     if (e.chosen === "sandbags") return { text: `The sandbags held: ${what} kept dry.`, then };
-    if (e.chosen === "levee") return { text: `The water got past the levee to ${what}. They are idle until the repair crew has been round each.`, then };
+    if (e.chosen === "levee") return { text: `The water got past the levee to ${what}. ${idleTill(n)}`, then };
     if (e.chosen === "evacuate") return { text: `${what} cleared in time; everyone is back.`, then };
-    return { text: `The water reached ${what}. They are idle until the repair crew has been round each.`, then };
+    return { text: `The water reached ${what}. ${idleTill(n)}`, then };
   },
 };

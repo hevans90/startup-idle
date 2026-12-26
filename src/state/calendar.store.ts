@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { YEAR_SECONDS } from "../world/calendar";
+import { isPaused } from "./pause.store";
 
 /**
  * THE CALENDAR: how many years have gone by on the map, as a float. Kept as where it stood (`t0`) and when, by the
@@ -69,6 +70,8 @@ export const useCalendarStore = create<CalendarState>()(
       },
       setRunning: (on, wall = Date.now()) => {
         const t = get().real(wall);
+        // (Switched on in a pause: it starts as the pause ends, like everything else. @see installPauseClocks)
+        if (on && isPaused()) { set({ t0: t, at: null, paused: true, pausedFrom: null, waiting: false }); return; }
         set({ t0: t, at: on ? wall : null, paused: false, pausedFrom: null, waiting: false });
       },
       waiting: false,
@@ -78,7 +81,7 @@ export const useCalendarStore = create<CalendarState>()(
         const on = seasonsOn(get());
         set({ t0: 0, at: null, paused: on, pausedFrom: null, waiting: on });
       },
-      begin: (wall = Date.now()) => { if (get().waiting) set({ at: wall, paused: false, pausedFrom: null, waiting: false }); },
+      begin: (wall = Date.now()) => { if (get().waiting) get().setRunning(true, wall); },
       paused: false,
       pausedFrom: null,
       catchUp: (lastSeen, creditedMs, wall = Date.now()) => {

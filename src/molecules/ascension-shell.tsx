@@ -11,6 +11,9 @@ import { useFocusKept } from "../ui/console";
 /** What It says here: in the terminal's own face, as everywhere It speaks. @see TYPED */
 export const ITS_LINE = "font-[VT323,'Share_Tech_Mono',monospace] text-xl leading-tight md:text-2xl";
 
+/** THE ANSWERS, on a phone or a short screen kept at its foot while what is over them scrolls. @see index.css */
+export const ANSWERS = "asc-answers flex flex-wrap items-center justify-center gap-3";
+
 export function AscensionShell({ className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { "aria-label": string; "data-hint"?: string; "data-seal-ask"?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useFocusKept(box);

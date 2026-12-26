@@ -194,7 +194,7 @@ export function Allowance() {
         max={Math.max(SHARE_MAX, share)}
         step={SHARE_STEP}
         value={share}
-        onChange={(v) => set({ aiShare: v })}
+        onChange={(v) => set({ aiShare: v, aiShareAgreed: 0 })}
         className="my-1 w-full"
       />
       <p className="tabular-nums text-fg-muted" title={`Holds ${WALLET_MINUTES} minutes of its share. It pays for what it builds from this, from the Colleague on.`}>
@@ -229,11 +229,14 @@ export function Allowance() {
  * wants; how many agents are running hot for want of water; the pump houses
  * and what they cost to run. @see game/cooling
  */
+const COOLED = 0.95;
 export function Cooling() {
   const grid = useWorldStore((s) => s.grid);
   const tanks = [...allTanks().entries()]
     .map(([id, t]) => ({ id, t, s: grid.structures.get(id) }))
-    .filter((r) => r.s);
+    .filter((r) => r.s)
+    // THE DRIEST FIRST: what needs water is never below the list's fold.
+    .sort((a, b) => a.t.share - b.t.share);
   if (!tanks.length) return null;
   const hot = Math.round(hotAgents());
   // Pumps are mains' now, at their intakes. @see MAIN_END
@@ -252,9 +255,11 @@ export function Cooling() {
         lattice: "The Lattice",
       }) as Record<string, string>
     )[def] ?? def;
-  const least = Math.round(Math.min(...tanks.map((r) => r.t.share)) * 100);
+  // HOW MANY ARE SHORT, not the worst one's share: that read as the whole site's.
+  const short = tanks.filter((r) => r.t.share <= COOLED).length;
+  const head = short ? `${short} of ${tanks.length} short` : "All cooled";
   return (
-    <Fold label="Cooling" value={hot > 0 ? `${least}% · ${hot} hot` : `${least}%`} alert={hot > 0 || least < 95}
+    <Fold label="Cooling" value={hot > 0 ? `${head} · ${hot} hot` : head} alert={hot > 0 || short > 0}
       title="What it runs drinks water. Under 100%, agents run hot and slow: pipe water in from a river or lake">
       <div className="flex max-h-32 flex-col divide-y divide-line-quiet overflow-y-auto">
         {tanks.map(({ id, t, s }) => (
@@ -267,7 +272,7 @@ export function Cooling() {
             <span className="flex justify-between gap-2">
               <span>
                 {name(t.def)} ·{" "}
-                <span className={t.share > 0.95 ? "text-good" : "text-warn"}>
+                <span className={t.share > COOLED ? "text-good" : "text-warn"}>
                   {Math.round(t.share * 100)}% cooled
                 </span>
               </span>

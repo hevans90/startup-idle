@@ -4,6 +4,8 @@
  * trait drawn (and whether it mutated), the Weights banked, the ring of the
  * Machine it revealed. Then the lineage, or on. @see ascend, Lineage
  */
+import { useRef } from "react";
+
 import { useQuestStore } from "../state/quest.store";
 import { useGenerationStore, type PastGeneration } from "../state/generation.store";
 import { bookHead, book as bookOf, chapterKicker, chapterOf } from "../game/quests/books";
@@ -13,13 +15,16 @@ import { ringRevealed } from "../game/machine";
 import { trait as traitOf } from "../game/traits";
 import { founderOf } from "../game/founders.catalog";
 import { anyMarks, imprintRows } from "../game/imprints";
-import { Backdrop, Button, CountUp, Frame, Text } from "../ui/console";
+import { Backdrop, Button, CountUp, Frame, Text, useFocusKept } from "../ui/console";
 import { endingColour } from "./negotiation-parts";
 import { formatCurrency } from "../utils/money-utils";
 
 const Label = ({ children }: { children: string }) => <dt className="text-[0.625rem] uppercase tracking-widest text-fg-muted">{children}</dt>;
 
 export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: PastGeneration; onLineage: () => void; onMachine?: () => void; onDone: () => void }) {
+  // (The founder screen is under it: the keyboard is this one's while it is up. @see useFocusKept)
+  const box = useRef<HTMLDivElement>(null);
+  useFocusKept(box);
   const record = useQuestStore((q) => q.record.find((r) => r.generation === gone.generation));
   const past = useGenerationStore((g) => g.past.length);
   const b = bookOf(gone.book ?? 1);
@@ -33,7 +38,7 @@ export function AscensionRecap({ gone, onLineage, onMachine, onDone }: { gone: P
   const ring = ringRevealed(gone.generation);
   const founder = founderOf(gone.founder)?.name ?? gone.founder;
   return (
-    <div role="dialog" aria-label="The generation just gone" data-hint="recap" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg">
+    <div ref={box} role="dialog" aria-modal="true" tabIndex={-1} aria-label="The generation just gone" data-hint="recap" className="fixed inset-0 z-50 overflow-y-auto bg-surface-0 text-fg outline-none">
       <Backdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 p-4 md:p-8">
         <header className="card-slot-in flex flex-col gap-1">

@@ -37,6 +37,9 @@ let bus: Bus | null = null;
 let level = { volume: 0.6, muted: false };
 /** Each bus's share of the level, and whether the interface ticks. */
 let mix = { effects: 1, interface: 0.5, ambience: 1, ticks: false };
+/** What may give leave to play: a press, its lift (a touch gives leave only then), a key, a click. */
+export const GESTURES = ["pointerdown", "pointerup", "keydown", "click"] as const;
+
 /** How far the AI has taken the console over, 0–1: the interface's pitch rises with it. @see installTheme */
 let consoleMix = 0;
 const last: Partial<Record<Sfx, number>> = {};
@@ -71,7 +74,7 @@ export const setConsoleMix = (m: number) => { consoleMix = Math.max(0, Math.min(
 
 /** Start the bus, on the first gesture. Safe to call again. */
 export function unlock(): void {
-  if (bus || !canPlay()) { void bus?.ctx.resume(); return; }
+  if (bus || !canPlay()) { if (bus && bus.ctx.state !== "running") void bus.ctx.resume(); return; }
   const ctx = new AudioContext();
   const master = ctx.createGain();
   master.gain.value = gainNow();
@@ -106,6 +109,9 @@ const ACTABLE = "button:not(:disabled), [role=button], [role=tab], input[type=ch
 /** A tick at most this often, ms; never twice for the same thing. */
 const TICK_MS = 60;
 
+/** A sound asked for before the context runs is still worth playing this long after, ms. */
+const LATE_MS = 250;
+
 /** Listen for the first gesture, for clicks on buttons and, if asked for, for the pointer arriving on one. Returns how to stop. */
 export function listen(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -123,13 +129,12 @@ export function listen(): () => void {
     const now = performance.now();
     if (el && now - tickedAt >= TICK_MS) { tickedAt = now; sfx("tick"); }
   };
-  window.addEventListener("pointerdown", first, { capture: true });
-  window.addEventListener("keydown", first, { capture: true });
+  // (Every one of them: a touch gives leave to play on its lift, not its press. @see GESTURES)
+  for (const type of GESTURES) window.addEventListener(type, first, { capture: true });
   window.addEventListener("click", click, { capture: true });
   window.addEventListener("pointerover", hover, { capture: true, passive: true });
   return () => {
-    window.removeEventListener("pointerdown", first, { capture: true });
-    window.removeEventListener("keydown", first, { capture: true });
+    for (const type of GESTURES) window.removeEventListener(type, first, { capture: true });
     window.removeEventListener("click", click, { capture: true });
     window.removeEventListener("pointerover", hover, { capture: true });
   };
@@ -139,6 +144,12 @@ export function listen(): () => void {
 export function sfx(name: Sfx): void {
   if (!bus || level.muted || level.volume <= 0) return;
   const now = performance.now();
+  // NOT RUNNING YET: its clock stands still, and all that was asked for meanwhile would sound at once when it starts.
+  // Played if that is in a moment, as on the first press; else dropped.
+  if (bus.ctx.state !== "running") {
+    void bus.ctx.resume().then(() => { if (bus?.ctx.state === "running" && performance.now() - now < LATE_MS) sfx(name); }, () => {});
+    return;
+  }
   if (now - (last[name] ?? -Infinity) < REPEAT_MS) return;
   last[name] = now;
   const { ctx } = bus, t = ctx.currentTime;

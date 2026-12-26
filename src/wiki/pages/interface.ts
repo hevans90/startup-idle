@@ -115,20 +115,20 @@ export const INTERFACE_PAGES: Page[] = [
     ],
   }),
   toolPage("placeStructure", {
-    summary: "Build lots, offices, labs, racks, ports and more, all but flood walls beside a road.",
+    summary: "Build lots, offices, labs, ports and more, all but flood walls beside a road.",
     aliases: ["build", "place", "lot", "zone", "building", "picker", "undo"], hints: ["build"],
     see: ["buildings", "build-costs", "housing", "desks", "seaports", "building-sites"],
     opens: "From the start",
     body: () => [
-      { p: "Opens a picker above the dock: pick something, then click the map, or **drag along a street** for a row of lots. Offices, labs, racks, processors, flood walls and new seaports are paid **a load at a time** as they go up, so you can start one with less than its price. Everything else is paid at the click: a red price is out of reach, and the bar shows how close you are. Prices follow your income: see [[build-costs]]. **Esc** shuts the picker." },
+      { p: "Opens a picker above the dock: pick something, then click the map, or **drag along a street** for a row of lots. Offices, labs, processors, flood walls and new seaports are paid **a load at a time** as they go up, so you can start one with less than its price. Everything else is paid at the click: a red price is out of reach, and the bar shows how close you are. Prices follow your income: see [[build-costs]]. [[racks|AI racks]] are added from the **AI** tab. **Esc** shuts the picker." },
       { h: "What's on offer" },
       { list: [
         "**For each kind you can hire**: an office (see [[desks]]) and a housing [[housing|lot]]; for 10x devs an R&D [[labs|lab]] and no lot, as the [[project-campus|Campus]] houses them.",
-        `**AI agents**: [[racks]], once the Data Centre stands and you employ 10x devs.`,
         `**Ports**, once the ${builtBy("ports")} stands. See [[seaports]].`,
         "**Slop**: each [[processors|processor]], once its landmark opens it.",
         `**Land**: [[farms]], once the ${builtBy("farms")} stands.`,
         `**Defences**: [[flood-walls]], once the ${builtBy("floodwalls")} stands, on a map with a river.`,
+        "**Winter**: the [[building-boiler|Boiler house]] and the [[building-depot|Gritting depot]], as the first winter nears.",
       ] },
       { p: `**Undo**: for **${time(UNDO_WINDOW_MS)}** after a build, the dock's Undo takes it back and returns what it has cost so far; trees felled for it stand again. It goes sooner if a road or pipe is already being laid, or something else is built on the same tiles.` },
     ],
@@ -219,7 +219,7 @@ export const INTERFACE_PAGES: Page[] = [
       { list: [
         "**Objectives** and the AI's [[requests]].",
         "**Events**: choose before the countdown ends, or the default is taken.",
-        `**Reports**: news such as a landmark opening or a sale, for **${time(REPORT_MS)}**. The AI's [[memos]] are violet.`,
+        `**Reports**: news such as a landmark opening, for **${time(REPORT_MS)}**. The AI's [[memos]] are violet.`,
         "**Town troubles**, such as a dry main, with what to do. See [[town-problems]].",
       ] },
       { p: `If you can't do something, the reason shows by the pointer for **${time(NOTICE_MS)}**. **The log** keeps this session's messages, newest first, up to **${LOG_MOST}**, filtered by Alerts, AI or Reports; it clears when you reload.` },
@@ -236,7 +236,7 @@ export const INTERFACE_PAGES: Page[] = [
       return [
         { p: "When you unlock part of the game, its tutorial starts: a few stages in order. A stage to read pauses the game; press **Next** (or Enter). A stage to do leaves the game running, its target glowing, and moves on once you have done it." },
         { list: [
-          "Each tutorial you finish shows **once, ever**; only a full reset brings it back.",
+          "Each tutorial you finish shows **once**; only a full reset brings it back. The first frost's comes again, until you have been through a winter.",
           "**Skip** puts away one stage; the tutorial goes on once you have done what it asked. **Tutorials off** stops them all; [[settings|Settings]] turns them back on, and brings back the stages you skipped.",
         ] },
         { stats: [["Tutorials", `**${seen}** of **${TIPS.length}** seen`], ["Tutorial", off ? "**off**" : "**on**"]] },

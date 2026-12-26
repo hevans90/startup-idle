@@ -52,14 +52,18 @@ export const treesLine = (trees: number): string => (trees ? ` · ${count(trees,
 
 /**
  * A ROW OF LOTS dragged out: how many go up and what they cost together — and, short of that, how many the money is
- * enough for, since they are paid one by one until it runs out. `n`: the tiles of the row that take one. @see lotLine
+ * enough for, since they are paid one by one until it runs out. `n`: the tiles of the row that take one; `felled`: the
+ * trees on each. @see lotLine
  */
-export function rowLine(def: StructureDef, n: number, trees = 0): Line {
-  const each = buildCost(def.id) ?? new Decimal(0), all = each.times(n).plus(trees ? fellCost(trees) : 0);
+export function rowLine(def: StructureDef, n: number, felled: readonly number[] = []): Line {
+  const each = buildCost(def.id) ?? new Decimal(0), trees = felled.reduce((a, b) => a + b, 0);
+  /** The first `k` of them, each with its own trees. */
+  const sum = (k: number) => felled.slice(0, k).reduce((d, t) => (t ? d.plus(fellCost(t)) : d), each.times(k));
+  const all = sum(n);
   const what = `${saleName(def)} · ${n}`;
   if (canAfford(all)) return { text: `${what}${treesLine(trees)}`, price: formatCurrency(all), tone: "ok" };
   let can = 0;
-  while (can < n && canAfford(each.times(can + 1))) can++;
+  while (can < n && canAfford(sum(can + 1))) can++;
   return { text: `${what} · money for ${can}`, price: formatCurrency(all), tone: "bad" };
 }
 

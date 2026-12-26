@@ -28,7 +28,7 @@ export function AchievementGrid({ list, unlocked, above, fresh }: {
                   fresh?.has(a.id) && "animate-pulse",
                 )}>
                 {done ? <IconTrophy size="0.8125rem" className="shrink-0" /> : <IconLock size="0.8125rem" className="shrink-0 opacity-60" />}
-                <span className="truncate">{hiddenLocked ? "???" : a.name}</span>
+                <span className="line-clamp-2 min-w-0 break-words">{hiddenLocked ? "???" : a.name}</span>
                 <span className="ml-auto shrink-0 tabular-nums opacity-80">+{a.juiceReward}</span>
               </div>
             </PopoverTrigger>

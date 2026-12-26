@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createGrid } from "../grid";
 import { SHADOW_RUN, SUN_X, SUN_Y } from "../light";
-import { castGround, shadeOf, SHADE_PER_TILE, type GroundMesh } from "./ground-mesh";
+import { castGround, shadeOf, shadeOwed, shadeOwedStep, sunShadeStart, sunShadeStep, SHADE_PER_TILE, type GroundMesh } from "./ground-mesh";
 
 // A flat field, and the parts of a ground mesh the shade is worked out from.
 function field(n: number) {
@@ -40,6 +40,21 @@ describe("what is built throws its shadow on the ground", () => {
     grid.structures.delete(1);
     expect(castGround(gm, grid, () => null)).toBe(true);
     expect([...gm.shade]).toEqual([...bare]);
+  });
+  test("built while the sun's shade is being worked out, it still has its shadow when that is done", () => {
+    const { grid, gm } = field(32), S = SHADE_PER_TILE, W = 32 * S;
+    Object.assign(gm, { meshes: [], owed: [], owes: true });
+    sunShadeStart(gm, grid, false);
+    // (A few rows of it done, by a budget of nothing: past the tower's.)
+    for (let n = 0; n < 12; n++) sunShadeStep(gm, grid, {} as never, 0.0001);
+    grid.structures.set(1, { id: 1, def: "x", x: 16, y: 16, w: 1, h: 1 });
+    castGround(gm, grid, () => tower);
+    const whole = new Uint8Array(W * W);
+    shadeOf(gm.heights, W, W, grid.maxHeight + 2 + gm.castTop, whole, [0, 0, W, W], gm.casts, gm.tops);
+    expect([...gm.shade]).toEqual([...whole]);
+    for (let n = 0; n < 1000 && !sunShadeStep(gm, grid, {} as never, 50); n++);
+    for (let n = 0; n < 1000 && shadeOwed(gm); n++) shadeOwedStep(gm, grid, 50);
+    expect([...gm.shade]).toEqual([...whole]);
   });
   test("worked out round the one that changed, it is what the whole map worked out at once would be", () => {
     const { grid, gm } = field(32), S = SHADE_PER_TILE, W = 32 * S;

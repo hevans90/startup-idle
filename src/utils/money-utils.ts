@@ -32,7 +32,9 @@ export const formatCurrency = (
   const abs = dec.abs();
 
   if (abs.gte(exponentBreakpoint)) {
-    const sci = abs.toExponential(decimals);
+    // (Past what a plain number holds, the library rounds 9.999 up to "10.00" and leaves the power as it was.)
+    const said = abs.toExponential(decimals);
+    const sci = said.startsWith("10") ? `${(1).toFixed(decimals)}e+${abs.exponent + 1}` : said;
     return sign + (showDollarSign ? `$${sci}` : sci);
   }
 

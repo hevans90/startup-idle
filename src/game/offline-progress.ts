@@ -104,6 +104,8 @@ export function computeOfflineProgress(
   if (!Number.isFinite(rawElapsed) || rawElapsed < MIN_OFFLINE_MS) {
     // (The computer's clock put back since: the year goes on from where it was left.)
     if (rawElapsed < 0) useCalendarStore.getState().catchUp(lastSeen, 0, nowMs);
+    // A SHORT WHILE SHUT, a reload: nothing to tell of, but the first tick pays for it. (The managers' own clock is saved.)
+    else if (openSince === undefined && rawElapsed > 0 && useGeneratorStore.getState().globalLastTick > lastSeen) useGeneratorStore.setState({ globalLastTick: lastSeen });
     useSessionStore.getState().touch();
     return null;
   }

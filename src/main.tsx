@@ -26,6 +26,9 @@ installAiColour()
 // The music, from the first gesture, on every route. @see installMusic
 import { installMusic } from './audio/music'
 installMusic()
+// …and the game's own sounds. @see installSound
+import { installSound } from './audio/install-sound'
+installSound()
 import { useFounderStore } from './state/founder.store'
 import { loadCompanyMap } from './world/play/company-map-loader'
 import { ErrorScreen } from './ui/console/error-screen'

@@ -14,7 +14,7 @@ import { useConsoleMotion, useSequence } from "../motion";
 import { Backdrop } from "./backdrop";
 import { WikiBook } from "./wiki-book";
 import { FOCUS } from "./controls";
-import { stopsIn, useFocusKept } from "./focus";
+import { stopsIn, takesEscape, useFocusKept } from "./focus";
 import { Tooltip } from "./feedback";
 import { Frame, toneVar, type Tone } from "./frame";
 import { useGlitch, type GlitchOptions, type Kick } from "./glitch";
@@ -189,7 +189,7 @@ export function Dialog({ title, kicker, onClose, actions, tone = "console", wide
   close.current = onClose;
   useEffect(() => {
     sfx("open");
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && close.current) { e.preventDefault(); close.current(); } };
+    const key = (e: KeyboardEvent) => { if (close.current && takesEscape(e, box.current)) close.current(); };
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("keydown", key); sfx("close"); };
   }, []);

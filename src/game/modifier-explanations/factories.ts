@@ -94,6 +94,10 @@ export function mandateEntry(
       value: percent(m[perLevelKey] * mandateLevels[m.id] * 100),
       tone: "good" as const,
     }));
+    // BOARD SYNERGY, on what the rest come to. @see getEconomyMultipliers
+    const synergy = MANDATES.find((m) => m.synergyMultPerLevel), level = synergy ? mandateLevels[synergy.id] : 0;
+    if (synergy && level > 0 && rows.length)
+      rows.push({ source: `${synergy.name}, level ${level}`, value: `mandates ${percent((synergy.synergyMultPerLevel ?? 0) * level * 100)}`, tone: "good" as const });
     return { label, rows: orNone(rows), total: times(total) };
   };
 }

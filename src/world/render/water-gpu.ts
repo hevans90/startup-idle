@@ -4418,8 +4418,10 @@ export function destroyGpuWaterLayer(wl: GpuWaterLayer) {
   wl.meshes.length = 0;
   wl.under.length = 0;
   // (What it mirrored: a frame later, as anything a batch may still hold. @see batches-keep-destroyed-sources)
-  const { hit, heights, frame } = wl.mirror;
-  setTimeout(() => { hit.destroy(); heights.destroy(); frame.destroy(); }, 500);
+  // (And its own tables with them: a scene is made again on the same renderer, and nothing else frees them.)
+  const { hit, heights, frame, wide } = wl.mirror;
+  const textures = [hit, heights, frame, wide, ...wl.sources, wl.quads, wl.tint, wl.fouled.src], buffers = [wl.corner, wl.cornerSpare, wl.deck, wl.deckAt];
+  setTimeout(() => { for (const t of textures) t.destroy(); for (const b of buffers) b.destroy(); }, 500);
 }
 
 /**

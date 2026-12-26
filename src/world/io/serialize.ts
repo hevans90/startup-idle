@@ -151,6 +151,10 @@ export type WorldFile<L = string> = {
    * a valid map with none.
    */
   structures?: Structure[];
+  /** The next building's number: kept, so that one pulled down is not taken up by another. @see Grid.nextStructureId */
+  nextStructureId?: number;
+  /** @see Grid.founded */
+  founded?: boolean;
   /** Roads ordered and not yet all open. OPTIONAL on read: a file from before roads took time has none. @see roads/jobs */
   roadJobs?: import("../roads/jobs").RoadJob[];
   /** Lines being laid. Absent in a map with none, and in one saved before there were any. @see lines/jobs */
@@ -363,6 +367,8 @@ function fileOf<L>(
     ramp: enc(grid.ramp),
     ...vegSaved(grid, palette.terrain, enc),
     structures: [...grid.structures.values()],
+    nextStructureId: grid.nextStructureId,
+    ...(grid.founded ? { founded: true } : {}),
     // Roads ordered and still being built. @see roads/jobs
     ...(grid.roadJobs.length ? { roadJobs: grid.roadJobs } : {}),
     ...(grid.lineJobs.length ? { lineJobs: grid.lineJobs } : {}),
@@ -387,7 +393,14 @@ function readBoat(raw: unknown, w: number, h: number): SavedBoat | null {
   if (![b.x, b.y, b.heading].every((v) => typeof v === "number" && Number.isFinite(v))) return null;
   if (b.x! < -0.5 || b.y! < -0.5 || b.x! > w - 0.5 || b.y! > h - 0.5) return null;
   const motor = typeof b.motor === "number" && Number.isFinite(b.motor) && b.motor > 0 ? b.motor : 0;
-  return { x: b.x!, y: b.y!, heading: b.heading!, ...(motor ? { motor } : {}) };
+  const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+  const route = Array.isArray(b.route) ? b.route.filter(whole) : [], berth = route.length && whole(b.berth) ? b.berth : undefined;
+  const left = berth !== undefined && typeof b.dockLeft === "number" && Number.isFinite(b.dockLeft) && b.dockLeft > 0 ? b.dockLeft : 0;
+  return {
+    x: b.x!, y: b.y!, heading: b.heading!, ...(motor ? { motor } : {}), ...(b.cls === 1 || b.cls === 2 ? { cls: b.cls } : {}),
+    ...(route.length ? { route } : {}), ...(berth !== undefined ? { berth } : {}), ...(left ? { dockLeft: left } : {}),
+    ...(typeof b.fit === "string" ? { fit: b.fit } : {}), ...(b.vip === true ? { vip: true } : {}), ...(b.convoy === true ? { convoy: true } : {}), ...(b.ai === true ? { ai: true } : {}),
+  };
 }
 
 export class WorldFileError extends Error {}
@@ -519,6 +532,8 @@ export function deserializeWorld(
     stampFootprint(grid, s);
     if (s.id >= grid.nextStructureId) grid.nextStructureId = s.id + 1;
   }
+  if (typeof f.nextStructureId === "number" && Number.isSafeInteger(f.nextStructureId)) grid.nextStructureId = Math.max(grid.nextStructureId, f.nextStructureId);
+  if (f.founded) grid.founded = true;
   // A MAP FROM BEFORE MAINS has the old pipes in it: made mains here, once, and not kept. @see pipesToMains
   if (isLayer(f.pipe)) pipesToMains(grid, decodeU8(f.pipe, n));
   // A SEAPORT FROM BEFORE PORTS FACED THE WATER is given the side its water is on. @see facePorts

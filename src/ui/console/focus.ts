@@ -11,6 +11,19 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), select:n
 export const stopsIn = (box: ParentNode): HTMLElement[] =>
   [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getAttribute("tabindex") !== "-1" && (el.checkVisibility?.() ?? true));
 
+/** Whether a box is the topmost of the dialogs up. */
+export const isTopDialog = (box: Element | null): boolean => {
+  const open = document.querySelectorAll("[role=dialog][aria-modal=true]");
+  return !!box && open[open.length - 1] === box;
+};
+
+/** Whether an Escape is for this dialog: one press shuts the topmost, and none under it. Taken, if it is. */
+export function takesEscape(e: KeyboardEvent, box: Element | null): boolean {
+  if (e.key !== "Escape" || e.defaultPrevented || !isTopDialog(box)) return false;
+  e.preventDefault();
+  return true;
+}
+
 /**
  * Keep the focus in `box` while it is up. `first` is what takes it; none, and the
  * box itself does, so that Enter chooses nothing by accident. What has already
@@ -31,8 +44,7 @@ export function useFocusKept(box: RefObject<HTMLElement | null>, first?: (box: H
       // Focus on nothing (the dimmed backdrop was pressed): back inside, not on through the page behind. Only the
       // topmost dialog does it; focus in something else — a popover of its own, over it — is left alone.
       if (!at || at === document.body) {
-        const open = document.querySelectorAll("[role=dialog][aria-modal=true]");
-        if (open[open.length - 1] === on) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
+        if (isTopDialog(on)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
         return;
       }
       if (e.shiftKey && (at === a || at === on)) { e.preventDefault(); z.focus(); }
