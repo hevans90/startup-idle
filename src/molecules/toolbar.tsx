@@ -3,7 +3,6 @@ import { useGeneratorStore } from "../state/generators.store";
 import { useMoneyStore } from "../state/money.store";
 import { ResourceCounter } from "../ui/ResourceCounter";
 import { formatCurrency } from "../utils/money-utils";
-import { CompanyTimer } from "./company-timer";
 import { FounderBadge } from "./founder-badge";
 import { ToolbarInnovationCounter } from "./innovation-counter";
 import { MoneySummary } from "./money-summary";
@@ -42,8 +41,8 @@ export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
   // hairlines — settings and the company on the left, the resources in the
   // middle, the AI on the right — and a hairline under it all. SIZED TO
   // ITSELF, not the window: it is two thirds of one beside the sidebar, so it
-  // asks its own width what fits. The company's clock gives way first, then
-  // the AI's full meter to its short one, then the rates go under their
+  // asks its own width what fits. The AI's full meter gives way first,
+  // to its short one, then the rates go under their
   // values, and last the founder's name — never spilling over the sidebar.
   // THE COUNTERS NEVER give way: the row wraps in its one line's height, so
   // what doesn't fit beside them — the AI's readout, last, with a tab of its
@@ -57,7 +56,6 @@ export const Toolbar = ({ className }: { className?: ClassNameValue }) => {
         <WikiButton className="h-full w-12 shrink-0 border-r border-line-quiet" />
         <MusicPlayer className="h-full w-12 shrink-0 border-r border-line-quiet" />
         <FounderBadge className="shrink-0 border-r border-line-quiet px-3" />
-        <CompanyTimer className="hidden shrink-0 justify-center border-r border-line-quiet px-3 @7xl:flex" />
 
         <div className="mx-auto flex h-12 shrink-0 items-stretch divide-x divide-line-quiet border-x border-line-quiet">
           <ToolbarMoneyCounter />

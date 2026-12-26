@@ -11,8 +11,6 @@ import { twMerge } from "tailwind-merge";
 
 import { MAX_RANK, card, cardLines, type CardId, type Tag } from "../../../game/culture";
 import { toneVar, type Tone } from "../../../ui/console/frame";
-import { hireAfterCard, priceMove } from "../../../utils/generator-utils";
-import { KIND } from "../../../world/play/gates";
 
 export const TAG_TONE: Record<Tag, Tone> = {
   hustle: "warn", wellness: "good", growth: "info", chaos: "juice",
@@ -65,7 +63,6 @@ export function CultureCard({ id, rank, size = "md", className, style, children 
   const tone = TAG_TONE[c.tag];
   // At the top rank, the rule is the card's.
   const ruled = rank >= MAX_RANK;
-  const hire = hireAfterCard(id, rank);
   return (
     <div className={twMerge("relative select-none", SIZE[size], ruled && "card-ruled", className)}
       style={{ ...toneVar(tone), ["--card-head" as string]: "color-mix(in oklab, var(--tone) 34%, var(--ui-surface-1, #111))", ...style }}>
@@ -98,12 +95,6 @@ export function CultureCard({ id, rank, size = "md", className, style, children 
                 <span className="min-w-0 flex-1">{l.text}</span>
               </li>
             ))}
-            {/* AND THE NEXT HIRE'S PRICE, where it would move it: a curve's points do not say how far. @see hireAfterCard */}
-            {hire && (
-              <li className={twMerge("pl-3.5 text-left text-[0.625rem] leading-tight tabular-nums", hire.after.lt(hire.now) ? "text-good" : "text-bad")}>
-                Next {KIND[hire.id][0]} {priceMove(hire)}
-              </li>
-            )}
           </ul>
           {/* THE FOOT: its ranks, and the rule rank 3 brings — lit once it has it. */}
           <div className="flex h-5 shrink-0 items-center justify-center gap-1" aria-label={`Rank ${rank} of ${MAX_RANK}`}>

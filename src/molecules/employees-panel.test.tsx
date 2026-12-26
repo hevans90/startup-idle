@@ -1,6 +1,6 @@
 /**
- * THE EMPLOYEES TAB SAYS WHAT IT DOES: a kind's row and card show the innovation it makes beside the money, the parts
- * a card lists come to the total it gives, and an upgrade says what it does and how far off it is before it is bought —
+ * THE EMPLOYEES TAB SAYS WHAT IT DOES: a kind's card shows the innovation it makes beside the money, the parts
+ * it lists come to the total it gives, and an upgrade says what it does and how far off it is before it is bought —
  * on a touch by a tap, which spends nothing. @see Generators, Upgrades
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "bun:test";
@@ -9,7 +9,6 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { NO_HOUSING, setHousingReader } from "../game/housing";
-import { awaitedPerSet } from "../game/upgrade-sets";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { useFounderStore } from "../state/founder.store";
 import { GENERATOR_TYPES, useGeneratorStore } from "../state/generators.store";
@@ -74,14 +73,13 @@ describe("what a kind makes", () => {
     }
   });
 
-  test("the row says the innovation, and a tap on it opens a card that says whose it is", async () => {
+  test("a tap on the row opens a card that says the innovation, which the row does not", async () => {
     staff({ intern: 10, vibe_coder: 5, "10x_dev": 1 });
     await show(<Generators />);
     const row = host.querySelector<HTMLElement>("[data-hint=hire-10x_dev]")!;
-    expect(row.textContent).toMatch(/[\d.]+\/(min|hr)/);
+    expect(row.textContent).not.toMatch(/[\d.]+\/(min|hr|day)/);
     await act(async () => { row.click(); });
     expect(document.body.textContent).toContain("Innovation, each");
-    expect(document.body.textContent).toMatch(/Of the company's\d+%/);
     expect(document.body.textContent).toContain("Price rise a hire×10");
     expect(document.body.textContent).not.toMatch(/exponent/i);
   });
@@ -134,15 +132,6 @@ describe("an upgrade, before it is bought", () => {
     expect(bought()).toEqual([first.id]);
   });
 
-  test("what is next in each set with nothing on offer is its nearest by headcount", () => {
-    const next = awaitedPerSet(UPGRADES, [first], new Set(), { intern: 60, vibe_coder: 1 });
-    expect(next.some((n) => n.set === "intern")).toBe(false);
-    const vibe = next.find((n) => n.set === "vibe_coder")!;
-    const least = Math.min(...UPGRADES.filter((u) => u.id.startsWith("vibe_coder")).flatMap((u) => u.unlockConditions.filter((c) => c.requiredId === "vibe_coder").map((c) => c.requiredAmount)));
-    expect(vibe.waits.find((w) => w.who === "vibe_coder")).toEqual({ who: "vibe_coder", have: 1, need: least });
-    // A kind not on the books is not asked for.
-    expect(next.some((n) => n.waits.some((w) => w.who === "10x_dev"))).toBe(false);
-  });
 });
 
 test("×1 or Max is kept over a reload", () => {

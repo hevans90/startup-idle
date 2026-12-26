@@ -14,7 +14,6 @@ import { useFounderStore } from "../state/founder.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useMoneyStore } from "../state/money.store";
 import { computeHireCostMultipliers } from "../game/modifiers";
-import { card, cultureEffects, inForce, type CardId } from "../game/culture";
 import { cultureNow } from "../game/culture-now";
 import type { Upgrade } from "../state/upgrades.store";
 import { formatCurrency } from "./money-utils";
@@ -25,8 +24,6 @@ type HireChange = {
   multiplier?: number;
   /** An upgrade's points on the cost exponent, held to its floor as the upgrade is. @see applyUpgradeEffect */
   exponent?: number;
-  /** A card's points on the price curve, on top of it. */
-  curve?: number;
 };
 
 function effectiveCostExponent(generator: OwnedGenerator, id: string, change: HireChange = {}): number {
@@ -42,7 +39,7 @@ function effectiveCostExponent(generator: OwnedGenerator, id: string, change: Hi
   // Founder "Bootstrapper": leaner cost scaling (compounds at high counts).
   raw -= useFounderStore.getState().costExponentReduction;
   // And the culture deck: Hire to Fire flattens it, Always Be Hiring steepens it. @see CARDS
-  raw += cultureNow(id as GeneratorId).costCurve + (change.curve ?? 0);
+  raw += cultureNow(id as GeneratorId).costCurve;
   return Math.max(MIN_GENERATOR_COST_EXPONENT, raw);
 }
 
@@ -117,24 +114,6 @@ export function hiresAfterUpgrade(upgrade: Pick<Upgrade, "effects">): NextHire[]
     changes.set(genId, c);
   }
   return [...changes].flatMap(([id, c]) => nextHire(id, c) ?? []);
-}
-
-/**
- * WHAT A CULTURE CARD NOT IN FORCE WOULD DO to the next hire's price, slotted
- * at a rank, with any set it completes: the kind it moves the most, or null.
- */
-export function hireAfterCard(id: CardId, rank: number): NextHire | null {
-  const { generators, employeeManagement: { deck } } = useGeneratorStore.getState();
-  if (inForce(deck).includes(id)) return null;
-  const e = card(id).ranks[Math.min(rank, 2) - 1];
-  if (e.costCurve === undefined && e.hireCost === undefined) return null;
-  const slotted = { ...deck, slotted: [...deck.slotted, id], ranks: { ...deck.ranks, [id]: rank } };
-  const moved = generators.flatMap((g) => {
-    const was = cultureEffects(deck, g.id), will = cultureEffects(slotted, g.id);
-    return nextHire(g.id, { multiplier: will.hireCost / was.hireCost, curve: will.costCurve - was.costCurve }) ?? [];
-  });
-  const by = (h: NextHire) => Math.abs(Decimal.log10(h.after.div(h.now)));
-  return moved.reduce<NextHire | null>((most, h) => (!most || by(h) > by(most) ? h : most), null);
 }
 
 /** A next hire's prices as a row says them: "$179 → $1.72e+8". */

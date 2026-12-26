@@ -1,5 +1,5 @@
 import { useFounderStore } from "../state/founder.store";
-import { IconBulb, IconCode, IconHeadphones, IconSchool, IconUser } from "@tabler/icons-react";
+import { IconCode, IconHeadphones, IconSchool, IconUser } from "@tabler/icons-react";
 import { hasLots, liveCapacity, roomFor } from "../game/housing";
 import { KIND_COLOUR } from "../game/kind-colours";
 import { PROJECTS } from "../game/projects";
@@ -50,8 +50,7 @@ function Parts({ id, of }: { id: GeneratorId; of: "money" | "innovation" }) {
 /** WHAT ONE OF A KIND MAKES, and what the next costs, each from its first figure to its last. @see getMoneyBreakdown, hireRise */
 function Earnings({ gen }: { gen: OwnedGenerator }) {
   const s = useGeneratorStore.getState();
-  const each = s.getGeneratorInnovationPerSecond(gen.id, 1), all = s.getGeneratorInnovationPerSecond(gen.id, gen.amount);
-  const company = s.getInnovationPerSecond();
+  const each = s.getGeneratorInnovationPerSecond(gen.id, 1);
   const { upgrades, others } = hireFactors(gen);
   return (<>
     <PopGroup label="Money, each">
@@ -63,7 +62,6 @@ function Earnings({ gen }: { gen: OwnedGenerator }) {
       <PopRow label="Base" value={formatRate(gen.innovationProduction).formatted} />
       <Parts id={gen.id} of="innovation" />
       <PopRow strong label="Total" value={formatRate(each).formatted} />
-      {gen.amount > 0 && company > 0 && <PopRow label="Of the company's" value={`${share(all / company)}`} valueClass="text-innovation" />}
     </PopGroup>
     <PopGroup label="Hires">
       <PopRow label="First price" value={formatCurrency(gen.cost)} />
@@ -74,9 +72,6 @@ function Earnings({ gen }: { gen: OwnedGenerator }) {
     </PopGroup>
   </>);
 }
-
-/** A share, whole, but never "0%" for some of it: "<1%". */
-const share = (f: number) => (f < 0.01 ? "<1%" : `${Math.round(f * 100)}%`);
 
 /**
  * THE NEXT KIND NOT YET ON THE BOOKS, and the project that brings it. The
@@ -106,7 +101,6 @@ export const Generators = () => {
   // Full multiplier chain (globals + founder passives), so the displayed output
   // matches actual earnings.
   const genMps = useGeneratorStore((s) => s.getGeneratorMoneyPerSecond);
-  const genIps = useGeneratorStore((s) => s.getGeneratorInnovationPerSecond);
   const garage = generators.length === 0 ? garageBuilt() : null;
 
   return (
@@ -139,15 +133,7 @@ export const Generators = () => {
                 ) : (
                   <span className="truncate">{gen.name}</span>
                 )}
-                {/* (One line of it: with no room for both, the innovation drops out of sight whole, not cut short.) */}
-                <span className="flex h-4 flex-wrap gap-x-2 overflow-hidden text-xs tabular-nums text-fg-muted">
-                  <span title="What they all earn">{formatCurrency(genMps(gen.id, gen.amount))}/s</span>
-                  {gen.amount > 0 && (
-                    <span className="flex items-center gap-0.5 text-innovation" title="The innovation they all make">
-                      <IconBulb size="0.75rem" aria-label="Innovation" />{formatRate(genIps(gen.id, gen.amount)).formatted}
-                    </span>
-                  )}
-                </span>
+                <span className="truncate text-xs tabular-nums text-fg-muted" title="What they all earn">{formatCurrency(genMps(gen.id, gen.amount))}/s</span>
               </span>
 
               <span className="shrink-0 text-right tabular-nums">{gen.amount}</span>

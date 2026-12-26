@@ -225,8 +225,8 @@ export function Allowance() {
 }
 
 /**
- * COOLING: every building that drinks, how well it is cooled and what it
- * wants; how many agents are running hot for want of water; the pump houses
+ * COOLING: every building that drinks, how well it is cooled;
+ * how many agents are running hot for want of water; the pump houses
  * and what they cost to run. @see game/cooling
  */
 const COOLED = 0.95;
@@ -269,15 +269,10 @@ export function Cooling() {
             onClick={() => showMe({ x: s!.x, y: s!.y })}
             className="cursor-pointer px-1 py-1 text-left hover:bg-surface-2"
           >
-            <span className="flex justify-between gap-2">
-              <span>
-                {name(t.def)} ·{" "}
-                <span className={t.share > COOLED ? "text-good" : "text-warn"}>
-                  {Math.round(t.share * 100)}% cooled
-                </span>
-              </span>
-              <span className="tabular-nums">
-                {t.demand.toFixed(2)}/s
+            <span>
+              {name(t.def)} ·{" "}
+              <span className={t.share > COOLED ? "text-good" : "text-warn"}>
+                {Math.round(t.share * 100)}% cooled
               </span>
             </span>
             <span className="mt-0.5 block h-1 w-full overflow-hidden bg-surface-2">

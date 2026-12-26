@@ -169,7 +169,7 @@ function partOf(g: Grid, at: { x: number; y: number }, scope: "stretch" | "netwo
 
 /**
  * A MAIN, LOOKED AT: clicked with the Look tool, what it is doing and why —
- * its state in plain words, what it carries and cools, its head, each end —
+ * its state in plain words, what it carries and cools, each end —
  * with the pump it needs, if it does, and a way to delete it. @see mainReportAt
  */
 export function MainInfo() {
@@ -206,7 +206,6 @@ export function MainInfo() {
         <span title={`${r.flow.toFixed(2)} a second of the ${r.capacity.toFixed(2)} it could carry`}>
           {cools ? <span className={cools.short ? "text-warn" : undefined}>{cools.text}</span> : `Could cool ${agentsCooled(r.capacity)} agent${ess(agentsCooled(r.capacity))}`}
         </span>
-        {r.intakes.some((k) => k.surface !== null) && <> · water {Math.abs(r.head / 2).toFixed(1)} slabs {r.head >= 0 ? "above" : "below"} the floor</>}
       </p>
       <p className="text-fg-muted">
         {r.intakes.length ? r.intakes.map((k) => `${k.pump ? "Pump" : "Intake"}${k.surface === null ? " (dry)" : k.fouled >= 0.05 ? ` (${Math.round(k.fouled * 100)}% fouled: cools ${Math.round(coolingKept(r.fouled ?? k.fouled) * 100)}%)` : ""}`).join(", ") : "No intake"}

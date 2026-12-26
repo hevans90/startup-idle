@@ -7,19 +7,16 @@
  */
 import type Decimal from "break_infinity.js";
 import { type ReactNode } from "react";
-import { twMerge } from "tailwind-merge";
 
 import { AGENT_BOOST, RACK_RANGE, UNPOWERED_SHARE, agentBonus, agentCost, agentsARack, agentsAtWork, agentsOpen, dataCentreBuilt, pilotOn, rackRoom } from "../game/agents";
 import { buildCost } from "../game/build-cost";
 import { PILOT_AGENTS, PILOT_COST } from "../game/compute";
 import { DRY_AGENTS } from "../game/cooling";
 import { PROJECTS, projectDef, type ProjectDef, type ProjectId } from "../game/projects";
-import { percent } from "../game/wording";
 import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
 import { Folds, TERM } from "./ai-parts";
-import { IncomeTrade } from "./innovation/income-trade";
-import { agentTrade, runningAgents, useAgentsStore, workingAgents } from "../state/agents.store";
+import { runningAgents, useAgentsStore, workingAgents } from "../state/agents.store";
 import { useGeneratorStore } from "../state/generators.store";
 import { useInnovationStore } from "../state/innovation.store";
 import { useWorldStore } from "../state/world.store";
@@ -100,10 +97,7 @@ function Commission() {
                 title={!innovationOpen ? "Innovation comes with the HQ." : blocked === "innovation" ? "Not enough innovation yet." : "Start the pilot"}>
                 <span className="flex w-full items-center justify-between gap-2">
                   <span>Start the pilot</span>
-                  <span className="flex flex-col items-end leading-tight">
-                    <span className="tabular-nums text-innovation">{innovationOpen && blocked === "innovation" && `${fmt(innovation)}/`}{PILOT_COST} innovation</span>
-                    <IncomeTrade spend={PILOT_COST} />
-                  </span>
+                  <span className="tabular-nums text-innovation">{innovationOpen && blocked === "innovation" && `${fmt(innovation)}/`}{PILOT_COST} innovation</span>
                 </span>
               </Button>
             </Manual>
@@ -156,7 +150,7 @@ function Project({ id }: { id: ProjectId }) {
   return <ReadyFoot p={p} />;
 }
 
-/** THE AGENTS: how many there are and have room, the next one's price and worth, and how many are powered up. */
+/** THE AGENTS: how many there are and have room, the next one's price, and how many are powered up. */
 function Agents() {
   const agents = useAgentsStore((s) => s.agents);
   const spinUp = useAgentsStore((s) => s.spinUp);
@@ -167,9 +161,6 @@ function Agents() {
   const built = dataCentreBuilt();
   const room = rackRoom(), running = runningAgents(), cost = agentCost(agents);
   const { powered, unpowered } = agentsAtWork(running);
-  // WHAT THE NEXT IS WORTH: what it adds, against what its innovation takes off the innovation multiplier. @see agentTrade
-  const trade = agentTrade(running);
-  const pct = (k: number) => percent((k - 1) * 100);
   const why = {
     "no-room": built ? "Racks full" : "Pilot full · needs the Data Centre",
     innovation: "Not enough innovation",
@@ -191,9 +182,7 @@ function Agents() {
             <span>Spin up an agent</span>
             <span className="flex flex-col items-end leading-tight">
               <span className="text-innovation">{fmt(cost)} innovation</span>
-              {blocked
-                ? <span className="text-[0.625rem] text-warn">{why[blocked]}</span>
-                : <span className={twMerge("text-[0.625rem]", trade.net >= 1 ? "text-good" : "text-bad")}>{pct(trade.net)} income, after its price</span>}
+              {blocked && <span className="text-[0.625rem] text-warn">{why[blocked]}</span>}
             </span>
           </span>
         </Button>

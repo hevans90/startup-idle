@@ -130,7 +130,7 @@ export function MoralePanel({ className }: { className?: string }) {
         const money = times(satisfactionRevenueMultiplier(eff)), moves = Math.round(target) - Math.round(score);
         return (
           <InfoPop key={id} title={<Kind id={id} />} placement="left"
-            className="grid grid-cols-[6rem_1fr_3rem_3rem] items-center gap-2 py-0.5 text-xs hover:bg-surface-2"
+            className="grid grid-cols-[6rem_1fr_3rem] items-center gap-2 py-0.5 text-xs hover:bg-surface-2"
             trigger={<>
               <span className="truncate"><Kind id={id} /></span>
               <MoraleBar score={score} />
@@ -138,7 +138,6 @@ export function MoralePanel({ className }: { className?: string }) {
                 {moves !== 0 && <span aria-hidden className={twMerge("mr-1 text-[0.5rem]", moves > 0 ? "text-good" : "text-bad")}>{moves > 0 ? "▲" : "▼"}</span>}
                 <b>{signed(score)}</b>
               </span>
-              <span className="text-right tabular-nums text-fg-muted">{money}</span>
             </>}>
             <PopGroup label="Does">
               <PopRow label="Money" value={money} />

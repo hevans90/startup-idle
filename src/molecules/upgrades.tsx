@@ -1,7 +1,7 @@
 import { IconBuildingCommunity } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { PROJECTS } from "../game/projects";
-import { awaitedPerSet, nextPerSet } from "../game/upgrade-sets";
+import { nextPerSet } from "../game/upgrade-sets";
 import { change, costExponent, helps, priceRise } from "../game/wording";
 import { GENERATOR_TYPES, useGeneratorStore, type GeneratorId } from "../state/generators.store";
 import { useMoneyStore } from "../state/money.store";
@@ -85,12 +85,6 @@ const NextHires = ({ upg }: { upg: Upgrade }) => {
   );
 };
 
-/** And on the card itself where the price goes up, for a phone, which has no hover before the buying. */
-const RiseLine = ({ upg }: { upg: Upgrade }) => {
-  const rises = useNextHires(upg).filter((h) => h.after.gt(h.now));
-  return <>{rises.map((h) => <span key={h.id} className="text-[0.625rem] tabular-nums text-bad">Next {KIND[h.id][0]} {formatCurrency(h.after)}</span>)}</>;
-};
-
 /** An upgrade's effect lines, first in every popover that shows it. */
 export const UpgradeSummary = ({ upg }: { upg: Upgrade }) => {
   // Each change in the game's words, stat first, coloured by whether it helps. @see game/wording
@@ -169,7 +163,6 @@ const UpgradeTile = ({ upg, can, driving }: { upg: Upgrade; can: boolean; drivin
           <GenLabel id={upg.id} text={upg.name} />
           <span className={twMerge("tabular-nums", can ? "text-money" : "text-fg-faint")}>{formatCurrency(upg.cost)}</span>
           {!can && <Wait cost={upg.cost} />}
-          <RiseLine upg={upg} />
           <OpensMark upg={upg} />
         </Tile>
       </PopoverTrigger>
@@ -186,20 +179,6 @@ const UpgradeTile = ({ upg, can, driving }: { upg: Upgrade; can: boolean; drivin
         </PopCard>
       </PopoverContent>
     </Popover>
-  );
-};
-
-/** WHAT COMES NEXT in each set with nothing on offer, by headcount: "Next at: vibe coders 14/20". @see awaitedPerSet */
-const NextAt = () => {
-  const generators = useGeneratorStore((s) => s.generators);
-  const available = useUpgradeStore((s) => s.availableUpgrades), bought = useUpgradeStore((s) => s.unlockedUpgradeIds);
-  const next = awaitedPerSet(UPGRADES, available, new Set(bought), Object.fromEntries(generators.map((g) => [g.id, g.amount])));
-  if (!next.length) return null;
-  return (
-    <div data-next-upgrades className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[0.6875rem] tabular-nums text-fg-faint">
-      <span>Next at</span>
-      {next.map(({ set, waits }) => <span key={set}>{waits.map((w) => `${KIND[w.who][1]} ${w.have}/${w.need}`).join(" + ")}</span>)}
-    </div>
   );
 };
 
@@ -226,7 +205,6 @@ export const Upgrades = () => {
           {visibleUpgrades.map((upg, k) => <UpgradeTile key={upg.id} upg={upg} can={covered[k] === "1"} driving={driving} />)}
         </div>
       ) : <Empty>{all ? "Every upgrade is bought." : "Nothing more to buy yet."}</Empty>}
-      {!all && <NextAt />}
       {unlockedUpgrades.length > 0 && (
         <div className="flex flex-wrap gap-1.5 border-t border-line-quiet pt-2 text-center">
           {unlockedUpgrades.map((upg) => (

@@ -9,7 +9,7 @@
 import { useRef } from "react";
 import { twMerge } from "tailwind-merge";
 
-import { agentBonus, agentsOpen, dataCentreBuilt } from "../game/agents";
+import { agentsOpen, dataCentreBuilt } from "../game/agents";
 import { meterMovers, meterStatus, perMinute } from "../game/ai-stages";
 import { GUARD_SHARE, IT_PUSH, SHARE_STEP, itShare } from "../game/compute";
 import { TRUTH_CAP, TRUTH_JUMP, TRUTH_RUN, TRUTH_SPEED, groundTruth } from "../game/ground-truth";
@@ -20,7 +20,7 @@ import { DATASETS, MAX_SKILL } from "../game/training";
 import { useAiDriving } from "../hooks/use-ai-driving";
 import { useTicking } from "../hooks/use-ticking";
 import { QuestDossier } from "../quest-ui/arc";
-import { assignment, guardNeedNow, sealsBroken, useAgentsStore, workingAgents } from "../state/agents.store";
+import { assignment, guardNeedNow, sealsBroken, useAgentsStore } from "../state/agents.store";
 import { LATTICE_AT, meterRate, stageOf, stagesNow, useAiSingularityStore } from "../state/ai-singularity.store";
 import { useAiTabStore } from "../state/ai-tab.store";
 import { canBegin, useAscensionUiStore } from "../state/ascension-ui.store";
@@ -146,7 +146,6 @@ function Split() {
   const rate = meterRate();
   // (Before the Data Centre there is nothing to watch: no meter moving, and It not in the machine.)
   const watching = dataCentreBuilt();
-  const boost = Math.round((agentBonus(workingAgents()) - 1) * 100);
   const pct = (n: number) => `${Math.round(n * 100)}%`;
   const help = "Of the agents powered up: some train, some watch, and the rest work. What It holds comes off the top.";
   if (agents <= 0) {
@@ -163,7 +162,7 @@ function Split() {
         {a.running > 0 && PARTS.map((p) => a[p.key] > 0 && <span key={p.key} className={p.bar} style={{ width: `${(a[p.key] / a.running) * 100}%` }} />)}
       </div>
       <Rows>
-        <Row label="At work" labelClass={PARTS[0].text} value={<><b>{a.work}</b> · income +{boost}%</>}
+        <Row label="At work" labelClass={PARTS[0].text} value={<b>{a.work}</b>}
           help={<p>Agents at work add to all income. Every agent not training, watching or held by It works.</p>} />
         <Row label="Training" labelClass={PARTS[1].text} value={<><b>{a.train}</b>{a.train > 0 && !curriculum ? " · no dataset" : ""}</>}
           help={<p>Training agents work through the dataset chosen in the curriculum below.</p>} />

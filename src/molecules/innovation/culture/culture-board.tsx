@@ -22,7 +22,6 @@ import { FOCUS } from "../../../ui/console/controls";
 import { useConsoleMotion } from "../../../ui/motion";
 import { formatCurrency } from "../../../utils/money-utils";
 import { toneVar } from "../../../ui/console/frame";
-import { IncomeTrade } from "../income-trade";
 import { CARD_CLIP, CultureCard, TAG_NAME, TAG_TONE, TagMark } from "./culture-card";
 
 const TRACK_NAME: Record<Track, string> = { agile: "Agile", corpo: "Corpo", sales: "Sales" };
@@ -230,10 +229,7 @@ function OfferStage({ onDone, onLater }: { onDone: () => void; onLater: () => vo
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <Button size="md" variant="secondary" disabled={!!picked || innovation.lt(price) || !g.canRerollOffer(0)} onClick={() => g.rerollOffer(0)}>
-          <span className="flex flex-col items-center leading-tight">
-            <span>Reroll · {formatCurrency(price, { showDollarSign: false })} innovation</span>
-            <IncomeTrade spend={price} note="after its price" />
-          </span>
+          Reroll · {formatCurrency(price, { showDollarSign: false })} innovation
         </Button>
         <Button size="md" variant="quiet" disabled={!!picked} onClick={onLater}>Decide later</Button>
       </div>

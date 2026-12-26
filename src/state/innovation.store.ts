@@ -8,7 +8,6 @@ import {
   decimalReviver,
 } from "./_break_infinity.decimals";
 import type { FeatureId } from "../game/projects";
-import { percent } from "../game/wording";
 import { useFounderStore } from "./founder.store";
 import { usePrestigeStore } from "./prestige.store";
 
@@ -70,19 +69,12 @@ export const boostOf = (held: Decimal): number =>
 
 /**
  * WHAT A CHANGE TO WHAT IS HELD DOES TO INCOME, as a factor: a spend below
- * nought, a refund above. Every price paid in innovation is told with it.
- * @see agentTrade, IncomeTrade
+ * nought, a refund above.
+ * @see agentTrade
  */
 export const boostAfter = (change: Decimal | number): number => {
   const held = coerceDecimal(useInnovationStore.getState().innovation);
   return boostOf(held.add(change)) / boostOf(held);
-};
-
-/** The same of a spend (or, below nought, a refund), as said beside its price: "−42%" — or null, if it cannot be paid or is too little to say. */
-export const incomeAfter = (spend: Decimal | number): string | null => {
-  if (coerceDecimal(useInnovationStore.getState().innovation).lt(spend)) return null;
-  const p = (boostAfter(new Decimal(spend).neg()) - 1) * 100;
-  return Math.abs(p) < 0.05 ? null : percent(p);
 };
 
 /** What assigning one more manager costs, whatever the tab's amount is set to. */

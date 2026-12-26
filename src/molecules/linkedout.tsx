@@ -8,7 +8,7 @@ import { useState } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { LEADER_PERKS, PERSONALITIES } from "../game/leaders";
-import { APPLICANTS_AT, ARRIVES_EVERY, CHECK_COST, POST_OPEN, REHIRE_COST, RED_FLAGS, WAITS, badChance, hireCost, postCost, reviewsOf, type Applicant } from "../game/linkedout";
+import { APPLICANTS_AT, CHECK_COST, REHIRE_COST, RED_FLAGS, badChance, hireCost, postCost, reviewsOf, type Applicant } from "../game/linkedout";
 import { workMorale } from "../game/culture";
 import { moralePartsNow } from "../game/morale-parts";
 import { useTicking } from "../hooks/use-ticking";
@@ -20,7 +20,6 @@ import { Button, Dialog, Empty, Stat, StatGrid, Tabs } from "../ui/console";
 import { TenXDevText } from "../utils/ten-x-utils";
 import { RainbowText } from "../utils/vibe-utils";
 import { EmployeeAvatar } from "./innovation/employee-avatar";
-import { IncomeTrade } from "./innovation/income-trade";
 import { KIND_PLURAL } from "./leaders-panel";
 import { Manual } from "../ui/manual";
 
@@ -38,12 +37,9 @@ function KindName({ id, plural }: { id: GeneratorId; plural?: boolean }) {
   return <>{text}</>;
 }
 
-/** What a button here does and its price in innovation, over what paying it takes off income. @see IncomeTrade */
+/** What a button here does, and its price in innovation. */
 const Priced = ({ label, cost, unit }: { label: string; cost: number; unit?: string }) => (
-  <span className="flex flex-col items-center leading-tight">
-    <span>{label} · <span className="text-innovation">{cost}{unit && ` ${unit}`}</span></span>
-    <IncomeTrade spend={cost} />
-  </span>
+  <span>{label} · <span className="text-innovation">{cost}{unit && ` ${unit}`}</span></span>
 );
 
 /** The wordmark: not anybody else's. */
@@ -82,7 +78,7 @@ function ApplicantCard({ a, now }: { a: Applicant; now: number }) {
           <b>{p.name}</b> <span className="text-fg-muted">· {p.says}</span>
           {a.rank > 0 && <span className="text-warn"> · starts at rank {a.rank}</span>}
         </p>
-        <p className="text-[0.625rem] text-fg-faint">{a.endorsements} endorsements for Synergy · grows into {p.pool.map((k) => LEADER_PERKS[k].name).join(", ")}</p>
+        <p className="text-[0.625rem] text-fg-faint">Grows into {p.pool.map((k) => LEADER_PERKS[k].name).join(", ")}</p>
         <p className={twMerge("text-[0.6875rem]", !a.flagKnown ? "text-fg-muted" : flag?.bad ? "text-bad" : "text-good")}>
           {!a.flagKnown ? "Background: unknown" : flag ? `${flag.name}: ${flag.says}` : "Background: clean"}
         </p>
@@ -116,11 +112,6 @@ function Jobs() {
   // A KIND A SECTION: its post, then the people who answered it.
   return (
     <div className="flex flex-col gap-4">
-      <StatGrid>
-        <Stat label="Post open" value={`${POST_OPEN / 60} min`} />
-        <Stat label="Applicants" value={`${ARRIVES_EVERY[0] / 60}–${ARRIVES_EVERY[1] / 60} min`} sub="apart" />
-        <Stat label="Each waits" value={`${WAITS / 60} min`} />
-      </StatGrid>
       {kinds.map((k) => {
         const open = posts.find((p) => p.role === k);
         const theirs = applicants.filter((a) => a.role === k).sort((a, b) => b.arrivedAt - a.arrivedAt);
@@ -215,10 +206,7 @@ export function LinkedOut() {
   if (!open) return null;
   return (
     <Dialog title="LinkedOut" hint="linkedout" kicker={`Your company · ${"★".repeat(stars)}`} wide onClose={() => setOpen(false)}>
-      <div className="-mt-2 mb-3 flex items-center justify-between gap-2">
-        <Wordmark />
-        <span className="text-[0.625rem] uppercase tracking-widest text-fg-faint">Where leaders are found</span>
-      </div>
+      <Wordmark className="-mt-2 mb-3" />
       <Tabs label="LinkedOut" value={tab} onChange={setTab} className="mb-3"
         tabs={[{ id: "jobs", label: "Jobs" }, { id: "company", label: "Company" }, { id: "connections", label: "Connections" }]} />
       <div className="max-h-[60vh] overflow-y-auto pr-1">

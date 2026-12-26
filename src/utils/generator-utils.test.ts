@@ -1,16 +1,15 @@
 /**
- * WHAT IS SAID BEFORE A CLICK IS WHAT THE CLICK DOES: the next hire's price an upgrade or a culture card shows is
- * the price charged once it is had, and the income an innovation spend shows is the boost left once it is spent.
- * @see hiresAfterUpgrade, hireAfterCard, boostAfter
+ * WHAT IS SAID BEFORE A CLICK IS WHAT THE CLICK DOES: the next hire's price an upgrade shows is the price
+ * charged once it is had, and what an innovation spend is reckoned to do to income is the boost left once it is spent.
+ * @see hiresAfterUpgrade, boostAfter
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { CardId } from "../game/culture";
 import { resetAllGameStores } from "../simulation/reset-game-stores";
 import { GENERATOR_TYPES, useGeneratorStore } from "../state/generators.store";
-import { boostAfter, getManagerCost, incomeAfter, useInnovationStore } from "../state/innovation.store";
+import { boostAfter, getManagerCost, useInnovationStore } from "../state/innovation.store";
 import { UPGRADES, applyUpgradeEffect } from "../state/upgrades.store";
-import { getGeneratorCost, getRehireCost, hireAfterCard, hiresAfterUpgrade, priceMove } from "./generator-utils";
+import { getGeneratorCost, getRehireCost, hiresAfterUpgrade, priceMove } from "./generator-utils";
 
 const staff = (amount: number, costExponent?: number) => useGeneratorStore.setState({
   generators: GENERATOR_TYPES.map((g) => ({
@@ -45,21 +44,6 @@ describe("the next hire's price, before the buying", () => {
       }
     }
   });
-
-  test("a culture card says it too, till it is in force", () => {
-    staff(100);
-    const { deck } = useGeneratorStore.getState().employeeManagement;
-    for (const id of ["pipeline", "hiretofire", "freeze", "therapy"] as CardId[]) {
-      const put = (slotted: CardId[]) => useGeneratorStore.setState((s) => ({ employeeManagement: { ...s.employeeManagement, deck: { ...deck, slotted, ranks: { [id]: 1 } } } }));
-      put([]);
-      const said = hireAfterCard(id, 1)!;
-      put([id]);
-      expect(getGeneratorCost(said.id).div(said.after).toNumber()).toBeCloseTo(1, 5);
-      expect(said.after.gt(said.now)).toBe(id === "pipeline" || id === "therapy");
-      expect(hireAfterCard(id, 1)).toBeNull();
-    }
-    expect(hireAfterCard("crunch" as CardId, 1)).toBeNull();
-  });
 });
 
 describe("what those poached would cost to hire again", () => {
@@ -80,15 +64,9 @@ describe("income after a spend of innovation", () => {
     inn.setAssignment(5);
     const was = inn.getMultiplier().toNumber(), { totalCost } = getManagerCost("agile");
     const said = boostAfter(totalCost.neg());
-    expect(incomeAfter(totalCost)).toBe("−42%");
+    expect(said).toBeCloseTo(0.58, 2);
     inn.assignManager("agile");
     expect(inn.getMultiplier().toNumber() / was).toBeCloseTo(said, 9);
     expect(boostAfter(totalCost)).toBeCloseTo(1 / said, 9);
-  });
-
-  test("nothing is said of what cannot be paid, nor of what is too little to notice", () => {
-    useInnovationStore.getState().increaseInnovation(1e9);
-    expect(incomeAfter(2e9)).toBeNull();
-    expect(incomeAfter(1)).toBeNull();
   });
 });

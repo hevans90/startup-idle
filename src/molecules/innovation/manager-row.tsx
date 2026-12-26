@@ -12,9 +12,8 @@ import { usePrestigeStore } from "../../state/prestige.store";
 import { IconButton, Tooltip } from "../../ui/console";
 import { ModifierTag } from "../../ui/ModifierTag";
 import { formatCurrency } from "../../utils/money-utils";
-import { percent, times } from "../../game/wording";
+import { times } from "../../game/wording";
 import { Manual } from "../../ui/manual";
-import { IncomeTrade } from "./income-trade";
 
 interface ManagerRowProps {
   managerName: ManagerKeys;
@@ -32,14 +31,14 @@ const BONUS: Record<ManagerBonusType, { label: string; modKey: string }> = {
 };
 
 /**
- * A MANAGER: its name and tier, how far to the next, what it gives and how
- * that grows, and innovation assigned or taken back — the cost and refund on
+ * A MANAGER: its name and tier, how far to the next, what it gives,
+ * and innovation assigned or taken back — the cost and refund on
  * the buttons' tooltips (on a wrapper: a disabled button hears no pointer).
  * Everything else on the row: nothing hidden on hover.
  */
 const ManagerRow: React.FC<ManagerRowProps> = memo(
   ({ managerName, managerData, innovation, onAssign, onUnassign }) => {
-    const { assignment, progress, tier, estimateToNextTier, bonusType, bonusMultiplier, bonusMultiplierGrowthPerTier } = managerData;
+    const { assignment, progress, tier, estimateToNextTier, bonusType, bonusMultiplier } = managerData;
     const { totalCost, count: numberToAssign } = getManagerCost(managerName);
     const { totalRefund } = getManagerRefund(managerName);
     const bonus = BONUS[bonusType];
@@ -60,22 +59,18 @@ const ManagerRow: React.FC<ManagerRowProps> = memo(
             <div className="h-full bg-innovation transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
           <div className="flex justify-between gap-2 text-[0.6875rem] text-fg-muted">
-            <span><ModifierTag modKey={bonus.modKey}>{bonus.label}</ModifierTag> <b className="tabular-nums text-fg">{times(bonusMultiplier?.toNumber() ?? 1)}</b> · {percent(((bonusMultiplierGrowthPerTier?.toNumber() ?? 1) - 1) * 100)} a tier</span>
+            <span><ModifierTag modKey={bonus.modKey}>{bonus.label}</ModifierTag> <b className="tabular-nums text-fg">{times(bonusMultiplier?.toNumber() ?? 1)}</b></span>
             <span className="shrink-0 tabular-nums" title="Time to the next tier at this assignment">{stopped || estimateToNextTier === "-" ||estimateToNextTier.startsWith("∞") ? "idle" : `next in ${estimateToNextTier}`}</span>
           </div>
         </div>
         <Manual>
-        <div className="flex flex-col items-center gap-1">
         <div className="flex gap-1">
-          <Tooltip content={<>Take back: +{formatCurrency(totalRefund, { showDollarSign: false })} innovation <IncomeTrade spend={totalRefund.neg()} className="block text-xs" /></>}>
+          <Tooltip content={<>Take back: +{formatCurrency(totalRefund, { showDollarSign: false })} innovation</>}>
             <span className="inline-flex"><IconButton label={`Take innovation back from ${managerName}`} onClick={onUnassign} disabled={assignment.equals(0)} className="h-8 w-8 border border-line">−</IconButton></span>
           </Tooltip>
-          <Tooltip content={<>Assign{numberToAssign > 1 && ` ${numberToAssign}`}: {formatCurrency(totalCost, { showDollarSign: false })} innovation <IncomeTrade spend={totalCost} note="while assigned" className="block text-xs" /></>}>
+          <Tooltip content={<>Assign{numberToAssign > 1 && ` ${numberToAssign}`}: {formatCurrency(totalCost, { showDollarSign: false })} innovation</>}>
             <span className="inline-flex"><IconButton label={`Assign innovation to ${managerName}`} onClick={onAssign} disabled={totalCost.gt(innovation)} className="h-8 w-8 border border-line">+</IconButton></span>
           </Tooltip>
-        </div>
-        {/* What assigning takes off all income, before it is pressed: held innovation is a multiplier. @see boostAfter */}
-        {!totalCost.gt(innovation) && <IncomeTrade spend={totalCost} />}
         </div>
         </Manual>
       </div>
