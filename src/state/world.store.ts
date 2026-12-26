@@ -96,7 +96,7 @@ import { stepLineCrews, stepRoadCrews } from "../world/fleet/crews";
 import { placesOf, type Place } from "../world/agents/roads";
 import { stepPlant } from "../world/fleet/plant";
 import { bargeAway, lineLorriesOut, lineLorryFree, sendLineLoad, stepBarge, stepLineHaul } from "../world/lines/line-loads";
-import { LINE_CREWS, LINE_LAYS, RAZE_PLANT, lineDone, lineFront, lineLoadPrice, newLine, razeSeconds, stepLine, type LineKind } from "../world/lines/jobs";
+import { LINE_CREWS, LINE_LAYS, RAZE_PLANT, lineDone, lineFront, lineLoadPrice, newLine, razeSeconds, stepLine, type LineKind, type LineJob } from "../world/lines/jobs";
 import { payForLoad } from "../world/projects/economy";
 import {
   FIXTURE_IDS, FIXTURE_SIZE, applyFixture as applyFixtureTo, type FixtureId,
@@ -113,7 +113,7 @@ import { dataCentreBuilt } from "../game/agents";
 import { planNode, planStormDrain, type LateralPlan } from "../world/sewers/lay";
 import { deleteSewerStretch, deleteStretch, sameStretch, sewerStretchAt, stretchAt } from "../world/pipes/stretch";
 import { sewersUnderground } from "../world/sewers/convert";
-import { solveSewers } from "../world/sewers/solve";
+import { solveSewers, hasSewer } from "../world/sewers/solve";
 import { lateralStrokePlan, laysConnection, sewerPoint, sewerStrokePlan } from "../world/sewers/tool";
 import { formatCurrency } from "../utils/money-utils";
 import { generatePlayableMap } from "../world/gen/generate-map";
@@ -343,6 +343,8 @@ let buildHalves: NonNullable<ReturnType<typeof spendWallet>>[] = [];
 let buildOrder: { kind: "road" | "line"; id: number; /** The stretch it was moved from, deleted for it: it goes back too. */ moved?: Command } | null = null;
 /** A stretch of main taken up by "Move", while the run laid in its place is still in hand. @see moveStretchAt */
 let movedCmd: Command | null = null;
+/** WHAT WAS TAKEN UP for each pipe on order that is a stretch being moved, by its job: called off with none of it laid, it goes back. */
+const movedFor = new WeakMap<LineJob, Command>();
 let batching = false;
 function recordBuild(cmd: Command, refund: number, what: LastBuild["what"] = "build") {
   const st = useWorldStore.getState();
@@ -1137,8 +1139,10 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         const n = j.cells.length, laid = j.laid ?? 0, upTo = lineDone(j) ? n : Math.floor(lineFront(j, LINE_LAYS[j.kind]));
         if (upTo > laid && (upTo >= 2 || lineDone(j))) {
           const seg = j.cells.slice(Math.max(0, laid - 1), upTo);
+          // (Wide as far as the stretch it was moved from was: what is left of that goes on to the next length.)
+          const fresh = ordered.wide ? seg.filter((c) => !hasMain(g, idx(g, c.x, c.y))).length : 0;
           const ok = relay({ ...ordered, path: seg, anchor: seg[0], head: seg[seg.length - 1], pins: undefined, pump: laid === 0 && !!ordered.pump, noPump: true });
-          if (ok !== "refused") j.laid = upTo;
+          if (ok !== "refused") { j.laid = upTo; if (fresh) j.stroke = { ...ordered, wide: Math.max(0, ordered.wide! - fresh) }; }
           else {
             // (What it was to be laid on has changed under it, and it cannot go on: what is left of its loads is given back.)
             g.lineJobs = g.lineJobs.filter((q) => q !== j);
@@ -1610,6 +1614,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     // THE END NEARER THE CLICK is the one that moves: the run starts again from the other.
     const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
     const sewer = (g.main[at] & MAIN_SEWER) !== 0;
+    // (Its width goes with it: those of its tiles that were wide, but for an end that stays.)
+    const wide = part.cells.filter((i) => g.main[i] & MAIN_BORE);
     get().deleteMainAt(c, true);
     movedCmd = peekUndo(history);
     const from = { x: far % g.w, y: (far / g.w) | 0 };
@@ -1617,7 +1623,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     get().beginStroke(from);
     get().startPins();
     // (Put down before it is laid, or refused, the stretch goes back. @see dropStroke)
-    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true } } : {}));
+    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true, wide: wide.filter((i) => !(g.main[i] & MAIN_BORE)).length } } : {}));
   },
   widenMainAt: (c, stretch = false) => {
     const st = get();
@@ -1639,10 +1645,13 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   offerLit: null,
   setOfferLit: (offerLit) => { if (get().offerLit !== offerLit) set({ offerLit }); },
   callOffLine: (id) => {
-    const g = get().grid, left = g.lineJobs.filter((j) => j.id !== id);
-    if (left.length === g.lineJobs.length) return;
-    g.lineJobs = left;
+    const g = get().grid, job = g.lineJobs.find((j) => j.id === id);
+    if (!job) return;
+    g.lineJobs = g.lineJobs.filter((j) => j !== job);
     edited(g);
+    // A STRETCH BEING MOVED, none of it laid yet: back where it was. @see movedFor
+    const moved = job.laid ? undefined : movedFor.get(job);
+    if (moved && canTakeBack(history, [moved])) { forgetBuild(); takeBackNow([moved], 0); }
     set({ lineRev: get().lineRev + 1, lookedAt: null, ...undoMeta() });
   },
   deleteSewerAt: (c, stretch = false) => {
@@ -1667,12 +1676,13 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
     const at = idx(g, c.x, c.y), part = sewerStretchAt(g, at);
     if (!part || part.cells.length < 2) return;
     const k = part.cells.indexOf(at), far = k < part.cells.length / 2 ? part.cells[part.cells.length - 1] : part.cells[0];
+    const wide = part.cells.filter((i) => g.sewer[i] & SEWER_BORE);
     get().deleteSewerAt(c, true);
     movedCmd = peekUndo(history);
     set({ tool: "sewer" });
     get().beginStroke({ x: far % g.w, y: (far / g.w) | 0 });
     get().startPins();
-    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true } } : {}));
+    set((s) => (s.stroke ? { stroke: { ...s.stroke, moved: true, wide: wide.filter((i) => !(g.sewer[i] & SEWER_BORE)).length } } : {}));
   },
   widenSewerAt: (c, stretch = false) => {
     const st = get(), g = st.grid;
@@ -1742,7 +1752,8 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
   laySuggestion: (stroke) => {
     // Its route given: ended as any stroke is, by the same planner at the same price. @see pipes/suggest
     // (Still the stretch taken up to be moved, if it is one: refused, it goes back, and its Undo puts both back.)
-    set({ stroke: { ...stroke, ...(get().stroke?.moved ? { moved: true } : {}) } });
+    const held = get().stroke;
+    set({ stroke: { ...stroke, ...(held?.moved ? { moved: true, wide: held.wide } : {}) } });
     get().endStroke();
   },
   addStormDrainAt: (c) => {
@@ -1763,7 +1774,11 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       // (Refused, a run laid by clicks is still in hand, and still the stretch being moved.)
       const held = get().stroke;
       if (held) { movedCmd = cmd; set({ stroke: { ...held, moved: true } }); return; }
-      if (cmd && buildOrder && st.grid.lineJobs.length > lines) buildOrder.moved = cmd;
+      if (cmd && buildOrder && st.grid.lineJobs.length > lines) {
+        buildOrder.moved = cmd;
+        const job = orderedLine(st.grid);
+        if (job) movedFor.set(job, cmd);
+      }
       else if (cmd && peekUndo(history) === was && canTakeBack(history, [cmd])) takeBackNow([cmd], 0);
       return;
     }
@@ -1884,6 +1899,9 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
 
     const cells = strokeFootprint(st.grid, s0, st.brushRadius);
     const b = new PatchBuilder(st.grid);
+    /** A NEW TILE OF A PIPE BEING MOVED goes in wide while there is width of the old one left to give. @see Stroke.wide */
+    let wide = s0.wide ?? 0;
+    const keepsWide = (there: boolean) => !there && wide > 0 && wide-- > 0;
     // The tool decides which cells; this decides what to write.
     if (isHeightTool(s0.tool)) {
       for (const wr of heightWrites(st.grid, cells, s0.tool, { step: st.heightStep })) {
@@ -1915,7 +1933,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         const mark = (aiActing() ? MAIN_AI : 0) | MAIN_SEWER;
         for (const c of cells) {
           const i = idx(g, c.x, c.y);
-          b.set("main", c.x, c.y, g.main[i] | c.join | (hasMain(g, i) ? 0 : mark));
+          b.set("main", c.x, c.y, g.main[i] | c.join | (hasMain(g, i) ? 0 : mark) | (s0.lateral && keepsWide(hasMain(g, i)) ? MAIN_BORE : 0));
           if (c.end) b.set("mainEnd", c.x, c.y, c.end);
           else if (c.join && g.mainEnd[i] === MAIN_END.cap) b.set("mainEnd", c.x, c.y, 0);
         }
@@ -1962,7 +1980,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
         // What the plan staged, on its tiles: their joins, fittings and manholes.
         for (const c of plan.cells) {
           const i = idx(g, c.x, c.y);
-          if (plan.staged.sewer[i] !== g.sewer[i]) b.set("sewer", c.x, c.y, plan.staged.sewer[i]);
+          if (plan.staged.sewer[i] !== g.sewer[i]) b.set("sewer", c.x, c.y, plan.staged.sewer[i] | (keepsWide(hasSewer(g, i)) ? SEWER_BORE : 0));
           if (plan.staged.sewerFit[i] !== g.sewerFit[i]) b.set("sewerFit", c.x, c.y, plan.staged.sewerFit[i]);
         }
         // Dragged to a workplace: its connection into the trunk's end, with it. @see sewerStrokePlan
@@ -1994,7 +2012,7 @@ export const useWorldStore = create<WorldState>()((set, get) => ({
       const mark = (aiActing() ? MAIN_AI : 0) | (sewer ? MAIN_SEWER : 0);
       for (const c of plan.cells) {
         const i = idx(st.grid, c.x, c.y);
-        b.set("main", c.x, c.y, st.grid.main[i] | c.join | (hasMain(st.grid, i) ? 0 : mark));
+        b.set("main", c.x, c.y, st.grid.main[i] | c.join | (hasMain(st.grid, i) ? 0 : mark) | (keepsWide(hasMain(st.grid, i)) ? MAIN_BORE : 0));
         if (c.end) b.set("mainEnd", c.x, c.y, c.end);
         // CARRIED ON FROM AN OPEN END: its cap comes off, the run going through. @see planMain
         else if (c.join && st.grid.mainEnd[i] === MAIN_END.cap) b.set("mainEnd", c.x, c.y, 0);
